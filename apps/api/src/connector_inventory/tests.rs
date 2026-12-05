@@ -21,6 +21,7 @@ use super::*;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_inventory as github,
     github_routes::{ActiveKey, Connection},
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
@@ -34,7 +35,10 @@ async fn pool() -> sqlx::PgPool {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 
@@ -131,7 +135,7 @@ async fn fixture() -> Fixture {
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: Some(Arc::clone(&connection)),
+        github: Some(Arc::clone(&connection) as Arc<dyn std::any::Any + Send + Sync>),
     };
     let router = crate::app(state, Path::new("unused")).layer(Extension(
         google_routes::Config::fixture(workspace.clone(), "/run/secrets/google_client_secret"),
@@ -155,7 +159,7 @@ async fn session(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = send(
@@ -321,7 +325,7 @@ async fn inventory_lists_every_enabled_provider_with_selection_and_last_complete
         .iter()
         .find(|item| item["provider"] == "google_workspace")
         .unwrap();
-    assert_eq!(google["resources"], json!(["C01abc", "112233"]));
+    assert_eq!(google["resources"], json!(["C01abc"]));
     assert_eq!(google["lastCompleteRunAt"], Value::Null);
 }
 
@@ -950,7 +954,7 @@ async fn start(
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: Some(Arc::clone(&connection)),
+        github: Some(Arc::clone(&connection) as Arc<dyn std::any::Any + Send + Sync>),
     };
     (connection, crate::app(state, Path::new("unused")))
 }

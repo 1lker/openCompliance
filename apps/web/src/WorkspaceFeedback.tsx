@@ -28,10 +28,15 @@ const labels: Record<WorkspaceView, string> = {
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
   "google-workspace": "Loading Google Workspace",
+  "google-cloud": "Loading Google Cloud",
+  slack: "Loading Slack",
+  "email-domains": "Loading email domains",
+  azure: "Loading Azure connection",
   aws: "Loading the AWS account",
   "setup-check": "Running the setup check",
   connectors: "Loading connectors",
   notifications: "Loading notifications",
+  "connector-coverage": "Loading connector coverage",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -320,10 +325,15 @@ const layout = {
   frameworks: () => <PendingRows count={5} framed />,
   tests: () => <PendingRows count={3} framed />,
   "google-workspace": ConnectionPending,
+  "google-cloud": ConnectionPending,
+  slack: ConnectionPending,
+  "email-domains": () => <PendingRows count={3} framed />,
+  azure: ConnectionPending,
   aws: ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
   connectors: () => <PendingRows count={2} framed />,
   notifications: () => <PendingRows count={6} framed />,
+  "connector-coverage": () => <PendingRows count={4} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

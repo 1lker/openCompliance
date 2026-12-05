@@ -10,8 +10,9 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DateText } from "../ui/DateText";
@@ -20,7 +21,7 @@ import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { EngagementTeamSection, reviewerName } from "./EngagementTeamSection";
+import { EngagementTeamSection } from "./EngagementTeamSection";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
@@ -30,6 +31,11 @@ import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
+import PinnedPolicies from "./PinnedPolicies";
+import AssuranceChanges from "./AssuranceChanges";
+import { ScopeDates } from "../program-scope/ScopeStatus";
+import EngagementContinuity from "./EngagementContinuity";
+import { assuranceLabel, isPointInTime } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
@@ -189,7 +195,7 @@ export function EngagementDetailSheet({
   if (!detail) return null;
 
   const { engagement, selections } = detail;
-  const titles = selectionTitles(selections);
+  const titles = selectionTitles(selections, detail.manualEvidenceSelections);
   const revoked = Boolean(engagement.revokedAt);
   const completed = engagement.state === "completed";
   const locked = revoked || completed;
@@ -267,7 +273,11 @@ export function EngagementDetailSheet({
 
         <HStack gap={3} wrap="wrap" vAlign="center">
           <EngagementLifecycleState engagement={engagement} />
-          <EngagementPeriodState state={engagement.periodState} periodUntil={engagement.periodUntil} />
+          <EngagementPeriodState
+            state={engagement.periodState}
+            periodUntil={engagement.periodUntil}
+            asOfOn={engagement.asOfOn ?? undefined}
+          />
         </HStack>
 
         <Button
@@ -311,20 +321,64 @@ export function EngagementDetailSheet({
 
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Period (UTC)">
-            <Text hasTabularNumbers>
-              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
-              <DateText value={engagement.periodUntil} /> (exclusive)
-            </Text>
+          <MetadataListItem label="Audit type">
+            <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           </MetadataListItem>
+          {engagement.asOfOn ? (
+            <MetadataListItem label="As of (UTC)">
+              <DateText value={engagement.asOfOn} />
+            </MetadataListItem>
+          ) : (
+            <MetadataListItem label="Period (UTC)">
+              <Text hasTabularNumbers>
+                <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+                <DateText value={engagement.periodUntil} /> (exclusive)
+              </Text>
+            </MetadataListItem>
+          )}
+          {engagement.frameworkPack && (
+            <MetadataListItem label="Framework">
+              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+            </MetadataListItem>
+          )}
+          {engagement.scopeEntries && (
+            <MetadataListItem label="Program scope">
+              <VStack as="ul" gap={1} aria-label="Program scope entries">
+                {engagement.scopeEntries.map((entry) => (
+                  <VStack as="li" key={entry.id} gap={0}>
+                    <Text>{entry.name}</Text>
+                    {entry.inScope && entry.inScope.length > 0 && (
+                      <Text color="secondary" hasTabularNumbers>
+                        In scope {entry.inScope.map((dates, index) => (
+                          <Fragment key={dates.inScopeFrom}>
+                            {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
+                          </Fragment>
+                        ))}
+                      </Text>
+                    )}
+                  </VStack>
+                ))}
+              </VStack>
+            </MetadataListItem>
+          )}
+          {engagement.auditorFirm && (
+            <MetadataListItem label="Auditor firm">
+              <Text>{engagement.auditorFirm}</Text>
+            </MetadataListItem>
+          )}
           {engagement.releasedAt && (
             <MetadataListItem label="Released">
               <DateText value={engagement.releasedAt} withTime />
             </MetadataListItem>
           )}
           {engagement.completedAt && (
-            <MetadataListItem label="Completed">
+            <MetadataListItem label="Closed">
               <DateText value={engagement.completedAt} withTime />
+            </MetadataListItem>
+          )}
+          {engagement.completedBy && (
+            <MetadataListItem label="Closed by">
+              <Person person={engagement.completedBy} />
             </MetadataListItem>
           )}
           <MetadataListItem label="Created by">
@@ -355,7 +409,7 @@ export function EngagementDetailSheet({
           busy={team.busy}
           onRemove={async (reviewer) => {
             const done = await team.remove(reviewer.memberId);
-            if (done) toast.done(`${reviewerName(reviewer)} no longer has access to this engagement.`);
+            if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
             return done;
           }}
         />
@@ -439,6 +493,25 @@ export function EngagementDetailSheet({
           />
         )}
       </VStack>}
+
+      {detail.policies && detail.policies.length > 0 && (
+        <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
+      )}
+
+      {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
+        <AssuranceChanges items={engagement.assuranceChanges} />
+      )}
+
+      {canReadPinned && !isPointInTime(engagement.assuranceType) && (
+        <EngagementContinuity
+          key={`continuity:${engagement.id}`}
+          access={access}
+          engagementId={engagement.id}
+          periodState={engagement.periodState}
+          loadedAt={detailLoadedAt}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
 
       {pinnedStatement && (
         <PinnedStatement

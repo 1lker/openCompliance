@@ -10,7 +10,10 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -100,11 +103,12 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     let mut small = original.clone();
     small["entries"] = json!([selected]);
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, STATEMENTS, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, STATEMENTS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, STATEMENTS, Some(cookie), Some(small.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -181,8 +185,12 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     assert_eq!(statement["createdByMemberId"], "operator");
     let id = statement["id"].as_str().unwrap();
     let detail = format!("{STATEMENTS}/{id}");
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &detail, Some(cookie), None).await, hidden);
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &detail, Some(cookie), None).await, *refused);
     }
     let mut changed = canonical.clone();
     changed["entries"][0]["implementationStatus"] = json!("not_implemented");

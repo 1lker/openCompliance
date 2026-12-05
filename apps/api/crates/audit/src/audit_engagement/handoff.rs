@@ -1,0 +1,489 @@
+use std::{
+    collections::BTreeSet,
+    io::{self, Write},
+    sync::Arc,
+};
+
+use axum::{
+    Extension, Json,
+    body::Body,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::{
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
+    event, feedback, github_window_sample, invalid, manual_evidence, policies, prowler,
+    selected_check, selected_report, selections, team,
+};
+use crate::{
+    ApiError, ApiFailure, AppState, access, api_error,
+    check_review_store::Receipt,
+    control_register::applicability_statements::export::ApplicabilityStatementExport,
+    evidence_documents,
+    external_findings::Report,
+    handoff_package::{
+        manifest::{EngagementHeader, Exporter},
+        package::{self, Header, PackageDocument, PackageError, Selected, Signer},
+        routes::{not_configured, rotate_failure},
+        signing::{self, SigningError, SigningSecret},
+    },
+};
+
+const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+const MAX_FEEDBACK_EVENTS: i64 = 1_000;
+/// Response header naming the manifest digest the export history records.
+const PACKAGE_DIGEST_HEADER: header::HeaderName =
+    header::HeaderName::from_static("x-package-digest");
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Handoff {
+    format_version: u8,
+    engagement: AuditEngagement,
+    /// The audit team as the exporter sees it: current reviewers, and for operators removed ones too.
+    audit_team: Vec<team::EngagementReviewer>,
+    checks: Vec<SelectedCheck>,
+    reports: Vec<Report>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    manual_evidence: Vec<manual_evidence::SelectedManualEvidence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prowler_evidence: Vec<prowler::SelectedProwlerEvidence>,
+    feedback: Vec<feedback::AuditFeedbackEvent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applicability_statement: Option<ApplicabilityStatementExport>,
+    /// Frozen links on the selected statement whose exact receipt this engagement also selects.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(max_items = 1000)]
+    statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    /// GitHub repository coverage when the handoff was exported: N of M selected repositories
+    /// complete, each repository, and those not covered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_repositories: Option<crate::github_repositories::Report>,
+    /// Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_versions: Vec<HandoffDocumentVersion>,
+    /// Policy revisions in force on the as-of date or during the period, with their text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    policies: Vec<policies::SelectedPolicy>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffDocumentVersion {
+    #[serde(flatten)]
+    selection: document_versions::SelectedDocumentVersion,
+    /// Path of the exact bytes inside the package. Absent once access to the version was withdrawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct SelectedCheck {
+    check_id: String,
+    #[serde(flatten)]
+    receipt: Receipt,
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/export", operation_id = "exportAuditHandoff",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = EngagementActor,
+    responses(
+        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
+        (status = 400, description = "Invalid actor binding", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), or the signing key cannot be opened with the configured secret (handoff_signing_key_unreadable)", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
+        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    secret: Option<Extension<Arc<SigningSecret>>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<EngagementActor>, JsonRejection>,
+) -> Result<Response, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(binding) = payload.map_err(|_| invalid())?;
+    binding.validate(&member)?;
+    if secret.is_some() {
+        signing::lock_before_first_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    // Feedback writes and engagement revocation take an exclusive lock on
+    // this row. Keep the shared lock through serialization and the audit event.
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let Some(Extension(secret)) = secret else {
+        return Err(not_configured());
+    };
+    let mut selected = selections(
+        &mut tx,
+        &member.workspace_id,
+        &id,
+        Some(MAX_SELECTIONS as i64 + 1),
+    )
+    .await?;
+    let manual_selections = manual_evidence::selections(&mut tx, &engagement).await?;
+    let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
+    let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
+    let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let document_selections = document_versions::selections(&mut tx, &engagement).await?;
+    let policies = policies::selected(&mut tx, &engagement, true).await?;
+    if selected.len()
+        + manual_selections.len()
+        + prowler_evidence.len()
+        + usize::from(statement_id.is_some())
+        + usize::from(github_window_sample.is_some())
+        + document_selections.len()
+        + policies::count(&policies)
+        + engagement.scope_entries.as_ref().map_or(0, Vec::len)
+        > MAX_SELECTIONS
+    {
+        return Err(too_large());
+    }
+    selected.sort_unstable();
+    // PostgreSQL adds whitespace to JSON text. Bound receipt loading here and
+    // measure the compact download separately during serialization.
+    let receipt_text_bytes = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(sum(octet_length(receipt.evidence::text)), 0)
+         FROM audit_engagement_checks selection
+         JOIN review_evidence_receipts receipt
+           USING (workspace_id, check_id, evidence_revision_digest)
+         WHERE selection.workspace_id = $1 AND selection.engagement_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if receipt_text_bytes > MAX_RECEIPT_TEXT_BYTES {
+        return Err(too_large());
+    }
+    let feedback =
+        feedback::handoff_history(&mut tx, &member.workspace_id, &id, MAX_FEEDBACK_EVENTS + 1)
+            .await?;
+    if feedback.len() > MAX_FEEDBACK_EVENTS as usize {
+        return Err(too_large());
+    }
+
+    let mut checks = Vec::new();
+    let mut reports = Vec::new();
+    for selection in selected {
+        match selection {
+            AuditSelection::Check {
+                check_id,
+                evidence_revision_digest,
+            } => {
+                let mut receipt = selected_check(
+                    &mut tx,
+                    &member,
+                    &engagement,
+                    &check_id,
+                    &evidence_revision_digest,
+                )
+                .await?;
+                receipt.evidence.sort_all_objects();
+                checks.push(SelectedCheck { check_id, receipt });
+            }
+            AuditSelection::Report {
+                finding_id,
+                report_id,
+            } => reports.push(
+                selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?,
+            ),
+        }
+    }
+    let mut manual_evidence = Vec::with_capacity(manual_selections.len());
+    for selection in manual_selections {
+        let evidence = manual_evidence::selected(&mut tx, &engagement, &selection)
+            .await?
+            .without_people();
+        manual_evidence.push(manual_evidence::SelectedManualEvidence {
+            control_id: selection.control_id,
+            evidence,
+        });
+    }
+    let applicability_statement = applicability_statement::snapshot(&mut tx, &member, statement_id)
+        .await
+        .map_err(|error| {
+            if error.0 == StatusCode::UNPROCESSABLE_ENTITY {
+                too_large()
+            } else {
+                error
+            }
+        })?;
+    let statement_receipt_links = if statement_id.is_some() && !checks.is_empty() {
+        applicability_statement::selected_receipt_links(&mut tx, &engagement).await?
+    } else {
+        Vec::new()
+    };
+    let github_repositories = match crate::github_routes::connection(&state)
+        .filter(|connection| connection.workspace() == member.workspace_id)
+    {
+        Some(connection) => Some(
+            crate::github_repositories::report(
+                &mut tx,
+                &member.workspace_id,
+                connection.installation_id(),
+            )
+            .await
+            .map_err(access::unavailable)?
+            .for_handoff(),
+        ),
+        None => None,
+    };
+    let state_at_export = if engagement.completed_at.is_some() {
+        "completed"
+    } else if engagement.revoked_at.is_some() {
+        "revoked"
+    } else {
+        "open"
+    };
+    let audit_team = team::reviewers(&mut tx, &member, &id).await?;
+    let header = EngagementHeader {
+        id: engagement.id.clone(),
+        title: engagement.title.clone(),
+        period_from: engagement.period_from,
+        period_until: engagement.period_until,
+        as_of_on: engagement.as_of_on,
+        state_at_export: state_at_export.to_owned(),
+    };
+    let selected_sections = Selected {
+        documents: !document_selections.is_empty(),
+        statement_of_applicability: applicability_statement.is_some(),
+    };
+    let mut documents = Vec::new();
+    let mut paths = BTreeSet::new();
+    let mut document_versions = Vec::with_capacity(document_selections.len());
+    for selection in document_selections {
+        let file = if selection.withdrawn() {
+            None
+        } else {
+            let size = selection.size_bytes().ok_or_else(unavailable)?;
+            let path = package::document_path(
+                &selection.document_id()?.to_string(),
+                selection.version(),
+                selection.file_name(),
+            );
+            if paths.insert(path.clone()) {
+                documents.push(PackageDocument {
+                    path: path.clone(),
+                    digest: selection.stored_digest().to_owned(),
+                    size: size as u64,
+                });
+            }
+            Some(path)
+        };
+        document_versions.push(HandoffDocumentVersion { selection, file });
+    }
+    let handoff = Handoff {
+        format_version: 1,
+        engagement: AuditEngagement {
+            created_by: None,
+            revoked_by: None,
+            completed_by: None,
+            lifecycle: None,
+            assurance_changes: engagement.assurance_changes.map(|changes| {
+                changes
+                    .into_iter()
+                    .map(AssuranceChange::for_handoff)
+                    .collect()
+            }),
+            ..engagement
+        },
+        audit_team,
+        checks,
+        reports,
+        manual_evidence,
+        prowler_evidence,
+        feedback,
+        applicability_statement,
+        statement_receipt_links,
+        github_window_sample,
+        github_repositories,
+        document_versions,
+        policies,
+    };
+    // Everything but the selected documents' bytes shares the serialized JSON limit. Each
+    // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the
+    // response streams them one at a time instead of holding the whole package.
+    let mut text = BoundedBytes(Vec::new());
+    serde_json::to_writer(&mut text, &handoff).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+            too_large()
+        } else {
+            unavailable()
+        }
+    })?;
+    let store = if documents.is_empty() {
+        None
+    } else {
+        let store = evidence_documents::storage(&state)?.clone();
+        let digests = documents
+            .iter()
+            .map(|document| document.digest.clone())
+            .collect();
+        store.verify_references(digests).await.map_err(|_| {
+            tracing::error!("Selected evidence document bytes are missing");
+            unavailable()
+        })?;
+        Some(store)
+    };
+    for version in &handoff.document_versions {
+        if version.file.is_some() {
+            evidence_documents::record_engagement_download(
+                &mut tx,
+                &member,
+                &id,
+                version.selection.document_id()?,
+                version.selection.version(),
+            )
+            .await?;
+        }
+    }
+    let (exported_at, display_name) = sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(
+        "SELECT statement_timestamp(),
+                (SELECT display_name FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let key = signing::active(&mut tx, &secret, &member.workspace_id)
+        .await
+        .map_err(rotate_failure)?;
+    let signed = package::sign(
+        Header {
+            exported_at,
+            exported_by: Exporter {
+                member_id: member.member_id.clone(),
+                display_name,
+                role: serde_json::to_value(member.role)
+                    .ok()
+                    .and_then(|role| role.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+            },
+            engagement: header,
+        },
+        &selected_sections,
+        text.0,
+        documents,
+        Signer {
+            key: &key,
+            secret: &secret,
+            workspace: &member.workspace_id,
+        },
+    )
+    .map_err(|error| match error {
+        PackageError::TooLarge => too_large(),
+        PackageError::Signing(SigningError::Unreadable) => {
+            api_error(StatusCode::CONFLICT, "handoff_signing_key_unreadable")
+        }
+        PackageError::Signing(SigningError::Unavailable) | PackageError::Unavailable => {
+            unavailable()
+        }
+    })?;
+    let export_id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO audit_handoff_exports
+         (workspace_id, engagement_id, exported_by_member_id, exported_at, package_digest,
+          package_size, signing_key_id, engagement_state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(exported_at)
+    .bind(&signed.digest)
+    .bind(i64::try_from(signed.length).map_err(|_| too_large())?)
+    .bind(key.id)
+    .bind(state_at_export)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    signing::record_created_for_export(&mut tx, &member.workspace_id, &key, export_id)
+        .await
+        .map_err(access::unavailable)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_handoff_exported",
+        AuditTarget::Engagement(&id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let length = signed.length;
+    let digest =
+        HeaderValue::try_from(format!("sha256:{}", signed.digest)).map_err(|_| unavailable())?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/zip"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.zip"),
+            ),
+            (header::CONTENT_LENGTH, HeaderValue::from(length)),
+            (PACKAGE_DIGEST_HEADER, digest),
+        ],
+        Body::from_stream(signed.into_stream(store)),
+    )
+        .into_response())
+}
+
+fn unavailable() -> ApiFailure {
+    api_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "audit_handoff_unavailable",
+    )
+}
+
+struct BoundedBytes(Vec<u8>);
+
+impl Write for BoundedBytes {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_DOWNLOAD_BYTES - self.0.len() {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(super) fn too_large() -> ApiFailure {
+    api_error(StatusCode::UNPROCESSABLE_ENTITY, "audit_handoff_too_large")
+}
+
+#[cfg(test)]
+#[test]
+fn handoff_writer_refuses_bytes_over_the_combined_limit() {
+    let mut bytes = BoundedBytes(vec![0; MAX_DOWNLOAD_BYTES - 1]);
+    bytes.write_all(b"a").unwrap();
+    assert_eq!(
+        bytes.write_all(b"b").unwrap_err().kind(),
+        io::ErrorKind::FileTooLarge
+    );
+    assert_eq!(bytes.0.len(), MAX_DOWNLOAD_BYTES);
+}

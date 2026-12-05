@@ -13,7 +13,7 @@ const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 const PACKS: [(&str, &str); 2] = [("aicpa-soc2-security", "2017"), ("iso-iec-27001", "2022")];
 const AUTOMATED: &str = "continuous_automated";
 const GITHUB_RULE: &str = "github.change-approval@1";
-const GOOGLE_RULE: &str = "google-workspace.selected-super-admin-2sv@1";
+const GOOGLE_RULE: &str = "google-workspace.selected-super-admin-2sv@2";
 const TYPES: [&str; 5] = [
     AUTOMATED,
     "periodic_manual",
@@ -41,7 +41,10 @@ async fn setup() -> (PgPool, Router) {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = app(&pool);
     (pool, app)
 }
@@ -283,14 +286,17 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
         );
     }
 
-    // Another workspace and a reviewer read none of it.
-    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    // Another workspace reads none of it, and a reviewer is refused.
     assert_eq!(register(&app, &foreign, None).await.0, Vec::<Value>::new());
     assert_eq!(
         register(&app, &foreign, Some(AUTOMATED)).await.0,
         Vec::<Value>::new()
     );
-    assert_eq!(call(&app, CONTROLS, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&app, CONTROLS, Some(&reviewer), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(
             &app,
@@ -299,7 +305,7 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
             None
         )
         .await,
-        hidden
+        wrong_role
     );
 }
 
@@ -484,8 +490,9 @@ async fn every_revision_keeps_its_own_evidence_type_schedule_and_test() {
     let (_, recorded) = call(&app, &revisions, Some(&operator), None).await;
     assert_eq!(recorded["revisions"][2]["automatedRule"], GITHUB_RULE);
 
-    // Only operators of this workspace change the type; everyone else sees nothing.
+    // Only operators of this workspace change the type; every other role is refused.
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for (cookie, member) in [
         (&reviewer, "reviewer"),
         (&tester, "tester"),
@@ -495,12 +502,12 @@ async fn every_revision_keeps_its_own_evidence_type_schedule_and_test() {
         body["memberId"] = json!(member);
         assert_eq!(
             call(&app, &revisions, Some(cookie), Some(body)).await,
-            hidden,
+            wrong_role,
             "{member}"
         );
         assert_eq!(
             call(&app, &revisions, Some(cookie), None).await,
-            hidden,
+            wrong_role,
             "{member}"
         );
     }
@@ -536,8 +543,8 @@ async fn controls_adopted_before_the_change_take_their_type_from_the_snapshot_wi
         .unwrap();
     let options = base.connect_options().as_ref().clone().database(&name);
     let pool = PgPool::connect_with(options).await.unwrap();
-    let full = sqlx::migrate!();
-    let mut earlier = sqlx::migrate!();
+    let full = &open_compliance_migrations::MIGRATOR;
+    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()

@@ -4,8 +4,8 @@ use serde::Serialize;
 use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
 
 use crate::{
-    MIGRATIONS, configured_evidence_store, connector_inventory, database_options, github_routes,
-    oidc_routes, oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
+    configured_evidence_store, database_options, github_inventory, github_routes, oidc_routes,
+    oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
 pub(crate) mod container_health;
@@ -64,7 +64,7 @@ impl OptionalConfiguration {
         let pool = check_pool();
         let key = tokio::time::timeout(
             DATABASE_CHECK_TIMEOUT,
-            connector_inventory::github::key_in_force(&connection, pool.as_ref()),
+            github_inventory::key_in_force(&connection, pool.as_ref()),
         )
         .await
         .unwrap_or_else(|_| connection.bootstrap_key());
@@ -106,8 +106,11 @@ pub(crate) struct Report {
     due_soon_window: OptionalConfiguration,
     notifications: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
+    google_cloud: OptionalConfiguration,
+    slack: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
+    azure: OptionalConfiguration,
 }
 
 impl Report {
@@ -122,6 +125,9 @@ impl Report {
             && self.due_soon_window.valid()
             && self.notifications.valid()
             && self.google_workspace.valid()
+            && self.google_cloud.valid()
+            && self.slack.valid()
+            && self.azure.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -158,11 +164,12 @@ pub(crate) async fn inspect_live() -> LiveOutput {
 }
 
 pub(crate) async fn inspect() -> Report {
-    let (access, mut authentication, github, google_workspace, check_preview_policy) =
+    let (access, mut authentication, github, google_workspace, google_cloud, check_preview_policy) =
         match runtime_access_configuration() {
             Ok(runtime) if runtime.seed_example => (
                 Access::Valid,
                 Authentication::ApprovalExample,
+                OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 true,
@@ -189,12 +196,17 @@ pub(crate) async fn inspect() -> Report {
                             &runtime.policy,
                             oidc,
                         )),
+                        OptionalConfiguration::from_result(crate::google_cloud::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
                         implicit_preview,
                     )
                 }
                 Err(_) => (
                     Access::Valid,
                     Authentication::Invalid,
+                    OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
                     OptionalConfiguration::NotChecked,
                     false,
@@ -205,15 +217,39 @@ pub(crate) async fn inspect() -> Report {
                 Authentication::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
                 false,
             ),
         };
+    // Azure refuses to configure without shared OIDC sign-in and in public demo mode.
+    let azure = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::azure::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
     let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
     // Only the notification settings: the origin and the due-soon window are reported above.
     let notifications = OptionalConfiguration::from_result(
-        crate::notifications::config::configure_with(&crate::oidc_routes::setting, "", None),
+        crate::notifications::config::configure_with(&crate::config::setting, "", None),
     );
+    let slack = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -232,8 +268,11 @@ pub(crate) async fn inspect() -> Report {
         due_soon_window,
         notifications,
         google_workspace,
+        google_cloud,
+        slack,
         evidence_store,
         database,
+        azure,
     }
 }
 
@@ -288,7 +327,7 @@ async fn inspect_ledger(connection: &mut PgConnection) -> Result<Database, sqlx:
         Some(true) => {}
     }
 
-    let expected: Vec<_> = MIGRATIONS
+    let expected: Vec<_> = open_compliance_migrations::MIGRATOR
         .iter()
         .filter(|migration| !migration.migration_type.is_down_migration())
         .collect();
@@ -338,5 +377,37 @@ fn ledger_error(error: sqlx::Error) -> Database {
             Database::Incompatible
         }
         _ => Database::Unavailable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invalid_google_cloud_configuration_shows_in_the_offline_report() {
+        let report = |google_cloud| Report {
+            access: Access::Valid,
+            authentication: Authentication::OidcConfigured,
+            github: OptionalConfiguration::Disabled,
+            prowler: OptionalConfiguration::Disabled,
+            due_soon_window: OptionalConfiguration::Disabled,
+            notifications: OptionalConfiguration::Disabled,
+            google_workspace: OptionalConfiguration::Disabled,
+            google_cloud,
+            slack: OptionalConfiguration::Disabled,
+            evidence_store: OptionalConfiguration::Disabled,
+            database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
+        };
+        assert!(report(OptionalConfiguration::Configured).ready());
+        let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(
+            io::Error::other("set OPEN_COMPLIANCE_GCP_WORKSPACE"),
+        )));
+        assert!(!invalid.ready());
+        assert_eq!(
+            serde_json::to_value(&invalid).unwrap()["googleCloud"],
+            "invalid"
+        );
     }
 }

@@ -6,6 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -20,6 +21,7 @@ import { useActionToast } from "../ui/feedback";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { awsConnectionKeys } from "./queries";
 import {
   loadAwsConnection,
   runAwsTests,
@@ -43,7 +45,6 @@ export default function AwsConnection({ access, onHeaderAction }: {
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const toast = useActionToast();
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [running, setRunning] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verification, setVerification] = useState<AwsVerification | null>(null);
@@ -52,31 +53,33 @@ export default function AwsConnection({ access, onHeaderAction }: {
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
 
-  const refresh = useCallback((signal?: AbortSignal) => {
-    const controller = signal ? undefined : new AbortController();
-    loadAwsConnection(access, signal ?? controller!.signal)
-      .then((connection) => setLoad({ kind: "ready", connection }))
-      .catch(() => {
-        if (!(signal ?? controller!.signal).aborted) setLoad({ kind: "error" });
-      });
-  }, [access]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    refresh(controller.signal);
-    return () => controller.abort();
-  }, [refresh]);
+  const queryClient = useQueryClient();
+  const queryKey = awsConnectionKeys.connection(access);
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => loadAwsConnection(access, signal) });
+  const load: Load = query.data
+    ? { kind: "ready", connection: query.data }
+    : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
+  /** A run and a schedule change return the connection; it replaces the cached one. */
+  const setConnection = useCallback(
+    (connection: Connection) => queryClient.setQueryData(awsConnectionKeys.connection(access), connection),
+    [access, queryClient],
+  );
+  /** Verify connection changes the health the server derives; read the connection again. */
+  const refresh = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: awsConnectionKeys.connection(access), exact: true }),
+    [access, queryClient],
+  );
 
   const runNow = useCallback(() => {
     setRunning(true);
     runAwsTests(access)
       .then((connection) => {
-        setLoad({ kind: "ready", connection });
+        setConnection(connection);
         toast.done("AWS tests run");
       })
       .catch(() => toast.failed("The AWS tests could not run.", { retry: runNow }))
       .finally(() => setRunning(false));
-  }, [access, toast]);
+  }, [access, setConnection, toast]);
 
   const configured = load.kind === "ready" && load.connection.configured;
   useEffect(() => {
@@ -107,7 +110,7 @@ export default function AwsConnection({ access, onHeaderAction }: {
     setScheduleError("");
     scheduleAwsTests(access, intervalHours, enabled)
       .then((connection) => {
-        setLoad({ kind: "ready", connection });
+        setConnection(connection);
         setScheduleOpen(false);
         toast.done(enabled ? "Schedule saved" : "Schedule turned off");
       })

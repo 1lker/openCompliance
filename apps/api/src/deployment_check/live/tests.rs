@@ -351,7 +351,7 @@ async fn an_app_that_cannot_see_the_repository_is_scope_denied_not_an_invalid_ke
 
 #[test]
 fn every_google_client_answer_has_its_own_reason() {
-    use open_compliance_api::google_workspace::oauth::ClientStatus;
+    use open_compliance_google_workspace::oauth::ClientStatus;
     for (status, expected, code) in [
         (ClientStatus::Accepted, Status::Ok, "client_accepted"),
         (ClientStatus::Rejected, Status::Failed, "client_rejected"),
@@ -771,7 +771,10 @@ async fn scratch_pool() -> PgPool {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 
@@ -872,8 +875,10 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         oidc: Setup::Disabled,
         github: Setup::Disabled,
         google: Setup::Disabled,
+        google_cloud: Setup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Ready(workspace.to_owned()),
+        azure: Setup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -919,6 +924,8 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::TlsCertificate,
             ProbeId::GithubApp,
             ProbeId::GoogleClient,
+            ProbeId::GoogleCloud,
+            ProbeId::AzureConnection,
             ProbeId::ProwlerWorkspace,
             ProbeId::EvidenceDirectory,
             ProbeId::ClockSkew,
@@ -944,4 +951,24 @@ fn the_aws_probe_names_why_the_connector_was_refused() {
         (invalid.status, invalid.code),
         (Status::Failed, "invalid_configuration")
     );
+}
+
+#[test]
+fn a_passing_azure_check_says_which_credential_source_signs_in() {
+    use crate::azure::auth::CredentialSource;
+    let hints: Vec<&str> = [
+        CredentialSource::ClientSecret,
+        CredentialSource::ClientCertificate,
+        CredentialSource::AzureCli,
+    ]
+    .into_iter()
+    .map(|source| {
+        let probe = super::azure::verified(source);
+        assert_eq!(probe.status, Status::Ok);
+        probe
+            .hint
+            .expect("a passing check names its credential source")
+    })
+    .collect();
+    assert!(hints[0] != hints[1] && hints[1] != hints[2] && hints[0] != hints[2]);
 }

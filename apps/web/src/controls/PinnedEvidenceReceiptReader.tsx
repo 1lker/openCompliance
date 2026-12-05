@@ -12,6 +12,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CSSProperties, KeyboardEvent, Ref } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { observationDetail } from "../evidence/observationDetail";
+import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { MemberPerson } from "../people/useMemberPeople";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
 
@@ -209,12 +212,10 @@ export default function PinnedEvidenceReceiptReader({
                   <CheckTimestamp value={link.checkedAt} />
                 </MetadataListItem>
                 <MetadataListItem label="Linked">
-                  <Text as="span" style={wrapAnywhere}>
-                    <CheckTimestamp value={link.linkedAt} /> ·{" "}
-                    <Code size="inherit" style={wrapAnywhere}>
-                      <bdi>{link.linkedByMemberId}</bdi>
-                    </Code>
-                  </Text>
+                  <CheckTimestamp value={link.linkedAt} />
+                </MetadataListItem>
+                <MetadataListItem label="Linked by">
+                  <MemberPerson person={link.linkedBy} />
                 </MetadataListItem>
                 <MetadataListItem label="Control revision">
                   <VStack gap={0.5}>
@@ -274,7 +275,7 @@ export default function PinnedEvidenceReceiptReader({
                         description={
                           <VStack as="span" gap={1}>
                             <Text as="span" color="secondary" style={preserveLines}>
-                              {observation.detail}
+                              {observationDetail(observation.detail)}
                             </Text>
                             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                               <CheckTimestamp value={observation.recordedAt} />
@@ -296,6 +297,11 @@ export default function PinnedEvidenceReceiptReader({
                   </Text>
                 )}
               </VStack>
+
+              <ObservationIdentifiers
+                observations={state.receipt.evidence.observations}
+                title={<Heading level={5}>Details</Heading>}
+              />
             </VStack>
           )}
         </VStack>

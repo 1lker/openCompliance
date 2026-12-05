@@ -18,6 +18,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import "./setup-check.css";
+import { workspaceHref } from "../routes/paths";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -27,14 +28,19 @@ const probeLabels: Record<ProbeId, string> = {
   github_workspace: "GitHub connector workspace",
   google_client: "Google OAuth client",
   google_workspace: "Google Workspace connector workspace",
-  aws_account: "AWS account",
+  google_cloud: "Google Cloud service account",
   prowler_workspace: "Prowler import workspace",
+  azure_connection: "Azure connection",
+  azure_workspace: "Azure connector workspace",
+  aws_account: "AWS account",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
 };
 
-const connectorIds: readonly ProbeId[] = ["github_app", "github_workspace", "google_client", "google_workspace", "aws_account", "prowler_workspace"];
+const connectorIds: readonly ProbeId[] = [
+  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account", "prowler_workspace",
+];
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "Sign-in", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
@@ -151,7 +157,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
-          <HStack><Link href="/?view=github" hasUnderline>Open the GitHub connection</Link></HStack>
+          <HStack><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></HStack>
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (

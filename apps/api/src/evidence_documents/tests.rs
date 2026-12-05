@@ -21,7 +21,7 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -137,7 +137,10 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
@@ -568,7 +571,10 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {
@@ -612,12 +618,13 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     assert_eq!(body["error"], "document_access_denied");
     assert_eq!(denied_events(&pool, &workspace).await, 2);
 
-    // Routes that name a document report an unknown one as missing, never as a server fault.
+    // Routes that name a document refuse the role the same way for an unknown one, never with a
+    // server fault, and record each attempt.
     let (status, _) = json_of(get(&app, &format!("{DOCUMENTS}/1"), Some(&participant)).await).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let download = format!("{DOCUMENTS}/1/versions/1/download");
     let (status, _) = json_of(get(&app, &download, Some(&participant)).await).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = upload(
         &app,
         &new_version(&workspace, "1", "refused-version", &digest(&bytes)),
@@ -626,8 +633,8 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
         bytes,
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(denied_events(&pool, &workspace).await, 2);
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(denied_events(&pool, &workspace).await, 5);
 
     // Without private storage an operator can still list documents, and is told nothing can be
     // stored: the page carries no upload limits.
@@ -645,7 +652,10 @@ async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

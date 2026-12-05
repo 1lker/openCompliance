@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
-  mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
+  memberRow, mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements, reviewerRecord,
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseAuditType } from "./support/engagementAssurance";
+import { viewPaths } from "../src/routes/paths";
 
 /** The fill of a button, which tells a primary action from a destructive one without reading its label. */
 const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -30,6 +32,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await expectAccessible(page);
 
   await drawer.getByLabel("Engagement title").fill("FY2027 SOC 2 Type I");
+  await chooseAuditType(page);
   await drawer.getByLabel("Audit period start").fill("2026-11-01");
   await drawer.getByLabel("Audit period end").fill("2026-12-01");
   await drawer.getByLabel("Access starts").fill("2027-01-04");
@@ -128,6 +131,57 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await expectAccessible(page);
 });
 
+test("a reviewer with no display name reads Name not set in the team, its menu, the remove dialog and both pickers, never as the ID", async ({ page }) => {
+  const world = northwindWorld();
+  const unnamed = "rev-7c21a9";
+  const unassigned = "rev-5e10b2";
+  world.reviewers["eng-1"]!.push({ ...reviewerRecord(unnamed, ""), displayName: null, signedIn: false });
+  await mockOperatorWorld(page, world);
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      members: [
+        memberRow(operator.memberId, "Ilker Yoru", "ilker@northwind.example", "operator"),
+        memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),
+        { ...memberRow(unnamed, "", "", "reviewer"), displayName: null, contactEmail: null },
+        { ...memberRow(unassigned, "", "", "reviewer"), displayName: null, contactEmail: null },
+      ],
+    },
+  }));
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const detail = page.locator("#engagement-detail");
+  const row = detail.getByRole("listitem").filter({ hasText: unnamed });
+  await expect(row).toContainText("Name not set");
+  // The ID tells two nameless reviewers apart as plain text, never as a chip with a copy button.
+  await expect(row.getByRole("button", { name: /Copy/ })).toHaveCount(0);
+  await detail.getByRole("button", { name: `Actions for Name not set (${unnamed})`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove reviewer" }).click();
+  const remove = page.getByRole("alertdialog", { name: `Remove Name not set (${unnamed}) from FY2026 SOC 2 Type II?`, exact: true });
+  await expect(remove).toBeVisible();
+  await remove.getByRole("button", { name: "Cancel" }).click();
+  await expect(remove).toHaveCount(0);
+
+  await detail.getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  await invite.getByRole("combobox", { name: /^Reviewer/ }).click();
+  const option = page.getByRole("option").filter({ hasText: unassigned });
+  await expect(option).toContainText("Name not set");
+  await expect(page.getByRole("option", { name: unassigned, exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+  await option.click();
+  await invite.getByRole("button", { name: "Invite reviewer" }).click();
+  await expect(invite).toHaveCount(0);
+  await expect(page.getByText(`Name not set (${unassigned}) is on the audit team.`)).toBeVisible();
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "Create engagement" }).click();
+  const create = page.getByRole("dialog", { name: "Create audit engagement" });
+  await create.getByRole("combobox", { name: /Lead reviewer/ }).click();
+  const lead = page.getByRole("option").filter({ hasText: unassigned });
+  await expect(lead).toContainText("Name not set");
+  await expect(page.getByRole("option", { name: unassigned, exact: true })).toHaveCount(0);
+});
+
 test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", async ({ page }) => {
   await mockReviewerWorld(page, reviewerEngagements(1));
   await page.goto("/?view=engagements");
@@ -182,11 +236,11 @@ for (const { start, view, lands } of [
   { start: "/", view: "engagements", lands: "the start page" },
   { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
   { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
-]) {
+] as const) {
   test(`a reviewer who signs in with a code at ${lands} reads the session once, never loads Overview and ends on ${view}`, async ({ page }) => {
     const reads = await signInWithCode(page, start);
 
-    await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+    await expect(page).toHaveURL(new RegExp(`${viewPaths[view]}(\\?|$)`));
     if (view === "engagements") {
       await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
       await expect(page.getByText("No checks yet")).toHaveCount(0);
@@ -196,10 +250,11 @@ for (const { start, view, lands } of [
   });
 }
 
-test("activity names the engagement, the reviewer and the recorded reason", async ({ page }) => {
+test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   const event = {
-    memberId: operator.memberId, checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
+    memberId: operator.memberId, member: { id: operator.memberId, displayName: "Ilker Yoru", active: true },
+    checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
     controlId: null, controlRevision: null, auditEngagementTitle: "FY2026 SOC 2 Type II",
   };
   await page.route("**/api/workspace/activity", (route) => route.fulfill({
@@ -207,16 +262,29 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
       access: operator, nextBefore: null,
       events: [
         {
+          ...event, id: "44", kind: "audit_engagement_assurance_set", recordedAt: "2026-12-04T11:00:00Z", auditItemId: "9",
+          accessChangeReason: "The client added the ledger to the audit scope.",
+        },
+        {
           ...event, id: "43", kind: "audit_access_extended", recordedAt: "2026-12-04T10:00:00Z", auditItemId: "7",
           accessChangeReason: "Fieldwork moved by two weeks at the auditor's request.", accessEndsOn: "2027-04-30",
         },
         {
           ...event, id: "42", kind: "audit_reviewer_invited", recordedAt: "2026-12-04T09:00:00Z", auditItemId: "mina-kaya",
-          reviewerDisplayName: "Mina Kaya",
+          reviewer: { id: "mina-kaya", displayName: "Mina Kaya" },
         },
         {
           ...event, id: "41", kind: "audit_reviewer_removed", recordedAt: "2026-12-04T08:00:00Z", auditItemId: "long-name",
-          auditEngagementTitle: `FY2026-${"SOC2".repeat(30)}`, reviewerDisplayName: `Reviewer${"Name".repeat(30)}`,
+          auditEngagementTitle: `FY2026-${"SOC2".repeat(30)}`,
+          reviewer: { id: "long-name", displayName: `Reviewer${"Name".repeat(30)}` },
+        },
+        {
+          ...event, id: "40", kind: "audit_reviewer_invited", recordedAt: "2026-12-04T07:00:00Z", auditItemId: "rev-7c21a9",
+          reviewer: { id: "rev-7c21a9", displayName: "" },
+        },
+        {
+          ...event, id: "39", kind: "audit_reviewer_removed", recordedAt: "2026-12-04T06:00:00Z", auditItemId: "rev-5e10b2",
+          reviewer: null,
         },
       ],
     },
@@ -228,13 +296,27 @@ test("activity names the engagement, the reviewer and the recorded reason", asyn
   await expect(extended).toContainText("Audit engagement: FY2026 SOC 2 Type II");
   await expect(extended).toContainText("Access until 30 Apr 2027");
   await expect(extended).toContainText("Reason: Fieldwork moved by two weeks at the auditor's request.");
+  const changed = events.getByRole("listitem").filter({ hasText: "Audit type and scope stated" });
+  await expect(changed).toContainText("Audit engagement: FY2026 SOC 2 Type II");
+  await expect(changed).toContainText("Reason: The client added the ledger to the audit scope.");
   const invited = events.getByRole("listitem").filter({ hasText: "Reviewer invited to an audit engagement" });
-  await expect(invited).toContainText("Reviewer: Mina Kaya");
+  await expect(invited.filter({ hasText: "Mina Kaya" })).toContainText("Reviewer");
+  await expect(invited.filter({ hasText: "Mina Kaya" })).not.toContainText("mina-kaya");
   await expect(events).not.toContainText("Audit item");
   await expect(events).not.toContainText("eng-1");
+  // A reviewer with no display name reads "Name not set" with the ID as plain text, never as a copyable chip;
+  // a reviewer the response names no person for reads "Unknown member" and never the ID.
+  const unnamed = invited.filter({ hasText: "Name not set" });
+  await expect(unnamed).toContainText("rev-7c21a9");
+  await expect(unnamed.getByRole("button")).toHaveCount(0);
+  const unknown = events.getByRole("listitem").filter({ hasText: "Reviewer removed from an audit engagement" })
+    .filter({ hasText: "Unknown member" });
+  await expect(unknown).toHaveCount(1);
+  await expect(unknown).not.toContainText("rev-5e10b2");
+  await expect(events.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
   // A long unbroken title or name wraps inside the line instead of running past it.
   const listRight = await events.evaluate((list) => list.getBoundingClientRect().right);
-  for (const text of [/^Audit engagement: FY2026-SOC2/, /^Reviewer: ReviewerName/]) {
+  for (const text of [/^Audit engagement: FY2026-SOC2/, /^ReviewerNameName/]) {
     const right = await events.getByText(text).evaluate((line) => line.getBoundingClientRect().right);
     expect(right).toBeLessThanOrEqual(listRight);
   }

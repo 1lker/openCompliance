@@ -130,7 +130,7 @@ async fn a_pending_exception_whose_evidence_moved_can_no_longer_be_decided_and_i
     let steady = f
         .google_run("C04contoso", now - Duration::hours(1), &[false], None)
         .await;
-    access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&steady))
+    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&steady))
         .await
         .unwrap();
     let decidable = f.exception(&steady, &operator, &reviewer, None, 0).await;
@@ -226,7 +226,7 @@ async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
         .login(&w, "reviewer", Role::Reviewer, Some(&runs[0]))
         .await;
     for run in runs.iter().skip(1).chain([&current]) {
-        access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(run))
+        crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(run))
             .await
             .unwrap();
     }
@@ -298,9 +298,15 @@ async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
         .login(&w, "scoped-reviewer", Role::Reviewer, Some(&current))
         .await;
     for run in [&runs[3], &runs[4]] {
-        access::issue_code(&f.pool, &w, "scoped-reviewer", Role::Reviewer, Some(run))
-            .await
-            .unwrap();
+        crate::members::codes::issue_code(
+            &f.pool,
+            &w,
+            "scoped-reviewer",
+            Role::Reviewer,
+            Some(run),
+        )
+        .await
+        .unwrap();
     }
     let (status, page) = f
         .call(
@@ -314,12 +320,19 @@ async fn earlier_exceptions_page_by_cursor_with_no_repeats_and_no_gaps() {
     assert!(page["nextBefore"].is_null());
 
     let route = format!("/api/checks/{current}/exceptions/earlier");
-    for outsider in [&tester, &participant, &foreign_operator] {
+    for (outsider, expected) in [
+        (&tester, (StatusCode::FORBIDDEN, Some("role_not_allowed"))),
+        (
+            &participant,
+            (StatusCode::FORBIDDEN, Some("role_not_allowed")),
+        ),
+        (
+            &foreign_operator,
+            (StatusCode::NOT_FOUND, Some("not_found")),
+        ),
+    ] {
         let (status, refused) = f.call(&route, outsider, None).await;
-        assert_eq!(
-            (status, refused["error"].as_str()),
-            (StatusCode::NOT_FOUND, Some("not_found"))
-        );
+        assert_eq!((status, refused["error"].as_str()), expected);
     }
     let (status, _) = f.call(&route, "", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -353,7 +366,7 @@ async fn evidence_that_cannot_be_read_on_one_check_leaves_every_list_working_and
     let reviewer = f
         .login(&w, "reviewer", Role::Reviewer, Some(&readable))
         .await;
-    access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&unreadable))
+    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&unreadable))
         .await
         .unwrap();
     let risk: i64 = sqlx::query_scalar(

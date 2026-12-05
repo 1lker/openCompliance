@@ -118,7 +118,10 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -195,7 +198,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "owner")
+        .await
+        .unwrap();
 
     let mut fixtures: Vec<_> = (1..=31)
         .map(|n| (format!("fixture-{n:02}"), 90_000 + n.min(30), 2, None))
@@ -324,11 +329,9 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     assert_eq!(other["exceptions"].as_array().unwrap().len(), 1);
     assert_eq!(other["access"]["workspaceId"], other_workspace);
     assert!(!other.to_string().contains(&check_digest));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for unauthorized in [&reviewer, &tester, &participant] {
-        assert_eq!(
-            call(&app, READINESS, unauthorized, None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-        );
+        assert_eq!(call(&app, READINESS, unauthorized, None).await, wrong_role);
     }
     assert_eq!(
         result(send(&app, READINESS, None, ORIGIN, None).await).await,

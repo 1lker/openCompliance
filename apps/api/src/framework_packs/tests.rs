@@ -34,7 +34,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -121,10 +124,11 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             call(&app, path, None, body.clone()).await.0,
             StatusCode::UNAUTHORIZED
         );
+        let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
         for cookie in [&reviewer, &tester, &participant] {
             assert_eq!(
                 call(&app, path, Some(cookie), body.clone()).await,
-                hidden,
+                wrong_role,
                 "{path}"
             );
         }
@@ -157,7 +161,9 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|pack| pack["origin"] == "shipped" && pack["active"] == false)
+            .all(|pack| pack["origin"] == "shipped"
+                && pack["active"] == false
+                && pack["mappedRequirementCount"] == 0)
     );
     assert_eq!(
         call(&app, &format!("{ISO}/requirements"), Some(&operator), None)
@@ -285,6 +291,46 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     );
     assert_eq!(view["counts"], json!({"noControl":99,"mapped":1}));
     assert_eq!(view["unmappedCitations"], json!([]));
+    // The list a Frameworks page shows carries the gap view's `mapped` as the pack's coverage count, and
+    // a second control on the same requirement does not count it twice.
+    let (status, second) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control-2",
+            "title":"Access removal","objective":"Remove access when people leave.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let (status, _) = call(
+        &app,
+        &format!("{ISO}/mappings"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-2",
+            "requirementIdentifier":"A.5.15","controlId":second["control"]["id"]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, list) = call(&app, PACKS, Some(&operator), None).await;
+    for pack in list["packs"].as_array().unwrap() {
+        let expected = if pack["framework"] == "iso-iec-27001" {
+            view["counts"]["mapped"].clone()
+        } else {
+            json!(0)
+        };
+        assert_eq!(pack["mappedRequirementCount"], expected, "{pack}");
+    }
+    assert_eq!(
+        call(&app, &format!("{ISO}/requirements"), Some(&operator), None)
+            .await
+            .1["counts"]["mapped"],
+        1
+    );
     assert!(
         view["requirements"]
             .as_array()

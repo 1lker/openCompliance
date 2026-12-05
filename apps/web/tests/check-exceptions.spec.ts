@@ -17,14 +17,17 @@ const check: Check = {
 };
 const digest = `sha256:${"a".repeat(64)}`;
 const nextDigest = `sha256:${"b".repeat(64)}`;
+const ownerName = "Mara Quinn";
 const proposal: CheckException = {
-  id: "12", ownerMemberId: "exception-owner", reason: "Keep the tested mitigation in place.",
-  proposedByMemberId: operator.memberId, proposedAt: "2026-12-03T13:12:13Z",
+  id: "12", ownerMemberId: "exception-owner", owner: { id: "exception-owner", displayName: ownerName, active: true },
+  reason: "Keep the tested mitigation in place.",
+  proposedByMemberId: operator.memberId, proposedBy: { id: operator.memberId, displayName: "Priya Shah", active: true },
+  proposedAt: "2026-12-03T13:12:13Z",
   expiresAt: "2037-12-04T13:15:00Z", state: "pending", decision: null,
 };
 const approval = { decision: "approved", reason: "Temporary mitigation reviewed.",
-  decidedByMemberId: reviewer.memberId, decidedAt: "2026-12-03T13:15:00Z" } as const;
-const route = "/?view=evidence&check=check-42";
+  decidedByMemberId: reviewer.memberId, decidedBy: { id: reviewer.memberId, displayName: "Daniel Okafor" }, decidedAt: "2026-12-03T13:15:00Z" } as const;
+const route = "/evidence?check=check-42";
 const readPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const decisionPath = "**/api/checks/check-42/exceptions/12/decision";
 const controlsPath = /\/api\/controls(?:\?|$)/;
@@ -40,7 +43,6 @@ const historical = { ...compensating, revision: 1, title: "Original release revi
   scope: `Legacy production scope.\n${"a".repeat(320)}`, revisedAt: check.checkedAt };
 const pinnedControl = { controlId: historical.id, controlRevision: historical.revision, controlTitle: historical.title };
 
-const ownerName = "Mara Quinn";
 const acceptedRisk = {
   id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
   ownerMemberId: "risk-owner", ownerActive: true, scopeEntries: [], likelihood: null, impact: null, treatment: null,
@@ -133,8 +135,10 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   const section = governance(page);
   await expect(notifications(page).getByText("Exception proposal recorded.")).toBeVisible();
   await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first()).toBeVisible();
-  await expect(section).toContainText(proposal.ownerMemberId);
-  await expect(section).toContainText(proposal.proposedByMemberId);
+  await expect(section).toContainText(ownerName);
+  await expect(section).toContainText("Priya Shah");
+  await expect(section).not.toContainText(proposal.ownerMemberId);
+  await expect(section).not.toContainText(proposal.proposedByMemberId);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
   await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toHaveCount(0);
   await expect(currentResult(page)).toBeVisible();
@@ -219,8 +223,9 @@ test("a reviewer decides independently while Failed and the legacy disposition r
   const section = governance(page);
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
   await expect(section).toContainText(approval.reason);
-  await expect(section).toContainText(reviewer.memberId);
-  await expect(section).toContainText(proposal.ownerMemberId);
+  await expect(section).toContainText("Daniel Okafor");
+  await expect(section).not.toContainText(reviewer.memberId);
+  await expect(section).toContainText(ownerName);
   await expect(section).toContainText(historical.title);
   await expect(section).toContainText("Control revision 1");
   await expect(section.getByRole("button", { name: "Choose compensating control" })).toHaveCount(0);
@@ -652,7 +657,8 @@ test("shows check exception activity alongside the original recorded review even
   const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
   await expect(approved).toContainText(`Check: ${check.title}`);
   await expect(approved).not.toContainText(check.id);
-  await expect(approved).toContainText(reviewer.memberId);
+  await expect(approved).toContainText("Unknown member");
+  await expect(approved).not.toContainText(reviewer.memberId);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
   await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText(`Check: ${check.title}`);

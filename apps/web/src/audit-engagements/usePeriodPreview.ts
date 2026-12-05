@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError } from "../api";
 import { isAuthError, isValidIsoDate, periodKey } from "./helpers";
+import { useAsOfDate } from "./assurance";
 import { previewPeriod } from "./periodTransport";
 import type { PeriodRecord, RecordPeriod } from "./types";
 
@@ -11,7 +12,8 @@ type Answers = { period: string; byKey: ReadonlyMap<string, RecordPeriod> };
 
 /**
  * Period answers from the server for the given records. Answers are kept per period, and only
- * records without an answer are requested.
+ * records without an answer are requested. Inside a point-in-time engagement the server judges
+ * records up to and including its as-of date.
  */
 export function usePeriodPreview({
   periodFrom,
@@ -24,8 +26,10 @@ export function usePeriodPreview({
   records: readonly PeriodRecord[];
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const period = `${periodFrom}/${periodUntil}`;
-  const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
+  const asOfOn = useAsOfDate();
+  const period = asOfOn ? `as-of/${asOfOn}` : `${periodFrom}/${periodUntil}`;
+  const periodValid = asOfOn !== undefined
+    || (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil);
   const [answers, setAnswers] = useState<Answers>({ period, byKey: new Map() });
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -48,7 +52,8 @@ export function usePeriodPreview({
         for (let start = 0; start < missing.length; start += PREVIEW_BATCH_SIZE) {
           const batch = missing.slice(start, start + PREVIEW_BATCH_SIZE);
           const results = await previewPeriod(
-            { periodFrom, periodUntil, records: batch }, controller.signal,
+            asOfOn ? { asOfOn, records: batch } : { periodFrom, periodUntil, records: batch },
+            controller.signal,
           );
           batch.forEach((record, index) => {
             const result = results[index];

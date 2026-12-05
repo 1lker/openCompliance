@@ -81,7 +81,7 @@
   },
   "src/controls/PinnedEvidenceReceiptReader.tsx": {
     "no-restricted-syntax": {
-      "count": 18
+      "count": 16
     }
   },
   "src/evidence/FocusedCheckException.tsx": {

@@ -6,8 +6,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { coverageHref } from "../connector-coverage/display";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { PROVIDER_LABELS, PROVIDER_SETUP, testHref, versionLabel } from "../test-catalog/display";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -34,7 +36,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
   const entry = catalog.data ? entryOf(catalog.data.value.entries, rule) : undefined;
   const loading = catalog.status === "loading" && !catalog.data;
   const notConnected = entry?.connectorHealth === "not_configured";
-  const setup = entry ? PROVIDER_SETUP[entry.provider] : undefined;
+  const setup = entry ? providerDisplay[entry.provider].setup : undefined;
 
   return (
     <VStack as="section" aria-labelledby="control-automated-rule-heading" gap={2}>
@@ -54,9 +56,12 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
           )}
         </MetadataListItem>
         <MetadataListItem label="Source">
-          <Text as="span" color={entry ? undefined : "secondary"}>
-            {loading ? "Loading" : entry ? PROVIDER_LABELS[entry.provider] : NOT_AVAILABLE}
-          </Text>
+          <VStack gap={1}>
+            <Text as="span" color={entry ? undefined : "secondary"}>
+              {loading ? "Loading" : entry ? providerDisplay[entry.provider].label : NOT_AVAILABLE}
+            </Text>
+            {entry && <Link href={coverageHref(entry.provider)} hasUnderline>What {providerDisplay[entry.provider].label} would test</Link>}
+          </VStack>
         </MetadataListItem>
         <MetadataListItem label="Connection">
           {loading ? <Text as="span" color="secondary">Loading</Text>

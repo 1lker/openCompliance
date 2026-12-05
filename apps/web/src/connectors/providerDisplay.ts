@@ -1,0 +1,56 @@
+import { workspaceHref } from "../routes/paths";
+import type { ConnectorProvider } from "./transport";
+
+type ProviderDisplay = {
+  /** The provider's name, as operators say it. */
+  label: string;
+  /** What the provider's selected resources are. */
+  resources: string;
+  /**
+   * Where an operator connects it: its screen in the app, and its section of the setup guide as GitHub
+   * anchors the heading (null while the guide has no section for it, so the link opens the guide's top).
+   */
+  setup: { href: string; label: string; guideAnchor: string | null };
+};
+
+/**
+ * Everything a screen shows about a provider. Typed over the contract's provider list, so a provider
+ * added to the API without an entry here fails the type check in this one place.
+ */
+export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
+  github: {
+    label: "GitHub",
+    resources: "Repositories",
+    setup: { href: workspaceHref("github"), label: "Open GitHub connection", guideAnchor: "github-app-setup" },
+  },
+  google_workspace: {
+    label: "Google Workspace",
+    resources: "Customer and users",
+    setup: { href: workspaceHref("google-workspace"), label: "Open Google Workspace", guideAnchor: "google-workspace-setup" },
+  },
+  google_cloud: {
+    label: "Google Cloud",
+    resources: "Projects",
+    setup: { href: workspaceHref("google-cloud"), label: "Open Google Cloud", guideAnchor: "google-cloud-setup" },
+  },
+  slack: {
+    label: "Slack",
+    resources: "Workspace",
+    setup: { href: workspaceHref("slack"), label: "Open Slack", guideAnchor: "slack-setup" },
+  },
+  email_domain: {
+    label: "Email domains",
+    resources: "Domains",
+    setup: { href: workspaceHref("email-domains"), label: "Open Email domains", guideAnchor: "email-domain-setup" },
+  },
+  azure: {
+    label: "Azure",
+    resources: "Subscriptions",
+    setup: { href: workspaceHref("azure"), label: "Open Azure connection", guideAnchor: "azure-setup" },
+  },
+  aws: {
+    label: "AWS",
+    resources: "Account and Regions",
+    setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
+  },
+};

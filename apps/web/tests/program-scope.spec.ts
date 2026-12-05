@@ -64,7 +64,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       writes.push(body);
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ status: 200, json: { access: operator, entry: {
-        ...environment, id: "24", kind: body.kind, name: body.name,
+        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
         description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
       } } });
     }
@@ -79,7 +79,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/?view=program-scope");
+  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/program-scope");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();
@@ -92,7 +92,8 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await form.getByRole("textbox", { name: /^Name/ }).fill(" Billing service ");
   await form.getByRole("textbox", { name: /^Description/ }).fill(" Processes invoices. ");
   await form.getByRole("button", { name: "Save scope entry" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  // The date field keeps an empty live region of its own; the failure is the alert with text.
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await form.getByRole("textbox", { name: /^Name/ }).fill("Billing service");
   await form.getByRole("button", { name: "Save scope entry" }).click();
   await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
@@ -101,14 +102,14 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   if (compact) await page.getByRole("button", { name: "Back to program scope" }).click();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
-    kind: "system", name: "Billing service", description: "Processes invoices.",
+    kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
   });
   expect(writes[1]).toEqual(writes[0]);
   const rows = page.getByRole("table", { name: "Scope entries", exact: true });
   const created = rows.getByRole("row").filter({ hasText: "Billing service" });
   await expect(created).toContainText("Active");
-  await expect(created.locator(`time[datetime="${environment.inScopeFrom}"]`)).toBeVisible();
+  await expect(created.locator(`time[datetime="${writes[0]!.inScopeFrom}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
   await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
   await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
@@ -117,6 +118,46 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("adding an entry states its first day in scope: today unless an earlier day is chosen", async ({ page }) => {
+  await mockSession(page);
+  const writes: Create[] = [];
+  await page.route(scopePath, (route) => {
+    if (route.request().method() !== "POST") {
+      return route.fulfill({ json: { access: operator, entries: [environment], nextBefore: null } });
+    }
+    const body: Create = route.request().postDataJSON();
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { access: operator, entry: {
+      ...environment, id: String(30 + writes.length), kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+      description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
+    } } });
+  });
+  await page.goto("/?view=program-scope");
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function add(name: string, inScopeFrom?: string) {
+    await page.getByRole("button", { name: "Add scope entry" }).click();
+    const form = page.getByRole("dialog", { name: "Add scope entry", exact: true });
+    await form.getByRole("combobox", { name: /^Scope type/ }).click();
+    await page.getByRole("option", { name: "System", exact: true }).click();
+    await form.getByRole("textbox", { name: /^Name/ }).fill(name);
+    await form.getByRole("textbox", { name: /^Description/ }).fill("Processes invoices.");
+    if (inScopeFrom) await form.getByLabel("In scope from").fill(inScopeFrom);
+    await form.getByRole("button", { name: "Save scope entry" }).click();
+    await expect(form).toBeHidden();
+    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Back to program scope" }).click();
+  }
+
+  await add("Billing service");
+  await add("Ledger", "2025-06-01");
+  expect(writes.map(({ name, inScopeFrom }) => ({ name, inScopeFrom }))).toEqual([
+    { name: "Billing service", inScopeFrom: today },
+    { name: "Ledger", inScopeFrom: "2025-06-01" },
+  ]);
+  const rows = page.getByRole("table", { name: "Scope entries", exact: true });
+  await expect(rows.getByRole("row").filter({ hasText: "Ledger" }).locator('time[datetime="2025-06-01"]')).toBeVisible();
 });
 
 test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", async ({ page }) => {
@@ -287,7 +328,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by prior-operator");
+  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by Unknown member");
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(page, form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
@@ -334,7 +375,8 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(page.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
   await expect(page.getByText("08:11:35.777237")).toHaveCount(0);
   await expect(page.locator("#scope-entry-detail code")).toHaveCount(0);
-  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by prior-operator on 1 Jan 2026");
+  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by Unknown member on 1 Jan 2026");
+  await expect(page.locator("#scope-entry-detail")).not.toContainText("prior-operator");
   await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
   await page.getByRole("button", { name: `More actions for ${environment.name}` }).click();
@@ -395,7 +437,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
-  await expect(page).toHaveURL(/[?&]view=program-scope$/);
+  await expect(page).toHaveURL(/\/program-scope$/);
   const table = page.getByRole("table", { name: "Scope entries" });
   const row = table.getByRole("button", { name: system.name });
   await row.click();
@@ -407,7 +449,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   if (await back.isVisible()) {
     await expect(heading).toBeFocused();
     await back.click();
-    await expect(page).toHaveURL(/[?&]view=program-scope$/);
+    await expect(page).toHaveURL(/\/program-scope$/);
     await expect(row).toBeFocused();
   } else {
     await expect(row).toHaveAttribute("aria-current", "true");

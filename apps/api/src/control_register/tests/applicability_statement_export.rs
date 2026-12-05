@@ -39,7 +39,10 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -131,15 +134,15 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
             Some(reviewer.as_str()),
             ORIGIN,
             &binding,
-            StatusCode::NOT_FOUND,
-            "not_found",
+            StatusCode::FORBIDDEN,
+            "role_not_allowed",
         ),
         (
             Some(tester.as_str()),
             ORIGIN,
             &binding,
-            StatusCode::NOT_FOUND,
-            "not_found",
+            StatusCode::FORBIDDEN,
+            "role_not_allowed",
         ),
         (
             Some(foreign.as_str()),

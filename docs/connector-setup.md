@@ -187,12 +187,17 @@ The root user tests read the IAM credential report. IAM builds it on request and
 
 ## Google Workspace setup
 
-The on-demand Google Workspace connector collects Directory 2-Step Verification evidence for the configured roster. Configure the client and server-side secret using the on-demand consent settings below.
+The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
 1. Select an organization-owned Google Cloud project and enable the Admin SDK API.
-2. Configure the OAuth audience and request `https://www.googleapis.com/auth/admin.directory.user.readonly`. Have the consenting administrator confirm access to the selected Directory accounts.
+2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
+   - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each roster account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended` and `archived` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs.
+   - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` reads roles and role assignments, which name super admins and delegated administrators.
+   - `https://www.googleapis.com/auth/admin.directory.group.member.readonly` reads the members of groups that hold an administrator role.
+   The consenting account must be a super admin. The Admin SDK Directory API needs no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account.
 3. Create a **Web application** OAuth client. Register the exact public HTTPS origin followed by `/api/connectors/google-workspace/callback` as an authorized redirect URI.
-4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID, comma-separated immutable user IDs, and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
+4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
+5. For scheduled collection, set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (see the README's handoff signing section; the same server secret is used). Without it the screen says up front that scheduled collection is not set up, and each collection needs an operator to approve access in Google.
 
 ```sh
 export OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE=/secure/open-compliance/google-client-secret
@@ -200,19 +205,47 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
   -f compose.google-workspace.yaml run --rm --no-deps app check-deployment
 ```
 
-Use the same project and overlay files when starting the deployment. Add any database or CA overrides used by that installation. With a current database and valid shared sign-in settings, preflight reports `googleWorkspace: configured`. A live acceptance run also requires completing operator consent and verifying the resulting receipt against the selected test accounts. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project) · [Create access credentials](https://developers.google.com/workspace/guides/create-credentials) · [Directory API scopes](https://developers.google.com/workspace/admin/directory/reference/rest/v1/users/get)
+Use the same project and overlay files when starting the deployment. Add any database or CA overrides used by that installation. With a current database and valid shared sign-in settings, preflight reports `googleWorkspace: configured`. A live acceptance run also requires completing operator consent against a test tenant and verifying the resulting check. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project) · [Create access credentials](https://developers.google.com/workspace/guides/create-credentials) · [Directory API scopes](https://developers.google.com/workspace/admin/directory/v1/guides/authorizing) · [Directory API limits](https://developers.google.com/workspace/admin/directory/v1/limits)
 
-### On-demand Directory consent
+### Consent and the encrypted refresh token
 
-Configure shared OIDC sign-in, then register the installation's exact public origin followed by `/api/connectors/google-workspace/callback` as the Google client redirect. Set `OPEN_COMPLIANCE_GOOGLE_WORKSPACE`, `OPEN_COMPLIANCE_GOOGLE_CUSTOMER`, `OPEN_COMPLIANCE_GOOGLE_USER_IDS` (comma-separated immutable Directory IDs), and `OPEN_COMPLIANCE_GOOGLE_CLIENT_ID`. Mount the client secret read-only and point `OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE` to its container path.
+Configure shared OIDC sign-in, then register the installation's exact public origin followed by `/api/connectors/google-workspace/callback` as the Google client redirect. Set `OPEN_COMPLIANCE_GOOGLE_WORKSPACE`, `OPEN_COMPLIANCE_GOOGLE_CUSTOMER` and `OPEN_COMPLIANCE_GOOGLE_CLIENT_ID`. Mount the client secret read-only and point `OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE` to its container path.
 
-A signed-in workspace operator posts to `/api/connectors/google-workspace/start` from the application origin, then opens the returned authorization URL. After consent the operator confirms collection in the same browser. Each attempt expires after ten minutes. Starting again replaces the previous attempt for that session. The API consumes the verifier before contacting Google and rechecks operator access before saving observations. Read the most recent run using `GET /api/connectors/google-workspace/latest`. A successful read of the selected roster records complete coverage. A Directory failure records incomplete coverage and insufficient evidence. The result applies only to the selected accounts.
+A signed-in workspace operator starts a collection on the Google Workspace screen (`POST /api/connectors/google-workspace/start` from the application origin) and approves the read-only scopes in Google. After consent the operator confirms collection in the same browser. Each attempt expires after ten minutes. Starting again replaces the previous attempt for that session. The API consumes the verifier before contacting Google and rechecks operator access before saving anything.
 
-Each run is also recorded as an Evidence check through the shared connector contract, so it can be reviewed, linked to a control revision and selected for an audit engagement like a GitHub check. The collection and `latest` responses name it in `checkId`. The check records the requested accounts, collection time and source coverage separately from the outcome. Partial or unknown coverage never records a passing result. Delivering the same run twice keeps one check. The `latest` response also reports connection health. A revoked or degraded connection is recorded on its own and never changes a stored result. Runs saved before this upgrade keep their receipts and exports, and gain a check when the server starts.
+When the encryption secret is set, consent asks Google for offline access and Open Compliance keeps the refresh token Google returns. The token is sealed with AES-256-GCM under a key derived from the server secret with HKDF-SHA256 and the info string `open-compliance/google-refresh-token/v1`, with a fresh nonce for every seal and the workspace and connection bound in as associated data. Only the sealed bytes are stored in PostgreSQL; the token never appears in a response, log, Activity entry, export or backup listing. A later consent replaces the stored token. Back the secret up with the database: a token sealed under a lost or changed secret cannot be opened, and the next scheduled run treats it as revoked.
+
+`GET /api/connectors/google-workspace/status` returns, for operators only, whether scheduled collection is available, the stored grant (who consented, when, and the scopes Google granted, never the token), scopes the grant lacks, connection health, the schedule and the administrator roster. Activity records each consent and the collection it ran, each schedule change, roster decision and disconnect. Scheduled runs, like scheduled GitHub runs, are recorded as runs and checks, not as Activity under a person's name.
+
+### Scheduled collection
+
+An operator enables the schedule on the Google Workspace screen (`PUT /api/connectors/google-workspace/schedule` with `intervalHours` from 1 to 168). The same poll, lease and fence that run scheduled GitHub collection run it. Each due run refreshes an access token from the stored refresh token, reads role assignments and the roster accounts, and records the result through the shared check contract with the run time, the roster size and the coverage. Google quota errors (`429`, or `403` with a rate-limit reason) are retried with exponential backoff that honours `Retry-After`; a collection that still hits the limit records partial coverage with the `rate_limit` reason. Every list is read until Google returns no page token, including empty pages that still carry one.
+
+### Administrator roster
+
+Each collection reads every role assignment: super admins and delegated administrators, assigned directly or through a group (whose members are read with derived membership). The result is compared with the roster an operator confirmed, and every difference is listed on the screen:
+
+- **New administrator, not yet in roster**, with one of four causes the status names: it became an administrator after the roster was set up; it was excluded and now holds a role the exclusion did not cover (shown with the earlier exclusion and its reason); it was excluded or removed, stopped being an administrator and is one again; or, on an upgraded install, it was not in the list the upgrade started the roster from.
+- **Removed**: in the roster but no longer holds an administrator role.
+- **Unexpected**: already an administrator at the first complete read of an install with no seeded roster, but not in the roster.
+
+The roster never changes on its own. An operator accepts each difference or excludes the account from the checked population, with a reason (`POST /api/connectors/google-workspace/roster/{userId}`). An exclusion covers the roles the account held when it was decided: when the account gains another role, or drops out of the roles Google reports and comes back, it is a difference again. An operator returns an excluded account to the roster with the same request (`accept`) and a reason. Accepting a removed administrator keeps it as removed, with the reason. An exclusion request carries the roles the operator was shown; when Google reported other roles since, the server answers 409 and the drawer shows the current roles to review again. Every decision is kept with its reason, who decided and when; the review drawer lists the account's earlier decisions, and Activity names the account, the decision and its reason. Coverage is complete only when the list of differences is empty and every roster account was read; a missing scope or an unread account makes coverage partial, and partial coverage never passes.
+
+The check evaluates enrollment (`isEnrolledIn2Sv`) and enforcement (`isEnforcedIn2Sv`) as separate parts: an account that is enrolled but not enforced fails the enforcement part, and both counts are shown. Suspended and archived roster accounts cannot sign in; they are listed on their own and not evaluated.
+
+### Disconnect and revocation
+
+**Disconnect**, on the Google Workspace screen (`POST /api/connectors/google-workspace/disconnect`) or on the Connectors screen (`POST /api/connectors/inventory/google_workspace/disconnect`), revokes the stored token at Google's revocation endpoint, deletes the sealed token, stops the schedule, marks the connector disconnected and records Activity. Both screens do the same, and a disconnect takes the same lock on the connector as consent: a consent still waiting for Google's answer when a disconnect completes is refused and stores nothing, also after a reconnect. **Reconnect** on the Connectors screen lets an operator approve access again with a new consent. When Google does not confirm the revocation, the token is still deleted and the screen asks the administrator to remove Open Compliance from the Google account's third-party access. When Google refuses a stored token on its own (the administrator removed access, or an administrator role was taken away), the next scheduled run deletes the token, records connection health as revoked and records insufficient evidence; earlier runs and checks stay. The schedule stays on, so every later run also records insufficient evidence until an operator reconnects or turns the schedule off. The screen says so, and that any operator in the workspace can reconnect; turning the schedule on again needs stored access.
+
+### Upgrading from the selected list
+
+Earlier releases checked a list of up to 25 user IDs in `OPEN_COMPLIANCE_GOOGLE_USER_IDS`. On the first start after the upgrade, the server seeds the roster from that list once and records when it did; the screen shows the date. After that the variable is ignored and can be removed. Accounts the first collection finds beyond the seeded list appear as **New administrator, not yet in roster** until an operator accepts or excludes them. Seeding runs once: a later start with a different list changes nothing. Runs recorded under the selected list keep their receipts, exports and checks.
+
+Each run is also recorded as an Evidence check through the shared connector contract, so it can be reviewed, linked to a control revision and selected for an audit engagement like a GitHub check. The collection and `latest` responses name it in `checkId`. The check records the customer and roster accounts, collection time and source coverage separately from the outcome. Partial or unknown coverage never records a passing result. Delivering the same run twice keeps one check. The `latest` response also reports connection health. A revoked or degraded connection is recorded on its own and never changes a stored result. Runs saved before this upgrade keep their receipts and exports, and gain a check when the server starts.
 
 ### Replay an exported Directory run
 
-A signed-in workspace operator can download a specific run with a same-origin POST to `/api/connectors/google-workspace/runs/{id}/export`. Use the stored run ID from the collection response. The JSON download contains private customer and user IDs, the recording time, configured roster, observation flags, source coverage and recorded rule result. Keep it in private evidence storage. Deliver the response's `X-Content-SHA256` value through a trusted channel for the recipient.
+Runs of the administrator roster are exported from their check page as a connector record (see below). Runs recorded under the earlier selected list keep their own export: a signed-in workspace operator can download a specific run with a same-origin POST to `/api/connectors/google-workspace/runs/{id}/export`. Use the stored run ID from the collection response. The JSON download contains private customer and user IDs, the recording time, configured roster, observation flags, source coverage and recorded rule result. Keep it in private evidence storage. Deliver the response's `X-Content-SHA256` value through a trusted channel for the recipient.
 
 With the exported file and the pinned digest, replay the rule with networking disabled and a read-only mount.
 
@@ -228,6 +261,191 @@ The verifier checks the exact exported bytes, validates the selected scope, then
 
 Any check recorded through the connector contract can be downloaded with a same-origin POST of `{"workspaceId": "<workspace>"}` to `/api/checks/{id}/connector-record`. Operators and reviewers with a grant for the check can download it. The JSON contains the rule identity and version, target, collection run, source coverage, outcome and observations, with an `X-Content-SHA256` integrity pin. Replay it offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`. The verifier confirms that the check ID addresses exactly this record, that the rule version is known, and that partial or unknown coverage does not report a passing outcome.
 
+## Google Cloud setup
+
+The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
+
+Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Like GitHub and Google Workspace, Google Cloud holds provider credentials, so the server refuses its settings without shared sign-in and in public demo mode, and **Setup check** names the reason.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_GCP_WORKSPACE` | The workspace that receives the results |
+| `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
+| `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
+| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials impersonate (preferred) |
+| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation: a service account key file on the server, for hosts without Application Default Credentials |
+| `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
+
+Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. The schedule is not a setting: an operator sets it on the Google Cloud screen.
+
+### Access the tests need
+
+The service account gets one role, **Security Reviewer** (`roles/iam.securityReviewer`), on each project or on the organization. It holds every read the shipped tests use: `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list` and `cloudsql.instances.list`, plus `resourcemanager.projects.list` and `resourcemanager.folders.list` for the organization walk, and `resourcemanager.organizations.getIamPolicy` and `resourcemanager.folders.getIamPolicy` to read the basic roles a project inherits. With a list of projects the inherited roles are not read, and the basic-roles result says so. No basic role, no custom role and no write role. The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM and Cloud SQL Admin accept only `cloud-platform`, so their reads use it, and the role keeps them read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+
+### Set up with the script
+
+`deploy/gcp/setup-read-only.sh` does every step below and prints the settings to add. Run it as someone who may change IAM on the projects or the organization. It is safe to run again.
+
+```sh
+deploy/gcp/setup-read-only.sh --projects my-project --operator you@example.com \
+  --workspace my-workspace
+# or, for an organization:
+deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
+  --operator you@example.com --workspace my-workspace
+```
+
+With `--organization`, the script enables the Storage and Cloud SQL Admin APIs only in the host project. In every other project where they are off, the bucket and Cloud SQL tests show insufficient evidence until you enable them there:
+
+```sh
+gcloud services enable storage.googleapis.com sqladmin.googleapis.com --project OTHER_PROJECT
+```
+
+### The same steps with gcloud
+
+```sh
+HOST=my-project                       # where the service account lives
+SA=open-compliance-reader@$HOST.iam.gserviceaccount.com
+gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
+  cloudresourcemanager.googleapis.com storage.googleapis.com sqladmin.googleapis.com --project "$HOST"
+gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
+  --display-name "Open Compliance read-only"
+# For each project (or once with: gcloud organizations add-iam-policy-binding ORG_ID ...):
+gcloud projects add-iam-policy-binding my-project \
+  --member "serviceAccount:$SA" --role roles/iam.securityReviewer --condition None
+gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
+  --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
+```
+
+The script and these steps leave the Compute Engine API as it is: enabling it creates the default network in a project that has none. Where it is off, the network and firewall tests show insufficient evidence for that project.
+
+### Connect the server
+
+On the host that runs Open Compliance, sign in once as the operator the script named, and make that project the quota project for the token calls:
+
+```sh
+gcloud auth application-default login
+gcloud auth application-default set-quota-project my-project
+```
+
+This writes `~/.config/gcloud/application_default_credentials.json`. The server reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, otherwise the metadata server of a Google Cloud runtime. With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
+
+```sh
+export OPEN_COMPLIANCE_GCP_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
+docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yaml up -d
+```
+
+`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys.
+
+### Check it works
+
+Start from an installation with shared OIDC sign-in configured and the settings above in place.
+
+1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles test reads those policies.
+3. Choose **Run now**. It reads every project once.
+4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
+5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.
+
+## Slack setup
+
+The Slack connector reads the member list of one Slack workspace through a read-only Slack app and runs the Slack tests on a schedule. It asks Slack for one user scope, `users:read`, and calls only `auth.test`, `users.list` and, when you disconnect, `auth.revoke` on its own token. It never posts, changes or deletes anything in Slack. The setup kit is [`deploy/slack/app-manifest.json`](../deploy/slack/app-manifest.json): no bot user, no event subscriptions, no slash commands and no write scopes.
+
+A workspace that belongs to a Slack Enterprise organization can take the optional [Enterprise path](#enterprise-organization-optional): an org-level install that also asks for `admin.users:read` and reads `admin.users.list`, so the two-factor tests can fail on real facts. Every other workspace keeps `users:read` alone.
+
+Start from an installation with [shared sign-in with OIDC](../README.md#shared-sign-in-with-oidc) configured and the server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) set: the connector seals the Slack token with it and refuses to start without it, without shared sign-in, or in the public demo.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SLACK_WORKSPACE` | The Open Compliance workspace ID the connection belongs to |
+| `OPEN_COMPLIANCE_SLACK_TEAM_ID` | The Slack team ID to accept (`T…`, or the organization ID `E…` for an Enterprise organization install). An install into any other team is refused, and a token Slack issued for it through OAuth is revoked |
+| `OPEN_COMPLIANCE_SLACK_CLIENT_ID` | The app's Client ID (Basic Information, App Credentials) |
+| `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE` | Path to a private file holding only the app's Client Secret |
+| `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` | Instead of the two above: path to a private file holding the User OAuth Token (`xoxp-…`) |
+
+Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTPS origin. An installation without one (a local run on `http://localhost`) uses the token file instead.
+
+### Create the app from the manifest
+
+1. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App**, then **From a manifest**, and pick the workspace you want to test.
+2. Paste `deploy/slack/app-manifest.json`. For the OAuth install, replace `https://compliance.example.com` in `redirect_urls` with your installation's exact public origin, so the URL ends in `/api/connectors/slack/callback`. For the token file, the redirect URL is never used; leave it.
+3. Create the app. Under **OAuth & Permissions** check that the only user token scope is `users:read` and that there are no bot token scopes.
+4. Find the team ID: in Slack, open the workspace menu, **Tools & settings**, **Workspace settings**; the URL ends in the team ID (`T…`).
+
+### Install it (public HTTPS origin)
+
+1. On **Basic Information**, copy the Client ID and the Client Secret. Put the secret alone in a file readable by the app container's UID 10001 and mount it read-only.
+2. Set `OPEN_COMPLIANCE_SLACK_WORKSPACE`, `OPEN_COMPLIANCE_SLACK_TEAM_ID`, `OPEN_COMPLIANCE_SLACK_CLIENT_ID` and `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE`, then restart.
+3. Sign in to Open Compliance as an operator of that workspace, open **Slack**, choose **Connect Slack**, set how often the tests run and, if you want the owner and admin count judged, the largest number of owners and admins you accept. Slack states no number for it, so there is no default.
+4. Approve the install in Slack, then choose **Finish connecting Slack**. The install is bound to your session and expires after ten minutes.
+
+Install as a Slack workspace owner or admin: Slack shows each member's two-factor state only to an owner's or admin's token. With another member's token the two-factor tests record insufficient evidence.
+
+### Install it (local run without HTTPS)
+
+1. On the app's **Install App** page choose **Install to Workspace** as a Slack workspace owner or admin, and approve.
+2. Copy the **User OAuth Token** (`xoxp-…`) into a private file and set `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` to its path, with `OPEN_COMPLIANCE_SLACK_WORKSPACE` and `OPEN_COMPLIANCE_SLACK_TEAM_ID`. Restart.
+3. In Open Compliance open **Slack** and choose **Connect Slack**. The connector checks the token's team against `OPEN_COMPLIANCE_SLACK_TEAM_ID`, seals the token and stores the connection.
+
+### Enterprise organization (optional)
+
+Slack shows whether a member signs in through SSO only through `admin.users.list`, which is "only available to Slack workspaces on an Enterprise plan" and needs the app installed "on the entire org, not on an individual workspace" by an admin or Owner of the Enterprise organization ([admin.users.list](https://docs.slack.dev/reference/methods/admin.users.list)). Slack does not say what an admin scope does on a workspace that is not Enterprise, so the connector asks for it only when you choose this path.
+
+1. Create the app from [`deploy/slack/app-manifest-enterprise.json`](../deploy/slack/app-manifest-enterprise.json) instead: user scopes `users:read` and `admin.users:read`, org-level deployment on, still no bot user, events or write scopes.
+2. Set `OPEN_COMPLIANCE_SLACK_TEAM_ID` to the organization ID (`E…`).
+3. In Open Compliance choose **Connect Slack**, tick **Enterprise organization**, and tick **Our identity provider enforces MFA** only if the identity provider behind Slack SSO requires multi-factor authentication at sign-in (that provider is tested by its own connector).
+4. Approve the install in Slack as an Org Owner or Org Admin, on the whole organization. With the token file, install the app on the organization from the app's settings page and use that user token.
+
+On this path a member passes with two-factor authentication on, or with SSO where you confirmed that the identity provider enforces MFA. A member with neither fails. A member who signs in through SSO without that confirmation is insufficient evidence. **Edit schedule** changes the confirmation; changing the install path needs a new install.
+
+The Slack screen offers this path (the **Enterprise organization** choice, and **Reconnect through the Enterprise install** for a workspace on Enterprise connected without `admin.users:read`) only when `OPEN_COMPLIANCE_SLACK_TEAM_ID` is the organization ID: an org-level install names the organization, not a workspace, so a server that accepts a `T…` workspace ID refuses it. Under a workspace ID the screen says what to change first: create the app from `app-manifest-enterprise.json` and set `OPEN_COMPLIANCE_SLACK_TEAM_ID` to the `E…` ID.
+
+The tests read one workspace: the one `auth.test` names for the token. Its ID is the target of every Slack check, and the Slack screen names it under **Tests read**. Reading every workspace of the organization (`admin.users.list` without `team_id`) is not part of this release.
+
+An install that does not finish (cancelled in Slack, expired, for another team, or Slack unavailable) returns to the Slack screen, which says why.
+
+### The tests and the plan they depend on
+
+| Test | Reads | Starter controls | Plan |
+| --- | --- | --- | --- |
+| Slack owner and admin two-factor authentication | `users.list` (`users:read`); on the Enterprise path also `admin.users.list` (`admin.users:read`) | Two-step verification for administrators, Privileged access restricted | Any plan for two-factor state. SSO sign-in state only on the Enterprise path |
+| Slack member two-factor authentication | As above | Authentication standard | As above |
+| Slack owners and admins within the limit | `users.list` (`users:read`); on the Enterprise path also the organization's admins and owners from `admin.users.list` with `include_admins` and `include_owners` (`admin.users:read`) | Privileged access restricted | Any plan for workspace roles; organization roles only on the Enterprise path |
+
+The plan comes from `auth.test`: it names an Enterprise organization and does not tell Free, Pro and Business+ apart. Outside the Enterprise path a member without two-factor authentication is insufficient evidence, never a failure, because whether they sign in through SSO is not exposed on their plan; the result names the plan. There the two-factor tests can pass or stay unproven, but cannot fail, and the Slack screen says so. A listing that stops early (a refused scope, a rate limit, Slack unavailable) or lists no active member is insufficient evidence too, the run is recorded as incomplete, and the schedule keeps running. When Slack limits requests it names a wait in `Retry-After`; the connector waits that long and asks again while the run's time allows.
+
+### Disconnect
+
+**Disconnect** on the Slack screen calls `auth.revoke` on the connector's token and then deletes the sealed token. If Slack cannot be reached, nothing is deleted; try again. A reconnect that stores a different token also revokes the earlier one. To remove the app entirely, also delete it at [api.slack.com/apps](https://api.slack.com/apps).
+
+### Check it works
+
+1. `check-deployment` reports `slack: configured`; otherwise the server refuses to start and names the setting to fix.
+2. **Verify connection** on the Slack screen: it shows the team, the plan and the granted scopes, and names any scope the tests need that the token lacks.
+3. **Run now**: each test records a result in the Tests list, with what it read.
+4. The results appear on the Slack screen, in **Tests** and in **Evidence**; scheduled runs follow at the interval you set.
+
+## Email domain setup
+
+The Email domains connector reads the public DNS records of the domains an organization sends mail from. It needs no credentials, no provider account and no deployment setting. The API server only needs outbound DNS through its operating system resolver. It runs only in private workspaces; the public demo has no email domains.
+
+1. Open **Email domains** and choose **Add domain**. Enter the domain, for example `example.com`; enter an international name in its `xn--` form, which the form shows when you type the name in its own script. For a domain that never sends mail (a parked domain), tick **This domain never sends mail**.
+2. List the DKIM selectors each sending domain signs with, one per line or separated by commas. DNS cannot list them, so enter the ones your mail platform publishes. Google Workspace uses `google` unless the Admin console shows another. Microsoft 365 uses `selector1` and `selector2`. A domain with no selector still gets its SPF and DMARC tests; its DKIM tests report insufficient evidence until a selector is added.
+3. Choose **Run now** to read every listed domain. Nothing runs on its own until you choose **Enable schedule** and save an interval (the form offers 24 hours; 1 to 168 hours are accepted). Every listed domain is then read again after each interval, and **Edit schedule** changes it.
+
+Each domain shows one result per test: SPF record published, SPF fails unapproved senders, SPF within the 10-lookup limit, DKIM key published, DKIM key strength (RSA keys of 2048 bits or more), DMARC record published, DMARC policy reject, DMARC subdomain policy, DMARC aggregate and failure report addresses, DMARC report destinations authorised, and, for parked domains, a record set that refuses all mail. Open a result to see the records as read, where and when they were read, and how to fix it. Each run is recorded as Evidence checks through the shared connector contract, so results can be reviewed, linked to controls and exported like any other check.
+
+A lookup that fails or times out is insufficient evidence, never a pass. A run reads for at most the run lease that scheduled GitHub collection uses (180 seconds); a name it could not read by then is insufficient evidence, and the run still records what it read. Another run can start only when that lease has ended, and only the newest run records. The DNSSEC status of each domain is shown where the resolver can determine it: validated, not signed, or not determinable. Not determinable is never reported as signed. A resolver that cannot carry DNSSEC data still answers the record lookups.
+
+### Check it works
+
+1. Add a domain you control and run it. The screen should list the domain with a result for each test and the time of the last run.
+2. Publish or change a record in DNS (for example set a DMARC policy to `reject`), wait for the record's TTL to pass, choose **Run now** and confirm the matching result changes.
+3. To see a failed lookup, run the domain while the server cannot reach DNS. The results read insufficient evidence and the last run is marked as incomplete.
+
+The deployment kit needs no change: there are no environment variables, secrets or overlay files for this connector.
+
 ## Credential management
 
 Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture, Verify and Validate read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.
@@ -241,7 +459,7 @@ Operators manage enabled connectors on the **Connectors** screen (`/?view=connec
 - **Rotate secret** takes a file name or a path inside the secret directory, never the secret itself. A reference with `..`, a path outside the directory, a symbolic link at any step, a hard link, anything but a regular file, or a file over 4 KiB (a 4096-bit RSA key in PEM is about 3.3 KB) is refused. Mount key files directly, not through links. The new key passes a dry read against every selected repository first, the next run uses it without a restart, and the replaced reference is kept until a run with the new one completes. GitHub Apps accept two private keys at once, so delete the old key in GitHub only after the screen no longer lists a previous reference.
 - **Disconnect** stops every new run, scheduled or manual, and records who disconnected and when. Earlier runs, checks and receipts stay readable and exportable. **Reconnect** resumes collection with the recorded selection and reference.
 - Health is its own state (healthy, degraded, failing, disconnected), separate from source coverage and check results. Every change is an Activity event; secret values never appear in responses, logs, Activity or the database.
-- Google Workspace appears with its customer account, the number of selected users and its client secret file; its scope and secret still come from the deployment settings.
+- Google Workspace appears with its customer account and its client secret file; its scope and secret still come from the deployment settings, and its administrator roster is confirmed on the Google Workspace screen.
 
 Support local deployment with operator-managed secret files or service environment injection. Docker Compose deployments can use the same documented key names with their preferred secret manager. Credential rotation must revalidate the scope and preserve evidence from previous runs.
 
@@ -256,3 +474,89 @@ doppler run --project open-compliance --config dev -- docker compose up -d
 ```
 
 Use a config-scoped read-only service token for noninteractive deployments and keep it in the host or pipeline's secret store. Verify environment resolution without printing values, and recreate the app service after rotating a secret it reads at startup. [Doppler CLI](https://docs.doppler.com/docs/cli) · [Doppler service tokens](https://docs.doppler.com/docs/service-tokens)
+
+## Azure setup
+
+The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without it and in the public demo, with an error that names the reason. Any other setting it refuses is named in that error too, and the setup check reports the Azure configuration as invalid. The identity needs only the built-in **Reader** role on each subscription; the connector sends no request other than an Azure Resource Manager read, and it does not read Microsoft Graph or Entra ID.
+
+### Create the read-only identity
+
+Sign in with the Azure CLI as someone who may create app registrations and assign roles on the subscriptions (Owner or User Access Administrator), then run the script with the subscription IDs:
+
+```sh
+az login
+deploy/azure/setup-read-only.sh <subscription-id> [<subscription-id> ...]
+```
+
+It creates the app registration `open-compliance-read-only` and its service principal, assigns Reader on each subscription, writes a new client secret to `./open-compliance-azure-client-secret` with mode 0600 without printing it, and prints the settings to add. It refuses a subscription of another tenant, never overwrites an existing secret file and leaves no secret file when Azure refuses to create the secret. It reuses an app registration of that name only when there is exactly one and you own it; otherwise it asks for another `--name`. `--name` and `--secret-file` change the defaults. The client secret expires after the Azure CLI's default lifetime; run the script again before then to add a new one.
+
+The same steps as plain commands:
+
+```sh
+tenant=$(az account show --query tenantId --output tsv)
+app_id=$(az ad app create --display-name open-compliance-read-only --sign-in-audience AzureADMyOrg --query appId --output tsv)
+principal=$(az ad sp create --id "$app_id" --query id --output tsv)
+for subscription in <subscription-id> ...; do
+  az role assignment create --assignee-object-id "$principal" --assignee-principal-type ServicePrincipal \
+    --role "Reader" --scope "/subscriptions/$subscription"
+done
+(umask 077; az ad app credential reset --id "$app_id" --append --display-name open-compliance \
+  --query password --output tsv > open-compliance-azure-client-secret)
+```
+
+To use a certificate instead of a secret, create one with `az ad app credential reset --id "$app_id" --append --create-cert --keyvault <vault> --cert <name>`, or upload your own with `--cert @certificate.pem`, and give the server a PEM file that holds the certificate and its RSA private key. [Register an application](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app) · [Assign Azure roles with the CLI](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-cli) · [Certificate credentials](https://learn.microsoft.com/entra/identity-platform/certificate-credentials)
+
+### Settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_AZURE_WORKSPACE` | The workspace the checks are recorded in |
+| `OPEN_COMPLIANCE_AZURE_TENANT_ID` | The directory (tenant) ID. A listed subscription of another tenant is refused and its tests record insufficient evidence |
+| `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Leave it out to use the Azure CLI login on the server host |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. The file is read when a token is needed and is never stored or logged |
+
+Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
+
+**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions.
+
+### Test parameters
+
+Thresholds come from the audited research or from the provider document linked in the table. A setting replaces its default list; include the default values you want to keep. To empty the internet sources, the RDP or SSH ports or the Activity Log categories, set the list to a single comma: the test then records insufficient evidence and names the parameter, until you set values again. The other lists need at least one value.
+
+| Setting | Test | Default |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_AZURE_DEFENDER_PLANS` | Defender for Cloud plans on | The plans behind the Defender recommendations that a plan should be enabled: `VirtualMachines,SqlServers,SqlServerVirtualMachines,OpenSourceRelationalDatabases,StorageAccounts,AppServices,KeyVaults,Arm,Containers,Dns,Api` |
+| `OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES` | Defender alert notifications | `High` (any of `High`, `Medium`, `Low`). A contact's minimal severity is a threshold: the contact is sent every alert at or above it, so it passes when it is at or below the most severe accepted value. With `High`, a minimal severity of `Low`, `Medium` or `High` passes; with `Medium`, `Low` and `Medium` pass |
+| `OPEN_COMPLIANCE_AZURE_ALERT_ROLES` | Defender alert notifications | `Owner` |
+| `OPEN_COMPLIANCE_AZURE_MIN_TLS_VERSION` | Storage minimum TLS version | `TLS1_2` |
+| `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` | No RDP or SSH from the Internet | `*,Internet,0.0.0.0/0`, compared without case. `*` matches every source and `Internet` is the service tag for the public internet ([security rules reference](https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get), [service tags](https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview)); `0.0.0.0/0` is every IPv4 address |
+| `OPEN_COMPLIANCE_AZURE_RDP_PORTS` | No RDP from the Internet | `3389` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
+| `OPEN_COMPLIANCE_AZURE_SSH_PORTS` | No SSH from the Internet | `22` ([just-in-time access ports](https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage)) |
+| `OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS` | SQL servers not open to the Internet | Empty. SQL server names or resource IDs on which the allow-Azure-services rule is accepted. A server with that rule and not on this list fails ([the rule admits every Azure service, including other customers'](https://learn.microsoft.com/en-us/azure/azure-sql/database/firewall-configure)) |
+| `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES` | Activity Log exported | `Administrative,Alert,Policy,Security` (CIS Microsoft Azure Foundations 2.0.0, 5.1.2, [recommendation text](https://raw.githubusercontent.com/turbot/steampipe-mod-azure-compliance/main/cis_v200/docs/cis_v200_5_1_2.md)) |
+| `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS` | Activity Log exported | Any. Destination kinds a setting must use: `workspace`, `storage`, `event_hub` |
+
+The app refuses to start when a setting is malformed, and the error names the setting.
+
+### What the tests read
+
+| Test | Reads | Permission |
+| --- | --- | --- |
+| Defender for Cloud plans on | Pricings | `Microsoft.Security/pricings/read` |
+| Defender security contact, Defender alert notifications | Security contacts | `Microsoft.Security/securityContacts/read` |
+| Storage accepts HTTPS only, Storage minimum TLS version, No anonymous blob access | Storage accounts | `Microsoft.Storage/storageAccounts/read` |
+| No RDP from the Internet, No SSH from the Internet | Network security groups | `Microsoft.Network/networkSecurityGroups/read` |
+| SQL servers not open to the Internet | SQL servers and firewall rules | `Microsoft.Sql/servers/read`, `Microsoft.Sql/servers/firewallRules/read` |
+| Key vaults recoverable | Key vaults | `Microsoft.KeyVault/vaults/read` |
+| Activity Log exported | Subscription diagnostic settings | `Microsoft.Insights/DiagnosticSettings/Read` |
+
+Every run also reads the subscription itself (`Microsoft.Resources/subscriptions/read`) to confirm its tenant and that it is Enabled. A subscription that cannot be read, belongs to another tenant or is not Enabled, a refused listing, a rate limit or a listing that stops before its last page records insufficient evidence and names the reason; it never passes. A failure seen in the part that was read stays a failure. Health, coverage and outcome are recorded separately.
+
+### Check it works
+
+1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
+2. Choose **Verify connection**. It gets a token from the credential source in use and, for each subscription, confirms it is readable and in the configured tenant, then reads the identity's effective permissions there and names each permission the tests need that is missing. The **Setup check** reports the same as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Verify connection refuses a connector disconnected on **Connectors**.
+3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
+4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
+5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.

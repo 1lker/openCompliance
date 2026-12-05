@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -22,11 +23,16 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "github"
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
+    || requestedView === "google-cloud"
+    || requestedView === "slack"
+    || requestedView === "email-domains"
+    || requestedView === "azure"
     || requestedView === "aws"
     || requestedView === "setup-check"
     || requestedView === "connectors"
     || requestedView === "notifications"
     || requestedView === "tests"
+    || requestedView === "connector-coverage"
     ? requestedView
     : "overview";
 }
@@ -38,8 +44,9 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "aws"
-    || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
+    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
+    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
+    || view === "connector-coverage";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -83,15 +90,26 @@ export function isRoleRestricted(
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
+  if (view === "google-cloud") return access.role !== "operator" || access.workspaceId === "demo";
+  if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "aws" || view === "notifications")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
     || (access.role === "reviewer" && (view === "findings" || view === "github"))
   );
+}
+
+export function isRouteRestricted(
+  access: WorkspaceAccess | undefined,
+  view: WorkspaceView,
+  evidenceSessionRoute: boolean,
+): boolean {
+  return isRoleRestricted(access, view)
+    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
 }
 
 export function accessFailure(error: unknown): WorkspaceState {
@@ -111,7 +129,7 @@ export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boo
 export function resolveInternalNavigationTarget(
   event: MouseEvent,
   origin: string,
-): { pathname: string; search: string } | null {
+): { href: string; search: string } | null {
   if (
     event.defaultPrevented
     || event.button !== 0
@@ -131,38 +149,15 @@ export function resolveInternalNavigationTarget(
     return null;
   }
   const destination = new URL(link.href);
-  if (destination.origin !== origin || destination.pathname !== "/" || destination.hash) {
+  if (destination.origin !== origin || viewForPath(destination.pathname) === undefined || destination.hash) {
     return null;
   }
-  const requested = destination.searchParams.get("view");
-  if (
-    requested !== null
-    && requested !== "evidence"
-    && requested !== "engagements"
-    && requested !== "findings"
-    && requested !== "controls"
-    && requested !== "program-scope"
-    && requested !== "risk-register"
-    && requested !== "vendors"
-    && requested !== "applicability-statements"
-    && requested !== "policies"
-    && requested !== "assigned-policies"
-    && requested !== "members"
-    && requested !== "my-work"
-    && requested !== "activity"
-    && requested !== "roadmap"
-    && requested !== "github"
-    && requested !== "frameworks"
-    && requested !== "google-workspace"
-    && requested !== "aws"
-    && requested !== "setup-check"
-    && requested !== "connectors"
-    && requested !== "notifications"
-    && requested !== "tests"
-  ) {
+  const search = viewSearchForLocation(destination.pathname, destination.search);
+  const requested = new URLSearchParams(search).get("view");
+  if (requested !== null && parseView(search) !== requested) {
     return null;
   }
-  return { pathname: destination.pathname, search: destination.search };
+  return { href: hrefForViewSearch(search), search };
 }
 
 function summarize(check: Check): CheckSummary {

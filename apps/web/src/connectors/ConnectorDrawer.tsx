@@ -2,7 +2,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { parseRepositories, providerLabels, type Connector } from "./transport";
+import { providerDisplay } from "./providerDisplay";
+import { parseRepositories, type Connector } from "./transport";
 
 export type DrawerTask = "scope" | "rotate";
 
@@ -20,7 +21,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
-  const provider = providerLabels[connector.provider];
+  const provider = providerDisplay[connector.provider].label;
   const isScope = task === "scope";
   const resources = isScope ? parseRepositories(text) : null;
   const reference = text.trim();

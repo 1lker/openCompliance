@@ -60,7 +60,7 @@ test("pages Evidence a page at a time and keeps the page and the open check in t
   await expect(checkRows(page).first()).toContainText(`Change approval ${String(MOCK_PAGE_SIZE + 1).padStart(4, "0")}`);
   await page.getByRole("link", { name: "Older checks", exact: true }).click();
   await expect(checkRows(page).first()).toContainText(`Change approval ${String(MOCK_PAGE_SIZE * 2 + 1).padStart(4, "0")}`);
-  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "evidence"
+  await expect(page).toHaveURL((url) => url.pathname === "/evidence"
     && url.searchParams.get("afterId") === checkId(MOCK_PAGE_SIZE * 2)
     && url.searchParams.has("afterCheckedAt"));
 
@@ -75,7 +75,7 @@ test("pages Evidence a page at a time and keeps the page and the open check in t
   await expect(checkRows(page).nth(2)).toHaveAttribute("aria-current", "true");
 
   await page.getByRole("link", { name: "Newest checks", exact: true }).click();
-  await expect(page).toHaveURL(/\?view=evidence$/);
+  await expect(page).toHaveURL(/\/evidence$/);
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
 
   const summaryReads = requests.filter((url) => url.pathname === "/api/check-summaries");
@@ -316,7 +316,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await searchBox(page).press("Enter");
   await expect(pickerRows(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Select Change approval 0777" }).click();
-  await expect(page.getByLabel("Selected evidence items").getByText(digest)).toBeVisible();
+  await expect(page.getByLabel("Selected evidence items").getByText("Change approval 0777", { exact: true })).toBeVisible();
 
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);

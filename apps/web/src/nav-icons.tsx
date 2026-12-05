@@ -81,7 +81,47 @@ export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** A cloud: the connected AWS account. */
+/** A cloud: the Google Cloud projects the connector reads. */
+export function GoogleCloudIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.4 4.3 4.3 0 0 0 7 18Z" />
+    </NavIcon>
+  );
+}
+
+/** A channel mark: the connected Slack workspace. */
+export function SlackIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 4 7 20" />
+      <path d="M17 4l-2 16" />
+      <path d="M4 9h16" />
+      <path d="M3 15h16" />
+    </NavIcon>
+  );
+}
+
+/** An envelope: the mail domains whose records are read from public DNS. */
+export function EmailDomainsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="5.5" width="18" height="13" rx="2" />
+      <path d="M3.5 7.5 12 13l8.5-5.5" />
+    </NavIcon>
+  );
+}
+
+/** A cloud: the Azure subscriptions the tests read. */
+export function AzureIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.46A3.75 3.75 0 0 1 17.25 18.5Z" />
+    </NavIcon>
+  );
+}
+
+/** A cloud over a baseline: the connected AWS account. */
 export function AwsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <NavIcon {...props}>
@@ -119,6 +159,21 @@ export function ConnectorsIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M15 2v5" />
       <path d="M6 7h12v4a6 6 0 0 1-12 0V7Z" />
       <path d="M12 17v5" />
+    </NavIcon>
+  );
+}
+
+/** One connector reaching several requirements: what a connector would test. */
+export function ConnectorCoverageIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="5.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="5.5" r="2.5" />
+      <circle cx="18.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="18.5" r="2.5" />
+      <path d="M8 12h8" />
+      <path d="M7.7 10.7 16.3 6.8" />
+      <path d="M7.7 13.3 16.3 17.2" />
     </NavIcon>
   );
 }

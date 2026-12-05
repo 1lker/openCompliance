@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{AccountObservation, RULE_VERSION, Scope, SourceError};
+use open_compliance_google_workspace::{AccountObservation, RULE_VERSION, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -19,12 +19,13 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    test_catalog::replayable_rules,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -117,6 +118,8 @@ fn account(id: &str, enforced: bool) -> AccountObservation {
         archived: false,
         enrolled: true,
         enforced,
+        primary_email: None,
+        name: None,
     }
 }
 
@@ -192,7 +195,10 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -263,11 +269,17 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
         detail["check"]["source"]["coverageReasons"],
         json!(["missing_permission"])
     );
-    // Reviewers without a grant, testers and other workspaces cannot read it.
+    // Reviewers without a grant, testers and other workspaces cannot read it; participants are
+    // refused by role.
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&auditor, &tester, &participant, &foreign] {
+    for (cookie, refused) in [
+        (&auditor, StatusCode::NOT_FOUND),
+        (&tester, StatusCode::NOT_FOUND),
+        (&participant, StatusCode::FORBIDDEN),
+        (&foreign, StatusCode::NOT_FOUND),
+    ] {
         let (code, _) = call(&app, &partial_path, cookie, None).await;
-        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert_eq!(code, refused);
     }
     let failing_review = format!("/api/checks/{}/review", failing.check_id);
     assert_eq!(call(&app, &failing_review, &foreign, None).await, hidden);
@@ -425,14 +437,18 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     // Export any contract check and replay it offline.
     let (code, digest, bytes) = export(&app, &failing.check_id, &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
-    let verified = portable::verify(bytes.as_slice(), &digest).unwrap();
+    let verified = portable::verify(bytes.as_slice(), &digest, replayable_rules()).unwrap();
     assert_eq!(verified.outcome, Outcome::Failed);
     let (_, partial_digest, partial_bytes) =
         export(&app, &partial.check_id, &operator, &workspace).await;
     assert_eq!(
-        portable::verify(partial_bytes.as_slice(), &partial_digest)
-            .unwrap()
-            .outcome,
+        portable::verify(
+            partial_bytes.as_slice(),
+            &partial_digest,
+            replayable_rules()
+        )
+        .unwrap()
+        .outcome,
         Outcome::InsufficientEvidence
     );
     // A partial record relabelled as passed fails replay even under a recomputed address.
@@ -449,18 +465,20 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     assert!(
         portable::verify(
             relabelled.as_slice(),
-            &open_compliance_api::google_workspace::portable::digest(&relabelled)
+            &open_compliance_google_workspace::portable::digest(&relabelled),
+            replayable_rules(),
         )
         .is_err()
     );
-    assert!(portable::verify(bytes.as_slice(), &partial_digest).is_err());
+    assert!(portable::verify(bytes.as_slice(), &partial_digest, replayable_rules()).is_err());
     // A GitHub check exports and replays through the same route.
     let mut tx = pool.begin().await.unwrap();
-    let github = super::kit::github_check(&mut tx, &workspace).await;
+    let github = crate::github_routes::tests::kit::github_check(&mut tx, &workspace).await;
     tx.commit().await.unwrap();
     let (code, github_digest, github_bytes) = export(&app, &github, &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
-    let github_verified = portable::verify(github_bytes.as_slice(), &github_digest).unwrap();
+    let github_verified =
+        portable::verify(github_bytes.as_slice(), &github_digest, replayable_rules()).unwrap();
     assert_eq!(github_verified.outcome, Outcome::Passed);
     assert_eq!(github_verified.check_id, github);
     // Reviewers without a grant, testers and other workspaces cannot export it.
@@ -478,17 +496,14 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
             .0,
         StatusCode::OK
     );
-    for (cookie, ws) in [
-        (&auditor, &workspace),
-        (&tester, &workspace),
-        (&participant, &workspace),
-        (&foreign, &foreign_workspace),
-        (&foreign, &workspace),
+    for (cookie, ws, refused) in [
+        (&auditor, &workspace, StatusCode::NOT_FOUND),
+        (&tester, &workspace, StatusCode::NOT_FOUND),
+        (&participant, &workspace, StatusCode::FORBIDDEN),
+        (&foreign, &foreign_workspace, StatusCode::NOT_FOUND),
+        (&foreign, &workspace, StatusCode::NOT_FOUND),
     ] {
-        assert_eq!(
-            export(&app, &failing.check_id, cookie, ws).await.0,
-            StatusCode::NOT_FOUND
-        );
+        assert_eq!(export(&app, &failing.check_id, cookie, ws).await.0, refused);
     }
 }
 
@@ -522,7 +537,10 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {
@@ -633,14 +651,21 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
         export(&app, first[0].1.as_deref().unwrap(), &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(
-        portable::verify(bytes.as_slice(), &digest).unwrap().outcome,
+        portable::verify(bytes.as_slice(), &digest, replayable_rules())
+            .unwrap()
+            .outcome,
         Outcome::Passed
     );
 }
 
 #[test]
 fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
-    for provider in [Provider::Github, Provider::GoogleWorkspace] {
+    for provider in [
+        Provider::Github,
+        Provider::GoogleWorkspace,
+        Provider::GoogleCloud,
+        Provider::Azure,
+    ] {
         assert_eq!(Provider::parse(provider.as_str()), Some(provider));
     }
     for state in [

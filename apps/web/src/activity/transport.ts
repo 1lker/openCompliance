@@ -8,7 +8,7 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | RecordTitle> & {
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -20,12 +20,17 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   member: PersonRef | null;
   actor: PersonRef | null;
   previousMember: PersonRef | null;
+  /** The reviewer an audit team invitation or removal is about; its member ID is the event's `auditItemId`. */
+  reviewer: PersonRef | null;
   reportFileId: string | null;
   auditEngagementTitle: string | null;
-  reviewerDisplayName: string | null;
   accessChangeReason: string | null;
   accessEndsOn: string | null;
   vendorName: string | null;
+  googleAdministrator: string | null;
+  googleRosterDecision: GoogleRosterDecisionRecord | null;
+  /** The reason the operator gave for a Google Workspace roster decision. */
+  googleRosterReason: string | null;
   /** The titles of the records the event is about, where the server found them. */
   checkTitle: string | null;
   externalFindingTitle: string | null;
@@ -36,6 +41,9 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
 };
+/** What an operator decided about a Google Workspace administrator. */
+export type GoogleRosterDecisionRecord = "added" | "removed" | "excluded" | "returned";
+const googleRosterDecisions: ReadonlySet<string> = new Set(["added", "removed", "excluded", "returned"]);
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -50,6 +58,8 @@ export const policyEventLabels = new Map([
   ["policy_revision_published", "Policy revision published"],
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
   ["policy_acknowledged", "Policy acknowledged"],
+  ["policy_control_linked", "Policy linked to a control"],
+  ["policy_control_unlinked", "Policy unlinked from a control"],
 ]);
 
 export const documentEventLabels = new Map([
@@ -57,6 +67,9 @@ export const documentEventLabels = new Map([
   ["document_downloaded", "Document downloaded"],
   ["document_access_denied", "Document access refused"],
 ]);
+
+/** Audit team events whose item is the reviewer. */
+export const reviewerEventKinds: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
 
 export const exampleRoleSwitched = "example_role_switched";
 export const reportFileDownloaded = "external_report_file_downloaded";
@@ -80,8 +93,11 @@ function isRevision(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
 }
 
+/** Policy entries that also name the control they link or unlink, with its revision at the time. */
+const policyControlEventKinds: ReadonlySet<string> = new Set(["policy_control_linked", "policy_control_unlinked"]);
+
 function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
-  if (!controlEventLabels.has(kind)) {
+  if (!controlEventLabels.has(kind) && !policyControlEventKinds.has(kind)) {
     if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
       return { controlId: null, controlRevision: null };
     }
@@ -153,12 +169,11 @@ function optionalText(value: unknown): string | null {
 }
 
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
-function decodeAuditDetails({ auditEngagementTitle, reviewerDisplayName, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
+function decodeAuditDetails({ auditEngagementTitle, accessChangeReason, accessEndsOn, vendorName, githubRepositoryName }: Record<string, unknown>) {
   const endsOn = optionalText(accessEndsOn);
   if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new Error("Invalid activity detail");
   return {
     auditEngagementTitle: optionalText(auditEngagementTitle),
-    reviewerDisplayName: optionalText(reviewerDisplayName),
     accessChangeReason: optionalText(accessChangeReason),
     accessEndsOn: endsOn,
     vendorName: optionalText(vendorName),
@@ -198,7 +213,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  if (policy.policyId !== null && (control.controlId !== null || applicabilityStatementId != null
+  if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
@@ -225,9 +240,22 @@ function decodeEvent(value: unknown): ActivityEvent {
     member: decodePerson(value.member, memberId),
     actor: decodePerson(value.actor, actorMemberId),
     previousMember: decodePerson(value.previousMember, previousMemberId),
+    reviewer: decodePerson(value.reviewer, reviewerEventKinds.has(kind) ? auditItemId : null),
     reportFileId,
     ...decodeAuditDetails(value),
+    ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
+  };
+}
+
+/** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */
+function decodeGoogleRosterDecision({ googleAdministrator, googleRosterDecision, googleRosterReason }: Record<string, unknown>) {
+  const decision = optionalText(googleRosterDecision);
+  if (decision !== null && !googleRosterDecisions.has(decision)) throw new Error("Invalid activity detail");
+  return {
+    googleAdministrator: optionalText(googleAdministrator),
+    googleRosterDecision: decision as GoogleRosterDecisionRecord | null,
+    googleRosterReason: optionalText(googleRosterReason),
   };
 }
 

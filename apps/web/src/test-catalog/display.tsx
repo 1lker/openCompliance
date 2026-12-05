@@ -4,23 +4,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { views } from "../workspace-nav";
+import { providerDisplay } from "../connectors/providerDisplay";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
-
-type Provider = TestCatalogEntry["provider"];
-
-export const PROVIDER_LABELS: Record<Provider, string> = {
-  github: "GitHub",
-  google_workspace: "Google Workspace",
-  aws: "AWS",
-};
-
-/** Where an operator connects each source. */
-export const PROVIDER_SETUP: Record<Provider, { href: string; label: string }> = {
-  github: { href: "/?view=github", label: "Open GitHub connection" },
-  google_workspace: { href: views["google-workspace"].href, label: "Open Google Workspace" },
-  aws: { href: views.aws.href, label: "Open AWS account" },
-};
+import { workspaceHref } from "../routes/paths";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -28,10 +14,11 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   rate_limit: "The provider limited requests",
   source_unavailable: "The source was unavailable",
   out_of_licence: "Outside the provider licence",
+  unconfirmed_roster: "A roster difference is not yet decided",
 };
 
 export function testHref(ruleId?: string) {
-  return ruleId ? `/?${new URLSearchParams({ view: "tests", rule: ruleId })}` : "/?view=tests";
+  return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
 }
 
 /** `github.change-approval@1` reads as `Version 1`; any other form is shown whole. */
@@ -49,11 +36,17 @@ export function reasonText(reasons: CoverageReason[]) {
   return reasons.map((reason) => REASON_LABELS[reason]).join(", ");
 }
 
+/** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
+export function partialReadReason(runReason: string | null, coverageReasons: CoverageReason[]) {
+  const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
+  if (scheduled) return scheduled;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons) : undefined;
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 function scopeReason(scope: TestScopeState) {
-  const scheduled = scope.runReason ? RUN_REASONS.get(scope.runReason) : undefined;
-  if (scheduled) return scheduled;
-  if (scope.coverageReasons.length > 0) return reasonText(scope.coverageReasons);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons);
+  if (reason) return reason;
   return scope.coverage === "complete" ? undefined : "Coverage incomplete";
 }
 
@@ -97,7 +90,7 @@ export function EntryState({ entry }: { entry: TestCatalogEntry }) {
     return (
       <VStack gap={1}>
         <LifecycleText kind="test" state="disabled" />
-        <Text type="supporting" color="secondary">{PROVIDER_LABELS[entry.provider]} is not connected</Text>
+        <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
       </VStack>
     );
   }

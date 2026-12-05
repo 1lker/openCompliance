@@ -37,7 +37,10 @@ async fn fixture() -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1), ($2)")
@@ -135,7 +138,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -600,8 +603,8 @@ async fn only_operators_of_the_workspace_draft_follow_up_requests() {
     .await;
     for (cookie, member, expected) in [
         (&reviewer, "reviewer", StatusCode::FORBIDDEN),
-        (&participant, "participant", StatusCode::NOT_FOUND),
-        (&tester, "tester", StatusCode::NOT_FOUND),
+        (&participant, "participant", StatusCode::FORBIDDEN),
+        (&tester, "tester", StatusCode::FORBIDDEN),
     ] {
         let (status, _) = call(&app, "GET", &path, cookie, None).await;
         assert_eq!(status, expected, "{member} read");

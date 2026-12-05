@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { Identifier } from "../ui/Identifier";
 import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -313,11 +314,11 @@ export default function ControlProwlerEvidence({
                             <Text type="supporting">Source fingerprint</Text>
                             <Identifier value={item.sourceDigest} label="source fingerprint" />
                           </HStack>
-                          <Text type="supporting">
-                            Submitted by{" "}
-                            <Code className="prowler-code">{item.submittedByMemberId}</Code> on{" "}
-                            <CheckTimestamp value={item.recordedAt} />
-                          </Text>
+                          <ScopeRecordTime
+                            member={item.submittedBy ?? item.submittedByMemberId}
+                            timestamp={item.recordedAt}
+                            label="Submitted by"
+                          />
                         </VStack>
                       </VStack>
                     }

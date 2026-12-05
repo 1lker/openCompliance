@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 export const MAX_INTERVAL_HOURS = 168;
-/** The interval a schedule form starts from before a schedule is saved. */
+/** The interval a schedule that was never set up offers: once a day. */
 export const DEFAULT_INTERVAL_HOURS = 24;
 
 export function isInterval(value: unknown): value is number {
@@ -12,7 +12,7 @@ export function isInterval(value: unknown): value is number {
 
 const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
 
-/** The schedule's interval form, opened from the GitHub schedule section's action. */
+/** A schedule's interval form, opened from a connector's schedule section. */
 export default function ScheduleDrawer({
   isOpen,
   enabled,
@@ -28,6 +28,7 @@ export default function ScheduleDrawer({
   intervalHours: number;
   busy: boolean;
   error: string;
+  /** What a scheduled run collects. */
   subtitle?: string;
   onSave: (intervalHours: number) => void;
   onClose: () => void;

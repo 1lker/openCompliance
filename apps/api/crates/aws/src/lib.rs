@@ -1,0 +1,7 @@
+//! The AWS connector: one account read through a read-only role, the rules and their schedule.
+//! It uses `core` and `connectors`.
+
+pub mod aws_connector;
+
+use open_compliance_connectors::{connector_contract, connector_inventory};
+use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error, config, valid_id};

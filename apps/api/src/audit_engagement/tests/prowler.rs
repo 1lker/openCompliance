@@ -28,7 +28,10 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let ws = access::random_token().unwrap();
     let foreign_ws = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
@@ -45,6 +48,14 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     let rev = sign_in(&app, &pool, &ws, "reviewer", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &ws, "outsider", Role::Reviewer, None).await;
     let foreign = sign_in(&app, &pool, &foreign_ws, "operator", Role::Operator, None).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
     let definition = |ws: &str| {
         json!({"workspaceId":ws,"memberId":"operator","requestId":"control","title":"S3","objective":"Limit access",
         "scope":"AWS account","applicability":"applicable","ownerMemberId":"operator","nextReviewOn":"2027-04-01"})
@@ -147,6 +158,10 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         assert_eq!(item["evidence"]["controlRevision"], 1);
         assert_eq!(item["evidence"]["reportedVerdict"], "pass");
         assert_eq!(item["evidence"]["reportedCoverage"], "partial");
+        assert_eq!(
+            item["evidence"]["submittedBy"],
+            json!({"id":"operator","displayName":"Priya Shah"})
+        );
         assert!(
             item["evidence"]["sourceDigest"]
                 .as_str()
@@ -163,6 +178,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
             assert!(item["evidence"].get(field).is_none());
         }
     }
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(
             &app,
@@ -171,7 +187,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
             None
         )
         .await,
-        hidden
+        wrong_role
     );
     let get_bytes = async || {
         let response = send(&app, &export, Some(&rev), Some(bind(&ws, "reviewer"))).await;
@@ -180,7 +196,22 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         crate::handoff_package::tests::unpack(&bytes)
     };
     let before = get_bytes().await;
-    assert_eq!(before["prowlerEvidence"], detail["prowlerEvidence"]);
+    let (_, operator_detail) = call(&app, &root, &op, None).await;
+    for item in operator_detail["prowlerEvidence"].as_array().unwrap() {
+        assert_eq!(
+            item["evidence"]["submittedBy"],
+            json!({"id":"operator","displayName":"Priya Shah","active":true})
+        );
+    }
+    // The handoff export keeps its format: it carries no people by name.
+    let mut as_exported = detail["prowlerEvidence"].clone();
+    for item in as_exported.as_array_mut().unwrap() {
+        item["evidence"]
+            .as_object_mut()
+            .unwrap()
+            .remove("submittedBy");
+    }
+    assert_eq!(before["prowlerEvidence"], as_exported);
 
     // Later control revisions and even a repair of the source row cannot change the grant's retained projection.
     let mut edit = definition(&ws);

@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { memberRow } from "./auditTeamMocks";
+import { chooseAuditType } from "./engagementAssurance";
 
 export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" as const };
 
@@ -27,6 +28,7 @@ export async function openCheckPicker(page: Page, checkIds: readonly string[]) {
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
   await page.getByLabel("Engagement title").fill("Northwind December sample");
+  await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-11-01");
   await page.getByLabel("Audit period end").fill("2026-12-31");
   await page.getByLabel("Access starts").fill("2026-12-01");

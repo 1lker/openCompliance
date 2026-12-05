@@ -27,9 +27,15 @@ function preciseTime(value: string) {
   return milliseconds * 1000n + BigInt(fraction.padEnd(6, "0").slice(3, 6));
 }
 
-export function windowFits(window: CollectionWindow, periodFrom: string, periodUntil: string) {
-  return isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil)
-    && preciseTime(window.windowFrom) >= preciseTime(`${periodFrom}T00:00:00Z`)
+/**
+ * Whether a window fits an engagement's dates, the rule the server applies: inside the period, or
+ * for a point-in-time engagement (no `periodFrom`) ending on or before its as-of date, whose first
+ * excluded day is `periodUntil`.
+ */
+export function windowFits(window: CollectionWindow, periodFrom: string | undefined, periodUntil: string) {
+  return (periodFrom === undefined
+    || (isValidIsoDate(periodFrom) && preciseTime(window.windowFrom) >= preciseTime(`${periodFrom}T00:00:00Z`)))
+    && isValidIsoDate(periodUntil)
     && preciseTime(window.windowUntil) <= preciseTime(`${periodUntil}T00:00:00Z`);
 }
 
@@ -65,7 +71,9 @@ function decodeExactSample(value: unknown): WindowSample["samples"][number] {
   return { checkId: value.checkId, evidenceRevisionDigest: value.evidenceRevisionDigest };
 }
 
-export function decodeSavedWindowSample(value: unknown, selections: AuditSelection[], periodFrom: string, periodUntil: string): WindowSample {
+export function decodeSavedWindowSample(
+  value: unknown, selections: AuditSelection[], periodFrom: string | undefined, periodUntil: string,
+): WindowSample {
   if (!isRecord(value) || !Array.isArray(value.samples)) throw new ControlScopeError();
   const window = decodeWindow(value.window);
   if (value.samples.length > window.populationCount) throw new ControlScopeError();
@@ -107,7 +115,7 @@ export async function loadWindowCandidates(access: WorkspaceAccess, expected: Co
 
 export async function attachWindowSample(
   access: WorkspaceAccess, engagementId: string, proposal: WindowSample, selections: AuditSelection[],
-  periodFrom: string, periodUntil: string, signal: AbortSignal,
+  periodFrom: string | undefined, periodUntil: string, signal: AbortSignal,
 ) {
   const { payload, status } = await requestControlResponse(
     `/api/audit-engagements/${encodeURIComponent(engagementId)}/github-window-sample`, access,

@@ -16,6 +16,8 @@ export type AuditSelection = components["schemas"]["AuditSelection"];
 /** A selection as the engagement detail reads it back, with the title people know it by. */
 export type PinnedSelection = components["schemas"]["PinnedSelection"];
 export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
+/** Manual evidence as the engagement detail reads it back, with the titles people know it by. */
+export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
 export type SelectedManualEvidence = {
   selection: ManualEvidenceSelection;
@@ -113,7 +115,12 @@ export type FindingCandidateState = {
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
-  constructor(status: number, readonly code?: string, readonly refused: readonly RecordPeriod[] = []) {
+  constructor(
+    status: number,
+    readonly code?: string,
+    readonly refused: readonly RecordPeriod[] = [],
+    readonly refusedScopeEntries: readonly components["schemas"]["ScopeEntryRef"][] = [],
+  ) {
     super(status);
     this.name = "EngagementApiError";
   }

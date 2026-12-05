@@ -8,8 +8,9 @@ import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { providerDisplay } from "./providerDisplay";
 import {
-  providerLabels, resourceLabels, type Connector, type ConnectorHealth, type SecretProblem,
+  type Connector, type ConnectorHealth, type SecretProblem,
 } from "./transport";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
@@ -85,15 +86,20 @@ function GitHubRepositories({ connector }: { connector: Connector }) {
   );
 }
 
-/** Google Workspace keeps immutable Directory IDs only, so the row counts them instead of printing them. */
+/** Google Workspace reads one customer account; its administrator roster is confirmed on the connector's own screen. */
 function GoogleSelection({ connector }: { connector: Connector }) {
-  const users = Math.max(connector.resources.length - 1, 0);
   return (
     <VStack gap={0.5}>
       {connector.resources.length > 0 && <Text>Customer account</Text>}
-      <Text>{users === 0 ? "No users selected" : users === 1 ? "1 selected user" : `${users} selected users`}</Text>
+      <Text type="supporting" color="secondary">Administrator roster on the Google Workspace screen</Text>
     </VStack>
   );
+}
+
+/** Azure subscriptions are counted here; the Azure connection screen names each one. */
+function AzureSubscriptions({ connector }: { connector: Connector }) {
+  const count = connector.resources.length;
+  return <Text>{count === 1 ? "1 subscription" : `${count} subscriptions`}</Text>;
 }
 
 /** The AWS account first, then the Regions it reads; none configured means every enabled Region. */
@@ -110,9 +116,10 @@ function AwsSelection({ connector }: { connector: Connector }) {
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
-      <Text weight="semibold">{providerLabels[connector.provider]}</Text>
-      <Text type="supporting">{resourceLabels[connector.provider]}</Text>
+      <Text weight="semibold">{providerDisplay[connector.provider].label}</Text>
+      <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
       {connector.provider === "github" ? <GitHubRepositories connector={connector} />
+        : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
         : connector.provider === "aws" ? <AwsSelection connector={connector} />
           : <GoogleSelection connector={connector} />}
       {isNarrow && (
@@ -200,7 +207,7 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
     width: pixel(72),
     renderCell: (connector) => (
       <MoreMenu
-        label={`Actions for ${providerLabels[connector.provider]}`}
+        label={`Actions for ${providerDisplay[connector.provider].label}`}
         size="lg"
         alignment="end"
         items={actionsFor(connector, (action) => onAction(connector, action))}

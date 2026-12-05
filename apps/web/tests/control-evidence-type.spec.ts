@@ -106,9 +106,11 @@ test("shows the evidence type of every control and, for an automated one, its te
   await expect(detail.getByText("Automated test", { exact: true }).first()).toBeVisible();
   const test = detail.getByRole("region", { name: "Automated test" });
   await expect(test.getByRole("link", { name: "Super admin 2-Step Verification" }))
-    .toHaveAttribute("href", `/?view=tests&rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
+    .toHaveAttribute("href", `/tests?rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
   await expect(test.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(test.getByText("Google Workspace", { exact: true })).toBeVisible();
+  await expect(test.getByRole("link", { name: "What Google Workspace would test" }))
+    .toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
   await expect(test.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(test.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
   await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);
@@ -182,7 +184,7 @@ test("explains a filter that matches nothing and clears it", async ({ page }) =>
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page).toHaveURL(/\?view=controls$/);
+  await expect(page).toHaveURL(/\/controls$/);
   await expect(page.getByRole("button", { name: twoStep.title })).toBeVisible();
 });
 

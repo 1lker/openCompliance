@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::*;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -36,7 +35,7 @@ async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
 }
 
 async fn sign_in(app: &Router, pool: &PgPool, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -98,25 +97,6 @@ fn ids(page: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn after_cursor_passes_ids_through_and_refuses_nul() {
-    let query = |after: Option<&str>| {
-        Ok(Query(AfterQuery {
-            after: after.map(str::to_owned),
-        }))
-    };
-    assert!(matches!(after_cursor(query(None)), Ok(None)));
-    assert!(matches!(
-        after_cursor(query(Some("0a1b-2c"))),
-        Ok(Some(after)) if after == "0a1b-2c"
-    ));
-    let Err((status, body)) = after_cursor(query(Some("a\0b"))) else {
-        panic!("a cursor with a NUL byte must be refused");
-    };
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body.0.error, "invalid_request");
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn id_cursor_list_routes_answer_a_bad_cursor_with_400_and_page_with_a_valid_one() {
@@ -125,7 +105,10 @@ async fn id_cursor_list_routes_answer_a_bad_cursor_with_400_and_page_with_a_vali
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::app(

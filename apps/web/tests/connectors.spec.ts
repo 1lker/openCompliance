@@ -91,6 +91,7 @@ test("lists every enabled connector with its selection, health and last complete
   await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
   await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
   await expect(page.getByText("2 connectors")).toBeVisible();
+  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
   expect(reads()).toBe(1);
   await expectAccessible(page);
 });
@@ -107,10 +108,11 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   await expectAccessible(page);
 });
 
-test("counts the Google Workspace selection instead of printing Directory IDs, and shortens only the secret directory", async ({ page }) => {
+test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", async ({ page }) => {
   await openInventory(page, [github, google]);
   const row = page.getByRole("row").filter({ hasText: "Google Workspace" });
-  await expect(row).toContainText("2 selected users");
+  await expect(row).toContainText("Customer account");
+  await expect(row).not.toContainText("selected user");
   for (const id of google.resources) await expect(row).not.toContainText(id);
   await expect(row.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
   await expect(row.locator("code")).toHaveText(["…/google_workspace_client_secret"]);

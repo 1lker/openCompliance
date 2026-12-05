@@ -1,7 +1,8 @@
 use sqlx::PgPool;
 
 use crate::{
-    connector_inventory::{SecretProblem, github::key_in_force},
+    connector_inventory::SecretProblem,
+    github_inventory::key_in_force,
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { exampleStartHrefs } from "../src/example-roles/transport";
 import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
 import { violationsOnPage } from "./support/recordsInWords";
 
@@ -11,9 +12,21 @@ const RECORDS_PER_VIEW = 6;
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
+/**
+ * Tables whose rows hold actions that open a drawer, not records. A drawer left open blocks the next click, and the
+ * records of the screen are in the table after it.
+ */
+const ACTION_TABLES: readonly string[] = ["Required by the active frameworks"];
+
+/** The position of the table a screen lists its records in: the first that is not a table of row actions. */
+async function registerPosition(page: Page): Promise<number> {
+  const names = await page.getByRole("table").evaluateAll((tables) => tables.map((table) => table.getAttribute("aria-label")));
+  return Math.max(names.findIndex((name) => !ACTION_TABLES.includes(name ?? "")), 0);
+}
+
 /** Opens each of the first records of a register, then each of its tabs and evidence items. */
 async function scanRecords(page: Page, where: string): Promise<string[]> {
-  const rows = page.getByRole("table").first().getByRole("row");
+  const rows = page.getByRole("table").nth(await registerPosition(page)).getByRole("row");
   const count = Math.min(await rows.count().catch(() => 0), RECORDS_PER_VIEW + 1);
   const found: string[] = [];
   for (let index = 1; index < count; index += 1) {
@@ -26,6 +39,13 @@ async function scanRecords(page: Page, where: string): Promise<string[]> {
       const name = (await tabs.nth(tab).innerText()).trim();
       await tabs.nth(tab).click();
       found.push(...await violationsOnPage(page, `${where} › record ${index} › ${name}`));
+    }
+    // A control keeps its manual evidence and Prowler scanner results behind a button each.
+    for (const panel of [/^View manual evidence$/, /^View Prowler scanner results$/]) {
+      const opener = page.getByRole("button", { name: panel });
+      if (!(await opener.isVisible().catch(() => false))) continue;
+      await opener.click();
+      found.push(...await violationsOnPage(page, `${where} › record ${index} › ${panel.source}`));
     }
     const items = page.locator(".engagements-selection-button");
     for (let item = 0; item < await items.count(); item += 1) {
@@ -42,8 +62,11 @@ test.describe("the approval example", () => {
   for (const role of roles) {
     test(`${role}: no screen prints a long digest, a time with seconds or an ISO date`, async ({ page }) => {
       await page.goto("/");
-      await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: new RegExp(`^${role}`) }).click();
-      await page.waitForURL((url) => url.pathname === "/" || url.search.length > 0);
+      const chooser = page.getByRole("region", { name: "Example workspace" });
+      await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
+      // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+      await expect(chooser).toHaveCount(0);
+      await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
       const found = await violationsOnPage(page, `${role} start`);
       const keys: readonly ViewKey[] = role === "Participant"
         ? ["assigned-policies"]

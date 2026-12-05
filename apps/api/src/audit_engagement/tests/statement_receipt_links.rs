@@ -10,7 +10,10 @@ async fn statement_receipt_links_require_both_frozen_membership_and_exact_engage
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(

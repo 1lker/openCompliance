@@ -1,0 +1,2527 @@
+//! Contract tests of the Azure tests on recorded Azure Resource Manager responses. No test
+//! calls Azure.
+
+use std::{collections::HashMap, sync::Mutex};
+
+use chrono::Utc;
+use serde_json::{Value, json};
+
+use super::{
+    Config, Credentials, Parameters,
+    auth::{self, AuthError},
+    collect::{self, PERMISSIONS_API},
+    routes::{SubscriptionAccess, action_matches, missing_permissions, verify_with},
+    rules::{self, RULES},
+    run,
+    source::{Fetch, RESOURCE_MANAGER, SourceError},
+};
+use crate::{
+    access::AccessPolicy,
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+};
+
+const SUBSCRIPTION: &str = "6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11";
+/// Sorts after `SUBSCRIPTION`, so a run reads it second.
+const OTHER_SUBSCRIPTION: &str = "a3d5f7b9-2c4e-4a68-8d0f-1b3c5e7a9d21";
+const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+const OTHER_TENANT: &str = "9d4a1e27-3c6b-48f0-a5d9-e2b17c3f6a80";
+const SQL_SERVER_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-data/providers/Microsoft.Sql/servers/northwind-orders";
+
+struct Recorded {
+    responses: HashMap<String, Result<Value, SourceError>>,
+    requested: Mutex<Vec<String>>,
+}
+
+impl Recorded {
+    fn set(&mut self, url: String, response: Result<Value, SourceError>) {
+        self.responses.insert(url, response);
+    }
+
+    fn list(&mut self, path: &str, api: &str, items: Value) {
+        self.set(provider(path, api), Ok(json!({ "value": items })));
+    }
+
+    fn fail(&mut self, path: &str, api: &str, error: SourceError) {
+        self.set(provider(path, api), Err(error));
+    }
+}
+
+impl Fetch for Recorded {
+    async fn get(&self, url: String) -> Result<Value, SourceError> {
+        self.requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(url.clone());
+        self.responses
+            .get(&url)
+            .cloned()
+            .unwrap_or(Err(SourceError::NotFound))
+    }
+}
+
+fn provider(path: &str, api: &str) -> String {
+    format!("{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/{path}?api-version={api}")
+}
+
+fn subscription_url() -> String {
+    format!(
+        "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}?api-version={}",
+        collect::SUBSCRIPTIONS_API
+    )
+}
+
+fn firewall_url() -> String {
+    format!(
+        "{RESOURCE_MANAGER}{SQL_SERVER_ID}/firewallRules?api-version={}",
+        collect::SQL_API
+    )
+}
+
+const PRICINGS: &str = "Microsoft.Security/pricings";
+const CONTACTS: &str = "Microsoft.Security/securityContacts";
+const STORAGE: &str = "Microsoft.Storage/storageAccounts";
+const NSGS: &str = "Microsoft.Network/networkSecurityGroups";
+const SQL: &str = "Microsoft.Sql/servers";
+const VAULTS: &str = "Microsoft.KeyVault/vaults";
+const DIAGNOSTICS: &str = "Microsoft.Insights/diagnosticSettings";
+
+fn plans(tier: &str) -> Value {
+    Value::Array(
+        super::DEFAULT_DEFENDER_PLANS
+            .iter()
+            .map(|plan| json!({ "name": plan, "properties": { "pricingTier": tier } }))
+            .collect(),
+    )
+}
+
+fn contact() -> Value {
+    json!({
+        "name": "default",
+        "properties": {
+            "isEnabled": true,
+            "emails": "security@northwind.example",
+            "notificationsSources": [{ "sourceType": "Alert", "minimalSeverity": "High" }],
+            "notificationsByRole": { "state": "On", "roles": ["Owner"] }
+        }
+    })
+}
+
+fn account(name: &str, https: bool, tls: &str, public_blob: bool) -> Value {
+    json!({
+        "id": format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-data/providers/Microsoft.Storage/storageAccounts/{name}"),
+        "name": name,
+        "properties": {
+            "supportsHttpsTrafficOnly": https,
+            "minimumTlsVersion": tls,
+            "allowBlobPublicAccess": public_blob
+        }
+    })
+}
+
+fn nsg_rule(name: &str, source: &str, ports: &str) -> Value {
+    json!({
+        "name": name,
+        "properties": {
+            "direction": "Inbound",
+            "access": "Allow",
+            "protocol": "Tcp",
+            "sourceAddressPrefix": source,
+            "destinationPortRange": ports,
+            "priority": 300
+        }
+    })
+}
+
+fn nsg(rules: Value) -> Value {
+    json!({
+        "name": "northwind-web-nsg",
+        "properties": {
+            "securityRules": rules,
+            "defaultSecurityRules": [{
+                "name": "AllowVnetInBound",
+                "properties": {
+                    "direction": "Inbound", "access": "Allow", "protocol": "*",
+                    "sourceAddressPrefix": "VirtualNetwork", "destinationPortRange": "*",
+                    "priority": 65000
+                }
+            }]
+        }
+    })
+}
+
+fn firewall_rule(name: &str, start: &str, end: &str) -> Value {
+    json!({ "name": name, "properties": { "startIpAddress": start, "endIpAddress": end } })
+}
+
+/// A subscription where every test passes.
+fn compliant() -> Recorded {
+    let mut recorded = Recorded {
+        responses: HashMap::new(),
+        requested: Mutex::new(Vec::new()),
+    };
+    recorded.set(
+        subscription_url(),
+        Ok(json!({
+            "subscriptionId": SUBSCRIPTION,
+            "displayName": "Northwind Production",
+            "tenantId": TENANT,
+            "state": "Enabled"
+        })),
+    );
+    recorded.list(PRICINGS, collect::PRICINGS_API, plans("Standard"));
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([contact()]));
+    recorded.list(
+        STORAGE,
+        collect::STORAGE_API,
+        json!([account("northwindlogs", true, "TLS1_2", false)]),
+    );
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([nsg_rule("allow-https", "Internet", "443")]))]),
+    );
+    recorded.list(
+        SQL,
+        collect::SQL_API,
+        json!([{ "id": SQL_SERVER_ID, "name": "northwind-orders", "properties": { "publicNetworkAccess": "Enabled" } }]),
+    );
+    recorded.set(
+        firewall_url(),
+        Ok(json!({ "value": [firewall_rule("office", "203.0.113.10", "203.0.113.10")] })),
+    );
+    recorded.list(
+        VAULTS,
+        collect::KEY_VAULT_API,
+        json!([{ "name": "northwind-keys", "properties": { "enableSoftDelete": true, "enablePurgeProtection": true } }]),
+    );
+    recorded.list(
+        DIAGNOSTICS,
+        collect::DIAGNOSTIC_SETTINGS_API,
+        json!([{
+            "name": "activity-to-workspace",
+            "properties": {
+                "workspaceId": "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.OperationalInsights/workspaces/northwind-logs",
+                "logs": [
+                    { "category": "Administrative", "enabled": true },
+                    { "category": "Security", "enabled": true },
+                    { "category": "Policy", "enabled": false }
+                ]
+            }
+        }]),
+    );
+    recorded
+}
+
+/// Parameters an operator set in place of the defaults.
+fn parameters() -> Parameters {
+    Parameters {
+        internet_sources: vec!["*".into(), "0.0.0.0/0".into(), "Internet".into()],
+        rdp_ports: vec![3389],
+        ssh_ports: vec![22],
+        activity_log_categories: vec!["Administrative".into(), "Security".into()],
+        ..Parameters::default()
+    }
+}
+
+fn config(parameters: Parameters) -> Config {
+    Config {
+        workspace: "northwind".into(),
+        tenant_id: TENANT.into(),
+        subscriptions: vec![SUBSCRIPTION.into()],
+        credentials: Credentials::AzureCli,
+        parameters,
+    }
+}
+
+async fn results(recorded: &Recorded, parameters: Parameters) -> Vec<CheckResult> {
+    run::collect(recorded, &config(parameters), None)
+        .await
+        .unwrap()
+}
+
+fn of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
+    results
+        .iter()
+        .find(|result| result.collection().rule.id == rule.id)
+        .unwrap()
+}
+
+fn outcome(results: &[CheckResult], rule: RuleIdentity) -> Outcome {
+    of(results, rule).outcome()
+}
+
+#[tokio::test]
+async fn a_compliant_subscription_passes_every_test_with_one_check_each() {
+    let results = results(&compliant(), parameters()).await;
+    assert_eq!(results.len(), RULES.len());
+    for result in &results {
+        assert_eq!(
+            result.outcome(),
+            Outcome::Passed,
+            "{}",
+            result.collection().rule.id
+        );
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
+        assert_eq!(result.collection().target.id, SUBSCRIPTION);
+        assert_eq!(result.collection().target.name, "Northwind Production");
+    }
+}
+
+#[tokio::test]
+async fn every_request_is_a_read_of_resource_manager_in_the_subscription() {
+    let recorded = compliant();
+    results(&recorded, parameters()).await;
+    let requested = recorded.requested.lock().unwrap().clone();
+    assert!(!requested.is_empty());
+    assert!(requested.iter().all(|url| {
+        url.starts_with(&format!("{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}"))
+    }));
+}
+
+#[tokio::test]
+async fn a_free_defender_plan_fails_and_a_plan_not_offered_is_insufficient() {
+    let mut recorded = compliant();
+    let mut items = plans("Standard");
+    items[4]["properties"]["pricingTier"] = json!("Free");
+    recorded.list(PRICINGS, collect::PRICINGS_API, items);
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::DEFENDER_PLANS
+        ),
+        Outcome::Failed
+    );
+
+    let mut items = plans("Standard");
+    items.as_array_mut().unwrap().pop();
+    recorded.list(PRICINGS, collect::PRICINGS_API, items);
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::DEFENDER_PLANS
+        ),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn a_deprecated_plan_is_checked_through_its_replacements() {
+    let mut recorded = compliant();
+    let mut items = plans("Standard");
+    items[0]["properties"] =
+        json!({ "pricingTier": "Free", "deprecated": true, "replacedBy": ["Containers"] });
+    recorded.list(PRICINGS, collect::PRICINGS_API, items.clone());
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::DEFENDER_PLANS
+        ),
+        Outcome::Passed
+    );
+    items[8]["properties"]["pricingTier"] = json!("Free");
+    recorded.list(PRICINGS, collect::PRICINGS_API, items);
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::DEFENDER_PLANS
+        ),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn a_disabled_contact_fails_both_contact_tests() {
+    let mut recorded = compliant();
+    let mut disabled = contact();
+    disabled["properties"]["isEnabled"] = json!(false);
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([disabled]));
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(outcome(&found, rules::SECURITY_CONTACT), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::ALERT_NOTIFICATIONS), Outcome::Failed);
+
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([contact()]));
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(outcome(&found, rules::SECURITY_CONTACT), Outcome::Passed);
+    // A contact's email address is never recorded.
+    let detail: Vec<&str> = of(&found, rules::SECURITY_CONTACT)
+        .observations()
+        .iter()
+        .map(|fact| fact.detail.as_str())
+        .collect();
+    assert!(
+        detail
+            .iter()
+            .all(|text| !text.contains("northwind.example"))
+    );
+}
+
+/// A contact's minimal severity is a threshold: the contact is sent every alert at or above
+/// it, so it passes when it is at or below the most severe accepted severity.
+#[tokio::test]
+async fn a_contact_passes_alert_notifications_at_or_below_the_most_severe_accepted_severity() {
+    let mut recorded = compliant();
+    let cases: [(&[&str], &str, Outcome); 11] = [
+        (super::DEFAULT_ALERT_SEVERITIES, "High", Outcome::Passed),
+        (super::DEFAULT_ALERT_SEVERITIES, "Medium", Outcome::Passed),
+        (super::DEFAULT_ALERT_SEVERITIES, "Low", Outcome::Passed),
+        (&["Medium"], "High", Outcome::Failed),
+        (&["Medium"], "Medium", Outcome::Passed),
+        (&["Medium"], "Low", Outcome::Passed),
+        (&["Low"], "High", Outcome::Failed),
+        (&["Low"], "Medium", Outcome::Failed),
+        (&["Low"], "Low", Outcome::Passed),
+        // The most severe accepted value decides, whatever else is listed.
+        (&["Low", "Medium"], "High", Outcome::Failed),
+        (&["Low", "Medium"], "Medium", Outcome::Passed),
+    ];
+    for (accepted, minimal, expected) in cases {
+        let mut set = contact();
+        set["properties"]["notificationsSources"][0]["minimalSeverity"] = json!(minimal);
+        recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([set]));
+        let accepting = Parameters {
+            alert_severities: accepted.iter().map(|value| (*value).to_owned()).collect(),
+            ..parameters()
+        };
+        assert_eq!(
+            outcome(
+                &results(&recorded, accepting).await,
+                rules::ALERT_NOTIFICATIONS
+            ),
+            expected,
+            "accepted {accepted:?}, contact minimal severity {minimal}"
+        );
+    }
+    // A contact without an Alert source is sent no alerts.
+    let mut unset = contact();
+    unset["properties"]["notificationsSources"] = json!([]);
+    recorded.list(CONTACTS, collect::SECURITY_CONTACTS_API, json!([unset]));
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::ALERT_NOTIFICATIONS
+        ),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn unreadable_security_contacts_are_insufficient() {
+    let mut recorded = compliant();
+    recorded.fail(
+        CONTACTS,
+        collect::SECURITY_CONTACTS_API,
+        SourceError::PermissionDenied,
+    );
+    let found = results(&recorded, parameters()).await;
+    for rule in [rules::SECURITY_CONTACT, rules::ALERT_NOTIFICATIONS] {
+        let result = of(&found, rule);
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::MissingPermission]
+        );
+    }
+}
+
+#[tokio::test]
+async fn storage_accounts_fail_each_property_on_its_own() {
+    let mut recorded = compliant();
+    recorded.list(
+        STORAGE,
+        collect::STORAGE_API,
+        json!([
+            account("northwindlogs", true, "TLS1_2", false),
+            account("northwindexports", false, "TLS1_0", true)
+        ]),
+    );
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(
+        outcome(&found, rules::STORAGE_SECURE_TRANSFER),
+        Outcome::Failed
+    );
+    assert_eq!(outcome(&found, rules::STORAGE_MIN_TLS), Outcome::Failed);
+    assert_eq!(
+        outcome(&found, rules::STORAGE_NO_PUBLIC_BLOB),
+        Outcome::Failed
+    );
+
+    // An unset minimum TLS version means the oldest and fails; the version is a parameter.
+    let mut unset = account("northwindlogs", true, "TLS1_2", false);
+    unset["properties"]["minimumTlsVersion"] = Value::Null;
+    recorded.list(STORAGE, collect::STORAGE_API, json!([unset]));
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::STORAGE_MIN_TLS
+        ),
+        Outcome::Failed
+    );
+    recorded.list(
+        STORAGE,
+        collect::STORAGE_API,
+        json!([account("northwindlogs", true, "TLS1_1", false)]),
+    );
+    let older = Parameters {
+        minimum_tls_version: "TLS1_1".into(),
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(&results(&recorded, older).await, rules::STORAGE_MIN_TLS),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn a_subscription_without_storage_accounts_is_not_applicable() {
+    let mut recorded = compliant();
+    recorded.list(STORAGE, collect::STORAGE_API, json!([]));
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(
+        outcome(&found, rules::STORAGE_SECURE_TRANSFER),
+        Outcome::NotApplicable
+    );
+}
+
+#[tokio::test]
+async fn a_storage_listing_refused_is_insufficient_and_never_passes() {
+    let mut recorded = compliant();
+    recorded.fail(STORAGE, collect::STORAGE_API, SourceError::PermissionDenied);
+    let found = results(&recorded, parameters()).await;
+    for rule in [
+        rules::STORAGE_SECURE_TRANSFER,
+        rules::STORAGE_MIN_TLS,
+        rules::STORAGE_NO_PUBLIC_BLOB,
+    ] {
+        let result = of(&found, rule);
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::MissingPermission]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_second_page_is_read_and_a_repeated_next_link_is_a_gap() {
+    let mut recorded = compliant();
+    let second = format!("{}&$skiptoken=2", provider(STORAGE, collect::STORAGE_API));
+    recorded.set(
+        provider(STORAGE, collect::STORAGE_API),
+        Ok(json!({ "value": [account("northwindlogs", true, "TLS1_2", false)], "nextLink": second })),
+    );
+    recorded.set(
+        second.clone(),
+        Ok(json!({ "value": [account("northwindexports", false, "TLS1_2", false)] })),
+    );
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::STORAGE_SECURE_TRANSFER
+        ),
+        Outcome::Failed
+    );
+
+    recorded.set(
+        second.clone(),
+        Ok(json!({ "value": [account("northwindexports", true, "TLS1_2", false)], "nextLink": second })),
+    );
+    let found = results(&recorded, parameters()).await;
+    let result = of(&found, rules::STORAGE_SECURE_TRANSFER);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        [CoverageReason::PaginationGap]
+    );
+}
+
+#[tokio::test]
+async fn a_failure_seen_before_a_later_page_fails_stays_a_failure() {
+    let mut recorded = compliant();
+    let second = format!("{}&$skiptoken=2", provider(STORAGE, collect::STORAGE_API));
+    recorded.set(
+        provider(STORAGE, collect::STORAGE_API),
+        Ok(json!({ "value": [account("northwindexports", false, "TLS1_2", false)], "nextLink": second })),
+    );
+    recorded.set(second, Err(SourceError::RateLimited));
+    let found = results(&recorded, parameters()).await;
+    let result = of(&found, rules::STORAGE_SECURE_TRANSFER);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        [CoverageReason::RateLimit]
+    );
+}
+
+#[tokio::test]
+async fn rdp_and_ssh_open_to_the_internet_fail() {
+    let mut recorded = compliant();
+    let mut ssh = nsg_rule("allow-ssh", "0.0.0.0/0", "");
+    ssh["properties"]["destinationPortRange"] = Value::Null;
+    ssh["properties"]["destinationPortRanges"] = json!(["80", "20-25"]);
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([
+            nsg_rule("allow-rdp", "Internet", "3380-3390"),
+            ssh
+        ]))]),
+    );
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(outcome(&found, rules::NSG_NO_RDP), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::NSG_NO_SSH), Outcome::Failed);
+}
+
+#[tokio::test]
+async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parameter() {
+    let mut recorded = compliant();
+    let mut deny = nsg_rule("deny-rdp", "Internet", "3389");
+    deny["properties"]["access"] = json!("Deny");
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([
+            nsg_rule("office-rdp", "203.0.113.0/24", "3389"),
+            deny
+        ]))]),
+    );
+    assert_eq!(
+        outcome(&results(&recorded, parameters()).await, rules::NSG_NO_RDP),
+        Outcome::Passed
+    );
+    let office_is_internet = Parameters {
+        internet_sources: vec!["203.0.113.0/24".into()],
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(
+            &results(&recorded, office_is_internet).await,
+            rules::NSG_NO_RDP
+        ),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn the_default_parameters_decide_the_network_sql_and_activity_log_tests() {
+    let mut recorded = compliant();
+    let found = results(&recorded, Parameters::default()).await;
+    // Only HTTPS is open to the Internet.
+    assert_eq!(outcome(&found, rules::NSG_NO_RDP), Outcome::Passed);
+    assert_eq!(outcome(&found, rules::NSG_NO_SSH), Outcome::Passed);
+    // The setting exports Administrative and Security, not Alert and Policy.
+    assert_eq!(
+        outcome(&found, rules::ACTIVITY_LOG_EXPORTED),
+        Outcome::Failed
+    );
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([
+            nsg_rule("allow-rdp", "*", "3389"),
+            nsg_rule("allow-ssh", "0.0.0.0/0", "22")
+        ]))]),
+    );
+    // The allow-Azure-services rule fails while no exception is listed.
+    recorded.set(
+        firewall_url(),
+        Ok(json!({ "value": [firewall_rule("AllowAllWindowsAzureIps", "0.0.0.0", "0.0.0.0")] })),
+    );
+    let found = results(&recorded, Parameters::default()).await;
+    assert_eq!(outcome(&found, rules::NSG_NO_RDP), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::NSG_NO_SSH), Outcome::Failed);
+    assert_eq!(outcome(&found, rules::SQL_PUBLIC_NETWORK), Outcome::Failed);
+}
+
+#[tokio::test]
+async fn a_parameter_an_operator_emptied_leaves_its_test_undecided() {
+    let emptied = Parameters {
+        internet_sources: Vec::new(),
+        ssh_ports: Vec::new(),
+        activity_log_categories: Vec::new(),
+        ..Parameters::default()
+    };
+    let found = results(&compliant(), emptied).await;
+    for rule in [
+        rules::NSG_NO_RDP,
+        rules::NSG_NO_SSH,
+        rules::ACTIVITY_LOG_EXPORTED,
+    ] {
+        assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
+    }
+    // Coverage is complete: the subscription was read, the operator has not decided.
+    assert_eq!(
+        of(&found, rules::NSG_NO_RDP).collection().coverage.state(),
+        CoverageState::Complete
+    );
+}
+
+#[tokio::test]
+async fn sql_servers_open_to_every_address_or_azure_services_fail_unless_accepted() {
+    let mut recorded = compliant();
+    recorded.set(
+        firewall_url(),
+        Ok(json!({ "value": [firewall_rule("anyone", "0.0.0.0", "255.255.255.255")] })),
+    );
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::SQL_PUBLIC_NETWORK
+        ),
+        Outcome::Failed
+    );
+
+    recorded.set(
+        firewall_url(),
+        Ok(json!({ "value": [firewall_rule("AllowAllWindowsAzureIps", "0.0.0.0", "0.0.0.0")] })),
+    );
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::SQL_PUBLIC_NETWORK
+        ),
+        Outcome::Failed
+    );
+    let accepted = Parameters {
+        azure_services_exceptions: vec!["northwind-orders".into()],
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(
+            &results(&recorded, accepted).await,
+            rules::SQL_PUBLIC_NETWORK
+        ),
+        Outcome::Passed
+    );
+
+    // Public access off needs no firewall read.
+    recorded.list(
+        SQL,
+        collect::SQL_API,
+        json!([{ "id": SQL_SERVER_ID, "name": "northwind-orders", "properties": { "publicNetworkAccess": "Disabled" } }]),
+    );
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::SQL_PUBLIC_NETWORK
+        ),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn unreadable_sql_firewall_rules_are_insufficient() {
+    let mut recorded = compliant();
+    recorded.set(firewall_url(), Err(SourceError::PermissionDenied));
+    let found = results(&recorded, parameters()).await;
+    let result = of(&found, rules::SQL_PUBLIC_NETWORK);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        [CoverageReason::MissingPermission]
+    );
+}
+
+#[tokio::test]
+async fn a_key_vault_without_purge_protection_fails() {
+    let mut recorded = compliant();
+    recorded.list(
+        VAULTS,
+        collect::KEY_VAULT_API,
+        json!([{ "name": "northwind-keys", "properties": { "enableSoftDelete": true } }]),
+    );
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::KEY_VAULT_RECOVERABLE
+        ),
+        Outcome::Failed
+    );
+    recorded.fail(VAULTS, collect::KEY_VAULT_API, SourceError::Unavailable);
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::KEY_VAULT_RECOVERABLE
+        ),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn the_activity_log_fails_without_a_setting_that_exports_every_required_category() {
+    let mut recorded = compliant();
+    let needs_policy = Parameters {
+        activity_log_categories: vec!["Administrative".into(), "Policy".into()],
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(
+            &results(&recorded, needs_policy).await,
+            rules::ACTIVITY_LOG_EXPORTED
+        ),
+        Outcome::Failed
+    );
+    let to_storage = Parameters {
+        activity_log_destinations: vec!["storage".into()],
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(
+            &results(&recorded, to_storage).await,
+            rules::ACTIVITY_LOG_EXPORTED
+        ),
+        Outcome::Failed
+    );
+    recorded.list(
+        DIAGNOSTICS,
+        collect::DIAGNOSTIC_SETTINGS_API,
+        json!([{ "name": "everything", "properties": {
+            "storageAccountId": "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.Storage/storageAccounts/northwindarchive",
+            "logs": [{ "categoryGroup": "allLogs", "enabled": true }]
+        } }]),
+    );
+    let all = Parameters {
+        activity_log_categories: vec!["Administrative".into(), "Policy".into()],
+        activity_log_destinations: vec!["storage".into()],
+        ..parameters()
+    };
+    assert_eq!(
+        outcome(&results(&recorded, all).await, rules::ACTIVITY_LOG_EXPORTED),
+        Outcome::Passed
+    );
+    recorded.list(DIAGNOSTICS, collect::DIAGNOSTIC_SETTINGS_API, json!([]));
+    assert_eq!(
+        outcome(
+            &results(&recorded, parameters()).await,
+            rules::ACTIVITY_LOG_EXPORTED
+        ),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn a_subscription_of_another_tenant_is_refused_and_named() {
+    let mut recorded = compliant();
+    recorded.set(
+        subscription_url(),
+        Ok(json!({ "subscriptionId": SUBSCRIPTION, "displayName": "Contoso", "tenantId": OTHER_TENANT, "state": "Enabled" })),
+    );
+    let found = results(&recorded, parameters()).await;
+    assert_eq!(found.len(), RULES.len());
+    for result in &found {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
+        assert_eq!(result.observations()[0].key, "subscription");
+    }
+    // Nothing of the other tenant's subscription is read past its identity.
+    assert_eq!(recorded.requested.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_unreadable_or_disabled_subscription_leaves_every_test_unproven() {
+    let mut recorded = compliant();
+    recorded.set(subscription_url(), Err(SourceError::PermissionDenied));
+    for result in results(&recorded, parameters()).await {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::MissingPermission]
+        );
+    }
+    recorded.set(
+        subscription_url(),
+        Ok(json!({ "subscriptionId": SUBSCRIPTION, "displayName": "Northwind Production", "tenantId": TENANT, "state": "Disabled" })),
+    );
+    for result in results(&recorded, parameters()).await {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    }
+}
+
+#[test]
+fn a_refused_credential_records_every_test_as_insufficient() {
+    let config = config(parameters());
+    let found = run::unread(&config, AuthError::Refused);
+    assert_eq!(found.len(), RULES.len());
+    assert!(found.iter().all(|result| {
+        result.outcome() == Outcome::InsufficientEvidence
+            && result.collection().coverage.reasons() == [CoverageReason::MissingPermission]
+    }));
+}
+
+#[test]
+fn action_patterns_match_like_azure_rbac() {
+    assert!(action_matches(
+        "*/read",
+        "Microsoft.Storage/storageAccounts/read"
+    ));
+    assert!(action_matches(
+        "*",
+        "Microsoft.Sql/servers/firewallRules/read"
+    ));
+    assert!(action_matches(
+        "Microsoft.Security/*/read",
+        "microsoft.security/pricings/read"
+    ));
+    assert!(!action_matches(
+        "Microsoft.Security/*/read",
+        "Microsoft.Storage/storageAccounts/read"
+    ));
+    assert!(!action_matches(
+        "*/write",
+        "Microsoft.Storage/storageAccounts/read"
+    ));
+    assert!(action_matches(
+        "Microsoft.Insights/DiagnosticSettings/Read",
+        "Microsoft.Insights/diagnosticSettings/read"
+    ));
+}
+
+#[test]
+fn reader_grants_every_permission_and_not_actions_take_one_away() {
+    let required = rules::permissions();
+    let reader = json!({ "value": [{ "actions": ["*/read"], "notActions": [] }] });
+    assert!(missing_permissions(&reader, &required).is_empty());
+    let security_only =
+        json!({ "value": [{ "actions": ["Microsoft.Security/*/read"], "notActions": [] }] });
+    let missing = missing_permissions(&security_only, &required);
+    assert!(missing.contains(&"Microsoft.Storage/storageAccounts/read".to_owned()));
+    assert!(!missing.contains(&"Microsoft.Security/pricings/read".to_owned()));
+    let excluded =
+        json!({ "value": [{ "actions": ["*/read"], "notActions": ["Microsoft.Sql/*"] }] });
+    assert_eq!(
+        missing_permissions(&excluded, &required),
+        [
+            "Microsoft.Sql/servers/read",
+            "Microsoft.Sql/servers/firewallRules/read"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn verify_names_each_missing_permission_and_a_foreign_tenant_per_subscription() {
+    let mut recorded = compliant();
+    let permissions = format!(
+        "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/permissions?api-version={PERMISSIONS_API}"
+    );
+    recorded.set(
+        permissions.clone(),
+        Ok(json!({ "value": [{ "actions": ["*/read"], "notActions": ["Microsoft.KeyVault/vaults/read"] }] })),
+    );
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    assert_eq!(checks.len(), 1);
+    assert_eq!(checks[0].access(), SubscriptionAccess::Readable);
+    assert!(!checks[0].complete());
+    let view = serde_json::to_value(&checks[0]).unwrap();
+    assert_eq!(
+        view["missingPermissions"],
+        json!(["Microsoft.KeyVault/vaults/read"])
+    );
+    assert_eq!(view["subscriptionName"], "Northwind Production");
+
+    recorded.set(
+        subscription_url(),
+        Ok(json!({ "subscriptionId": SUBSCRIPTION, "displayName": "Contoso", "tenantId": OTHER_TENANT, "state": "Enabled" })),
+    );
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    assert_eq!(checks[0].access(), SubscriptionAccess::OtherTenant);
+    assert!(
+        recorded
+            .requested
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|url| **url == permissions)
+            .nth(1)
+            .is_none(),
+        "the permissions of another tenant's subscription are not read"
+    );
+}
+
+fn settings(
+    values: &[(&str, &str)],
+    shared_oidc: bool,
+) -> std::io::Result<Option<std::sync::Arc<Config>>> {
+    let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
+    let values: HashMap<String, String> = values
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    Config::from_settings(&policy, shared_oidc, |key| values.get(key).cloned())
+}
+
+#[test]
+fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("TENANT_ID", TENANT),
+        (
+            "SUBSCRIPTIONS",
+            "6F1C2A4E-8B1D-4C39-9A57-0D2E4B6C8A11, 6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11",
+        ),
+    ];
+    assert!(settings(&[], true).unwrap().is_none());
+    let cli = settings(&base, true).unwrap().unwrap();
+    assert_eq!(cli.credentials, Credentials::AzureCli);
+    assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
+    assert_eq!(
+        cli.parameters.defender_plans.len(),
+        super::DEFAULT_DEFENDER_PLANS.len()
+    );
+
+    let with = |extra: &[(&str, &str)], oidc: bool| {
+        let mut all = base.to_vec();
+        all.extend_from_slice(extra);
+        settings(&all, oidc)
+    };
+    let client = ("CLIENT_ID", "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340");
+    assert!(matches!(
+        with(
+            &[
+                client,
+                ("CLIENT_SECRET_FILE", "/run/secrets/azure-client-secret")
+            ],
+            true
+        )
+        .unwrap()
+        .unwrap()
+        .credentials,
+        Credentials::ClientSecret { .. }
+    ));
+    assert!(matches!(
+        with(
+            &[
+                client,
+                ("CLIENT_CERTIFICATE_FILE", "/run/secrets/azure-client.pem")
+            ],
+            true
+        )
+        .unwrap()
+        .unwrap()
+        .credentials,
+        Credentials::ClientCertificate { .. }
+    ));
+    // Exactly one credential file with a client ID, and no file without one.
+    assert!(with(&[client], true).is_err());
+    assert!(
+        with(
+            &[
+                client,
+                ("CLIENT_SECRET_FILE", "/a"),
+                ("CLIENT_CERTIFICATE_FILE", "/b")
+            ],
+            true
+        )
+        .is_err()
+    );
+    assert!(
+        with(
+            &[("CLIENT_SECRET_FILE", "/run/secrets/azure-client-secret")],
+            true
+        )
+        .is_err()
+    );
+    // Shared sign-in is required.
+    assert!(with(&[], false).is_err());
+    // Malformed IDs and parameters are refused.
+    assert!(with(&[("RDP_PORTS", "remote-desktop")], true).is_err());
+    assert!(with(&[("MIN_TLS_VERSION", "TLS2")], true).is_err());
+    assert!(
+        settings(
+            &[
+                ("WORKSPACE", "northwind"),
+                ("TENANT_ID", "northwind.onmicrosoft.com"),
+                ("SUBSCRIPTIONS", SUBSCRIPTION)
+            ],
+            true
+        )
+        .is_err()
+    );
+    assert!(
+        settings(
+            &[
+                ("WORKSPACE", "demo"),
+                ("TENANT_ID", TENANT),
+                ("SUBSCRIPTIONS", SUBSCRIPTION)
+            ],
+            true
+        )
+        .is_err()
+    );
+    let set = with(
+        &[
+            ("RDP_PORTS", "3389, 3390"),
+            ("ACTIVITY_LOG_DESTINATIONS", "Storage"),
+        ],
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(set.parameters.rdp_ports, [3389, 3390]);
+    assert_eq!(set.parameters.activity_log_destinations, ["storage"]);
+
+    let public = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    assert!(
+        Config::from_settings(&public, true, |key| base
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| (*v).to_owned()))
+        .is_err()
+    );
+}
+
+#[test]
+fn a_certificate_signs_a_client_assertion_with_its_thumbprint() {
+    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
+    // files in a fresh directory.
+    let dir = std::env::temp_dir().join(format!(
+        "open-compliance-azure-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let (key, certificate) = (dir.join("key.pem"), dir.join("certificate.pem"));
+    let generated = std::process::Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-test", "-days", "1"])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    let pem =
+        std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let audience = auth::token_endpoint(TENANT);
+    let client = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
+    let assertion = auth::client_assertion(&pem, client, &audience).unwrap();
+    let header = jsonwebtoken::decode_header(&assertion).unwrap();
+    assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
+    assert_eq!(header.x5t_s256, auth::thumbprint(&pem));
+    assert_eq!(header.x5t_s256.as_deref().map(str::len), Some(43));
+    let payload = assertion.split('.').nth(1).unwrap();
+    use base64::Engine;
+    let claims: Value = serde_json::from_slice(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(payload)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(claims["aud"], audience.as_str());
+    assert_eq!(claims["iss"], client);
+    assert_eq!(claims["sub"], client);
+    assert!(claims["exp"].as_i64().unwrap() > Utc::now().timestamp());
+    // A file with no private key signs nothing.
+    let certificate_only: String = pem
+        .split_inclusive('\n')
+        .skip_while(|line| !line.starts_with("-----BEGIN CERTIFICATE"))
+        .collect();
+    assert!(auth::client_assertion(&certificate_only, client, &audience).is_none());
+}
+
+mod token_origin {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use serde_json::{Value, json};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::SUBSCRIPTION;
+    use crate::azure::{
+        collect, schedule,
+        source::{Arm, Fetch, RESOURCE_MANAGER, SourceError, list_all},
+    };
+
+    /// A local listener that counts connections, keeps what each request sent and answers
+    /// with `reply`.
+    async fn listener(reply: Option<String>) -> (u16, Arc<AtomicUsize>, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (count_task, seen_task) = (count.clone(), seen.clone());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count_task.fetch_add(1, Ordering::SeqCst);
+                let mut buffer = vec![0u8; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                seen_task
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buffer[..read]).into_owned());
+                if let Some(reply) = &reply {
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                }
+            }
+        });
+        (port, count, seen)
+    }
+
+    /// The first page is recorded; every other URL goes through the real `Arm`.
+    struct FirstPageThenArm {
+        start: String,
+        first: Value,
+        arm: Arm,
+    }
+
+    impl Fetch for FirstPageThenArm {
+        async fn get(&self, url: String) -> Result<Value, SourceError> {
+            if url == self.start {
+                return Ok(self.first.clone());
+            }
+            self.arm.get(url).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_next_link_to_another_host_never_receives_the_token() {
+        let (port, count, _) = listener(None).await;
+        let start = format!(
+            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Storage/storageAccounts?api-version={}",
+            collect::STORAGE_API
+        );
+        let fetch = FirstPageThenArm {
+            start: start.clone(),
+            first: json!({
+                "value": [{ "name": "northwindlogs" }],
+                "nextLink": format!("http://127.0.0.1:{port}/subscriptions/{SUBSCRIPTION}/next")
+            }),
+            arm: Arm::new(schedule::client().unwrap(), "local-bearer-token".into()),
+        };
+        let listing = list_all(&fetch, start).await;
+        assert_eq!(listing.items.len(), 1);
+        assert_eq!(listing.gap, Some(SourceError::Unavailable));
+        for url in [
+            format!("http://127.0.0.1:{port}/"),
+            format!("https://management.azure.com@127.0.0.1:{port}/"),
+            format!("https://127.0.0.1:{port}/https://management.azure.com/"),
+        ] {
+            assert_eq!(fetch.arm.get(url).await, Err(SourceError::Unavailable));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            0,
+            "no request left the process"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_resource_manager_client_does_not_follow_a_redirect() {
+        let (target, target_count, _) = listener(None).await;
+        let (port, count, seen) = listener(Some(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{target}/elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )))
+        .await;
+        let response = schedule::client()
+            .unwrap()
+            .get(format!("http://127.0.0.1:{port}/first"))
+            .bearer_auth("local-bearer-token")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert!(seen.lock().unwrap()[0].contains("local-bearer-token"));
+        assert_eq!(
+            target_count.load(Ordering::SeqCst),
+            0,
+            "the redirect was not followed"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_emptied_parameter_leaves_its_test_undecided_and_the_connector_loads() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("TENANT_ID", TENANT),
+        ("SUBSCRIPTIONS", SUBSCRIPTION),
+    ];
+    let mut values = base.to_vec();
+    values.extend([
+        ("INTERNET_SOURCES", ","),
+        ("RDP_PORTS", " "),
+        ("SSH_PORTS", ","),
+        ("ACTIVITY_LOG_CATEGORIES", " , "),
+    ]);
+    let configured = settings(&values, true).unwrap().unwrap();
+    assert!(configured.parameters.internet_sources.is_empty());
+    assert!(configured.parameters.rdp_ports.is_empty());
+    assert!(configured.parameters.ssh_ports.is_empty());
+    assert!(configured.parameters.activity_log_categories.is_empty());
+    let found = results(&compliant(), configured.parameters.clone()).await;
+    for rule in [
+        rules::NSG_NO_RDP,
+        rules::NSG_NO_SSH,
+        rules::ACTIVITY_LOG_EXPORTED,
+    ] {
+        assert_eq!(outcome(&found, rule), Outcome::InsufficientEvidence);
+    }
+    // A list that decides a test vacuously when empty still needs a value.
+    let mut plans = base.to_vec();
+    plans.push(("DEFENDER_PLANS", ","));
+    assert!(settings(&plans, true).is_err());
+    // The default applies when a parameter is not set.
+    let defaults = settings(&base, true).unwrap().unwrap();
+    assert_eq!(defaults.parameters.internet_sources.len(), 3);
+}
+
+#[test]
+fn a_refused_setting_is_named() {
+    let base = [
+        ("WORKSPACE", "northwind"),
+        ("TENANT_ID", TENANT),
+        ("SUBSCRIPTIONS", SUBSCRIPTION),
+    ];
+    let client = ("CLIENT_ID", "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340");
+    for (extra, named) in [
+        (
+            vec![("TENANT_ID", "northwind.onmicrosoft.com")],
+            "TENANT_ID",
+        ),
+        (vec![("SUBSCRIPTIONS", "production")], "SUBSCRIPTIONS"),
+        (vec![("WORKSPACE", "demo")], "WORKSPACE"),
+        (vec![client], "CLIENT_ID"),
+        (vec![("CLIENT_SECRET_FILE", "/run/secrets/a")], "CLIENT_ID"),
+        (
+            vec![
+                client,
+                ("CLIENT_SECRET_FILE", "/run/secrets/a"),
+                ("CLIENT_CERTIFICATE_FILE", "/run/secrets/b"),
+            ],
+            "CLIENT_SECRET_FILE",
+        ),
+        (vec![("RDP_PORTS", "remote-desktop")], "RDP_PORTS"),
+        (vec![("MIN_TLS_VERSION", "TLS2")], "MIN_TLS_VERSION"),
+        (vec![("ALERT_SEVERITIES", "Critical")], "ALERT_SEVERITIES"),
+        (vec![("ALERT_ROLES", ",")], "ALERT_ROLES"),
+    ] {
+        let mut values: HashMap<&str, &str> = base.into_iter().collect();
+        values.extend(extra);
+        let values: Vec<(&str, &str)> = values.into_iter().collect();
+        let error = settings(&values, true)
+            .err()
+            .expect("the setting is refused");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("OPEN_COMPLIANCE_AZURE_{named}")),
+            "{named} is named"
+        );
+    }
+}
+
+#[tokio::test]
+async fn verify_reads_every_page_of_the_permissions_and_a_gap_leaves_them_unread() {
+    let mut recorded = compliant();
+    let second = format!("{}&page=2", collect::permissions_url(SUBSCRIPTION));
+    recorded.set(
+        collect::permissions_url(SUBSCRIPTION),
+        Ok(json!({ "value": [], "nextLink": second })),
+    );
+    recorded.set(
+        second.clone(),
+        Ok(json!({ "value": [{ "actions": ["*/read"], "notActions": [] }] })),
+    );
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    assert!(
+        checks[0].complete(),
+        "Reader on the second page grants every permission"
+    );
+    recorded.set(second, Err(SourceError::RateLimited));
+    let checks = verify_with(&recorded, &config(parameters())).await;
+    let view = serde_json::to_value(&checks[0]).unwrap();
+    assert_eq!(view["permissionsRead"], false);
+    assert_eq!(view["missingPermissions"], json!([]));
+}
+
+#[tokio::test]
+async fn an_azure_cli_that_hangs_is_stopped_after_the_request_timeout() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = std::env::temp_dir().join(format!(
+        "open-compliance-azure-cli-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let program = directory.join("az");
+    std::fs::write(&program, "#!/bin/sh\nexec sleep 600\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let started = std::time::Instant::now();
+    let token = auth::cli_token(program.to_str().unwrap(), TENANT).await;
+    let waited = started.elapsed();
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(token, Err(AuthError::Unavailable));
+    assert!(waited >= open_compliance_google_workspace::REQUEST_TIMEOUT);
+    assert!(waited < open_compliance_google_workspace::REQUEST_TIMEOUT * 2);
+    // A missing CLI is unreadable, as Setup check reports it.
+    assert_eq!(
+        auth::cli_token(directory.join("missing").to_str().unwrap(), TENANT).await,
+        Err(AuthError::Unreadable)
+    );
+}
+
+/// An `az` launcher that runs the CLI as a child, without `exec`, and hangs: the timeout stops
+/// the launcher and the process it started alike.
+#[tokio::test]
+async fn a_hung_cli_behind_a_launcher_is_stopped_with_every_process_it_started() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use rustix::process::{Pid, Signal, kill_process, test_kill_process};
+
+    use open_compliance_google_workspace::REQUEST_TIMEOUT;
+    let directory = std::env::temp_dir().join(format!(
+        "open-compliance-azure-launcher-{}",
+        crate::access::random_token().unwrap()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let program = directory.join("az");
+    let started = directory.join("started");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\nsleep 600 &\necho $! > '{}'\nwait\n",
+            started.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let token = auth::cli_token(program.to_str().unwrap(), TENANT).await;
+    let child: i32 = std::fs::read_to_string(&started)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let child = Pid::from_raw(child).unwrap();
+    // A stopped process is gone once its new parent has reaped it.
+    let deadline = std::time::Instant::now() + REQUEST_TIMEOUT;
+    let mut running = test_kill_process(child).is_ok();
+    while running && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        running = test_kill_process(child).is_ok();
+    }
+    if running {
+        let _ = kill_process(child, Signal::KILL);
+    }
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(token, Err(AuthError::Unavailable));
+    assert!(!running, "the process the CLI started outlived the timeout");
+}
+
+mod routes {
+    use std::sync::Arc;
+
+    use axum::{
+        Extension, Json,
+        extract::{State, rejection::JsonRejection},
+        http::{HeaderMap, Method, StatusCode, header},
+    };
+    use sqlx::PgPool;
+
+    use super::{
+        OTHER_SUBSCRIPTION, Recorded, STORAGE, SUBSCRIPTION, compliant, config, parameters,
+    };
+    use crate::{
+        ApiFailure, AppState,
+        access::{self, AccessPolicy, Role},
+        azure::{
+            Config, Credentials,
+            auth::AuthError,
+            collect,
+            routes::{
+                Connection, CredentialState, RunStarted, ScheduleRequest, Verification,
+                configure_schedule, read, run_now, verify, verify_reading, verify_with,
+            },
+            rules::{KEY_VAULT_RECOVERABLE, RULES, STORAGE_SECURE_TRANSFER},
+            run::{self, Lease, RunError},
+            schedule::{self, Renewal},
+            source::{Fetch, SourceError},
+        },
+        connector_contract::{Provider, schedule::LEASE_SECONDS},
+        route_guard_app::serving,
+    };
+
+    type Settings = Option<Extension<Arc<Config>>>;
+
+    // The handlers are called directly, each as the declared route the guard admits.
+    async fn read_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<Json<Connection>, ApiFailure> {
+        let call = read(State(state.clone()), settings, headers);
+        serving(&state.access, Method::GET, "/connectors/azure", call).await
+    }
+
+    async fn verify_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<Json<Verification>, ApiFailure> {
+        let call = verify(State(state.clone()), settings, headers);
+        serving(
+            &state.access,
+            Method::POST,
+            "/connectors/azure/verify",
+            call,
+        )
+        .await
+    }
+
+    async fn run_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+    ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
+        let call = run_now(State(state.clone()), settings, headers);
+        serving(&state.access, Method::POST, "/connectors/azure/runs", call).await
+    }
+
+    async fn schedule_as(
+        state: &AppState,
+        settings: Settings,
+        headers: HeaderMap,
+        payload: Result<Json<ScheduleRequest>, JsonRejection>,
+    ) -> Result<Json<Connection>, ApiFailure> {
+        let call = configure_schedule(State(state.clone()), settings, headers, payload);
+        serving(
+            &state.access,
+            Method::PUT,
+            "/connectors/azure/schedule",
+            call,
+        )
+        .await
+    }
+
+    const DATABASE: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
+    const ORIGIN: &str = "http://localhost:3000";
+
+    async fn session(pool: &PgPool, workspace: &str, member: &str, role: Role) -> HeaderMap {
+        let mut tx = pool.begin().await.unwrap();
+        access::grant(&mut tx, workspace, member, role, None)
+            .await
+            .unwrap();
+        let token = access::random_token().unwrap();
+        let digest = access::digest_token(&token).unwrap();
+        sqlx::query("INSERT INTO sessions(digest, workspace_id, member_id) VALUES ($1, $2, $3)")
+            .bind(digest.as_slice())
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("oc_loopback_session={token}").parse().unwrap(),
+        );
+        headers.insert(header::ORIGIN, ORIGIN.parse().unwrap());
+        headers
+    }
+
+    fn without_origin(headers: &HeaderMap) -> HeaderMap {
+        let mut headers = headers.clone();
+        headers.remove(header::ORIGIN);
+        headers
+    }
+
+    fn status<T>(
+        result: Result<T, (StatusCode, axum::Json<crate::ApiError>)>,
+    ) -> Option<StatusCode> {
+        result.err().map(|(status, _)| status)
+    }
+
+    fn every(
+        hours: i32,
+        enabled: bool,
+    ) -> Result<
+        axum::Json<crate::azure::routes::ScheduleRequest>,
+        axum::extract::rejection::JsonRejection,
+    > {
+        Ok(axum::Json(
+            serde_json::from_value(
+                serde_json::json!({ "intervalHours": hours, "enabled": enabled }),
+            )
+            .unwrap(),
+        ))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn only_the_workspace_operator_reads_verifies_and_runs_and_results_show_per_subscription()
+    {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        };
+        let workspace = access::random_token().unwrap();
+        let other = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let reviewer = session(&pool, &workspace, "omar", Role::Reviewer).await;
+        let tester = session(&pool, &workspace, "lena", Role::Tester).await;
+        let participant = session(&pool, &workspace, "ines", Role::Participant).await;
+        let foreign = session(&pool, &other, "sam", Role::Operator).await;
+        let mut settings = config(parameters());
+        settings.workspace = workspace.clone();
+        settings.credentials = Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
+            file: "/nonexistent/open-compliance-azure-secret".into(),
+        };
+        let settings = Arc::new(settings);
+        let with = || Some(Extension(settings.clone()));
+
+        for refused in [&reviewer, &tester, &participant] {
+            assert_eq!(
+                status(read_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
+            );
+            assert_eq!(
+                status(verify_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
+            );
+            assert_eq!(
+                status(run_as(&state, with(), refused.clone()).await),
+                Some(crate::route_guard::WRONG_ROLE)
+            );
+            assert_eq!(
+                status(schedule_as(&state, with(), refused.clone(), every(6, true)).await),
+                Some(crate::route_guard::WRONG_ROLE)
+            );
+        }
+        // Another workspace's operator sees no connection and cannot act on it.
+        let seen = serde_json::to_value(
+            read_as(&state, with(), foreign.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(seen["configured"], false);
+        assert_eq!(
+            status(verify_as(&state, with(), foreign.clone()).await),
+            Some(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(
+            status(run_as(&state, with(), foreign.clone()).await),
+            Some(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), foreign.clone(), every(6, true)).await),
+            Some(StatusCode::NOT_FOUND)
+        );
+        // Writes need the application origin.
+        assert_eq!(
+            status(verify_as(&state, with(), without_origin(&operator)).await),
+            Some(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            status(run_as(&state, with(), without_origin(&operator)).await),
+            Some(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), without_origin(&operator), every(6, true)).await),
+            Some(StatusCode::FORBIDDEN)
+        );
+        let unconfigured = serde_json::to_value(
+            read_as(&state, None, operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(unconfigured["configured"], false);
+        assert_eq!(unconfigured["tests"].as_array().unwrap().len(), RULES.len());
+
+        // No scheduled run starts before an operator saves a schedule.
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), operator.clone(), every(0, true)).await),
+            Some(StatusCode::BAD_REQUEST)
+        );
+        let saved = serde_json::to_value(
+            schedule_as(&state, with(), operator.clone(), every(6, true))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(saved["schedule"]["enabled"], true);
+        assert_eq!(saved["schedule"]["intervalHours"], 6);
+        assert!(!saved["nextRunAt"].is_null());
+
+        // A scheduled run records one check per test for the subscription.
+        let claim = schedule::claim_due(&pool, &settings)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
+        let summary = run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        let view = serde_json::to_value(
+            read_as(&state, with(), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["configured"], true);
+        assert_eq!(view["health"], "verified");
+        assert_eq!(view["credentialSource"], "client_secret");
+        assert_eq!(view["lastRun"]["complete"], true);
+        assert_eq!(view["results"][0]["subscriptionId"], SUBSCRIPTION);
+        assert_eq!(
+            view["results"][0]["subscriptionName"],
+            "Northwind Production"
+        );
+        let tests = view["results"][0]["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), RULES.len());
+        assert!(tests.iter().all(|test| test["result"] == "passed"));
+
+        // A credential that cannot be read leaves every test unproven and revokes health.
+        let mut tx = pool.begin().await.unwrap();
+        let claim = schedule::claim_requested(&mut tx, &settings, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        let client = schedule::client().unwrap();
+        let summary = run::execute(&pool, &settings, &client, &claim)
+            .await
+            .unwrap();
+        assert!(summary.refused);
+        let view = serde_json::to_value(
+            read_as(&state, with(), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["health"], "revoked");
+        assert_eq!(view["lastRun"]["requested"], true);
+        let tests = view["results"][0]["tests"].as_array().unwrap();
+        assert!(
+            tests
+                .iter()
+                .all(|test| test["result"] == "insufficient_evidence")
+        );
+        assert!(
+            tests
+                .iter()
+                .all(|test| test["coverageReasons"] == serde_json::json!(["missing_permission"]))
+        );
+
+        // Run now refuses while a run is in progress, and the run reads as running.
+        sqlx::query(
+            "INSERT INTO azure_runs (workspace_id, lease_expires_at)
+             VALUES ($1, statement_timestamp() + make_interval(secs => $2))",
+        )
+        .bind(&workspace)
+        .bind(f64::from(LEASE_SECONDS))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let view = serde_json::to_value(
+            read_as(&state, with(), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+
+        // An operator turning the schedule off stops scheduled runs, however old the last run.
+        sqlx::query("UPDATE azure_runs SET started_at = started_at - interval '1000 hours' WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let off = serde_json::to_value(
+            schedule_as(&state, with(), operator.clone(), every(6, false))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert!(off["nextRunAt"].is_null());
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let on = serde_json::to_value(
+            schedule_as(&state, with(), operator.clone(), every(6, true))
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(
+            on["schedule"],
+            serde_json::json!({ "enabled": true, "intervalHours": 6 })
+        );
+
+        // A disconnected connector starts no scheduled run and refuses Run now.
+        sqlx::query(
+            "INSERT INTO connector_inventory
+                 (workspace_id, provider, resources, disconnected_at, disconnected_by_member_id,
+                  updated_by_member_id)
+             VALUES ($1, $2, $3, statement_timestamp(), 'priya', 'priya')",
+        )
+        .bind(&workspace)
+        .bind(Provider::Azure.as_str())
+        .bind(vec![SUBSCRIPTION.to_owned()])
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE azure_runs SET started_at = started_at - interval '1000 hours' WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        sqlx::query("UPDATE azure_runs SET finished_at = statement_timestamp(), subscriptions = 1, complete = false WHERE workspace_id = $1 AND finished_at IS NULL")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        let view = serde_json::to_value(
+            read_as(&state, with(), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        assert_eq!(view["disconnected"], true);
+        assert!(view["nextRunAt"].is_null());
+        // A disconnected connector is not read by Verify connection either.
+        assert_eq!(
+            status(verify_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        assert_eq!(
+            status(schedule_as(&state, with(), operator.clone(), every(6, true)).await),
+            Some(StatusCode::CONFLICT)
+        );
+    }
+
+    async fn setup() -> (PgPool, AppState) {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            github: None,
+            oidc: None,
+            evidence_store: None,
+        };
+        (pool, state)
+    }
+
+    fn settings_reading(workspace: &str, subscriptions: &[&str]) -> Arc<Config> {
+        let mut settings = config(parameters());
+        settings.workspace = workspace.to_owned();
+        settings.subscriptions = subscriptions.iter().map(|id| (*id).to_owned()).collect();
+        settings.credentials = Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".into(),
+            file: "/nonexistent/open-compliance-azure-secret".into(),
+        };
+        Arc::new(settings)
+    }
+
+    fn settings_for(workspace: &str) -> Arc<Config> {
+        settings_reading(workspace, &[SUBSCRIPTION])
+    }
+
+    async fn view(
+        state: &AppState,
+        settings: &Arc<Config>,
+        operator: &HeaderMap,
+    ) -> serde_json::Value {
+        serde_json::to_value(
+            read_as(state, Some(Extension(settings.clone())), operator.clone())
+                .await
+                .map_err(|(status, _)| status)
+                .unwrap()
+                .0,
+        )
+        .unwrap()
+    }
+
+    async fn requested(pool: &PgPool, settings: &Config) -> schedule::Claim {
+        let mut tx = pool.begin().await.unwrap();
+        assert!(
+            crate::connector_inventory::require_connected(
+                &mut tx,
+                &settings.workspace,
+                Provider::Azure
+            )
+            .await
+            .is_ok()
+        );
+        let claim = schedule::claim_requested(&mut tx, settings, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        claim
+    }
+
+    async fn set_connected(pool: &PgPool, workspace: &str, connected: bool) {
+        sqlx::query(
+            "INSERT INTO connector_inventory
+                 (workspace_id, provider, resources, disconnected_at, disconnected_by_member_id,
+                  updated_by_member_id)
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN NULL ELSE statement_timestamp() END,
+                     CASE WHEN $4 THEN NULL ELSE 'priya' END, 'priya')
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET
+                 disconnected_at = EXCLUDED.disconnected_at,
+                 disconnected_by_member_id = EXCLUDED.disconnected_by_member_id,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(Provider::Azure.as_str())
+        .bind(vec![SUBSCRIPTION.to_owned()])
+        .bind(connected)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn stored(pool: &PgPool, workspace: &str) -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM connector_check_records
+                     WHERE workspace_id = $1 AND provider = 'azure'),
+                    (SELECT count(*) FROM connector_health_events
+                     WHERE workspace_id = $1 AND provider = 'azure')",
+        )
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_disconnect_during_a_run_stores_no_check_and_no_health_even_after_a_reconnect() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // The run is claimed while connected; Azure is disconnected while it reads.
+        let claim = requested(&pool, &settings).await;
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
+        set_connected(&pool, &workspace, false).await;
+        let summary = run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert!(summary.disconnected && !summary.complete());
+        assert_eq!(stored(&pool, &workspace).await, (0, 0));
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["complete"], false);
+        assert_eq!(seen["lastRun"]["running"], false);
+        assert_eq!(seen["results"], serde_json::json!([]));
+
+        // Disconnected and reconnected while a run reads: that run stores nothing either.
+        set_connected(&pool, &workspace, true).await;
+        let claim = requested(&pool, &settings).await;
+        set_connected(&pool, &workspace, false).await;
+        set_connected(&pool, &workspace, true).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert_eq!(stored(&pool, &workspace).await, (0, 0));
+
+        // A run that starts after the reconnect stores its checks and health.
+        let claim = requested(&pool, &settings).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        let (checks, health) = stored(&pool, &workspace).await;
+        assert_eq!(usize::try_from(checks).unwrap(), RULES.len());
+        assert!(health >= 1);
+    }
+
+    /// Moves a run back by one lease: it has been reading longer than the lease, and the lease
+    /// its claim gave it has run out.
+    async fn outlive_lease(pool: &PgPool, run: i64) {
+        sqlx::query(
+            "UPDATE azure_runs
+             SET started_at = started_at - make_interval(secs => $2),
+                 lease_expires_at = statement_timestamp()
+             WHERE id = $1",
+        )
+        .bind(run)
+        .bind(f64::from(LEASE_SECONDS))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// How a run ended: when it finished and whether it was complete.
+    async fn ended(pool: &PgPool, run: i64) -> (bool, Option<bool>) {
+        sqlx::query_as("SELECT finished_at IS NOT NULL, complete FROM azure_runs WHERE id = $1")
+            .bind(run)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_that_renews_its_lease_reads_as_running_past_the_lease_and_run_now_is_refused() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let with = || Some(Extension(settings.clone()));
+        let reading = requested(&pool, &settings).await;
+        // The run has been reading longer than the lease and renews it after a subscription.
+        outlive_lease(&pool, reading.id).await;
+        assert_eq!(
+            schedule::renew_lease(&pool, &workspace, &reading)
+                .await
+                .unwrap(),
+            Renewal::Renewed
+        );
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // Reading a subscription renews the lease as well.
+        outlive_lease(&pool, reading.id).await;
+        let lease = Lease {
+            pool: &pool,
+            claim: &reading,
+        };
+        let results = run::collect(&compliant(), &settings, Some(lease))
+            .await
+            .unwrap();
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // It records when it ends.
+        let summary = run::record_run(&pool, &settings, &reading, &results, false)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+        assert_eq!(ended(&pool, reading.id).await, (true, Some(true)));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_whose_lease_expired_is_closed_by_run_now_and_by_the_scheduled_claim() {
+        let (pool, _state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // Run now closes a run whose lease expired as incomplete and starts a new one.
+        let expired = requested(&pool, &settings).await;
+        outlive_lease(&pool, expired.id).await;
+        let next = requested(&pool, &settings).await;
+        assert_ne!(next.id, expired.id);
+        assert_eq!(ended(&pool, expired.id).await, (true, Some(false)));
+        assert_eq!(ended(&pool, next.id).await, (false, None));
+
+        // The scheduled claim waits for a run in progress, however old, and closes it once its
+        // lease expired.
+        let workspace = access::random_token().unwrap();
+        let _operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let mut tx = pool.begin().await.unwrap();
+        schedule::save(&mut tx, &workspace, 1, true, "priya")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let scheduled = schedule::claim_due(&pool, &settings)
+            .await
+            .unwrap()
+            .unwrap();
+        sqlx::query(
+            "UPDATE azure_runs SET started_at = started_at - make_interval(hours => 1) WHERE id = $1",
+        )
+        .bind(scheduled.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(
+            schedule::claim_due(&pool, &settings)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(ended(&pool, scheduled.id).await, (false, None));
+        outlive_lease(&pool, scheduled.id).await;
+        let next = schedule::claim_due(&pool, &settings)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(next.id, scheduled.id);
+        assert_eq!(ended(&pool, scheduled.id).await, (true, Some(false)));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_closed_after_its_lease_expired_records_no_checks_and_no_health() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        // The first run is still reading when its lease expires; Run now closes it.
+        let first = requested(&pool, &settings).await;
+        outlive_lease(&pool, first.id).await;
+        let second = requested(&pool, &settings).await;
+        let lease = Lease {
+            pool: &pool,
+            claim: &second,
+        };
+        let complete = run::collect(&compliant(), &settings, Some(lease))
+            .await
+            .unwrap();
+        run::record_run(&pool, &settings, &second, &complete, false)
+            .await
+            .unwrap();
+        let after_second = stored(&pool, &workspace).await;
+        assert_eq!(usize::try_from(after_second.0).unwrap(), RULES.len());
+        assert_eq!(after_second.1, 1);
+        // The first run's reads end later: it can neither renew nor record.
+        assert_eq!(
+            schedule::renew_lease(&pool, &workspace, &first)
+                .await
+                .unwrap(),
+            Renewal::Closed
+        );
+        let lease = Lease {
+            pool: &pool,
+            claim: &first,
+        };
+        assert!(matches!(
+            run::collect(&compliant(), &settings, Some(lease)).await,
+            Err(RunError::Closed)
+        ));
+        let late = run::unread(&settings, AuthError::Unavailable);
+        assert!(matches!(
+            run::record_run(&pool, &settings, &first, &late, false).await,
+            Err(RunError::Closed)
+        ));
+        assert_eq!(stored(&pool, &workspace).await, after_second);
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["health"], "verified");
+        assert_eq!(seen["lastRun"]["complete"], true);
+        assert!(
+            seen["results"][0]["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["result"] == "passed")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_cut_off_by_a_restart_blocks_runs_only_until_its_lease_expires() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let with = || Some(Extension(settings.clone()));
+        // A run the restart cut off: it never finishes and nothing renews its lease.
+        let cut = requested(&pool, &settings).await;
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(seen["lastRun"]["running"], true);
+        assert_eq!(
+            status(run_as(&state, with(), operator.clone()).await),
+            Some(StatusCode::CONFLICT)
+        );
+        // Once its lease expires it no longer reads as running, and Run now closes it as
+        // incomplete and starts a new run.
+        sqlx::query("UPDATE azure_runs SET lease_expires_at = statement_timestamp() WHERE id = $1")
+            .bind(cut.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let seen = view(&state, &settings, &operator).await;
+        assert!(seen["lastRun"]["finishedAt"].is_null());
+        assert_eq!(seen["lastRun"]["running"], false);
+        let started = run_as(&state, with(), operator.clone()).await;
+        assert_eq!(
+            started
+                .map(|(status, _)| status)
+                .map_err(|(status, _)| status),
+            Ok(StatusCode::ACCEPTED)
+        );
+        assert_eq!(ended(&pool, cut.id).await, (true, Some(false)));
+    }
+
+    /// Recorded Azure responses, where the operator disconnects the connector on the
+    /// Connectors screen during the first read, and in some tests connects it again.
+    struct DisconnectedDuringFirstRead<'a> {
+        recorded: Recorded,
+        pool: &'a PgPool,
+        workspace: &'a str,
+        reconnects: bool,
+        disconnected: std::sync::atomic::AtomicBool,
+    }
+
+    impl DisconnectedDuringFirstRead<'_> {
+        fn reads_of(&self, subscription: &str) -> usize {
+            self.recorded
+                .requested
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .filter(|url| url.contains(subscription))
+                .count()
+        }
+    }
+
+    impl Fetch for DisconnectedDuringFirstRead<'_> {
+        async fn get(&self, url: String) -> Result<serde_json::Value, SourceError> {
+            if !self
+                .disconnected
+                .swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                set_connected(self.pool, self.workspace, false).await;
+                if self.reconnects {
+                    set_connected(self.pool, self.workspace, true).await;
+                }
+            }
+            self.recorded.get(url).await
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_disconnect_during_a_collection_stops_it_at_the_next_subscription_and_run_now_after_the_reconnect_is_accepted()
+     {
+        let (pool, state) = setup().await;
+        // The operator disconnects while the run reads its first subscription; in one case
+        // Azure is connected again before the run notices.
+        for reconnects in [false, true] {
+            let workspace = access::random_token().unwrap();
+            let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            let settings = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
+            set_connected(&pool, &workspace, true).await;
+            let claim = requested(&pool, &settings).await;
+            let fetch = DisconnectedDuringFirstRead {
+                recorded: compliant(),
+                pool: &pool,
+                workspace: &workspace,
+                reconnects,
+                disconnected: std::sync::atomic::AtomicBool::new(false),
+            };
+            let lease = Lease {
+                pool: &pool,
+                claim: &claim,
+            };
+            let results = run::collect(&fetch, &settings, Some(lease)).await.unwrap();
+            assert!(fetch.reads_of(SUBSCRIPTION) > 0);
+            assert_eq!(fetch.reads_of(OTHER_SUBSCRIPTION), 0);
+
+            // The run records as disconnected and stores nothing.
+            set_connected(&pool, &workspace, true).await;
+            let summary = run::record_run(&pool, &settings, &claim, &results, false)
+                .await
+                .unwrap();
+            assert!(summary.disconnected);
+            assert_eq!(stored(&pool, &workspace).await, (0, 0));
+            assert_eq!(ended(&pool, claim.id).await, (true, Some(false)));
+            let seen = view(&state, &settings, &operator).await;
+            assert_eq!(seen["lastRun"]["running"], false);
+            let started = run_as(&state, Some(Extension(settings.clone())), operator.clone()).await;
+            assert_eq!(
+                started
+                    .map(|(status, _)| status)
+                    .map_err(|(status, _)| status),
+                Ok(StatusCode::ACCEPTED)
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn verify_reads_nothing_from_azure_while_the_connector_is_disconnected() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let verify_counting = async || {
+            let call = verify_reading(
+                &state,
+                Some(Extension(settings.clone())),
+                &operator,
+                async |config: &Config| {
+                    reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok::<_, ApiFailure>((
+                        CredentialState::Accepted,
+                        verify_with(&compliant(), config).await,
+                    ))
+                },
+            );
+            status(
+                serving(
+                    &state.access,
+                    Method::POST,
+                    "/connectors/azure/verify",
+                    call,
+                )
+                .await,
+            )
+        };
+        set_connected(&pool, &workspace, false).await;
+        assert_eq!(verify_counting().await, Some(StatusCode::CONFLICT));
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+        set_connected(&pool, &workspace, true).await;
+        assert_eq!(verify_counting().await, None);
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// The Azure connector as Connector coverage shows it to the operator.
+    async fn azure_coverage(
+        state: &AppState,
+        settings: Settings,
+        operator: &HeaderMap,
+    ) -> serde_json::Value {
+        let call = crate::connector_coverage::routes::read(
+            State(state.clone()),
+            None,
+            settings,
+            operator.clone(),
+        );
+        let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap();
+        serde_json::to_value(coverage).unwrap()["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|connector| connector["provider"] == "azure")
+            .unwrap()
+            .clone()
+    }
+
+    fn coverage_of<'a>(connector: &'a serde_json::Value, rule: &str) -> &'a serde_json::Value {
+        connector["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|test| test["ruleId"] == rule)
+            .unwrap_or_else(|| panic!("{rule} is missing"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_counts_an_azure_test_while_its_latest_run_read_its_whole_scope() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let with = || Some(Extension(settings.clone()));
+        assert_eq!(
+            azure_coverage(&state, None, &operator).await["state"],
+            "not_set_up"
+        );
+        let unrun = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(unrun["state"], "never_run");
+        assert_eq!(unrun["tests"].as_array().unwrap().len(), RULES.len());
+        assert!(
+            unrun["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["covers"] == false)
+        );
+
+        let first = requested(&pool, &settings).await;
+        let complete = run::collect(&compliant(), &settings, None).await.unwrap();
+        run::record_run(&pool, &settings, &first, &complete, false)
+            .await
+            .unwrap();
+        let read_whole = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(read_whole["state"], "healthy");
+        assert!(read_whole["lastCompleteRunAt"].is_string());
+        for test in read_whole["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+        }
+
+        // The next run cannot list storage accounts: only the storage tests stop counting.
+        let mut storage_refused = compliant();
+        storage_refused.fail(STORAGE, collect::STORAGE_API, SourceError::PermissionDenied);
+        let second = requested(&pool, &settings).await;
+        let partial = run::collect(&storage_refused, &settings, None)
+            .await
+            .unwrap();
+        run::record_run(&pool, &settings, &second, &partial, false)
+            .await
+            .unwrap();
+        let read_part = azure_coverage(&state, with(), &operator).await;
+        assert_eq!(read_part["state"], "degraded");
+        let storage = coverage_of(&read_part, STORAGE_SECURE_TRANSFER.id);
+        assert_eq!(storage["covers"], false);
+        assert!(storage["lastCompleteRunAt"].is_string());
+        assert_eq!(
+            storage["partialReasons"],
+            serde_json::json!(["missing_permission"])
+        );
+        assert_eq!(
+            coverage_of(&read_part, KEY_VAULT_RECOVERABLE.id)["covers"],
+            true
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn an_azure_check_is_exported_and_replays_offline() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let claim = requested(&pool, &settings).await;
+        let results = run::collect(&compliant(), &settings, None).await.unwrap();
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        let check_id: String = sqlx::query_scalar(
+            "SELECT check_id FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'azure' ORDER BY check_id LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        // The download replays offline, as `verify-connector-check` replays it.
+        let replayed = crate::connector_contract::portable::verify(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
+        assert_eq!(replayed.check_id, check_id);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_that_cannot_read_keeps_the_subscription_name_azure_reported() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+        let unread = view(&state, &settings, &operator).await;
+        assert_eq!(unread["results"], serde_json::json!([]));
+        for results in [
+            run::collect(&compliant(), &settings, None).await.unwrap(),
+            run::unread(&settings, AuthError::Refused),
+        ] {
+            let claim = requested(&pool, &settings).await;
+            run::record_run(&pool, &settings, &claim, &results, false)
+                .await
+                .unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let seen = view(&state, &settings, &operator).await;
+        assert_eq!(
+            seen["results"][0]["subscriptionName"],
+            "Northwind Production"
+        );
+        assert!(
+            seen["results"][0]["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|test| test["result"] == "insufficient_evidence"),
+            "the newest results are the unread run's"
+        );
+    }
+}

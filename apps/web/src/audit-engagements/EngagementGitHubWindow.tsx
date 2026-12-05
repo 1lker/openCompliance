@@ -24,6 +24,7 @@ export default function EngagementGitHubWindow({
   onRefresh: () => void;
 }) {
   const { engagement, selections } = detail;
+  const windowStart = engagement.asOfOn ? undefined : engagement.periodFrom;
   const [saved, setSaved] = useState<WindowSample>();
   const toast = useActionToast();
   const [open, setOpen] = useState(false);
@@ -60,7 +61,7 @@ export default function EngagementGitHubWindow({
     setError("");
     try {
       const result = await attachWindowSample(
-        access, engagement.id, sample, selections, engagement.periodFrom, engagement.periodUntil, bounded(signal),
+        access, engagement.id, sample, selections, windowStart, engagement.periodUntil, bounded(signal),
       );
       if (signal.aborted) return;
       setSaved(result);
@@ -122,7 +123,7 @@ export default function EngagementGitHubWindow({
       {error && <Banner status="error" role="alert" title={error} />}
       {open && (
         <VStack id="attach-collection-window-picker">
-          <GitHubWindowPicker access={access} periodFrom={engagement.periodFrom} periodUntil={engagement.periodUntil}
+          <GitHubWindowPicker access={access} periodFrom={windowStart} periodUntil={engagement.periodUntil}
             existingChecks={existingChecks} disabled={busy} pinLabel="Attach window sample"
             canPin={(samples) => canAttach && samples.every((sample) =>
               existingChecks.some((candidate) => selectionMatches({ kind: "check", ...sample }, candidate)))}

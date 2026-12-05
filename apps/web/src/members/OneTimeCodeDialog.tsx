@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { hasDisplayName, memberLabel } from "../people/personRecord";
 import type { MemberRow, OneTimeCode } from "./transport";
 
 export default function OneTimeCodeDialog({ member, code, onClose }: {
@@ -19,13 +20,12 @@ export default function OneTimeCodeDialog({ member, code, onClose }: {
   const { copy, isCopied } = useClipboard({ announce: "Sign-in code copied" });
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
-  const name = member.displayName ?? member.memberId;
   // Runs after the dialog's own opening focus, which this component's passive effect follows.
   useEffect(() => { copyButton.current?.focus(); }, []);
 
   return (
     <Dialog isOpen onOpenChange={() => undefined} purpose="required" width="min(40rem, 100%)">
-      <DialogHeader title={`Sign-in code for ${name}`} />
+      <DialogHeader title={`Sign-in code for ${memberLabel(member)}`} subtitle={hasDisplayName(member) ? undefined : member.memberId} />
       <VStack gap={4} padding={4}>
         <Banner status="warning" title="This sign-in code is shown only once"
           description="It cannot be shown again. Issuing a new code replaces it." />
@@ -38,7 +38,7 @@ export default function OneTimeCodeDialog({ member, code, onClose }: {
           </HStack>
         </VStack>
         <Text as="p" type="supporting">
-          Expires <CheckTimestamp value={code.expiresAt} />. Share it with {name} through a private channel; it works once.
+          Expires <CheckTimestamp value={code.expiresAt} />. Share it with {hasDisplayName(member) ? memberLabel(member) : "this member"} through a private channel; it works once.
         </Text>
         <CheckboxInput label="I stored this sign-in code" value={stored} onChange={setStored} />
         <HStack justify="end">

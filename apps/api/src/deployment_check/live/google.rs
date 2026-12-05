@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use oauth2::ClientSecret;
-use open_compliance_api::google_workspace::oauth::{ClientStatus, OAuth};
+use open_compliance_google_workspace::oauth::{ClientStatus, OAuth};
 
 use crate::google_routes::Config;
 

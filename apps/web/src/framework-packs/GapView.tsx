@@ -15,13 +15,16 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
-import { OriginLabel, packHref } from "./pack-display";
+import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { CoverageText } from "../ui/status/CoverageText";
+import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { workspaceHref } from "../routes/paths";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -92,13 +95,13 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link>
+                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
                 <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
               </VStack>
             ),
           },
         ] : [
-          { key: "title", header: "Control", renderCell: (control) => <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link> },
+          { key: "title", header: "Control", renderCell: (control) => <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link> },
           { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
           { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
         ]}
@@ -107,14 +110,41 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   );
 }
 
-export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange }: {
+/** Policies linked to the controls mapped to a requirement. Linking happens on the policy. */
+function RequirementPolicies({ requirement }: { requirement: Requirement }) {
+  const { policies } = requirement;
+  return (
+    <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
+      <Heading id="framework-policies-heading" level={4}>Linked policies</Heading>
+      {policies.length === 0 ? (
+        <Text type="supporting">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} hasUnderline>Link one from Policies</Link></Text>
+      ) : (
+        <VStack as="ul" gap={2} aria-label="Linked policies">
+          {policies.map((policy) => (
+            <VStack as="li" gap={1} key={policy.policyId}>
+              <Text weight="semibold" dir="auto">{policy.title}</Text>
+              <PolicyStatus state={policy.state} revision={policy.currentRevision} />
+              <InForceNote policy={policy} />
+            </VStack>
+          ))}
+        </VStack>
+      )}
+    </VStack>
+  );
+}
+
+export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the starter controls flow with this framework chosen. */
+  onAddStarter: () => void;
+  /** Changes when the starter flow added controls, so the requirements are read again behind the open view. */
+  additions: number;
 }) {
-  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]);
+  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const toast = useActionToast();
   const narrow = useIsNarrow();
@@ -126,7 +156,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const lastRequirement = useRef<string | null>(null);
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(packHref(pack, id ?? undefined).slice(1));
+    onNavigateSearch(packSearch(pack, id ?? undefined));
   }, [onNavigateSearch, pack]);
 
   const view = gaps.data?.value;
@@ -151,13 +181,13 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   if (gaps.status === "unavailable") {
     return <EmptyState title="Framework unavailable" headingLevel={2}
       description="This framework is not available in the current workspace."
-      actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+      actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
   }
   if (!view) {
     if (gaps.status === "error" && gaps.failureCode === "pack_inactive") {
       return <EmptyState title="Framework not active" headingLevel={2}
         description="Activate this framework from the frameworks list to see its requirements."
-        actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+        actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
     }
     return gaps.status === "error" ? (
       <Banner status="error" role="alert" title="Could not load requirements."
@@ -189,8 +219,14 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
           </MetadataList>
         </VStack>
-        <Button label="Map control" variant="primary" className="framework-strip-action"
-          onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        <HStack gap={2} wrap="wrap">
+          {view.counts.noControl > 0 && (
+            <Button label="Add starter controls" variant="secondary" className="framework-strip-action"
+              onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+          )}
+          <Button label="Map control" variant="primary" className="framework-strip-action"
+            onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+        </HStack>
       </HStack>
       {gaps.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh requirements."
@@ -226,8 +262,17 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             </VStack>
             {selected.state === "section"
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
-              : <MappedControls requirement={selected} narrow={narrow}
-                onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />}
+              : (
+                <>
+                  <MappedControls requirement={selected} narrow={narrow}
+                    onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />
+                  <RequirementPolicies requirement={selected} />
+                </>
+              )}
+            {selected.state !== "section" && pack.origin === "shipped" && (
+              <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
+                identifier={selected.identifier} onAccessChange={onAccessChange} />
+            )}
           </VStack>
         )}
       </HStack>

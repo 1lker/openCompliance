@@ -19,7 +19,10 @@ impl Team {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         Self::on(pool).await
     }
 
@@ -463,10 +466,10 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
         reopening["accessChangeReason"],
         "The auditor asked for one more sample."
     );
-    assert_eq!(
-        recorded("audit_reviewer_removed")["reviewerDisplayName"],
-        "Mina Kaya"
-    );
+    let removed = recorded("audit_reviewer_removed");
+    assert_eq!(removed["reviewer"]["id"], "mina");
+    assert_eq!(removed["reviewer"]["displayName"], "Mina Kaya");
+    assert!(removed.get("reviewerDisplayName").is_none());
     assert_eq!(
         recorded("audit_engagement_released")["auditEngagementTitle"],
         "Northwind SOC 2 fieldwork"
@@ -667,7 +670,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         (&auditor, "auditor"),
     ] {
         let (status, _) = team.post(cookie, &invite(&b), member, person.clone()).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member} invited");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} invited");
         let (status, _) = team
             .post(
                 cookie,
@@ -676,7 +679,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
                 json!({}),
             )
             .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member} released");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{member} released");
     }
     let mut foreign_body = person.clone();
     foreign_body["workspaceId"] = json!(foreign.workspace);
@@ -872,8 +875,8 @@ async fn migration_keeps_an_existing_reviewer_access_exactly() {
     let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
         .await
         .unwrap();
-    let full = sqlx::migrate!();
-    let mut earlier = sqlx::migrate!();
+    let full = &open_compliance_migrations::MIGRATOR;
+    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()

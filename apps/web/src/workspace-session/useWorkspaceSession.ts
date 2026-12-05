@@ -11,7 +11,7 @@ import {
   isDataViewReady,
   isProtectedView,
   isReadyWorkspaceState,
-  isRoleRestricted,
+  isRouteRestricted,
   isSessionView,
   resolveConfirmedReview404,
   selectWorkspaceChecks,
@@ -282,8 +282,7 @@ export function useWorkspaceSession() {
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
   const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : view;
-  const roleRestricted = isRoleRestricted(access, view)
-    || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
+  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute);
 
   return {
     search,

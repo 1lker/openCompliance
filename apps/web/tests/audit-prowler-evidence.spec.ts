@@ -7,6 +7,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -90,6 +91,7 @@ const prowlerInPeriodCurrentRev: ProwlerEvidence = {
   reportedCoverage: "partial",
   freshnessAtImport: "recent",
   submittedByMemberId: "operator",
+  submittedBy: person("operator", "Priya Shah"),
   recordedAt: "2026-01-25T15:00:00Z",
 };
 
@@ -227,6 +229,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
@@ -416,6 +419,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^eng-/),
@@ -643,7 +647,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await expect(form.getByRole("alert").filter({ hasText: "request ID was already used" })).toBeVisible();
   // 404 not_found uses newly rotated requestId
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "reviewer or a selected evidence record is unavailable" })).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "a selected record is unavailable" })).toBeVisible();
 
   expect(requestIds).toHaveLength(3);
   expect(requestIds[1]).toBe(requestIds[0]);
@@ -715,6 +719,11 @@ test("assigned reviewer inspects frozen Prowler projections with zero operator c
   await expect(pinned.getByText(prowlerInPeriodCurrentRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(prowlerInclusiveStartOldRev.resourceId, { exact: true })).toBeVisible();
   await expect(pinned.getByText(/separate from control readiness and reviewer disposition/i)).toBeVisible();
+  // Who submitted a result reads as a name; a member the response sent no person for is "Unknown member", never the ID.
+  await expect(pinned.getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(pinned.getByText("Unknown member", { exact: true })).toHaveCount(1);
+  await expect(pinned.getByText("operator", { exact: true })).toHaveCount(0);
+  await expect(pinned).not.toContainText(prowlerInclusiveStartOldRev.submittedByMemberId);
 
   // Never render untrusted raw report/secrets or readiness conflation or links or operator actions.
   await expect(page.getByText("SYNTHETIC-RAW-REPORT-MUST-NOT-RENDER")).toHaveCount(0);

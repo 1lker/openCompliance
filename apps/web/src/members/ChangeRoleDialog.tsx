@@ -6,6 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
+import { hasDisplayName, memberLabel } from "../people/personRecord";
 import { memberRoles, type MemberRole, type MemberRow } from "./transport";
 
 export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClose }: {
@@ -17,7 +18,6 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
 }) {
   const [role, setRole] = useState<MemberRole>();
   const [validation, setValidation] = useState("");
-  const name = member.displayName ?? member.memberId;
   const options = Object.entries(memberRoles).map(([value, label]) => (
     value === member.role ? { value, label, description: "Current role", disabled: true } : { value, label }
   ));
@@ -34,7 +34,8 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
 
   return (
     <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(32rem, 100%)">
-      <DialogHeader title={`Change role for ${name}`} subtitle={`Current role: ${memberRoles[member.role]}`}
+      <DialogHeader title={`Change role for ${memberLabel(member)}`}
+        subtitle={[!hasDisplayName(member) && member.memberId, `Current role: ${memberRoles[member.role]}`].filter(Boolean).join(" · ")}
         onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
       <form noValidate onSubmit={submit}>
         <VStack gap={4} padding={4}>
@@ -42,7 +43,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
             onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setValidation(""); }}
             status={validation ? { type: "error", message: validation } : undefined} />
           <Text as="p" type="supporting">
-            {name} is signed out and signs in again with the new role. Review grants, audit engagement access,
+            {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new role. Review grants, audit engagement access,
             finding assignments and policy acknowledgement requests that only the current role can hold end now.
           </Text>
           {error && <Banner status="error" role="alert" title={error} />}

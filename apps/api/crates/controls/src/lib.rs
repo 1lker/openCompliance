@@ -1,0 +1,30 @@
+//! Controls and what supports them: the control register with policies, risks, scope and the
+//! starter library, framework packs, check review and exceptions, check drafts, evidence documents,
+//! external findings and the test catalogue. It uses `core`, `connectors`, the GitHub client and
+//! every connector crate whose rules the catalogue lists.
+
+pub mod check_drafts;
+pub mod check_review;
+pub mod check_review_store;
+pub mod connector_record;
+pub mod control_register;
+pub mod evidence_documents;
+pub mod external_findings;
+pub mod framework_packs;
+pub mod test_catalog;
+
+use open_compliance_aws::aws_connector;
+use open_compliance_azure::azure;
+use open_compliance_connectors::{checks, connector_contract};
+use open_compliance_core::{
+    ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, limits,
+    oidc_provider, page_cursor, people, route_guard, valid_id,
+};
+use open_compliance_email_domain::email_domain;
+use open_compliance_github::{github_remediation_store, github_store};
+use open_compliance_github_client::github_approval;
+use open_compliance_google_cloud::google_cloud;
+use open_compliance_slack::slack_connector;
+
+#[cfg(test)]
+use open_compliance_api::{app, members};

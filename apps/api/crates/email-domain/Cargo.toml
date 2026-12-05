@@ -1,0 +1,25 @@
+[package]
+name = "open-compliance-email-domain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Test helpers other crates' tests use. Enabled only through [dev-dependencies].
+test-support = []
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+hickory-resolver.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+x509-cert.workspace = true
+open-compliance-core.workspace = true
+open-compliance-connectors.workspace = true

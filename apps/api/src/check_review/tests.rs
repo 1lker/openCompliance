@@ -116,7 +116,10 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1), ($2)")
@@ -147,7 +150,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     .await
     .unwrap();
 
-    let reviewer_code = access::issue_code(
+    let reviewer_code = crate::members::codes::issue_code(
         &pool,
         &workspace,
         "auditor",
@@ -156,9 +159,10 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     )
     .await
     .unwrap();
-    let operator_code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
+    let operator_code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),
@@ -261,10 +265,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     );
     assert_eq!(
         call(&app, DISPOSITION, &operator, Some(misbound)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"reviewer_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let foreign_binding = action(
         &foreign_workspace,
@@ -343,10 +344,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     );
     assert_eq!(
         call(&app, &response_path, &auditor, Some(wrong_responder)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"operator_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let response = action(
         &workspace,
@@ -555,3 +553,4 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
 }
 
 mod exceptions;
+mod github_review_logins;

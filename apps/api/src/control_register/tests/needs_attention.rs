@@ -21,7 +21,10 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(
@@ -176,7 +179,9 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "retired").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "retired")
+        .await
+        .unwrap();
 
     let (status, body) = call(&app, NEEDS_ATTENTION, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -268,10 +273,11 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
         assert_eq!(group["total"], 0);
         assert_eq!(group["rows"], json!([]));
     }
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester, &participant] {
         assert_eq!(
             call(&app, NEEDS_ATTENTION, Some(cookie), None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            wrong_role
         );
     }
     assert_eq!(

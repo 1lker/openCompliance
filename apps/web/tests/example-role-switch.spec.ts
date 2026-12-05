@@ -56,7 +56,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
-  const navigation = page.waitForURL(/\?view=engagements$/);
+  const navigation = page.waitForURL(/\/audit-engagements$/);
   await chooser.getByRole("button", { name: /^Reviewer/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
@@ -116,7 +116,7 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([]);
 
   await trigger.click();
-  const navigation = page.waitForURL(/\?view=assigned-policies$/);
+  const navigation = page.waitForURL(/\/assigned-policies$/);
   await page.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
@@ -153,7 +153,7 @@ test("a participant entered through the switch can leave from the top bar; a dir
   const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
-  const arrival = page.waitForURL(/\?view=assigned-policies$/);
+  const arrival = page.waitForURL(/\/assigned-policies$/);
   await enter.click();
   await arrival;
   await expect(page.getByText("Example workspace", { exact: true })).toBeVisible();
@@ -169,7 +169,7 @@ test("a participant entered through the switch can leave from the top bar; a dir
   expect(switched).toEqual([{ memberId: "example-participant" }, { memberId: "example-operator" }]);
 });
 
-test("names the people in a finding by display name, shows the ID where the client has no name and flags only an empty roster name", async ({ page }) => {
+test("names the people in a finding by display name, reads Unknown member where the client has no name and flags only an empty roster name", async ({ page }) => {
   const tester = { workspaceId, memberId: "example-tester", role: "tester" } satisfies WorkspaceAccess;
   const finding = {
     id: "finding-1",
@@ -211,8 +211,9 @@ test("names the people in a finding by display name, shows the ID where the clie
   await expect(detail.getByText("Priya Shah")).toBeVisible();
   await expect(detail.getByText("example-tester")).toHaveCount(0);
   await expect(detail.getByText("example-operator")).toHaveCount(0);
-  // The client has no name for this member: the ID is the label and nothing claims a name is missing.
-  await expect(detail.getByText("outside-owner")).toBeVisible();
+  // The client has no name for this member: the record says so in words, never by the ID, and nothing claims a name is missing.
+  await expect(detail.getByText("Unknown member")).toBeVisible();
+  await expect(detail.getByText("outside-owner")).toHaveCount(0);
   // The roster lists this member with a blank display name: only then does the record say so.
   await expect(detail.getByText("Name not set")).toHaveCount(1);
   await expect(detail.getByText("example-unnamed")).toBeVisible();

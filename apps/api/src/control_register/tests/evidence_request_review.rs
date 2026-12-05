@@ -8,7 +8,10 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
@@ -78,7 +81,9 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{new}");
-    access::revoke(&pool, &workspace, "assignee").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "assignee")
+        .await
+        .unwrap();
 
     let body = json!({"workspaceId":workspace,"memberId":"operator","requestId":"followup-review","attempt":1,
         "review":{"kind":"follow_up_requested","reason":"  Need a second custody record. ",
@@ -88,10 +93,14 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
         call(&app, &review_path, Some(&foreign), Some(body.clone())).await,
         hidden
     );
-    assert_eq!(call(&app, &parent_path, Some(&auditor), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(
+        call(&app, &parent_path, Some(&auditor), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(&app, &review_path, Some(&auditor), Some(body.clone())).await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(&app, &open_review_path, Some(&operator), Some(body.clone())).await,

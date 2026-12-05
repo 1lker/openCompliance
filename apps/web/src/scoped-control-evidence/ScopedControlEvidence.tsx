@@ -24,6 +24,7 @@ import {
   type ScopeEvidenceControl,
 } from "./transport";
 import { useScopedControlEvidence } from "./useScopedControlEvidence";
+import { workspaceHref } from "../routes/paths";
 
 /** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
 export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
@@ -136,7 +137,7 @@ export default function ScopedControlEvidence({
           Control evidence by program scope
         </Heading>
         <HStack gap={3} wrap="wrap" vAlign="center">
-          <Link href="/?view=program-scope" hasUnderline>
+          <Link href={workspaceHref("program-scope")} hasUnderline>
             Program scope
           </Link>
           {selectedScopeId && scopeStatus === "ready" && (
@@ -341,7 +342,6 @@ export default function ScopedControlEvidence({
                               )}
                               <MemberPerson
                                 person={control.owner}
-                                memberId={control.ownerMemberId}
                                 operator={control.ownerActive}
                                 secondary={`Owner · Revision ${control.revision}`}
                               />

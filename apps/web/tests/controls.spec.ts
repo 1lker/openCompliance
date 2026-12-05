@@ -73,7 +73,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await page.goto("/?view=controls");
   await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/?view=controls");
+  await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   firstPageUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -307,7 +307,8 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
 
   await detail.getByRole("button", { name: "View revision history" }).click();
   const history = page.getByRole("region", { name: "Revision history" });
-  await expect(history.getByRole("button", { name: /Revision 2.*another-operator/ })).toBeVisible();
+  await expect(history.getByRole("button", { name: /Revision 2.*Unknown member/ })).toBeVisible();
+  await expect(history).not.toContainText("another-operator");
   await expect(history.locator(`time[datetime="${latest.revisedAt}"]`)).toBeVisible();
   await history.getByRole("button", { name: "Load older revisions" }).click();
   await history.getByRole("button", { name: /Revision 1/ }).press("Enter");

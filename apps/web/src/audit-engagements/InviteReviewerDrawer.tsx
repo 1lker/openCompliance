@@ -8,6 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { validateDraft } from "../members/validation";
+import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { createRequestId } from "./helpers";
 import type { EngagementReviewer, InvitedPerson } from "./types";
@@ -62,8 +63,8 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const options = directory.status === "ready"
     ? directory.reviewers.filter((member) => member.deactivatedAt === null).map((member) => ({
       value: member.memberId,
-      label: member.displayName?.trim() || member.memberId,
-      description: onTeam.has(member.memberId) ? "Already on the audit team" : member.contactEmail ?? undefined,
+      label: memberLabel(member),
+      description: memberOptionDescription(member, onTeam.has(member.memberId) ? "Already on the audit team" : member.contactEmail),
       isDisabled: onTeam.has(member.memberId),
     }))
     : [];
@@ -79,7 +80,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
         return;
       }
       person = { kind: "member", memberId: chosen.memberId };
-      name = chosen.displayName?.trim() || chosen.memberId;
+      name = memberInSentence(chosen);
     } else {
       const trimmedName = displayName.trim();
       if (generated.current?.name !== trimmedName) {

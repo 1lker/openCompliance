@@ -10,7 +10,8 @@ import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
-import MemberTable, { memberName, type MemberAction } from "./MemberTable";
+import { memberInSentence, memberLabel } from "../people/personRecord";
+import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
 import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
@@ -120,7 +121,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
-    toast.done(`${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
+    toast.done(`${memberInSentence(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
     closeTask({ kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
@@ -132,7 +133,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       if (result.message) setTask({ kind: "deactivate", member, error: result.message });
       return;
     }
-    toast.done(`${memberName(member)} was deactivated.`);
+    toast.done(`${memberInSentence(member)} was deactivated.`);
     closeTask(nextMenuTarget(members ?? [], member.memberId));
   }
 
@@ -143,7 +144,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     setAdding(false);
-    toast.done(`${memberName(result.member)} was added.`);
+    toast.done(`${memberInSentence(result.member)} was added.`);
     if (result.accessCode) {
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
     } else {
@@ -198,10 +199,10 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       {task?.kind === "deactivate" && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !vm.busy) closeTask({ kind: "menu", memberId: task.member.memberId }); }}
-          title={`Deactivate ${memberName(task.member)}?`}
+          title={`Deactivate ${memberLabel(task.member)}?`}
           description={[
             task.error,
-            `${memberName(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`,
+            `${memberInSentence(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`,
           ].filter(Boolean).join(" ")}
           actionLabel={task.error ? "Retry deactivation" : "Deactivate member"} isActionLoading={vm.busy}
           onAction={() => void deactivate(task.member)} />

@@ -6,15 +6,14 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{AccountObservation, Scope, SourceError};
+use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid, validate,
-    view::{self, Sources, Viewer},
+    CatalogProblem, LibraryRule, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid, validate,
 };
 use crate::{
     AppState,
@@ -30,6 +29,7 @@ use crate::{
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
+    test_catalog_view::{self as view, Sources, Viewer},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -56,13 +56,16 @@ fn time(value: &str) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-async fn database() -> PgPool {
+pub(crate) async fn database() -> PgPool {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 
@@ -91,21 +94,29 @@ fn github_connection(workspace: &str) -> Arc<Connection> {
     ))
 }
 
-fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
+pub(crate) fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
-            github: github_workspace.map(github_connection),
+            github: github_workspace.map(|workspace| {
+                github_connection(workspace) as Arc<dyn std::any::Any + Send + Sync>
+            }),
         },
         Path::new("/nonexistent"),
     )
 }
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+pub(crate) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -129,7 +140,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+pub(crate) async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -155,7 +166,7 @@ async fn keep(pool: &PgPool, workspace: &str, result: &CheckResult) -> String {
     check_id
 }
 
-async fn record_github(
+pub(crate) async fn record_github(
     pool: &PgPool,
     workspace: &str,
     number: u64,
@@ -178,7 +189,7 @@ async fn record_github(
 }
 
 /// The workspace's GitHub schedule for repository 77, which every scheduled run needs.
-async fn schedule_github(pool: &PgPool, workspace: &str) {
+pub(crate) async fn schedule_github(pool: &PgPool, workspace: &str) {
     sqlx::query(
         "INSERT INTO github_check_schedules
              (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
@@ -191,7 +202,7 @@ async fn schedule_github(pool: &PgPool, workspace: &str) {
 }
 
 /// One scheduled run as the scheduler records it, linked to the pull requests it captured.
-async fn scheduled_run(
+pub(crate) async fn scheduled_run(
     pool: &PgPool,
     workspace: &str,
     id: i64,
@@ -239,10 +250,12 @@ fn account(id: &str) -> AccountObservation {
         archived: false,
         enrolled: true,
         enforced: true,
+        primary_email: None,
+        name: None,
     }
 }
 
-async fn record_google(
+pub(crate) async fn record_google(
     pool: &PgPool,
     workspace: &str,
     at: &str,
@@ -255,7 +268,7 @@ async fn record_google(
     keep(pool, workspace, &result).await
 }
 
-async fn configure_google(pool: &PgPool, workspace: &str) {
+pub(crate) async fn configure_google(pool: &PgPool, workspace: &str) {
     let mut tx = pool.begin().await.unwrap();
     health::record(
         &mut tx,
@@ -369,7 +382,12 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     control.to_string()
 }
 
-async fn post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+pub(crate) async fn post(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -416,7 +434,7 @@ fn library_codes(library: &Library, rule: &str) -> BTreeSet<(String, String, Str
     library
         .entries
         .iter()
-        .filter(|entry| entry.automated_rule.as_deref() == Some(rule))
+        .filter(|entry| entry.named_rules().any(|named| named == rule))
         .flat_map(|entry| &entry.mappings)
         .flat_map(|mapping| {
             mapping.requirements.iter().map(|code| {
@@ -558,7 +576,7 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
 
     // A catalog rule no library entry names.
     let mut library = shipped_library().clone();
-    naming_entry_mut(&mut library, google::RULE.version).automated_rule = None;
+    naming_entry_mut(&mut library, google::ADMIN_RULE.version).automated_rule = None;
     assert_eq!(
         validate(SHIPPED, &library),
         Err(vec![CatalogProblem::UnnamedRule(GOOGLE)])
@@ -566,7 +584,7 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
 
     // A code the library gives a rule that no shipped pack has.
     let mut library = shipped_library().clone();
-    let entry = naming_entry_mut(&mut library, google::RULE.version);
+    let entry = naming_entry_mut(&mut library, google::ADMIN_RULE.version);
     let gdpr = entry
         .mappings
         .iter_mut()
@@ -575,10 +593,16 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     gdpr.requirements.push("ART-99".into());
     assert_eq!(
         validate(SHIPPED, &library),
-        Err(vec![CatalogProblem::UnknownRequirement {
-            rule: GOOGLE,
-            codes: vec!["eu-gdpr/2016-679 ART-99".into()],
-        }])
+        Err(vec![
+            CatalogProblem::UnknownRequirement {
+                rule: GOOGLE,
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "slack.admins-2fa-or-sso",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+        ])
     );
 
     let mut stale = SHIPPED.to_vec();
@@ -612,7 +636,9 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     assert!(ensure_valid(SHIPPED, library::SHIPPED).is_ok());
     let shipped = shipped_library();
     let github_entry = naming_entry(shipped, github::RULE.version).id.as_str();
-    let google_entry = naming_entry(shipped, google::RULE.version).id.as_str();
+    let google_entry = naming_entry(shipped, google::ADMIN_RULE.version)
+        .id
+        .as_str();
     let refusal = |file: String, named: &[&str]| {
         let refused = ensure_valid(SHIPPED, &file).unwrap_err().to_string();
         for named in named {
@@ -638,7 +664,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     // A catalog rule that no entry names: its entry became a record control.
     refusal(
         library_file_with(|file| {
-            let entry = file_entry(file, google::RULE.version);
+            let entry = file_entry(file, google::ADMIN_RULE.version);
             entry["evidenceType"] = "record".into();
             entry.as_object_mut().unwrap().remove("automatedRule");
         }),
@@ -648,7 +674,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
     // A code the library gives a rule that no shipped pack has.
     refusal(
         library_file_with(|file| {
-            let mappings = file_entry(file, google::RULE.version)["mappings"]
+            let mappings = file_entry(file, google::ADMIN_RULE.version)["mappings"]
                 .as_array_mut()
                 .unwrap();
             let gdpr = mappings
@@ -668,7 +694,7 @@ fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_ent
         library_file_with(|file| {
             file_entry(file, github::RULE.version)["automatedRule"] =
                 "github.change-approval@9".into();
-            let entry = file_entry(file, google::RULE.version);
+            let entry = file_entry(file, google::ADMIN_RULE.version);
             entry["mappings"][0]["requirements"]
                 .as_array_mut()
                 .unwrap()
@@ -716,7 +742,13 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()
         );
-        assert!(!listed["permissions"].as_array().unwrap().is_empty());
+        // Public DNS needs no permission; every other rule names what it reads.
+        assert_eq!(
+            listed["permissions"].as_array().unwrap().is_empty(),
+            shipped.rule.provider == Provider::EmailDomain,
+            "{}",
+            shipped.rule.id
+        );
         assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
         assert_eq!(
             listed_codes(listed),
@@ -1168,7 +1200,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     };
     let pool = database().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+    crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
         .await
         .unwrap();
     let older = record_github(
@@ -1194,7 +1226,8 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     changed.rule.version = NEXT.version;
     let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
     changed.versions = versions;
-    let rules = [changed, SHIPPED[1]];
+    let mut rules = SHIPPED.to_vec();
+    rules[0] = changed;
     assert_eq!(validate(&rules, shipped_library()), Ok(()));
 
     let mut connection = pool.acquire().await.unwrap();
@@ -1207,6 +1240,10 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
+            google_cloud_interval_hours: None,
+            email_domain_interval_hours: None,
+            azure_interval_hours: None,
+            aws_interval_hours: None,
         },
         &rules,
         shipped_library(),
@@ -1561,7 +1598,7 @@ async fn adopted_starter_controls_are_each_rules_intended_controls_apart_from_pi
     let shipped = shipped_library();
     let rules = [
         (GITHUB, github::RULE.version),
-        (GOOGLE, google::RULE.version),
+        (GOOGLE, google::ADMIN_RULE.version),
     ];
 
     // Before adoption each rule names the starter entries that would give it a control.
@@ -1674,7 +1711,7 @@ async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let other_operator = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
     let shipped = shipped_library();
-    let entry = naming_entry(shipped, google::RULE.version);
+    let entry = naming_entry(shipped, google::ADMIN_RULE.version);
     let (status, body) = post(
         &app,
         &format!("/api/framework-packs/shipped/{}/{}/activation", SOC2.0, SOC2.1),
@@ -1751,7 +1788,7 @@ async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the
             "expectedRevision": 2, "title": entry.title, "objective": entry.objective,
             "scope": entry.scope, "ownerMemberId": "operator", "applicability": "applicable",
             "nextReviewOn": "2027-03-01", "evidenceCadence": "continuous_automated",
-            "automatedRule": google::RULE.version
+            "automatedRule": google::ADMIN_RULE.version
         }),
     )
     .await;

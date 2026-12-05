@@ -15,6 +15,7 @@ import { ControlFields } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
+import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import type { Control } from "./transport";
 
@@ -112,6 +113,7 @@ export default function ControlDetailSection({
       {control.evidenceCadence === "periodic_manual" && (
         <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
+      <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button
