@@ -3,6 +3,18 @@ use super::*;
 const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const OVERDUE_EVIDENCE: &str = "/api/workspace/readiness/evidence-requests";
 
+/// How many records the row of `kind` in a group stands for.
+fn count(group: &Value, kind: &str) -> i64 {
+    group["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == kind)
+        .unwrap()["count"]
+        .as_i64()
+        .unwrap()
+}
+
 fn ids(group: &Value, kind: &str) -> Vec<String> {
     group["items"]
         .as_array()
@@ -197,10 +209,20 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
         ids(&groups["overdue"], "evidence_request"),
         [late_request.to_string()]
     );
+    // Both reviews in the window are one row with their count; the register lists each of them.
     assert_eq!(
         ids(&groups["dueSoon"], "control_review"),
-        [due_today.to_string(), in_a_week.to_string()]
+        [due_today.to_string()]
     );
+    assert_eq!(count(&groups["dueSoon"], "control_review"), 2);
+    let (_, register) = call(
+        &app,
+        "/api/controls?owner=priya-shah&review=due_soon",
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(control_ids(&register), sorted(&[due_today, in_a_week]));
     assert_eq!(
         ids(&groups["dueSoon"], "evidence_request"),
         [soon_request.to_string()]
@@ -242,10 +264,9 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
     }
     let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
     let overdue = &body["groups"]["overdue"];
-    assert_eq!(overdue["total"], 32);
-    assert_eq!(overdue["items"].as_array().unwrap().len(), PAGE_SIZE);
-    assert!(overdue["nextCursor"].is_string());
+    assert_eq!(overdue["total"], 2);
     assert_eq!(overdue["items"][0]["title"], "Older review 29");
+    assert_eq!(count(overdue, "control_review"), 31);
     let (_, attention) = call(&app, NEEDS_ATTENTION, Some(&priya), None).await;
     assert_eq!(attention["groups"]["overdueReviews"]["total"], 31);
 }
@@ -550,7 +571,11 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
             json!({"error":"sign_in_required"})
         )
     );
-    assert!(flat(&call(&app, MY_WORK, Some(&priya), None).await.1).is_empty());
+    // The control Marcus owned now has no operator as its owner.
+    assert_eq!(
+        flat(&call(&app, MY_WORK, Some(&priya), None).await.1),
+        [entry("noDate", "control_owner", "Quarterly access review")]
+    );
 }
 
 #[tokio::test]
@@ -644,31 +669,33 @@ async fn a_group_pages_in_a_stable_order_and_continues_after_the_last_item_seen(
     let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
     let today = today(&pool).await;
 
-    // Forty controls over ten dates, so many items share a date, plus an evidence request on every
-    // fourth control with the control's own date: ties must still have one order.
+    // Ten controls over ten dates, whose overdue reviews are one row, and forty evidence requests
+    // on them with their control's date, so many rows share a date: ties must still have one order.
     let mut controls = Vec::new();
-    for number in 0..40u64 {
-        let due = behind(today, 1 + number % 10);
+    for number in 0..10u64 {
         let control = seed::control(
             &pool,
             &workspace,
             "priya-shah",
             &format!("Review {number:02}"),
-            due,
+            behind(today, 1 + number),
         )
         .await;
         controls.push(control);
-        if number % 4 == 0 {
-            seed::evidence_request(
-                &pool,
-                &workspace,
-                control,
-                "priya-shah",
-                &format!("Upload {number:02}"),
-                due,
-            )
-            .await;
-        }
+    }
+    let mut requests = Vec::new();
+    for number in 0..40u64 {
+        let on = usize::try_from(number % 10).unwrap();
+        let request = seed::evidence_request(
+            &pool,
+            &workspace,
+            controls[on],
+            "priya-shah",
+            &format!("Upload {number:02}"),
+            behind(today, 1 + number % 10),
+        )
+        .await;
+        requests.push(request);
     }
     seed::control(
         &pool,
@@ -683,7 +710,7 @@ async fn a_group_pages_in_a_stable_order_and_continues_after_the_last_item_seen(
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first["access"]["memberId"], "priya-shah");
     let total = first["group"]["total"].as_i64().unwrap();
-    assert_eq!(total, 50);
+    assert_eq!(total, 41);
     let (_, queue) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(queue["groups"]["overdue"], first["group"]);
     assert_eq!(first["group"]["items"].as_array().unwrap().len(), PAGE_SIZE);
@@ -696,15 +723,15 @@ async fn a_group_pages_in_a_stable_order_and_continues_after_the_last_item_seen(
     while let Some(current) = cursor {
         if pages == 1 {
             // Work that leaves the queue after the first page does not shift the next one.
-            sqlx::query(
-                "UPDATE program_controls SET next_review_on=$3 WHERE workspace_id=$1 AND id=$2",
+            seed::submit_evidence(
+                &pool,
+                &workspace,
+                controls[9],
+                requests[9],
+                "priya-shah",
+                today,
             )
-            .bind(&workspace)
-            .bind(controls[9])
-            .bind(ahead(today, 60))
-            .execute(&pool)
-            .await
-            .unwrap();
+            .await;
         }
         let (status, page) = call(
             &app,
@@ -721,7 +748,7 @@ async fn a_group_pages_in_a_stable_order_and_continues_after_the_last_item_seen(
         assert!(pages <= 3);
     }
     assert_eq!(pages, 2);
-    assert_eq!(seen.len(), 50);
+    assert_eq!(seen.len(), 41);
     let mut distinct = seen.clone();
     distinct.sort();
     distinct.dedup();
@@ -959,9 +986,14 @@ async fn an_operators_expired_exceptions_are_overdue_work_and_match_overview() {
 
     let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // The undecided proposal is past its expiry and can no longer be decided, so its failing
+    // check is the operators' work again.
     assert_eq!(
         flat(&body),
-        [entry("overdue", "expired_exception", "Change approval")]
+        [
+            entry("overdue", "expired_exception", "Change approval"),
+            entry("waiting", "failed_check", "Backup encryption"),
+        ]
     );
     let item = &body["groups"]["overdue"]["items"][0];
     assert_eq!(item["id"], json!(expired.to_string()));

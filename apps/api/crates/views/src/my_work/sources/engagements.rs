@@ -7,6 +7,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::Engagement,
     action: WorkAction::ReviewAudit,
     roles: &[Role::Reviewer],
+    grouped: false,
     items,
 };
 

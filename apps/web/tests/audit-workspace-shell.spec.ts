@@ -174,12 +174,12 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     await expectRoleBadgeAndLinks(
       page,
       "alpha",
       "Operator",
-      ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
+      ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
       [],
     );
     await expectZeroAxeViolations(page);
@@ -293,7 +293,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
 
     const compact = (page.viewportSize()?.width ?? 1440) < 1024;
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -357,12 +357,12 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       await opPage.goto("/");
       await opPage.getByLabel("Access code").fill(opCode);
       await opPage.getByLabel("Access code").press("Enter");
-      await expect(opPage.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+      await expect(opPage.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         opPage,
         "alpha",
         "Operator",
-        ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
+        ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
         [],
       );
       await expectZeroAxeViolations(opPage);

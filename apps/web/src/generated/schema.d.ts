@@ -9524,7 +9524,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -9550,6 +9550,12 @@ export interface components {
         };
         WorkItem: {
             checkId: string | null;
+            /**
+             * Format: int64
+             * @description Records this row stands for. Above one, the row is every item of its kind in its group, and
+             *     the other fields describe the first of them in the group's order.
+             */
+            count: number;
             /** @description What is being asked, when the record carries it. */
             detail: string | null;
             /**
@@ -9582,7 +9588,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention";
         /**
          * @description The groups of the queue, in the order the web lists them.
          * @enum {string}
@@ -16290,6 +16296,10 @@ export interface operations {
                 before?: string;
                 /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
+                /** @description Only controls whose current definition names this owner */
+                owner?: string;
+                /** @description Only controls whose next review is in this time state, by the rule My work uses */
+                review?: "overdue" | "due_soon" | "upcoming";
             };
             header?: never;
             path?: never;
@@ -16306,7 +16316,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor or evidence type */
+            /** @description Invalid page cursor, evidence type, owner or review state */
             400: {
                 headers: {
                     [name: string]: unknown;

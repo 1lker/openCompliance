@@ -1,20 +1,19 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import type { CoverageSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { collectionFailureMessage } from "./verification";
 import { workspaceHref } from "../routes/paths";
 
@@ -109,11 +108,9 @@ function CoverageFacts({ result, refreshing }: { result: RecordedCoverage; refre
 export default function RecordedGitHubCoverage({
   access,
   onAccessChange,
-  onSnapshot,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onSnapshot?: (snapshot: CoverageSnapshot) => void;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
@@ -187,42 +184,16 @@ export default function RecordedGitHubCoverage({
     };
   }, [load]);
 
-  useEffect(() => {
-    if (!onSnapshot) return;
-    if (state.kind === "unavailable") {
-      onSnapshot({ phase: "unavailable" });
-      return;
-    }
-    if (state.kind === "error") {
-      onSnapshot({ phase: "error" });
-      return;
-    }
-    if (state.kind === "ready" && coverage) {
-      onSnapshot({
-        phase: "ready",
-        scopeStatus: coverage.scopeStatus,
-        repository: coverage.repository,
-        freshness: coverage.freshness,
-        lastWindowComplete: coverage.coverage?.lastWindow ? coverage.coverage.lastWindow.complete : null,
-        hasCheckpoint: Boolean(coverage.coverage?.checkpoint),
-      });
-      return;
-    }
-    onSnapshot({ phase: "loading" });
-  }, [coverage, onSnapshot, state.kind]);
+  // A connection that is not set up has no coverage to show; the GitHub connection page says how to set it up.
+  if (coverage?.scopeStatus === "not_configured") return null;
 
   return (
-    <VStack
-      as="section"
-      aria-labelledby="recorded-github-coverage-heading"
-      gap={2}
-      className="overview-workflow-section"
-    >
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="recorded-github-coverage-heading" tabIndex={-1}>
-          Recorded GitHub coverage
-        </Heading>
-        <HStack gap={3} wrap="wrap" vAlign="center">
+    <Region
+      title="Recorded GitHub coverage"
+      headingId="recorded-github-coverage-heading"
+      isFocusTarget
+      actions={
+        <>
           <Link href={workspaceHref("github")} hasUnderline>
             GitHub connection
           </Link>
@@ -230,18 +201,14 @@ export default function RecordedGitHubCoverage({
             GitHub schedule
           </Link>
           <Button
-            label={
-              state.kind === "error"
-                ? "Retry loading recorded coverage"
-                : "Refresh recorded coverage"
-            }
-            variant="ghost"
-            size="sm"
+            label={state.kind === "error" ? "Retry loading recorded coverage" : "Refresh recorded coverage"}
+            variant="secondary"
             isLoading={state.kind === "loading"}
             onClick={() => load()}
           />
-        </HStack>
-      </HStack>
+        </>
+      }
+    >
       {state.kind === "loading" && !coverage && <Spinner label="Loading recorded GitHub coverage" />}
       {state.kind === "unavailable" && (
         <Banner status="warning" role="alert" title="Recorded GitHub coverage is unavailable." />
@@ -250,10 +217,10 @@ export default function RecordedGitHubCoverage({
         <Banner status="error" role="alert" title="Could not load recorded GitHub coverage." />
       )}
       {coverage && (
-        <VStack gap={0} className="overview-surface overview-surface-padded">
+        <Panel>
           <CoverageFacts result={coverage} refreshing={state.kind === "loading"} />
-        </VStack>
+        </Panel>
       )}
-    </VStack>
+    </Region>
   );
 }
