@@ -461,6 +461,13 @@ const connectorRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
 const statusOf = (page: Page, name: string) => connectorRow(page, name).locator("[data-status-form]").first();
 
+/** The Secret reference cell of a connector's row; the table has the column from 640 px. */
+async function secretCell(page: Page, name: string) {
+  const headers = await page.getByRole("table", { name: "Connectors" }).getByRole("columnheader").allInnerTexts();
+  return connectorRow(page, name).getByRole("cell").nth(headers.indexOf("Secret reference"));
+}
+const noSecretColumn = "The secret reference has its own column from 640 px.";
+
 test("an enabled Slack connector reads as connected with its last run, and one nobody connected as not connected", async ({ page }) => {
   await openInventory(page, [github], { slack: slackConnected });
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
@@ -487,6 +494,74 @@ test("email domains count the listed domains, and a run that read only part of i
   await openInventory(page, [github], { emailDomains: noEmailDomains });
   await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "plain");
   await expect(connectorRow(page, "Email domains")).toContainText("No domain is listed yet");
+});
+
+test("a connector whose own read has not answered says nothing about its secret reference yet", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  await openInventory(page, [github]);
+  let answer: () => void = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(slackPath, async (route) => {
+    await held;
+    await route.fulfill({ json: slackConnected });
+  });
+  await page.reload();
+  await expect(connectorRow(page, "Slack")).toBeVisible();
+  await expect(await secretCell(page, "Slack")).not.toContainText(/Not available|No secret reference|On the/);
+  answer();
+  await expect((await secretCell(page, "Slack")).getByRole("link")).toBeVisible();
+});
+
+test("only a read that failed says Not available for its secret reference, and Retry replaces it with what the read says", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  const answered = { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) };
+  await openInventory(page, [github], answered);
+  for (const name of ["Google Cloud", "Slack", "Email domains"]) {
+    await expect(await secretCell(page, name), name).not.toContainText("Not available");
+  }
+  let readable = false;
+  await page.route(slackPath, (route) => (
+    readable ? route.fulfill({ json: slackConnected }) : route.fulfill({ status: 404, json: { error: "not_found" } })
+  ));
+  await page.reload();
+  await expect(await secretCell(page, "Slack")).toHaveText("Not available");
+  // The two connectors that answered keep what they read.
+  await expect(await secretCell(page, "Google Cloud")).not.toContainText("Not available");
+  await expect(await secretCell(page, "Email domains")).not.toContainText("Not available");
+  readable = true;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(await secretCell(page, "Slack")).not.toContainText("Not available");
+  await expect((await secretCell(page, "Slack")).getByRole("link")).toBeVisible();
+});
+
+test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  const texts: string[] = [];
+  for (const credentialSource of ["application_default", "key_file"] as const) {
+    await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
+    texts.push((await (await secretCell(page, "Google Cloud")).innerText()).trim());
+  }
+  // Each source reads differently, and neither reads as a missing or unknown value.
+  expect(new Set(texts).size).toBe(2);
+  for (const text of texts) expect(text).not.toMatch(/^$|Not available|No secret reference|On the/);
+});
+
+test("a connector with no credential, or none stored yet, says it has no secret reference", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  // Email domains reads public DNS; Slack is set up on this server but nobody has connected it.
+  await openInventory(page, [github], { slack: slackNotConnected, emailDomains: listedEmailDomains(true) });
+  await expect(await secretCell(page, "Email domains")).toHaveText("No secret reference");
+  await expect(await secretCell(page, "Slack")).toHaveText("No secret reference");
+});
+
+test("a connected Slack's credential is shown on its own page, and the cell links there", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  await openInventory(page, [github], { slack: slackConnected });
+  const link = (await secretCell(page, "Slack")).getByRole("link", { name: "On the Slack page" });
+  await expect(link).toHaveAttribute("href", "/slack");
+  await link.click();
+  await expect(page).toHaveURL("/slack");
+  await expect(page.getByRole("heading", { name: "Slack", level: 1 })).toBeVisible();
 });
 
 test("a connector that cannot be read says so, the page names it, and Retry reads it again", async ({ page }) => {
