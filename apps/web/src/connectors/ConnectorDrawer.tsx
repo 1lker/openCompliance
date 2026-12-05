@@ -27,8 +27,9 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
   const reference = text.trim();
   const valid = isScope ? resources !== null : reference.length > 0 && reference === text;
 
+  const opened = isScope ? connector.resources.join("\n") : "";
   useEffect(() => {
-    setText(isScope ? connector.resources.join("\n") : "");
+    setText(opened);
   }, [task, connector.provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function submit() {
@@ -45,6 +46,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
         ? `${provider} reads only the repositories selected here. Earlier runs keep the scope they ran with.`
         : `${provider} checks the new credential with a dry read first. The next run uses it, and the current reference is kept until that run completes.`}
       onClose={onClose} onSubmit={submit} submitLabel={isScope ? "Save scope" : "Rotate secret"} isSubmitting={busy}
+      isDirty={text !== opened}
       disabledReason={valid ? undefined : isScope ? SCOPE_RULE : REFERENCE_RULE} error={error || undefined}>
       {isScope ? (
         <TextArea label="Repositories" description={SCOPE_RULE} value={text} onChange={setText}

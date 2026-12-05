@@ -6,6 +6,7 @@ import type { Control } from "../src/controls/transport";
 import { truncateMiddle } from "../src/ui/truncate";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { notifications } from "./support/toast";
 
 const requester = { workspaceId: "custody-fixture", memberId: "requesting-operator", role: "operator" } satisfies WorkspaceAccess;
@@ -587,4 +588,40 @@ test("discards a late linked read after Back and preserves the current list and 
   }
   await expect(panel.getByRole("region", { name: "Internal review", exact: true })).toContainText("Follow-up requested");
   await expect(panel.getByRole("region", { name: "Linked evidence request", exact: true })).toHaveCount(0);
+});
+
+test("closing the review of a submission asks first once its decision was changed", async ({ page }) => {
+  await mockWorkspace(page, () => requester, [changed]);
+  await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [submittedRequest], nextBefore: null } }));
+  await page.route(parentPath, (route) => route.fulfill({ json: { access: requester, request: submittedRequest } }));
+  const panel = await openRequests(page, changed);
+  const open = async () => {
+    await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
+    const form = page.getByRole("dialog", { name: "Review evidence", exact: true });
+    await expect(form).toBeVisible();
+    return form;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    (form) => form.getByRole("radio", { name: "Reject evidence", exact: true }).check(),
+    (form) => expect(form.getByRole("radio", { name: "Reject evidence", exact: true })).toBeChecked());
+});
+
+test("closing the submission of evidence asks first once its classification was changed", async ({ page }) => {
+  await mockWorkspace(page, () => assignee, [changed]);
+  await page.route(requests, (route) => route.fulfill({ json: { access: assignee, requests: [open], nextBefore: null } }));
+  const panel = await openRequests(page, changed);
+  const openForm = async () => {
+    await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
+    const form = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+    await expect(form).toBeVisible();
+    return form;
+  };
+  await expectUntouchedClosesAtOnce(page, openForm);
+  await expectChangedAsksFirst(page, openForm,
+    async (form) => {
+      await form.getByRole("combobox", { name: /^Classification/ }).click();
+      await page.getByRole("option", { name: "Confidential", exact: true }).click();
+    },
+    (form) => expect(form.getByRole("combobox", { name: /^Classification/ })).toContainText("Confidential"));
 });
