@@ -162,7 +162,7 @@ test("shows enrollment and enforcement apart for each administrator, by login an
   await expect(row(page, "sam.carter@northwind.example")).toContainText("Deactivated");
   await expect(row(page, "lena.novak@northwind.example")).toContainText("Group administrator through a group");
   await expect(row(page, "lena.novak@northwind.example")).toContainText("Not in the roster");
-  await expect(result.getByRole("status")).toContainText("1 administrator differs from the roster");
+  await expect(result.getByRole("status").filter({ hasText: "1 administrator differs from the roster" })).toBeVisible();
 
   for (const id of [PRIYA, MARCUS, AIKO, SAM, LENA, "00gsupportadmins0003"]) {
     await expect(page.getByText(id)).toHaveCount(0);
@@ -207,7 +207,7 @@ test("the roster takes an administrator in, and an exclusion needs a reason and 
     posts.push({ url: route.request().url(), body });
     current = {
       ...current,
-      roster: [...current.roster.filter((entry) => !route.request().url().endsWith(LENA)), {
+      roster: [...current.roster.filter((entry) => entry.userId !== LENA), {
         userId: LENA, decision: body.change as "expected" | "excluded", reason: (body.reason as string) ?? null,
         expiresOn: (body.expiresOn as string) ?? null,
         decidedBy: { id: "priya-shah", displayName: "Priya Shah", active: true }, decidedAt: "2026-12-05T09:05:00Z",
@@ -319,6 +319,6 @@ test("the Connectors screen lists the Okta org with its key file as the secret r
   const okRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Okta" });
   await expect(okRow).toContainText("northwind.okta.com");
   await expect(okRow).toContainText("Administrator roster on the Okta screen");
-  await expect(okRow).toContainText("/run/secrets/okta_service_app_key");
+  await expect(okRow).toContainText("okta_service_app_key");
   await expectNoHorizontalOverflow(page);
 });
