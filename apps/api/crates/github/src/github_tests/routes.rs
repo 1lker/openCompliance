@@ -72,7 +72,7 @@ pub async fn list(
     let selected = github_repositories::selected(&mut tx, &workspace, installation)
         .await
         .map_err(access::unavailable)?;
-    let report = report::read(&mut tx, &workspace, &selected)
+    let report = report::read(&mut tx, &workspace, installation, &selected)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -145,10 +145,10 @@ pub async fn run_now(
     // for the write, and one made while GitHub was read refuses it.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    run::record(&mut tx, &member.workspace_id, &results)
+    run::record(&mut tx, &member.workspace_id, installation, &results)
         .await
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"))?;
-    let report = report::read(&mut tx, &member.workspace_id, &selected)
+    let report = report::read(&mut tx, &member.workspace_id, installation, &selected)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;

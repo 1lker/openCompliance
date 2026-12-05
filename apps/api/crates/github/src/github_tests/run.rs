@@ -2,13 +2,15 @@
 //! organization, each recorded as a check through the connector contract. A source that
 //! cannot be read records insufficient evidence; nothing stops the next run.
 
+use std::num::NonZeroU64;
+
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
+use sqlx::{Connection as _, PgConnection};
 
 use super::{
     collect,
     evaluate::{self, Evaluation, Gap},
-    rules::{ORGANIZATION_TWO_FACTOR, REPOSITORY_RULES},
+    rules::{ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR, REPOSITORY_RULES},
 };
 use crate::{
     connector_contract::{
@@ -164,19 +166,20 @@ async fn organization(
     )
 }
 
-/// Records every result in the caller's transaction, which holds the sign-in policy (and, for
-/// a scheduled job, its claim) until it commits. Each check is written under its own savepoint,
-/// so one refused write leaves the others recorded.
+/// Records every result of a run through `installation` in the caller's transaction, which holds
+/// the sign-in policy (and, for a scheduled job, its claim) until it commits. Each check is written
+/// under its own savepoint, so one refused write leaves the others recorded.
 pub async fn record(
     transaction: &mut PgConnection,
     workspace: &str,
+    installation: NonZeroU64,
     results: &[CheckResult],
 ) -> Result<usize, StoreError> {
     let mut recorded = 0;
     let mut failure = None;
     for result in results {
-        match store::record(transaction, workspace, result).await {
-            Ok(_) => recorded += 1,
+        match record_one(transaction, workspace, installation, result).await {
+            Ok(()) => recorded += 1,
             Err(error) => failure = Some(error),
         }
     }
@@ -184,4 +187,35 @@ pub async fn record(
         Some(error) if recorded == 0 => Err(error),
         _ => Ok(recorded),
     }
+}
+
+/// Records one result and, for an organization rule, the installation it was read through, so
+/// that coverage and the settings report count it only while the connection uses that
+/// installation.
+async fn record_one(
+    transaction: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    result: &CheckResult,
+) -> Result<(), StoreError> {
+    let mut write = transaction.begin().await?;
+    let check_id = store::record(&mut write, workspace, result).await?;
+    let rule = result.collection().rule.id;
+    if ORGANIZATION_RULES
+        .iter()
+        .any(|organization| organization.id == rule)
+    {
+        sqlx::query(
+            "INSERT INTO github_organization_reads (workspace_id, check_id, installation_id)
+             VALUES ($1, $2, $3::text::numeric)
+             ON CONFLICT (workspace_id, check_id) DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(installation.to_string())
+        .execute(&mut *write)
+        .await?;
+    }
+    write.commit().await?;
+    Ok(())
 }
