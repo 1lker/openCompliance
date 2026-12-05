@@ -76,14 +76,13 @@ export function CreateEngagementSelectionPicker({
   selectionLabels,
   manualEvidence,
   prowlerEvidence,
-  statementSelected,
-  windowSelected,
+  selectionCount,
   manualEvidencePicker,
   checkState,
   findingState,
   submitting,
-  onToggleCheck,
   onSelectChecks,
+  onUnselectChecks,
   onSearchChecks,
   onFilterChecks,
   onRetryChecks,
@@ -105,14 +104,14 @@ export function CreateEngagementSelectionPicker({
   selectionLabels: SelectionTitles;
   manualEvidence: SelectedManualEvidence[];
   prowlerEvidence: readonly PinnedProwlerCandidate[];
-  statementSelected: boolean;
-  windowSelected: boolean;
+  /** Every item the engagement would include, of every kind, as the server counts it against the limit. */
+  selectionCount: number;
   manualEvidencePicker: ReactNode;
   checkState: CheckCandidateState;
   findingState: FindingCandidateState;
   submitting: boolean;
-  onToggleCheck: (check: CheckSummary) => void;
   onSelectChecks: (checks: CheckSummary[]) => void;
+  onUnselectChecks: (checks: CheckSummary[]) => void;
   onSearchChecks: (search: string) => void;
   onFilterChecks: (results: CheckSummary["status"][]) => void;
   onRetryChecks: () => void;
@@ -133,8 +132,10 @@ export function CreateEngagementSelectionPicker({
   const [manualFindingId, setManualFindingId] = useState("");
   const [manualReportId, setManualReportId] = useState("");
   const [manualError, setManualError] = useState("");
-  const listedSelectionCount = canonicalSelections.length + manualEvidence.length + prowlerEvidence.length;
-  const count = listedSelectionCount + Number(statementSelected) + Number(windowSelected);
+  const selectedCheckIds = new Set(selections.flatMap((entry) => entry.kind === "check" ? [entry.checkId] : []));
+  // A check whose revision is still being read takes its place against the limit from the moment it is ticked.
+  const pendingCount = checkState.resolvingIds.filter((id) => !selectedCheckIds.has(id)).length;
+  const count = selectionCount + pendingCount;
   const atLimit = count >= MAX_ENGAGEMENT_SELECTIONS;
   const records = useMemo<PeriodRecord[]>(() => [
     ...checkState.checks.map((check): PeriodRecord => ({ kind: "check", checkId: check.id })),
@@ -149,7 +150,6 @@ export function CreateEngagementSelectionPicker({
   const answerFor = (record: PeriodRecord) => preview.periodValid ? preview.answerFor(record) : undefined;
   const refusalFor = (record: PeriodRecord) => refusals.get(periodKey(record));
   const checksById = new Map(checkState.checks.map((check) => [check.id, check]));
-  const selectedCheckIds = new Set(selections.flatMap((entry) => entry.kind === "check" ? [entry.checkId] : []));
   const checkRecords: PickerRecord[] = checkState.checks.map((check) => ({
     key: check.id,
     title: check.title,
@@ -273,14 +273,16 @@ export function CreateEngagementSelectionPicker({
             pendingKeys={new Set(checkState.resolvingIds)}
             count={count}
             limit={MAX_ENGAGEMENT_SELECTIONS}
-            onToggle={(record) => {
+            onToggle={(record, checked) => {
               const check = checksById.get(record.key);
-              if (check) onToggleCheck(check);
+              if (!check) return;
+              if (checked) onSelectChecks([check]);
+              else onUnselectChecks([check]);
             }}
             onToggleAll={(rows, checked) => {
               const chosen = rows.flatMap((row) => checksById.get(row.key) ?? []);
               if (checked) onSelectChecks(chosen);
-              else for (const check of chosen) onToggleCheck(check);
+              else onUnselectChecks(chosen);
             }}
             search={checkState.search}
             onSearch={onSearchChecks}
@@ -463,7 +465,7 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "manual-evidence" && manualEvidencePicker}
 
-      <SelectionTray items={trayItems} count={count} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
+      <SelectionTray items={trayItems} count={selectionCount} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
     </VStack>
   );
 }

@@ -54,7 +54,7 @@ export function useCreateEngagementCandidates({
     const controller = new AbortController();
     checkReadRef.current = controller;
     // The cursor belongs to the search that returned it; no cursor means no "Load more" until this read ends.
-    setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, nextCursor: null, error: undefined }));
+    setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, nextCursor: null, error: undefined, failed: undefined }));
 
     void loadCheckPage({ search: checkSearch, results: checkResults }, withRequestTimeout(controller.signal)).then(
       (page) => {
@@ -81,6 +81,7 @@ export function useCreateEngagementCandidates({
           ...prev,
           loading: false,
           error: "Could not load workspace checks for selection.",
+          failed: { kind: "page" },
         }));
       },
     );
@@ -127,6 +128,9 @@ export function useCreateEngagementCandidates({
     return () => controller.abort();
   }, [access, onAuthFailure]);
 
+  /** Checks whose choice was taken back while their revision was being read: they are not added when it arrives. */
+  const withdrawn = useRef(new Set<string>());
+
   /**
    * Resolves the current revision of every check at once and selects each that resolved, in the order given.
    * Every check waiting for its revision reads as ticked from the start, so a select-all never looks half done.
@@ -136,15 +140,19 @@ export function useCreateEngagementCandidates({
       const signal = controllerRef.current?.signal;
       if (!signal || signal.aborted) return;
       const known = checkState.digests;
+      const pending = new Set(checkState.resolvingIds);
       const chosen = checks.filter(
-        (check) => !selections.some((entry) => entry.kind === "check" && entry.checkId === check.id),
+        (check) => !pending.has(check.id)
+          && !selections.some((entry) => entry.kind === "check" && entry.checkId === check.id),
       );
+      for (const check of chosen) withdrawn.current.delete(check.id);
       const waiting = new Set(chosen.filter((check) => !known[check.id]).map((check) => check.id));
       if (waiting.size > 0) {
         setCheckState((prev) => ({
           ...prev,
           resolvingIds: [...prev.resolvingIds, ...[...waiting].filter((id) => !prev.resolvingIds.includes(id))],
           error: undefined,
+          failed: undefined,
         }));
       }
       const outcomes = await Promise.allSettled(chosen.map(async (check) => {
@@ -162,19 +170,21 @@ export function useCreateEngagementCandidates({
       }));
       if (signal.aborted) return;
       const resolved: Record<string, string> = {};
-      let failed: CheckSummary | undefined;
+      const failed: CheckSummary[] = [];
       let refusal: unknown;
       outcomes.forEach((outcome, index) => {
         const check = chosen[index]!;
         if (outcome.status === "fulfilled") resolved[check.id] = outcome.value;
         else if (outcome.reason instanceof ScopeMismatch || isAuthError(outcome.reason)) refusal ??= outcome.reason;
-        else failed ??= check;
+        else if (!withdrawn.current.has(check.id)) failed.push(check);
       });
       setCheckState((prev) => ({
         ...prev,
         resolvingIds: prev.resolvingIds.filter((id) => !waiting.has(id)),
         digests: { ...prev.digests, ...resolved },
-        ...(failed ? { error: `Could not select ${failed.title}. Your other choices are kept.` } : {}),
+        ...(failed.length > 0
+          ? { error: `Could not select ${failed[0]!.title}. Your other choices are kept.`, failed: { kind: "select" as const, checks: failed } }
+          : {}),
       }));
       if (refusal !== undefined) {
         if (refusal instanceof ScopeMismatch) onAuthFailure();
@@ -182,33 +192,32 @@ export function useCreateEngagementCandidates({
         return;
       }
       for (const check of chosen) {
+        if (withdrawn.current.delete(check.id)) continue;
         const digest = resolved[check.id];
         if (digest) onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: digest }, check.title);
       }
     },
-    [access, checkState.digests, onAddSelection, onAuthFailure, selections],
+    [access, checkState.digests, checkState.resolvingIds, onAddSelection, onAuthFailure, selections],
   );
 
-  const toggleCheckSelection = useCallback(
-    async (check: CheckSummary) => {
-      const existing = selections.find(
-        (entry): entry is Extract<AuditSelection, { kind: "check" }> =>
-          entry.kind === "check" && entry.checkId === check.id,
-      );
-      if (existing) {
-        onRemoveSelection(existing);
-        return;
+  /** Takes checks out of the selection, including any whose revision is still being read. */
+  const unselectChecks = useCallback(
+    (checks: readonly CheckSummary[]) => {
+      const ids = new Set(checks.map((check) => check.id));
+      for (const entry of selections) {
+        if (entry.kind === "check" && ids.has(entry.checkId)) onRemoveSelection(entry);
       }
-      await selectChecks([check]);
+      const pending = checkState.resolvingIds.filter((id) => ids.has(id));
+      if (pending.length === 0) return;
+      for (const id of pending) withdrawn.current.add(id);
+      setCheckState((prev) => ({ ...prev, resolvingIds: prev.resolvingIds.filter((id) => !pending.includes(id)) }));
     },
-    [onRemoveSelection, selectChecks, selections],
+    [checkState.resolvingIds, onRemoveSelection, selections],
   );
 
   const filterChecks = useCallback((results: CheckSummary["status"][]) => {
     setCheckState((prev) => ({ ...prev, results, nextCursor: null }));
   }, []);
-
-  const retryChecks = useCallback(() => setCheckReload((value) => value + 1), []);
 
   const searchChecks = useCallback((text: string) => {
     const search = text.trim();
@@ -219,7 +228,7 @@ export function useCreateEngagementCandidates({
     const controller = checkReadRef.current;
     const cursor = checkState.nextCursor;
     if (!controller || controller.signal.aborted || !cursor) return;
-    setCheckState((prev) => ({ ...prev, loadingMore: true, error: undefined }));
+    setCheckState((prev) => ({ ...prev, loadingMore: true, error: undefined, failed: undefined }));
     try {
       const page = await loadCheckPage({ search: checkSearch, results: checkResults, cursor }, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
@@ -246,9 +255,18 @@ export function useCreateEngagementCandidates({
         ...prev,
         loadingMore: false,
         error: "Could not load additional checks.",
+        failed: { kind: "more" },
       }));
     }
   }, [access, checkResults, checkSearch, checkState.nextCursor, onAuthFailure]);
+
+  /** Repeats only the read that failed: the first page, the next page from its cursor, or the checks' revisions. */
+  const retryChecks = useCallback(() => {
+    const failed = checkState.failed;
+    if (failed?.kind === "more") void loadMoreChecks();
+    else if (failed?.kind === "select") void selectChecks(failed.checks);
+    else setCheckReload((value) => value + 1);
+  }, [checkState.failed, loadMoreChecks, selectChecks]);
 
   const loadFindingReports = useCallback(
     async (findingId: string, beforeRevision?: number) => {
@@ -342,8 +360,8 @@ export function useCreateEngagementCandidates({
     signal: controllerRef.current?.signal,
     checkState,
     findingState,
-    toggleCheckSelection,
     selectChecks,
+    unselectChecks,
     searchChecks,
     filterChecks,
     retryChecks,

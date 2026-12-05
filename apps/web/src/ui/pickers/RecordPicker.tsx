@@ -60,6 +60,14 @@ export function limitReason(limit: number): string {
   return `The limit of ${limit} is reached. Remove an item to add another.`;
 }
 
+/** Why the rows shown cannot all be added at once while there is still room for some of them. */
+export function roomReason(room: number, limit: number): string {
+  return `Only ${room} more fit within the limit of ${limit}.`;
+}
+
+/** Skeleton rows while the first page loads, one row tall each. */
+const LOADING_ROWS = ["first", "second", "third"] as const;
+
 /**
  * The one record picker (pattern 9): search, filters, a table with a checkbox per row and a select-all
  * for the rows the search and filters show. It has no button of its own to submit: the host's footer holds
@@ -126,6 +134,8 @@ export function RecordPicker({
   const allShown = records.length > 0 && unselected.length === 0;
   const roomLeft = Math.max(limit - count, 0);
   const allFit = unselected.length <= roomLeft;
+  // The box adds the unticked rows shown when they all fit; otherwise it clears the ticked ones.
+  const canAddAll = unselected.length > 0 && allFit;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
 
   const choose = (record: PickerRecord) => {
@@ -160,7 +170,7 @@ export function RecordPicker({
     ];
 
   return (
-    <VStack gap={3} aria-label={`Choose ${noun}`}>
+    <VStack as="section" gap={3} aria-label={`Choose ${noun}`}>
       <TextInput
         label={searchLabel}
         description={searchDescription}
@@ -202,14 +212,12 @@ export function RecordPicker({
           role="alert"
           title={error}
           description="Your selection is kept."
-          endContent={onRetry ? <Button label="Retry" variant="secondary" onClick={onRetry} /> : undefined}
+          endContent={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
         />
       )}
       {loading ? (
         <VStack gap={2} role="status" aria-label={`Loading ${noun}`}>
-          <Skeleton width="100%" height={40} />
-          <Skeleton width="100%" height={40} />
-          <Skeleton width="100%" height={40} />
+          {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
         </VStack>
       ) : records.length === 0 ? (
         !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
@@ -218,10 +226,12 @@ export function RecordPicker({
           <CheckboxInput
             label={`Select all ${records.length} shown`}
             value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
-            isDisabled={isDisabled || (!allShown && (unselected.length === 0 || !allFit))}
-            disabledMessage={!allShown && !allFit ? limitReason(limit) : undefined}
-            onChange={(checked) => {
-              if (checked && !allShown) onToggleAll(unselected, true);
+            isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
+            disabledMessage={shownSelected === 0 && !canAddAll && unselected.length > 0
+              ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
+              : undefined}
+            onChange={() => {
+              if (canAddAll) onToggleAll(unselected, true);
               else onToggleAll(records.filter((record) => isChosen(record.key)), false);
             }}
           />
@@ -244,7 +254,7 @@ export function RecordPicker({
           variant="secondary"
           size="sm"
           isLoading={loadingMore}
-          isDisabled={loadingMore}
+          isDisabled={isDisabled || loadingMore}
           onClick={onLoadMore}
         />
       )}
@@ -278,7 +288,7 @@ export function SelectionTray({
   }, [focusAfterRemove, items]);
 
   return (
-    <VStack gap={2} aria-label="Selected items">
+    <VStack as="section" gap={2} aria-label="Selected items">
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="label" weight="semibold">Selected items</Text>
         <Text type="supporting" color="secondary" role="status" aria-live="polite">

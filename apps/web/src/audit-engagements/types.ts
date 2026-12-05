@@ -107,6 +107,8 @@ export type CheckCandidateState = {
   digests: Record<string, string>;
   /** Checks whose current revision is being resolved before they are selected. */
   resolvingIds: string[];
+  /** What `error` reports, so a retry repeats only that read: the first page, the next page, or these checks' revisions. */
+  failed?: { kind: "page" } | { kind: "more" } | { kind: "select"; checks: CheckSummary[] };
 };
 
 export type FindingCandidateState = {

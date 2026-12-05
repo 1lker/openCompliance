@@ -206,8 +206,8 @@ function CreateEngagementForm({
     signal,
     checkState,
     findingState,
-    toggleCheckSelection,
     selectChecks,
+    unselectChecks,
     searchChecks,
     filterChecks,
     retryChecks,
@@ -548,8 +548,7 @@ function CreateEngagementForm({
           selectionLabels={selectionLabels}
           manualEvidence={manualEvidence}
           prowlerEvidence={prowlerEvidence}
-          statementSelected={Boolean(statement)}
-          windowSelected={Boolean(windowSample)}
+          selectionCount={selectionCount}
           manualEvidencePicker={(
             <ManualEvidencePicker
               access={access}
@@ -565,8 +564,8 @@ function CreateEngagementForm({
           checkState={checkState}
           findingState={findingState}
           submitting={submitting}
-          onToggleCheck={(check) => void toggleCheckSelection(check)}
           onSelectChecks={(checks) => void selectChecks(checks)}
+          onUnselectChecks={unselectChecks}
           onSearchChecks={searchChecks}
           onFilterChecks={filterChecks}
           onRetryChecks={retryChecks}
