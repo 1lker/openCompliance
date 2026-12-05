@@ -378,7 +378,8 @@ test("the interval dialog keeps the next review within the date range", async ({
 
   // The server holds the same bound: a refusal shows in the dialog, which stays open.
   await save.click();
-  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  // The error banner, not the dialog's live region that announced the field's limit.
+  await expect(dialog.locator('[role="alert"]:not([aria-live])')).toBeVisible();
   expect(sent).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: INTERVAL_MAX }]);
 });
 
