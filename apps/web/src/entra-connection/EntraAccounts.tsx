@@ -5,10 +5,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { truncateMiddle } from "../ui/truncate";
 import type {
   EntraAccount,
   EntraCapability,
@@ -60,20 +60,30 @@ function ObservedAt({ value }: { value: string }) {
   return <Text type="supporting" color="secondary">Read <DateText value={value} withTime /></Text>;
 }
 
-/** A person is a name: the display name, else the sign-in name; the object ID is only secondary text. */
+/** Shown where Microsoft Graph returned no name: it is not a person with an avatar and not an empty name. */
+const NAME_NOT_READ_LABEL = "Name not read";
+
+/**
+ * A person is a name: the display name, else the sign-in name. With neither, the row says the name was
+ * not read. The object ID is plain, shortened secondary text, never a copy chip in a list row.
+ */
 function Holder({ objectId, displayName, userPrincipalName }: {
   objectId: string;
   displayName: string | null;
   userPrincipalName?: string | null;
 }) {
-  const name = displayName?.trim() || userPrincipalName || "";
+  const name = displayName?.trim() || userPrincipalName?.trim() || "";
   return (
     <VStack gap={0.5}>
-      <Person
-        person={{ id: "", displayName: name }}
-        secondary={displayName?.trim() && userPrincipalName ? <bdi>{userPrincipalName}</bdi> : undefined}
-      />
-      <Identifier value={objectId} label="object ID" />
+      {name ? (
+        <Person
+          person={{ id: "", displayName: name }}
+          secondary={displayName?.trim() && userPrincipalName ? <bdi>{userPrincipalName}</bdi> : undefined}
+        />
+      ) : (
+        <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
+      )}
+      <Text type="supporting" color="secondary">ID {truncateMiddle(objectId)}</Text>
     </VStack>
   );
 }
@@ -117,6 +127,17 @@ function CapabilityCell({ account }: { account: EntraAccount }) {
     <VStack gap={0.5}>
       <Text>{capabilityLabels[account.capability]}</Text>
       <ObservedAt value={account.registrationObservedAt} />
+    </VStack>
+  );
+}
+
+/** MFA registered is weaker than MFA capable and is its own fact: the state, then the methods Microsoft lists. */
+function RegisteredCell({ account }: { account: EntraAccount }) {
+  const { registered, methods } = account;
+  return (
+    <VStack gap={0.5}>
+      <Text>{registered === null ? "Not observed" : registered ? "Registered" : "Not registered"}</Text>
+      {methods.length > 0 && <Text type="supporting" color="secondary"><bdi>{methods.join(", ")}</bdi></Text>}
     </VStack>
   );
 }
@@ -171,6 +192,7 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
           {person(account)}
           <Fact caption="Roles"><RolesCell account={account} /></Fact>
           <Fact caption="MFA capable"><CapabilityCell account={account} /></Fact>
+          <Fact caption="MFA registered"><RegisteredCell account={account} /></Fact>
           <Fact caption="Enforcement"><EnforcementCell account={account} /></Fact>
           <Fact caption="Outcome"><OutcomeCell account={account} /></Fact>
         </VStack>
@@ -180,6 +202,7 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
       { key: "account", header: "Account", width: proportional(1.6), renderCell: person },
       { key: "roles", header: "Roles", width: proportional(1.5), renderCell: (account) => <RolesCell account={account} /> },
       { key: "capable", header: "MFA capable", width: proportional(1.2), renderCell: (account) => <CapabilityCell account={account} /> },
+      { key: "registered", header: "MFA registered", width: proportional(1.2), renderCell: (account) => <RegisteredCell account={account} /> },
       { key: "enforcement", header: "Enforcement", width: proportional(1.4), renderCell: (account) => <EnforcementCell account={account} /> },
       { key: "outcome", header: "Outcome", width: proportional(1.2), renderCell: (account) => <OutcomeCell account={account} /> },
     ];

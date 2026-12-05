@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -9,16 +8,18 @@ import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
-import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
 import EntraResultRegion from "./EntraResultRegion";
+import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraCredentialSource } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 
@@ -117,6 +118,7 @@ export default function EntraConnection({ access, onAccessChange }: {
   const { viewState, starting, savingSchedule, retry, runNow, saveSchedule } = useEntraConnection(access, onAccessChange);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const toast = useActionToast();
 
   if (viewState.kind === "loading") return <WorkspacePending view="entra" />;
 
@@ -152,19 +154,14 @@ export default function EntraConnection({ access, onAccessChange }: {
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
-    if (error) setScheduleError(error);
-    else setEditingSchedule(false);
+    if (!error) setEditingSchedule(false);
+    // The drawer shows its own failure; Disable schedule has no form open, so a toast says it.
+    else if (editingSchedule) setScheduleError(error);
+    else toast.failed(error);
   }
   return (
     <VStack gap={6}>
-      {connection.disconnected && (
-        <Banner
-          status="warning"
-          title="Microsoft Entra ID is disconnected"
-          description="Scheduled runs are stopped and earlier results stay. Reconnect it on Connectors to run the test again."
-          endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
-        />
-      )}
+      <EntraNotice connection={connection} />
 
       <Region
         title="Connection"
@@ -179,7 +176,7 @@ export default function EntraConnection({ access, onAccessChange }: {
         actions={
           <HStack gap={2} wrap="wrap">
             <Button label={scheduleOn ? "Edit schedule" : "Enable schedule"} variant="secondary"
-              isDisabled={savingSchedule || (!scheduleOn && connection.disconnected)}
+              isDisabled={savingSchedule || connection.disconnected}
               onClick={() => {
                 setScheduleError("");
                 setEditingSchedule(true);
@@ -216,6 +213,7 @@ export default function EntraConnection({ access, onAccessChange }: {
       <EntraPermissions
         permissions={connection.permissions}
         description="The app registration reads with these application permissions. Microsoft answers a missing permission and a missing licence the same way, so a refused read names both."
+        notObserved={notObservedReads(connection.result)}
       />
     </VStack>
   );

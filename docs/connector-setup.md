@@ -674,7 +674,7 @@ Microsoft documents a 403 as a missing permission or a missing licence ([Microso
 
 ### What the check decides
 
-An account passes when it is enabled, holds a directory role, **is MFA capable** (`isMfaCapable`) and MFA is enforced for it. Being registered for MFA (`isMfaRegistered`) is weaker: a registered account that is not capable fails, and the screen shows `Registered, not capable` beside the capable column. MFA capable and MFA enforced are separate columns and separate counts, each as `satisfied of total` accounts, never a percentage.
+An account passes when it is enabled, holds a directory role, **is MFA capable** (`isMfaCapable`) and MFA is enforced for it. Being registered for MFA (`isMfaRegistered`) is weaker: a registered account that is not capable fails, and the screen shows it as `Registered, not capable`. **MFA registered** is its own column beside **MFA capable**, with the methods Microsoft lists for the account under it when it has registered any. MFA capable and MFA enforced are separate columns and separate counts, each as `satisfied of total` accounts, never a percentage.
 
 - **Enforced** means security defaults are on, or an enabled Conditional Access policy requires MFA (or an authentication strength) for the account on all cloud apps. A policy that targets groups or narrows sign-ins by location, platform, risk or client app leaves enforcement `Not determined` for the account, never enforced.
 - **Disabled accounts** are listed and excluded, as are selected accounts that hold no role. An excluded account is not counted in either total.

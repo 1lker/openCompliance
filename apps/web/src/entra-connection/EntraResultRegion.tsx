@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -12,20 +11,13 @@ import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
-import type { EntraConnection, EntraEvidence, EntraPermission, EntraResult } from "./transport";
+import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
   partial: "partial",
   unknown: "not_assessed",
 };
-
-/** The three reads a tenant can refuse, each with the permission that unlocks it. */
-const GATED_FACTS = [
-  { read: "eligibleAssignments", fact: "Eligible role assignments", permission: "RoleEligibilitySchedule.Read.Directory" },
-  { read: "registrationDetails", fact: "Registration details", permission: "AuditLog.Read.All" },
-  { read: "conditionalAccess", fact: "Conditional Access policies", permission: "Policy.Read.All" },
-] as const satisfies readonly { read: keyof EntraEvidence; fact: string; permission: string }[];
 
 function partText({ satisfied, total }: EntraEvidence["capability"]) {
   if (total === 0) return "No account evaluated";
@@ -51,28 +43,6 @@ function ResultSummary({ result }: { result: EntraResult }) {
       </MetadataList>
     </Panel>
   );
-}
-
-/** A fact Microsoft refused or could not return in full is not observed; it is never a failure. */
-function NotObserved({ evidence, permissions }: { evidence: EntraEvidence; permissions: EntraPermission[] }) {
-  const banners: ReactNode[] = [];
-  for (const { read, fact, permission } of GATED_FACTS) {
-    const state = evidence[read];
-    if (state === "read") continue;
-    if (state === "unread") {
-      banners.push(
-        <Banner key={read} status="warning" title={`${fact} could not be read in full`}
-          description="Microsoft Graph did not answer in full. Results that depend on it are insufficient evidence, not failures, and the next run reads it again." />,
-      );
-      continue;
-    }
-    const licence = permissions.find((item) => item.permission === permission)?.licence;
-    banners.push(
-      <Banner key={read} status="warning" title={`${fact} were not observed`}
-        description={`Microsoft refused the read: the app registration lacks ${permission}${licence ? `, or the tenant lacks ${licence}` : ""}. Results that depend on it are insufficient evidence, not failures.`} />,
-    );
-  }
-  return banners.length > 0 ? <VStack gap={2}>{banners}</VStack> : null;
 }
 
 /** The latest result of the Entra test with the outcome per selected account and the holders it leaves out. */
@@ -105,7 +75,6 @@ export default function EntraResultRegion({ connection, action }: {
           <ResultSummary result={result} />
           {result.evidence && (
             <>
-              <NotObserved evidence={result.evidence} permissions={connection.permissions} />
               <EntraAccounts accounts={result.evidence.accounts} lagHours={connection.registrationLagHours} />
               <EntraOtherHolders holders={result.evidence.otherHolders} />
             </>

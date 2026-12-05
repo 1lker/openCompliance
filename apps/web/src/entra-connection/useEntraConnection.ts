@@ -122,7 +122,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
         await refresh();
         return "Microsoft Entra ID is disconnected. Reconnect it on Connectors to schedule runs.";
       }
-      return "The schedule could not be saved. Try again.";
+      return schedule.enabled ? "The schedule could not be saved. Try again." : "The schedule could not be disabled. Try again.";
     } finally {
       busy.current = false;
     }
