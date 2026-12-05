@@ -76,6 +76,41 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { si
   return reads;
 }
 
+/** An operator's new workspace: no checks yet, a framework not yet active and GitHub not set up. */
+async function routeNewWorkspace(page: Page) {
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: { ...overviewFor(operator), total: 0, passed: 0, repositoryCount: 0, latestCheckedAt: null },
+  }));
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: {
+      access: operator,
+      packs: [{
+        origin: "shipped", framework: "soc2", edition: "2017", name: "SOC 2", requirementCount: 61, mappedRequirementCount: 0,
+        active: false, activation: null, recorded: null, licenceNote: "", sourceNote: "",
+      }],
+    },
+  }));
+  const member = { workspaceId: operator.workspaceId, memberId: operator.memberId };
+  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
+    json: {
+      ...member, configured: false, repository: null, scopeStatus: "not_configured", lastVerifiedAt: null,
+      asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null, freshness: "unknown",
+    },
+  }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+    json: { ...member, configured: false, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null },
+  }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
+    json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
+  }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ json: { ...member, tasks: [], nextBefore: null } }));
+}
+
+function deniedState(page: Page) {
+  return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
+}
+
 function isCompact(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 1024;
 }
@@ -231,6 +266,88 @@ test.describe("navigation per role", () => {
     const nav = await openNavigation(page);
     await expect(nav.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("href", "/roadmap");
   });
+
+  const outsideViews = { operator: "/assigned-policies", reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;
+  for (const access of [operator, ...externalRoles]) {
+    test(`a ${access.role}'s denied state names the start screen by the title it opens with`, async ({ page }) => {
+      await routeWorkspace(page, access);
+      await page.goto(outsideViews[access.role]);
+      const denied = deniedState(page);
+      await expect(denied).toBeVisible();
+      if (access.role === "operator") await expect(denied).not.toContainText(/operator/i);
+      const link = denied.getByRole("link");
+      const named = await link.innerText();
+      await link.click();
+      await expect(page).not.toHaveURL(outsideViews[access.role]);
+      const title = page.getByRole("heading", { level: 1 });
+      await expect.poll(async () => named.includes(await title.innerText())).toBe(true);
+    });
+  }
+});
+
+test.describe("the denied state waits for the session", () => {
+  async function returnToOutsideView(page: Page, path: string) {
+    await page.goto(path);
+    await expect(deniedState(page)).toBeVisible();
+    await deniedState(page).getByRole("link").click();
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    return async () => {
+      await page.goBack();
+      await expect(page).toHaveURL(path);
+    };
+  }
+
+  test("a reviewer back on a view outside their role sees it load, and the denied state only once the session answers", async ({ page }) => {
+    await routeWorkspace(page, reviewer);
+    const goBack = await returnToOutsideView(page, "/controls");
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route("**/api/session", async (route) => {
+      await answered;
+      await route.fulfill({ json: reviewer });
+    });
+    await goBack();
+    await expect(page.getByRole("status").filter({ hasText: "Loading controls" })).toBeAttached();
+    await expect(deniedState(page)).toHaveCount(0);
+    answer();
+    await expect(deniedState(page)).toBeVisible();
+  });
+
+  for (const failure of ["503", "network"] as const) {
+    test(`a reviewer whose session read fails (${failure}) on such a view gets the failure with Retry, not the denied state`, async ({ page }) => {
+      await routeWorkspace(page, reviewer);
+      const goBack = await returnToOutsideView(page, "/controls");
+      let failing = true;
+      await page.route("**/api/session", (route) => !failing ? route.fulfill({ json: reviewer })
+        : failure === "503" ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.abort("failed"));
+      await goBack();
+      const retry = page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
+      await expect(retry).toBeVisible();
+      await expect(deniedState(page)).toHaveCount(0);
+      failing = false;
+      await retry.click();
+      await expect(deniedState(page)).toBeVisible();
+    });
+  }
+
+  test("a participant back on a check view outside their role leaves the loading state for the denied state", async ({ page }) => {
+    await routeWorkspace(page, participant);
+    const goBack = await returnToOutsideView(page, "/evidence");
+    await goBack();
+    await expect(deniedState(page)).toBeVisible();
+    await expect(deniedState(page).getByRole("link")).toHaveAttribute("href", "/my-work");
+  });
+
+  test("a reviewer switched to participant while on Evidence gets the denied state", async ({ page }) => {
+    await routeWorkspace(page, reviewer);
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
+    await expect(deniedState(page)).toHaveCount(0);
+    await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(deniedState(page)).toBeVisible();
+    await expect(deniedState(page).getByRole("link")).toHaveAttribute("href", "/my-work");
+  });
 });
 
 test.describe("empty start screens", () => {
@@ -248,6 +365,35 @@ test.describe("empty start screens", () => {
       await expect(page).toHaveURL(roleLists[access.role]);
     });
   }
+
+  test("an operator in a new workspace gets its first steps on Home", async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await routeNewWorkspace(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    const coverage = main.getByRole("region", { name: "Coverage", exact: true });
+    const connect = coverage.locator('a[href="/github"]');
+    const activate = coverage.locator('a[href="/frameworks"]');
+    await expect(connect).toHaveCount(1);
+    await expect(activate).toHaveCount(1);
+    await activate.click();
+    await expect(page).toHaveURL("/frameworks");
+  });
+
+  test("a participant with no assigned policies is sent on to My work", async ({ page }) => {
+    await routeWorkspace(page, participant);
+    await page.goto("/assigned-policies");
+    await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    const next = main.locator('a[href="/my-work"]');
+    await expect(next).toHaveCount(1);
+    await next.click();
+    await expect(page).toHaveURL("/my-work");
+    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  });
 });
 
 test.describe("sign-in explains how access is obtained", () => {
