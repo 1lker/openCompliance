@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { formatDateTime } from "../ui/format";
 import type { EligibleFailureCandidate, RunsFetchErrorKind } from "./types";
 
@@ -128,7 +128,7 @@ export function OverviewAssignPanel({
                       isDisabled={busyAction !== undefined}
                       width="100%"
                     />
-                    <AssignmentMemberSelector
+                    <PersonPicker
                       access={access}
                       role="operator"
                       label="Remediation owner"

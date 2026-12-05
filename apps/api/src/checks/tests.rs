@@ -761,6 +761,137 @@ async fn check_search_pages_within_the_scope_and_ignores_case() {
     assert!(summary_ids(&hidden).is_empty());
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_picker_finds_one_of_a_thousand_checks_by_title_or_identifier_and_filters_by_result() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    seed_many(&pool, &workspace, 1000).await;
+    sqlx::query(
+        "UPDATE checks SET status = CASE WHEN id IN ('bulk-0640', 'bulk-0641') THEN 'failed'::check_status
+                                         ELSE 'insufficient_evidence'::check_status END
+         WHERE workspace_id = $1 AND id IN ('bulk-0640', 'bulk-0641', 'bulk-0642')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sign_in(
+        &app,
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    seed_many(&pool, &foreign_workspace, 1).await;
+    sqlx::query("UPDATE checks SET status = 'failed' WHERE workspace_id = $1")
+        .bind(&foreign_workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let reviewer = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some("bulk-0641"),
+    )
+    .await;
+    let read = |query: &[(&str, &str)]| {
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(query)
+            .finish();
+        format!("/api/check-summaries?{query}")
+    };
+
+    // Opening the picker reads one bounded page, never the thousand.
+    let (status, first) = get(&app, &read(&[]), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(
+        summary_ids(&first).len(),
+        usize::from(super::DEFAULT_PAGE_SIZE)
+    );
+    assert!(first["nextCursor"].is_object());
+
+    let (_, by_identifier) = get(&app, &read(&[("search", "BULK-0777")]), Some(&operator)).await;
+    assert_eq!(summary_ids(&by_identifier), ["bulk-0777"]);
+    let (_, by_title) = get(
+        &app,
+        &read(&[("search", "bulk check 777")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(summary_ids(&by_title), ["bulk-0777"]);
+
+    let (_, failed) = get(&app, &read(&[("result", "failed")]), Some(&operator)).await;
+    assert_eq!(summary_ids(&failed), ["bulk-0640", "bulk-0641"]);
+    let (_, attention) = get(
+        &app,
+        &read(&[
+            ("result", "failed,insufficient_evidence"),
+            ("search", "bulk-064"),
+        ]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(
+        summary_ids(&attention),
+        ["bulk-0640", "bulk-0641", "bulk-0642"]
+    );
+    let (_, passed) = get(
+        &app,
+        &read(&[("result", "passed"), ("search", "bulk-064")]),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(
+        summary_ids(&passed),
+        [
+            "bulk-0643",
+            "bulk-0644",
+            "bulk-0645",
+            "bulk-0646",
+            "bulk-0647",
+            "bulk-0648",
+            "bulk-0649"
+        ]
+    );
+    for bad in ["", "failed,", "Failed", "unknown"] {
+        assert_eq!(
+            get(&app, &read(&[("result", bad)]), Some(&operator)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "{bad:?}"
+        );
+    }
+
+    // A picker never lists a check the caller cannot read.
+    let (_, scoped) = get(&app, &read(&[("result", "failed")]), Some(&reviewer)).await;
+    assert_eq!(summary_ids(&scoped), ["bulk-0641"]);
+    let (_, hidden) = get(&app, &read(&[("search", "bulk-0640")]), Some(&reviewer)).await;
+    assert!(summary_ids(&hidden).is_empty());
+}
+
 async fn evidence_read_events(pool: &PgPool, workspace: &str, member: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM access_events

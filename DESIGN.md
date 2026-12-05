@@ -812,7 +812,7 @@ Use to choose a person (owner, reviewer, assignee) or records (evidence, samples
 - Member picker: `Typeahead` with `hasEntriesOnFocus`, results showing display name, role and email; the chosen person shows as name with a clear control. Only eligible members are offered; ineligible ones appear disabled with the reason (`Already the operator`).
 - Record picker: a `Drawer` with `TextInput` search, `MultiSelector` filters, a `Table` with `CheckboxInput` per row, and a tray of selected items as removable `Token` chips (the only use of `Token`) with a count and limit (`3 of <limit> selected`). Row warnings come from the server (`Outside the audit period`) and show as warning text with icon in the row and in the tray before submit.
 - One primary button on the screen: `Add 3 records` in the drawer footer; per-row select buttons are not used.
-- 1440 px: drawer about half the viewport; tray in the drawer footer above the button. 360 px: full-width drawer; the tray collapses to a count that expands into the list.
+- The tray is in the drawer footer above the button, so it never covers the form. It is one line of tokens and, whenever they do not fit one line at any width, it collapses to its count (`12 of 50 selected`), which expands into the list. 1440 px: drawer about half the viewport. 360 px: full-width drawer.
 - States: skeleton rows; `No records match`; denied and failure inside the drawer; selections survive paging and filtering.
 - Focus: Space toggles a row; Escape closes the drawer and returns focus to the field that opened it; removing a tray item focuses the next item.
 - Reference: `apps/web/src/assignment-members/` (member choice); record picker: none yet, first built by IAN-112.
