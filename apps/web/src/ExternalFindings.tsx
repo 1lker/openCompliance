@@ -82,11 +82,9 @@ export default function ExternalFindings({
         />
       )}
 
-      {vm.isOperator && (
-        <PageHeaderDescription>
-          Assign scoped external findings to testers and inspect retained report history.
-        </PageHeaderDescription>
-      )}
+      <PageHeaderDescription>
+        Findings from external testers, with their reports and retests.
+      </PageHeaderDescription>
       {vm.isOperator && (
         <PageHeaderActions>
           <Button
