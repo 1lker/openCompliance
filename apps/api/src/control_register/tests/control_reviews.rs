@@ -1114,6 +1114,17 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
 
+    // A later review that leaves the date out keeps the date an earlier review set.
+    let silent = record_review(
+        &app,
+        &owner,
+        &control,
+        review(&workspace, "owner", "bare", 1, "confirmed_unchanged"),
+    )
+    .await;
+    assert_eq!(silent["schedule"]["dueOn"], json!(later));
+    assert_eq!(listed_control().await["reviewDueOn"], json!(later));
+
     // Leaving the date empty clears it: the control has no next review, and no view lists it.
     let mut clear = review(&workspace, "owner", "clear", 1, "confirmed_unchanged");
     clear["nextReviewOn"] = Value::Null;
@@ -1133,6 +1144,17 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
             "{state}"
         );
     }
+
+    // A review that leaves the date out afterwards keeps it cleared.
+    let silent = record_review(
+        &app,
+        &owner,
+        &control,
+        review(&workspace, "owner", "bare-2", 1, "confirmed_unchanged"),
+    )
+    .await;
+    assert_eq!(silent["schedule"]["dueOn"], Value::Null);
+    assert_eq!(listed_control().await["reviewDueOn"], Value::Null);
 
     // A revision made later keeps the date it recorded; only the current one reads the schedule.
     let mut edit = definition("owner", "Change review", &past);
