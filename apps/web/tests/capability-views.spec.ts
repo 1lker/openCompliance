@@ -214,6 +214,25 @@ for (const access of [contributor, administrator]) {
   });
 }
 
+test("a contributor who opens an assigned task's check from their work keeps their session", async ({ page }) => {
+  const task = {
+    kind: "remediation_task", primaryAction: "open_check", id: "41", parentId: null, revision: null, checkId: "chk-failed-101",
+    evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
+    waitingSince: null, count: 1,
+  };
+  const queue = workQueue(contributor);
+  await signedInAs(page, contributor);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [task], nextCursor: null } } } }));
+  const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/, /\/api\/checks\//]);
+  await page.goto("/my-work");
+  await page.getByRole("link", { name: "Open check" }).first().click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Go to my work", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open check" }).first()).toBeVisible();
+  expect(called).toEqual([]);
+});
+
 test("a contributor who signs in with a code at the start page lands on their work", async ({ page }) => {
   let signedIn = false;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
