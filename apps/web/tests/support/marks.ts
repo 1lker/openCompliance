@@ -1,12 +1,16 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export type Appearance = "light" | "dark" | "system";
-export type MarkFormName = "file" | "monogram" | "fallback" | "name-only";
+export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
 export type MarkStep = "md" | "lg";
 
 const appearanceKey = "open-compliance.appearance";
-/** The tokens `Mark` sizes a symbol by: an icon's `md` and `lg` steps. */
+/** The tokens `Mark` sizes its slot by: an icon's `md` and `lg` steps. */
 const stepTokens = { md: "--spacing-5", lg: "--spacing-6" } as const;
+/** An owner's file sits inside its slot one token step smaller. */
+const fileTokens = { md: "--spacing-4", lg: "--spacing-5" } as const;
+/** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text. */
+const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
 
 /** Sets the app's appearance mode, and the operating system's colour scheme the `system` mode follows. */
 export async function setAppearance(page: Page, mode: Appearance, os: "light" | "dark" = "light") {
@@ -44,39 +48,76 @@ export function tokenColor(page: Page, token: string) {
 export const markOf = (name: Locator) => name.locator("xpath=ancestor::*[@data-mark][1]");
 
 /**
- * One name drawn with its mark: the form the manifest decides, one symbol (a file's other appearance is
- * hidden), the symbol hidden from assistive technology, before the name, at the step's height, and never
- * taller than the name's own line.
+ * One name drawn with its mark: the form the manifest decides, one symbol (a tile, or a file's slot with the
+ * file of this appearance in it), the symbol hidden from assistive technology, before the name, at the step's
+ * height, never taller than the name's own line. A connector's symbol is a square as wide as it is high, and a
+ * file sits centred inside its slot, one token step smaller.
  */
 export async function expectMarked(name: Locator, form: MarkFormName, step: MarkStep = "md") {
   const page = name.page();
   const mark = markOf(name);
   await expect(mark).toHaveAttribute("data-mark", form);
   await expect(name).toBeVisible();
-  const symbols = mark.locator(".oc-mark-tile, img:visible");
-  if (form === "name-only") {
-    await expect(mark.locator(".oc-mark-tile, img")).toHaveCount(0);
-    return;
-  }
+  const symbols = mark.locator(".oc-mark-tile, .oc-mark-slot");
   await expect(symbols).toHaveCount(1);
   const symbol = symbols.first();
-  if (form === "file") await expect(symbol).toHaveAttribute("alt", "");
-  else await expect(symbol).toHaveAttribute("aria-hidden", "true");
+  if (form === "file") {
+    await expect(symbol.locator("img")).toHaveCount(2);
+    await expect(symbol.locator("img:visible")).toHaveCount(1);
+    await expect(symbol.locator("img:visible")).toHaveAttribute("alt", "");
+  } else {
+    await expect(symbol).toHaveAttribute("aria-hidden", "true");
+  }
+  if (form === "tile") await expect(symbol.locator("svg")).toHaveCount(1);
 
-  // Both boxes are read in one step, so a drawer still sliding in cannot put them out of line.
-  const { symbolBox, nameBox, lineBox } = await name.evaluate((element) => {
+  // Every box is read in one step, so a drawer still sliding in cannot put them out of line.
+  const { symbolBox, imageBox, nameBox, lineBox } = await name.evaluate((element) => {
     const root = element.closest("[data-mark]")!;
-    const drawn = [...root.querySelectorAll<HTMLElement>(".oc-mark-tile, img")].find((item) => getComputedStyle(item).display !== "none")!;
+    const slot = root.querySelector<HTMLElement>(".oc-mark-tile, .oc-mark-slot")!;
+    const image = [...slot.querySelectorAll<HTMLElement>("img")].find((item) => getComputedStyle(item).display !== "none");
     return {
-      symbolBox: drawn.getBoundingClientRect().toJSON() as DOMRect,
+      symbolBox: slot.getBoundingClientRect().toJSON() as DOMRect,
+      imageBox: (image?.getBoundingClientRect().toJSON() ?? null) as DOMRect | null,
       nameBox: element.getBoundingClientRect().toJSON() as DOMRect,
       lineBox: root.querySelector(".oc-mark-name")!.getBoundingClientRect().toJSON() as DOMRect,
     };
   });
   // The mark comes first: beside the name, or above it when one word would not fit beside it.
   expect(symbolBox.x + symbolBox.width <= nameBox.x + 0.5 || symbolBox.y + symbolBox.height <= nameBox.y + 0.5).toBe(true);
-  expect(symbolBox.height).toBeCloseTo(await tokenHeight(page, stepTokens[step]), 0);
+  const slotSize = await tokenHeight(page, stepTokens[step]);
+  expect(symbolBox.height).toBeCloseTo(slotSize, 0);
+  if (squareForms.includes(form)) expect(symbolBox.width).toBeCloseTo(slotSize, 0);
   expect(symbolBox.height).toBeLessThanOrEqual(lineBox.height + 0.5);
+
+  if (form === "file") {
+    expect(imageBox).not.toBeNull();
+    const image = imageBox!;
+    expect(image.height).toBeCloseTo(await tokenHeight(page, fileTokens[step]), 0);
+    expect(image.width).toBeLessThanOrEqual(symbolBox.width + 0.5);
+    expect(image.x + image.width / 2).toBeCloseTo(symbolBox.x + symbolBox.width / 2, 0);
+    expect(image.y + image.height / 2).toBeCloseTo(symbolBox.y + symbolBox.height / 2, 0);
+  }
+}
+
+/**
+ * Names in one list of connectors: every name starts at the same place, and every mark is the square slot of
+ * the step, whatever form it takes, so no name is pushed along by a wider mark and none stands without one.
+ * `names` are the text or link of each name, one per row.
+ */
+export async function expectConnectorSlotsAligned(names: Locator[], step: MarkStep = "md") {
+  expect(names.length).toBeGreaterThan(1);
+  const rows = await Promise.all(names.map((name) => name.evaluate((element) => {
+    const slot = element.closest("[data-mark]")?.querySelector(".oc-mark-tile, .oc-mark-slot");
+    const box = slot?.getBoundingClientRect();
+    return { start: element.getBoundingClientRect().x, slot: box ? { width: box.width, height: box.height } : null };
+  })));
+  for (const row of rows) expect(row.start).toBeCloseTo(rows[0].start, 0);
+  const size = await tokenHeight(names[0].page(), stepTokens[step]);
+  for (const row of rows) {
+    expect(row.slot).not.toBeNull();
+    expect(row.slot?.width).toBeCloseTo(size, 0);
+    expect(row.slot?.height).toBeCloseTo(size, 0);
+  }
 }
 
 /** A name and its mark lie inside the cell or the page they sit in, and the page does not scroll sideways. */

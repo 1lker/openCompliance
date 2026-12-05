@@ -6,7 +6,7 @@ const provenance = {
   owner: "Example owner", sourceUrl: "https://example.test/files", guidelinesUrl: "https://example.test/rules", rule: "Black or white only.",
   checkedOn: "2026-12-05",
 };
-const fileDecision: ConnectorMark = { ...provenance, decision: "file", researchId: "github", researchDecision: "use-monochrome-mark" };
+const fileDecision: ConnectorMark = { ...provenance, decision: "file", tile: "code", researchId: "github", researchDecision: "use-monochrome-mark" };
 const asset = (file: string, theme: MarkAsset["theme"], id = "github"): MarkAsset => ({ ...provenance, file, kind: "connector", id, theme, width: 98, height: 96 });
 const light = asset("mark-black.svg", "light");
 const dark = asset("mark-white.svg", "dark");
@@ -51,12 +51,28 @@ test("a file decision with a missing appearance, a missing file or a doubled one
   expect(formOf([asset("mark-black.svg", "light", "slack"), asset("mark-white.svg", "dark", "slack")])).toEqual({ form: "fallback" });
 });
 
-test("a monogram, a name alone and an unknown id draw as their decisions say", () => {
+test("a monogram, a tile and an unknown id draw as their decisions say", () => {
   const manifest = manifestOf([]);
   expect(resolveMarkForm("framework", "aicpa-soc2-security", {}, manifest)).toEqual({ form: "monogram", text: "SOC 2" });
-  expect(resolveMarkForm("connector", "github", {}, { ...manifest, connectorMarks: { github: { ...fileDecision, decision: "name-only" } } })).toEqual({ form: "name-only" });
+  // Withdrawing GitHub's file is one word, and its row keeps its slot with the glyph for source code.
+  expect(resolveMarkForm("connector", "github", urls, { ...manifest, connectorMarks: { github: { ...fileDecision, decision: "tile" } } })).toEqual({ form: "tile", tile: "code" });
   for (const id of ["northwind-vendor-security", "", "constructor", "__proto__", "toString"]) {
     expect(resolveMarkForm("framework", id, urls, manifest), id).toEqual({ form: "fallback" });
     expect(resolveMarkForm("connector", id, urls, manifest), id).toEqual({ form: "fallback" });
   }
+});
+
+test("every connector without an owner's file draws our tile with the glyph for what it reads, and none is ever a bare name", () => {
+  const kinds = {
+    github: "code", google_workspace: "directory", google_cloud: "cloud", azure: "cloud", aws: "cloud", slack: "chat", email_domain: "mail",
+  } as const;
+  expect(Object.keys(connectorMarks).sort()).toEqual(Object.keys(kinds).sort());
+  for (const [provider, tile] of Object.entries(kinds)) {
+    expect(connectorMarks[provider as keyof typeof connectorMarks].tile, provider).toBe(tile);
+    const form = resolveMarkForm("connector", provider, {});
+    // GitHub's file is not among the URLs here, so it cannot draw and falls back; every other connector is a tile.
+    if (provider === "github") expect(form).toEqual({ form: "fallback" });
+    else expect(form, provider).toEqual({ form: "tile", tile });
+  }
+  for (const mark of Object.values(connectorMarks)) expect(["file", "tile"]).toContain(mark.decision);
 });

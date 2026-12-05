@@ -42,28 +42,28 @@ for (const mode of modes) {
       await expectMarked(frameworks.getByRole("link", { name: "GDPR" }), "monogram");
       const connectors = page.getByRole("table", { name: "Connectors" });
       await expectMarked(connectors.getByRole("link", { name: "GitHub" }), "file");
-      await expectMarked(connectors.getByRole("link", { name: "Google Workspace" }), "name-only");
+      await expectMarked(connectors.getByRole("link", { name: "Google Workspace" }), "tile");
 
       await page.goto("/connector-coverage?connector=github");
       await expectMarked(page.getByRole("dialog", { name: "GitHub" }).getByRole("heading", { name: "GitHub" }).locator(".oc-mark-name"), "file", "lg");
       await page.goto("/connector-coverage?connector=google_workspace");
-      await expectMarked(page.getByRole("dialog", { name: "Google Workspace" }).getByRole("heading", { name: "Google Workspace" }).locator(".oc-mark-name"), "name-only", "lg");
+      await expectMarked(page.getByRole("dialog", { name: "Google Workspace" }).getByRole("heading", { name: "Google Workspace" }).locator(".oc-mark-name"), "tile", "lg");
     });
 
     test("the test catalog marks every test and unknown rule with its connector, and a test record marks its heading", async ({ page }) => {
       await mockTestCatalog(page);
       await visit(page, mode, "/?view=tests");
       await expectMarked(page.getByRole("link", { name: "Change approval" }), "file");
-      await expectMarked(page.getByRole("link", { name: "Super admin 2-Step Verification" }), "name-only");
+      await expectMarked(page.getByRole("link", { name: "Super admin 2-Step Verification" }), "tile");
       await expectMarked(page.getByText("github.retired-branch-protection", { exact: true }), "file");
 
       await page.goto("/?view=tests&rule=github.change-approval");
       await expectMarked(page.getByRole("heading", { level: 2, name: "Change approval" }), "file", "lg");
       await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-      await expectMarked(page.getByRole("heading", { level: 2, name: "Super admin 2-Step Verification" }), "name-only", "lg");
+      await expectMarked(page.getByRole("heading", { level: 2, name: "Super admin 2-Step Verification" }), "tile", "lg");
     });
 
-    test("each connector screen marks its title: GitHub with its file, the others by name alone", async ({ page }) => {
+    test("each connector screen marks its title: GitHub with its file, the others with their tile", async ({ page }) => {
       await routeRepositories(page, () => reportOf([]));
       await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access: null } }));
       await page.route("**/api/connectors/github", (route) => route.fulfill({
@@ -78,7 +78,7 @@ for (const mode of modes) {
       ] as const;
       for (const [path, title] of others) {
         await page.goto(path);
-        await expectMarked(page.getByRole("heading", { level: 1, name: title }), "name-only", "lg");
+        await expectMarked(page.getByRole("heading", { level: 1, name: title }), "tile", "lg");
       }
     });
 
@@ -117,12 +117,12 @@ for (const mode of modes) {
       await expectMarked(rule.getByRole("link", { name: "Change approval" }), "file");
     });
 
-    test("the connectors table marks each provider by the owner's decision", async ({ page }) => {
+    test("the connectors table marks each provider by the owner's decision, or by our tile", async ({ page }) => {
       await routeInventory(page, operator, () => [connector("github"), connector("google_workspace")]);
       await visit(page, mode, "/?view=connectors");
       const table = page.getByRole("table", { name: "Connectors" });
       await expectMarked(table.getByText("GitHub", { exact: true }), "file");
-      await expectMarked(table.getByText("Google Workspace", { exact: true }), "name-only");
+      await expectMarked(table.getByText("Google Workspace", { exact: true }), "tile");
     });
 
     test("the frameworks list marks each pack: the shipped ones with their monogram, a custom one with the neutral tile", async ({ page }) => {

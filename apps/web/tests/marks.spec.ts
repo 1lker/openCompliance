@@ -7,7 +7,9 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
-import { expectContained, expectMarked, setAppearance, tokenColor, type Appearance } from "./support/marks";
+import { mockConnectorCoverage, coverage as connectorCoverage } from "./support/connectorCoverage";
+import { connector as inventoryConnector, routeInventory } from "./support/connectorInventory";
+import { expectConnectorSlotsAligned, expectContained, expectMarked, markOf, setAppearance, tokenColor, type Appearance } from "./support/marks";
 import { mockPacks, mockRequirements, mockSession as mockViewSession } from "./support/marksViews";
 import { mockTestCatalog } from "./support/testCatalog";
 
@@ -108,7 +110,8 @@ test("every shipped framework and every connector has a decision, with the owner
   for (const mark of Object.values(connectorMarks)) {
     expectProvenance(mark);
     if (mark.decision === "file") expect(mark.researchDecision).not.toBe("name-only");
-    if (mark.decision === "name-only" && mark.researchDecision !== "name-only") expect(mark.nameOnlyReason?.trim()).toBeTruthy();
+    // Every connector names what it reads, so its tile has a glyph even where an owner's file is shown instead.
+    expect(["code", "directory", "cloud", "chat", "mail"]).toContain(mark.tile);
   }
 });
 
@@ -160,14 +163,67 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
   }
 });
 
-test("a connector with a name-only decision shows its name alone, with no tile or image", async ({ page }) => {
-  const google: Connector = { ...github, provider: "google_workspace", resources: [] };
-  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [google] } }));
-  await open(page, "light", "/?view=connectors");
-  const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
-  await expect(mark).toHaveAttribute("data-mark", "name-only");
-  await expect(mark.getByText("Google Workspace", { exact: true })).toBeVisible();
-  await expect(mark.locator(".oc-mark-tile, img")).toHaveCount(0);
+/** The connectors the release supports, as an operator reads them in a list. */
+const connectorLabels = [
+  ["github", "GitHub"], ["google_workspace", "Google Workspace"], ["google_cloud", "Google Cloud"], ["slack", "Slack"],
+  ["email_domain", "Email domains"], ["azure", "Azure"], ["aws", "AWS"],
+] as const;
+
+/** GitHub's own file, and for every other connector our tile with the glyph of what it reads. */
+const connectorForms = ["file", "tile", "tile", "tile", "tile", "tile", "tile"] as const;
+
+/**
+ * The glyph each tile draws, by connector (all but GitHub): the three clouds share one, and the directory,
+ * the chat and the mail are three more, so the tile says what kind of system it is and the name says which.
+ */
+async function expectGlyphsByKind(names: Locator[]) {
+  const glyphs = await Promise.all(names.slice(1).map((name) => markOf(name).locator(".oc-mark-tile svg").innerHTML()));
+  const [directory, googleCloud, chat, mail, azure, aws] = glyphs;
+  expect(googleCloud).toBe(azure);
+  expect(googleCloud).toBe(aws);
+  expect(new Set([directory, googleCloud, chat, mail]).size).toBe(4);
+}
+
+test("in the Connectors table every name starts at one place and every mark is one square slot, GitHub's file and the other six tiles alike", async ({ page }) => {
+  await mockViewSession(page);
+  await routeInventory(page, operator, () => connectorLabels.map(([provider]) => inventoryConnector(provider)));
+  await setAppearance(page, "light");
+  await page.goto("/?view=connectors");
+  const table = page.getByRole("table", { name: "Connectors" });
+  const names = connectorLabels.map(([, label]) => table.getByText(label, { exact: true }));
+  await expectConnectorSlotsAligned(names);
+  for (const [index, name] of names.entries()) await expectMarked(name, connectorForms[index]);
+  await expectGlyphsByKind(names);
+});
+
+test("in connector coverage every connector's name starts at one place, in one square slot", async ({ page }) => {
+  const view = connectorCoverage();
+  const extra = connectorLabels.slice(2).map(([provider]) => ({
+    provider, state: "not_set_up" as const, lastCompleteRunAt: null, tests: [], manualWithout: [],
+  }));
+  await mockConnectorCoverage(page, { ...view, connectors: [...view.connectors, ...extra] });
+  await open(page, "light", "/connector-coverage");
+  const table = page.getByRole("table", { name: "Connectors" });
+  const names = connectorLabels.map(([, label]) => table.getByRole("link", { name: label, exact: true }));
+  await expectConnectorSlotsAligned(names);
+  for (const [index, name] of names.entries()) await expectMarked(name, connectorForms[index]);
+  await expectGlyphsByKind(names);
+});
+
+test("in the Tests list a GitHub test and another connector's test start their names at one place, in one square slot", async ({ page }) => {
+  await mockViewSession(page);
+  await mockTestCatalog(page);
+  await setAppearance(page, "light");
+  await page.goto("/?view=tests");
+  const names = [
+    page.getByRole("link", { name: "Change approval" }),
+    page.getByRole("link", { name: "Super admin 2-Step Verification" }),
+    page.getByText("github.retired-branch-protection", { exact: true }),
+  ];
+  await expectConnectorSlotsAligned(names);
+  await expectMarked(names[0], "file");
+  await expectMarked(names[1], "tile");
+  await expectMarked(names[2], "file");
 });
 
 /** GitHub's two Invertocat files, with the SHA-256 each has in GitHub's own brand zip. */
