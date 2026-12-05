@@ -26,12 +26,14 @@ export async function expectUntouchedClosesAtOnce(page: Page, open: () => Promis
 /**
  * Whichever way the drawer is closed, it asks first; `Keep editing` leaves it open with `kept` still true;
  * `Discard changes` closes it, and the drawer then opens clean. `change` is what the person did to the opened drawer.
+ * With `drawerName`, the prompt must also say what is lost: `What you entered in <drawerName> will be lost.`
  */
 export async function expectChangedAsksFirst(
   page: Page,
   open: () => Promise<Locator>,
   change: (drawer: Locator) => Promise<void>,
   kept: (drawer: Locator) => Promise<void>,
+  drawerName?: string,
 ) {
   const discard = discardDialog(page);
   for (const [, close] of closers) {
@@ -40,6 +42,7 @@ export async function expectChangedAsksFirst(
     await change(drawer);
     await close(page, drawer);
     await expect(discard).toBeVisible();
+    if (drawerName) await expect(discard.getByText(`What you entered in ${drawerName} will be lost.`)).toBeVisible();
     await discard.getByRole("button", { name: "Keep editing" }).click();
     await expect(discard).toBeHidden();
     await expect(drawer).toBeVisible();

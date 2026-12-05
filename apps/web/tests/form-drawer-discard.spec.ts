@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { waitForFiniteAnimations } from "./support/animations";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 
 type Policy = components["schemas"]["PolicySummary"];
@@ -213,54 +213,22 @@ const kinds: Kind[] = [
   },
 ];
 
-const closers: Array<[string, (page: Page, drawer: Locator) => Promise<void>]> = [
-  ["Escape", async (page) => { await page.keyboard.press("Escape"); }],
-  ["the close button", async (_page, drawer) => { await drawer.getByRole("button", { name: "Close", exact: true }).first().click(); }],
-  ["Cancel", async (_page, drawer) => { await drawer.getByRole("button", { name: "Cancel", exact: true }).click(); }],
-];
-
 const typed = "A decision still in progress";
 
 for (const kind of kinds) {
   test(`${kind.name}: closing with typed input asks first, and a drawer with nothing typed closes at once`, async ({ page }) => {
     await kind.setup(page);
-    const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
     const open = async () => {
       await kind.opener(page).click();
       const drawer = page.getByRole("dialog", { name: kind.drawer, exact: true });
       await expect(drawer).toBeVisible();
-      await waitForFiniteAnimations(page);
       return drawer;
     };
-
-    for (const [, close] of closers) {
-      const drawer = await open();
-      await close(page, drawer);
-      await expect(drawer).toBeHidden();
-      await expect(discard).toHaveCount(0);
-    }
-
-    for (const [, close] of closers) {
-      const drawer = await open();
-      const field = kind.field(drawer);
-      await field.fill(kind.value ?? typed);
-      await close(page, drawer);
-      await expect(discard).toBeVisible();
-      await expect(discard.getByText(`What you entered in ${kind.drawer} will be lost.`)).toBeVisible();
-      await discard.getByRole("button", { name: "Keep editing" }).click();
-      await expect(discard).toBeHidden();
-      await expect(drawer).toBeVisible();
-      await expect(field).toHaveValue(kind.value ?? typed);
-
-      await close(page, drawer);
-      await discard.getByRole("button", { name: "Discard changes" }).click();
-      await expect(drawer).toBeHidden();
-
-      // What was typed is gone: the drawer opens clean and closes at once.
-      const reopened = await open();
-      await page.keyboard.press("Escape");
-      await expect(reopened).toBeHidden();
-      await expect(discard).toHaveCount(0);
-    }
+    const value = kind.value ?? typed;
+    await expectUntouchedClosesAtOnce(page, open);
+    await expectChangedAsksFirst(page, open,
+      (drawer) => kind.field(drawer).fill(value),
+      (drawer) => expect(kind.field(drawer)).toHaveValue(value),
+      kind.drawer);
   });
 }
