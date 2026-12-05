@@ -38,7 +38,7 @@ test("not applicable needs a reason, and a document version is linked to one ite
   await page.getByRole("menuitem", { name: "Mark not applicable" }).click();
   const drawer = page.getByRole("dialog", { name: "Mark not applicable" });
   await expect(drawer.getByText("Enter the reason.")).toBeVisible();
-  await drawer.getByRole("button", { name: "Mark not applicable" }).click();
+  await expect(drawer.getByRole("button", { name: "Mark not applicable" })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("textbox", { name: "Reason" }).fill("Reviews have removed nothing this year.");
   await drawer.getByRole("button", { name: "Mark not applicable" }).click();
@@ -75,7 +75,7 @@ test("library items a control does not hold are offered and added only when chos
   await expect(section.getByText(/The starter library lists 1 evidence item/)).toBeVisible();
   await section.getByRole("button", { name: "Review items" }).click();
   const drawer = page.getByRole("dialog", { name: "Starter library items" });
-  await expect(drawer.getByText(offeredChange.shipped.name)).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: offeredChange.shipped.name })).toBeChecked();
   expect(writes).toHaveLength(0);
   await drawer.getByRole("button", { name: "Add chosen items" }).click();
   await expect(drawer).toHaveCount(0);
