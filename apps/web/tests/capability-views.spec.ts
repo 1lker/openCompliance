@@ -316,7 +316,8 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert"))
     .toHaveText("This task is no longer assigned to you.");
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The footer's Close, after the header's close button.
+  await page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
 });
 
@@ -338,7 +339,8 @@ test("a task closed by someone else while its assignee records the fix can still
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
-  const close = drawer.getByRole("button", { name: "Close", exact: true });
+  // The footer's Close, after the header's close button.
+  const close = drawer.getByRole("button", { name: "Close", exact: true }).last();
   await expect(close).toBeEnabled();
   await close.click();
   await expect(drawer).toHaveCount(0);
@@ -472,12 +474,13 @@ for (const [access, administers] of [[complianceManager, false], [managerAndAdmi
     await page.goto("/");
     const schedule = page.getByRole("region", { name: "GitHub schedule" });
     await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+    const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+    await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
     const shown = administers ? 1 : 0;
     await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
     await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
     await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
-    await expect(page.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+    await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
   });
 }
 
