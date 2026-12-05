@@ -602,4 +602,106 @@ mod tests {
         long_note["note"] = json!("a".repeat(TEXT_MAX + 1));
         assert!(parse(&long_note.to_string()).is_err());
     }
+
+    fn shipped_vendor<'a>(catalog: &'a VendorCatalog, id: &str) -> &'a CatalogVendor {
+        catalog
+            .vendors
+            .iter()
+            .find(|vendor| vendor.id == id)
+            .unwrap_or_else(|| panic!("shipped vendor {id}"))
+    }
+
+    #[test]
+    fn legal_entity_countries_are_two_letter_codes() {
+        let catalog = parse(SHIPPED).unwrap();
+        for vendor in &catalog.vendors {
+            for entity in &vendor.legal_entities {
+                if let Some(country) = &entity.country {
+                    assert!(
+                        country.len() == 2 && country.chars().all(|c| c.is_ascii_uppercase()),
+                        "{}: country {country} is not an ISO 3166-1 alpha-2 code",
+                        vendor.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_trust_page_is_never_a_privacy_centre() {
+        let catalog = parse(SHIPPED).unwrap();
+        for vendor in &catalog.vendors {
+            if let Some(url) = &vendor.trust_page_url {
+                assert!(
+                    !url.contains("privacy-cent"),
+                    "{}: {url} is a privacy centre, not a security or trust page",
+                    vendor.id
+                );
+            }
+        }
+        assert_eq!(shipped_vendor(&catalog, "stripe").trust_page_url, None);
+    }
+
+    #[test]
+    fn empty_4_dec_slots_take_the_vendor_pages_the_5_dec_research_read() {
+        let catalog = parse(SHIPPED).unwrap();
+
+        let okta = shipped_vendor(&catalog, "okta");
+        assert_eq!(okta.legal_entities.len(), 1);
+        assert_eq!(okta.legal_entities[0].name, "Okta, Inc.");
+        assert_eq!(okta.legal_entities[0].country.as_deref(), Some("US"));
+        assert!(okta.hosting.is_some());
+
+        assert_eq!(
+            shipped_vendor(&catalog, "cloudflare").dpa_url.as_deref(),
+            Some("https://www.cloudflare.com/cloudflare-customer-dpa/")
+        );
+
+        let netlify = shipped_vendor(&catalog, "netlify");
+        assert_eq!(
+            netlify.security_page_url.as_deref(),
+            Some("https://www.netlify.com/security/")
+        );
+        let iso_18 = netlify
+            .certifications
+            .iter()
+            .find(|cert| cert.kind == "ISO/IEC 27018")
+            .expect("netlify ISO/IEC 27018");
+        assert_eq!(iso_18.scope.as_deref(), Some("2019 edition"));
+        assert_eq!(iso_18.access, Some(CertificationAccess::Public));
+        assert_eq!(iso_18.period_or_expiry, None);
+
+        // A 4 Dec value stays where it has one.
+        let github = shipped_vendor(&catalog, "github");
+        assert_eq!(
+            github.dpa_url.as_deref(),
+            Some("https://github.com/customer-terms/github-data-protection-agreement")
+        );
+    }
+
+    #[test]
+    fn certification_scopes_do_not_name_the_privacy_certification_body() {
+        let catalog = parse(SHIPPED).unwrap();
+        let scopes = |id: &str| -> Vec<String> {
+            shipped_vendor(&catalog, id)
+                .certifications
+                .iter()
+                .filter_map(|cert| cert.scope.clone())
+                .collect()
+        };
+        assert!(
+            scopes("stripe")
+                .iter()
+                .any(|scope| scope == "APEC CBPR and PRP privacy certifications")
+        );
+        let marketo = scopes("adobe-marketo-engage");
+        assert!(marketo.iter().any(|scope| {
+            scope == "GDPR Privacy Practices Management validation and APEC PRP certification (Experience Cloud row)"
+        }));
+        assert!(
+            marketo
+                .iter()
+                .any(|scope| scope.ends_with("; GDPR validation and APEC PRP processor certification"))
+        );
+    }
 }
