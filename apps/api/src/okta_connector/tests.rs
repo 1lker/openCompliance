@@ -12,15 +12,18 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config,
-    routes::{decide, read, run_now},
+    Config, claim_due,
+    routes::{configure_schedule, decide, read, run_now},
     rules::Receipt,
     test_support::{AIKO, FakeOkta, LENA, MARCUS, PRIYA, SAM, private_key},
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    connector_contract::Provider,
+    connector_inventory::{self, Bootstrap, SecretReference},
     route_guard_app::serving,
+    test_catalog_routes,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -140,6 +143,74 @@ async fn decided(
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
     .map_err(|(status, Json(error))| (status, body(error)))
+}
+
+async fn scheduled(
+    state: &AppState,
+    okta: &Option<Arc<Config>>,
+    headers: &HeaderMap,
+    workspace: &str,
+    interval_hours: i32,
+    enabled: bool,
+) -> Answer {
+    let request = serde_json::from_value(json!({
+        "workspaceId": workspace, "memberId": "priya", "intervalHours": interval_hours,
+        "enabled": enabled,
+    }));
+    serving(
+        &state.access,
+        Method::POST,
+        "/connectors/okta/schedule",
+        configure_schedule(
+            State(state.clone()),
+            okta.clone().map(Extension),
+            headers.clone(),
+            Ok(Json(request.unwrap())),
+        ),
+    )
+    .await
+    .map(|Json(connection)| (StatusCode::OK, body(connection)))
+    .map_err(|(status, Json(error))| (status, body(error)))
+}
+
+/// The Okta entry of the test catalog: its cadence follows the operator's schedule.
+async fn catalog_cadence(state: &AppState, headers: &HeaderMap) -> Value {
+    let Json(catalog) = serving(
+        &state.access,
+        Method::GET,
+        "/test-catalog",
+        test_catalog_routes::list(State(state.clone()), None, None, headers.clone()),
+    )
+    .await
+    .map_err(|(status, _)| status)
+    .unwrap();
+    body(catalog)["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == "okta.admin-mfa")
+        .map(|entry| entry["cadence"].clone())
+        .unwrap()
+}
+
+/// The next run the Connectors screen shows for the Okta org.
+async fn inventory_next_run(pool: &PgPool, config: &Config, workspace: &str) -> bool {
+    let mut connection = pool.acquire().await.unwrap();
+    let bootstrap = Bootstrap {
+        provider: Provider::Okta,
+        resources: vec![config.org().to_owned()],
+        selected_by_id: false,
+        secret: SecretReference::file(config.key_file()),
+        runtime_changes: false,
+        collected: None,
+        rotatable: false,
+        secret_problem: None,
+    };
+    connector_inventory::describe(&mut connection, workspace, &bootstrap)
+        .await
+        .unwrap()
+        .next_run_at
+        .is_some()
 }
 
 fn roster_change(workspace: &str, member: &str, change: &str) -> Value {
@@ -504,4 +575,110 @@ async fn a_disconnected_okta_connection_says_so() {
         .unwrap_err();
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["error"], "connector_disconnected");
+}
+
+/// No schedule runs until an operator enables it, Run now included: the connection, the
+/// Connectors screen and the test catalog show no scheduled run, and the scheduler claims
+/// nothing. Enabled, it is due at once with the operator's interval; disabled, it stops again.
+/// An interval outside 1 to 168 hours is refused, a disconnected connector cannot be turned on,
+/// and every save is an Activity event.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_schedule_is_off_until_an_operator_enables_it() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let config = Config::fixture(&workspace, fake.origin.clone(), key);
+    let okta = Some(config.clone());
+
+    let (_, connection) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connection["schedule"], Value::Null);
+    assert_eq!(connection["nextRunAt"], Value::Null);
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+    // Run now keeps the schedule off.
+    started(&state, &okta, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace).await;
+    let (_, connection) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connection["schedule"], Value::Null);
+    assert_eq!(connection["nextRunAt"], Value::Null);
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+    assert!(!inventory_next_run(&pool, &config, &workspace).await);
+    assert_eq!(
+        catalog_cadence(&state, &operator).await,
+        json!({"kind": "on_request"})
+    );
+
+    for hours in [0, 169] {
+        let (status, error) = scheduled(&state, &okta, &operator, &workspace, hours, true)
+            .await
+            .unwrap_err();
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(error["error"], "invalid_schedule_interval");
+    }
+
+    let (_, on) = scheduled(&state, &okta, &operator, &workspace, 6, true)
+        .await
+        .unwrap();
+    assert_eq!(on["schedule"], json!({"enabled": true, "intervalHours": 6}));
+    assert!(on["nextRunAt"].is_string());
+    assert!(inventory_next_run(&pool, &config, &workspace).await);
+    assert_eq!(
+        catalog_cadence(&state, &operator).await,
+        json!({"kind": "scheduled", "intervalHours": 6})
+    );
+    let claim = claim_due(&pool, &workspace).await.unwrap();
+    assert!(claim.is_some(), "an enabled schedule is due at once");
+
+    let (_, off) = scheduled(&state, &okta, &operator, &workspace, 6, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        off["schedule"],
+        json!({"enabled": false, "intervalHours": 6})
+    );
+    assert_eq!(off["nextRunAt"], Value::Null);
+    assert!(!inventory_next_run(&pool, &config, &workspace).await);
+    assert_eq!(
+        catalog_cadence(&state, &operator).await,
+        json!({"kind": "on_request"})
+    );
+    sqlx::query("UPDATE okta_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at,
+              updated_by_member_id)
+         VALUES ($1, 'okta', ARRAY[$2], 'priya', statement_timestamp(), 'priya')",
+    )
+    .bind(&workspace)
+    .bind(fake.origin.host_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, error) = scheduled(&state, &okta, &operator, &workspace, 6, true)
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "connector_disconnected");
+
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'okta_schedule_configured'",
+            &workspace
+        )
+        .await,
+        2
+    );
 }

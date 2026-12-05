@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 22] {
+fn writers() -> [Writer; 23] {
     [
         Writer {
             name: "capture one change",
@@ -190,6 +190,13 @@ fn writers() -> [Writer; 22] {
             path: "/api/connectors/okta/runs",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("okta_collected"),
+        },
+        Writer {
+            name: "configure the Okta schedule",
+            method: Method::POST,
+            path: "/api/connectors/okta/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("okta_schedule_configured"),
         },
         Writer {
             name: "decide the Okta roster",
