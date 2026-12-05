@@ -1395,11 +1395,13 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     // A review that changes the control names its owner as a revision does: a member who could
     // change the control, not one who could only do assigned work.
     let changed = |owner: &str, request: &str| {
-        Some(json!({"workspaceId":workspace,"memberId":"priya","requestId":request,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"priya","requestId":request,
             "expectedRevision":1,"outcome":"changed","note":"The owner moves.",
             "definition":{"title":"Quarterly access review","objective":"Review who can reach production.",
                 "scope":"Production","ownerMemberId":owner,"applicability":"applicable",
-                "nextReviewOn":"2030-03-01"}}))
+                "nextReviewOn":"2030-03-01"}}),
+        )
     };
     let reviews = format!("/api/controls/{owned}/reviews");
     let (status, refused) = call(
