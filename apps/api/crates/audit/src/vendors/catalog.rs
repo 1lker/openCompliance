@@ -11,6 +11,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use url::Url;
 use utoipa::ToSchema;
 
 use crate::{
@@ -186,20 +187,29 @@ fn valid_slug(value: &str) -> bool {
 }
 
 fn check_url(value: &str, field: &str) -> Result<(), String> {
-    let trimmed = value.trim();
-    let rest = trimmed
-        .strip_prefix("https://")
-        .or_else(|| trimmed.strip_prefix("http://"));
-    let valid = rest.is_some_and(|rest| {
-        !rest.is_empty()
-            && !rest.starts_with('/')
-            && trimmed.chars().count() <= TEXT_MAX
-            && trimmed
-                .chars()
-                .all(|ch| !ch.is_whitespace() && !ch.is_control())
-    });
-    if !valid {
-        return Err(format!("{field} must be a valid http or https URL"));
+    let invalid = || {
+        format!(
+            "{field} must be an https URL with a host, no credentials and no surrounding whitespace"
+        )
+    };
+    if value != value.trim()
+        || value.chars().count() > TEXT_MAX
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(invalid());
+    }
+    let Ok(parsed) = Url::parse(value) else {
+        return Err(invalid());
+    };
+    let has_host = parsed.host_str().is_some_and(|host| !host.is_empty());
+    if parsed.scheme() != "https"
+        || !has_host
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(invalid());
     }
     Ok(())
 }
@@ -701,5 +711,237 @@ mod tests {
         assert!(marketo.iter().any(|scope| {
             scope.ends_with("; GDPR validation and APEC PRP processor certification")
         }));
+    }
+
+    fn with_link(path: &str, value: &str) -> Result<VendorCatalog, String> {
+        let mut broken = shipped_json();
+        set(&mut broken["vendors"][0], path, json!(value));
+        parse(&broken.to_string())
+    }
+
+    fn assert_link_refused(value: &str) {
+        let id = shipped_json()["vendors"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let Err(error) = with_link("trustPageUrl", value) else {
+            panic!("{value:?} must stop startup");
+        };
+        assert!(error.contains(&id), "{value:?}: {error}");
+    }
+
+    #[test]
+    fn a_link_with_surrounding_whitespace_stops_startup() {
+        for value in [
+            " https://example.com",
+            "https://example.com ",
+            "https://example.com\r\n",
+            "\thttps://example.com",
+        ] {
+            assert_link_refused(value);
+        }
+    }
+
+    #[test]
+    fn a_link_must_be_https() {
+        for value in [
+            "http://example.com",
+            "ftp://example.com",
+            "//example.com",
+            "example.com",
+        ] {
+            assert_link_refused(value);
+        }
+        assert!(with_link("trustPageUrl", "https://example.com/a?b=c#d").is_ok());
+        assert!(with_link("trustPageUrl", "https://example.com:8443/path").is_ok());
+    }
+
+    #[test]
+    fn a_link_needs_a_host() {
+        for value in ["https://", "https://?", "https://:80", "https:///path"] {
+            assert_link_refused(value);
+        }
+    }
+
+    #[test]
+    fn a_link_with_credentials_stops_startup() {
+        for value in [
+            "https://user:pass@example.com",
+            "https://user@example.com",
+            "https://:pass@example.com",
+        ] {
+            assert_link_refused(value);
+        }
+    }
+
+    fn site(url: &str) -> String {
+        let parsed = Url::parse(url).unwrap();
+        let host = parsed.host_str().unwrap().to_lowercase();
+        let labels: Vec<&str> = host.split('.').collect();
+        let count = labels.len();
+        let second_level = count >= 3
+            && labels[count - 1].len() == 2
+            && ["com", "co", "org", "net", "gov", "edu", "ac"].contains(&labels[count - 2]);
+        let take = if second_level { 3 } else { 2 };
+        labels[count.saturating_sub(take)..].join(".")
+    }
+
+    /// Sites other than the vendor's own that a source link may use, one reviewed pair at a time:
+    /// the vendor's parent or owner, its hosted documents, or the company it is part of. A link
+    /// to a third-party trust-portal product host has no place here.
+    const OTHER_DOMAINS: &[(&str, &str)] = &[
+        ("amazon-web-services", "awsstatic.com"),
+        ("anthropic", "claude.com"),
+        ("auth0", "okta.com"),
+        ("azure-devops", "aka.ms"),
+        ("azure-openai-service", "aka.ms"),
+        ("basecamp", "37signals.com"),
+        ("bitbucket", "atlassian.com"),
+        ("braintree", "paypal.com"),
+        ("braze", "sanity.io"),
+        ("breezy-hr", "ltgplc.com"),
+        ("dbt-labs", "fivetran.com"),
+        ("duo-security", "cisco.com"),
+        ("factorial", "factorial.co"),
+        ("google-analytics", "safety.google"),
+        ("google-gemini-api-vertex-ai", "safety.google"),
+        ("greenhouse", "greenhouse.io"),
+        ("hackerone", "hacker.one"),
+        ("heap", "contentsquare.com"),
+        ("heroku", "salesforce.com"),
+        ("hotjar", "contentsquare.com"),
+        ("lever", "employinc.com"),
+        ("loom", "atlassian.com"),
+        ("lucca", "luccasoftware.com"),
+        ("mailchimp", "intuit.com"),
+        ("mailgun", "sinch.com"),
+        ("neon", "databricks.com"),
+        ("notion", "notion.site"),
+        ("notion", "notion.so"),
+        ("onelogin", "oneidentity.com"),
+        ("outreach", "outreach.io"),
+        ("postmark", "activecampaign.com"),
+        ("segment", "twilio.com"),
+        ("slack", "salesforce.com"),
+        ("statsig", "amplitude.com"),
+        ("sterling", "fadv.com"),
+        ("trello", "atlassian.com"),
+        ("vonage", "ericsson.com"),
+        ("vonage", "vonage.com.au"),
+        ("workato", "ctfassets.net"),
+    ];
+
+    const CERTIFICATION_REGISTRY: &str = "cloudsecurityalliance.org";
+
+    #[test]
+    fn every_source_link_is_on_the_vendors_own_site_or_a_reviewed_site() {
+        let catalog = parse(SHIPPED).unwrap();
+        let mut used = BTreeSet::new();
+        for vendor in &catalog.vendors {
+            let own = site(&vendor.website);
+            let mut links: Vec<(&str, &str)> = Vec::new();
+            for entity in &vendor.legal_entities {
+                if let Some(url) = &entity.source_url {
+                    links.push(("legal entity sourceUrl", url));
+                }
+            }
+            if let Some(url) = vendor
+                .hosting
+                .as_ref()
+                .and_then(|hosting| hosting.source_url.as_ref())
+            {
+                links.push(("hosting sourceUrl", url));
+            }
+            for cert in &vendor.certifications {
+                if site(&cert.source_url) != CERTIFICATION_REGISTRY {
+                    links.push(("certification sourceUrl", &cert.source_url));
+                }
+            }
+            for (field, url) in [
+                ("trustPageUrl", &vendor.trust_page_url),
+                ("securityPageUrl", &vendor.security_page_url),
+                ("dpaUrl", &vendor.dpa_url),
+                ("subprocessorsUrl", &vendor.subprocessors_url),
+            ] {
+                if let Some(url) = url {
+                    links.push((field, url));
+                }
+            }
+            for (field, url) in links {
+                let linked = site(url);
+                if linked == own {
+                    continue;
+                }
+                let pair = (vendor.id.as_str(), linked.as_str());
+                assert!(
+                    OTHER_DOMAINS.contains(&pair),
+                    "{}: {field} {url} is on a site that is neither the vendor's own nor reviewed",
+                    vendor.id
+                );
+                used.insert((vendor.id.clone(), linked));
+            }
+        }
+        for (id, linked) in OTHER_DOMAINS {
+            assert!(
+                used.contains(&((*id).to_owned(), (*linked).to_owned())),
+                "{id}: reviewed site {linked} is no longer linked; remove it from the list"
+            );
+        }
+    }
+
+    #[test]
+    fn no_certification_type_carries_the_level_placeholder() {
+        let catalog = parse(SHIPPED).unwrap();
+        for vendor in &catalog.vendors {
+            for cert in &vendor.certifications {
+                assert!(
+                    !cert.kind.contains("(level)"),
+                    "{}: certification type {}",
+                    vendor.id,
+                    cert.kind
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn absent_facts_ship_absent() {
+        let catalog = parse(SHIPPED).unwrap();
+        for vendor in &catalog.vendors {
+            if let Some(regions) = vendor
+                .hosting
+                .as_ref()
+                .and_then(|hosting| hosting.regions.as_deref())
+            {
+                let lower = regions.to_lowercase();
+                assert!(
+                    !lower.starts_with("not stated") || lower.contains([';', ':', ',', '.']),
+                    "{}: hosting that only says nothing is stated must be left out",
+                    vendor.id
+                );
+            }
+            for cert in &vendor.certifications {
+                assert!(
+                    !cert
+                        .scope
+                        .as_deref()
+                        .unwrap_or_default()
+                        .contains("no individual certification"),
+                    "{}: an entry that records no certification must be left out",
+                    vendor.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn vendor_facts_carry_no_collection_notes() {
+        let text = SHIPPED.to_lowercase();
+        for note in ["pass 1", "pass 2", "not opened", "opened in pass"] {
+            assert!(
+                !text.contains(note),
+                "collection note {note:?} in the catalog"
+            );
+        }
     }
 }
