@@ -1,10 +1,11 @@
 import { isRecord } from "../api";
+import { workspaceHref } from "../routes/paths";
 import { connectorRequest } from "./request";
 import type { RepositoryScope } from "./repositories";
 
 export const MANIFEST_PATH = "/api/connectors/github/app-manifest";
 /** Where GitHub sends the operator back with the one-time code: this screen. */
-export const RETURN_VIEW = "/?view=github";
+export const RETURN_VIEW = workspaceHref("github");
 /** The `state` this browser sent with the manifest, to recognise GitHub's return. */
 const STATE_KEY = "open-compliance.github-app-manifest-state";
 
@@ -59,21 +60,26 @@ export async function startAppCreation(owner: string, name: string, signal: Abor
   form.submit();
 }
 
-/** GitHub's return to this screen, when the state matches the one this browser sent. */
-export function manifestReturn(): { code: string } | { mismatch: true } | undefined {
-  const params = new URLSearchParams(window.location.search);
+/**
+ * GitHub's return to this screen in the screen's search, when the state matches the one this browser sent, and
+ * the search without GitHub's parameters for the screen to replace the address with.
+ */
+export function manifestReturn(search: string): {
+  returned: { code: string } | { mismatch: true } | undefined;
+  rest: string;
+} {
+  const params = new URLSearchParams(search);
   const code = params.get("code");
-  if (!code) return undefined;
+  if (!code) return { returned: undefined, rest: search };
   const state = params.get("state");
   const expected = sessionStorage.getItem(STATE_KEY);
   sessionStorage.removeItem(STATE_KEY);
   params.delete("code");
   params.delete("state");
-  const rest = params.toString();
-  window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
-  return expected !== null && state === expected && /^[A-Za-z0-9]{1,64}$/.test(code)
+  const returned = expected !== null && state === expected && /^[A-Za-z0-9]{1,64}$/.test(code)
     ? { code }
-    : { mismatch: true };
+    : { mismatch: true as const };
+  return { returned, rest: `?${params.toString()}` };
 }
 
 /** Exchanges GitHub's code for the App ID and private key. The server keeps neither. */

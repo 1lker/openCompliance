@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { Identifier } from "../ui/Identifier";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -78,16 +79,21 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
   const [returnFailure, setReturnFailure] = useState<string>();
   const handled = useRef(false);
   const accessFailure = useRef(onAccessFailure);
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const returnSearch = useRef(search);
+  const navigate = useRef(onNavigateSearch);
 
   useEffect(() => {
     accessFailure.current = onAccessFailure;
+    navigate.current = onNavigateSearch;
   });
 
   useEffect(() => {
     if (handled.current) return;
     handled.current = true;
-    const returned = manifestReturn();
+    const { returned, rest } = manifestReturn(returnSearch.current);
     if (!returned) return;
+    navigate.current(rest, { replace: true });
     if ("mismatch" in returned) {
       setReturnFailure("GitHub returned to a different browser session. Create the App again from this browser.");
       return;

@@ -102,6 +102,7 @@ test("shows each repository's results, names the permission to accept and lists 
   await expect(panel.getByRole("link", { name: /^Open the .* check$/ })).toHaveCount(repositoryRules.length);
   await expect(panel.getByText("Accept Administration (read) for the GitHub App.")).toHaveCount(4);
   await expect(panel.locator('[data-status-form="badge"]')).toHaveCount(5);
+  expect(new URL(page.url()).searchParams.get("tests")).toBe("102");
   expect(reads()).toBe(1);
 
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
@@ -171,7 +172,7 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
     metadata: "read", pull_requests: "read", administration: "read", contents: "read", organization_administration: "read",
   });
   expect(posted?.manifest.hook_attributes).toMatchObject({ active: false });
-  expect(String(posted?.manifest.redirect_url)).toMatch(/\/\?view=github$/);
+  expect(String(posted?.manifest.redirect_url)).toMatch(/\/github$/);
   const state = new URL(posted?.url ?? "").searchParams.get("state");
 
   // GitHub returns with the code and the state this browser sent.
@@ -186,7 +187,7 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
       },
     });
   });
-  await page.goto(`/?view=github&code=a1b2c3&state=${state}`);
+  await page.goto(`/github?code=a1b2c3&state=${state}`);
   const created = page.getByRole("dialog", { name: "GitHub App created" });
   await expect(created.getByText("OPEN_COMPLIANCE_GITHUB_APP_ID=31337")).toBeVisible();
   await expect(created.getByRole("button", { name: "Download key" })).toBeVisible();

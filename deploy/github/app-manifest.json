@@ -3,7 +3,7 @@
   "url": "https://compliance.example.com",
   "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings and the organization's two-factor requirement.",
   "public": false,
-  "redirect_url": "https://compliance.example.com/?view=github",
+  "redirect_url": "https://compliance.example.com/github",
   "hook_attributes": {
     "url": "https://compliance.example.com",
     "active": false

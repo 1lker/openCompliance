@@ -7,8 +7,8 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
@@ -24,6 +24,17 @@ import {
   type TestTarget,
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
+
+/** The search parameter that holds the repository whose tests are open in the side panel. */
+const OPEN_TESTS_PARAM = "tests";
+
+/** The screen's search with the side panel open on one repository, or closed. */
+function withOpenTests(search: string, targetId: string | undefined): string {
+  const params = new URLSearchParams(search);
+  if (targetId) params.set(OPEN_TESTS_PARAM, targetId);
+  else params.delete(OPEN_TESTS_PARAM);
+  return `?${params.toString()}`;
+}
 
 const reasonText: Record<string, string> = {
   pagination_gap: "GitHub did not return every page.",
@@ -143,7 +154,9 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
 export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
-  const [open, setOpen] = useState<string>();
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
+  const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
   const { state, running, reload, run } = tests;
   const report = state.kind === "ready" ? state.report : undefined;
   const target = report?.repositories.find((item) => item.targetId === open);
