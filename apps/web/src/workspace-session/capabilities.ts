@@ -1,0 +1,140 @@
+import type { WorkspaceAccess } from "../api";
+import type { WorkspaceView } from "./types";
+
+type Grant = NonNullable<WorkspaceAccess["capabilities"]>[number];
+export type Capability = Grant["capability"];
+type Reach = Grant["reach"];
+
+/** Narrowest first: a wider reach admits whatever a narrower one does, as the API's matrix says. */
+const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const satisfies readonly Reach[];
+
+/**
+ * What the API route each view reads first requires, as the contract publishes it in
+ * `x-required-capability`. `tests/capability-views.spec.ts` fails when one differs from the
+ * contract, so the web app keeps no permission rule of its own: the member's capabilities come
+ * from the session, and the requirement from the route.
+ */
+export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
+  "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
+  overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
+  evidence: { route: "GET /api/check-summaries", requires: "contribution:own_controls | reviewer | tester" },
+  github: { route: "GET /api/connectors/github", requires: "workspace_administration:workspace" },
+  "google-workspace": { route: "GET /api/connectors/google-workspace/status", requires: "workspace_administration:workspace" },
+  "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
+  slack: { route: "GET /api/connectors/slack", requires: "workspace_administration:workspace" },
+  "email-domains": { route: "GET /api/email-domains", requires: "workspace_administration:workspace" },
+  azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
+  aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
+  entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
+  connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
+  "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
+  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },
+  engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
+  findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
+  controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
+  "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
+  vendors: { route: "GET /api/vendors", requires: "program_management:workspace | reviewer" },
+  "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
+  policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
+  frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
+  activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
+  notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+};
+
+/** What creating a control requires: `POST /api/controls`. */
+export const CREATE_CONTROL_REQUIRES = "program_management:workspace";
+
+/** What adopting starter controls requires: `POST /api/starter-controls/adoptions`. */
+export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
+
+/**
+ * What changing a control requires: `POST /api/controls/{id}/revisions`, adding evidence to it
+ * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`), and
+ * recording its reviews and setting its review interval (`reviews`, `review-interval`).
+ */
+export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
+
+/**
+ * What requesting evidence for a control, or mapping it to a framework or a scope entry, requires:
+ * `POST /api/controls/{id}/evidence-requests`, `framework-references` and `scope-links`.
+ */
+export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
+
+/**
+ * What each section a view shows beside its first read requires, as the contract names the route
+ * the section reads or writes first. A member whose capabilities do not reach a section never sees
+ * it, so it never reads. `tests/capability-views.spec.ts` pins each one to the contract.
+ */
+export const sectionRequirements = {
+  frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
+  githubSchedule: {
+    route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
+  },
+  githubCoverage: {
+    route: "GET /api/connectors/github/coverage", requires: "workspace_administration:workspace | program_management:workspace",
+  },
+  changeGitHubSchedule: { route: "POST /api/connectors/github/schedule", requires: "workspace_administration:workspace" },
+  backfillGitHubWindow: { route: "POST /api/connectors/github/window", requires: "workspace_administration:workspace" },
+  overdueEvidenceRequests: {
+    route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
+  },
+  scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
+  assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
+  controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
+  proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
+  linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
+  respondToFollowUp: {
+    route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
+  },
+} as const satisfies Record<string, { route: string; requires: string }>;
+
+export type Section = keyof typeof sectionRequirements;
+
+/**
+ * Whether an internal member's capabilities, as the session serves them, meet a requirement
+ * the contract names: any of its ` | ` alternatives. External roles in it never admit an
+ * internal member, and external members keep their own role rules, so only `any_internal_member`
+ * and capability alternatives are answered here. A session without capabilities hides nothing
+ * and leaves the refusal to the API.
+ */
+export function meets(access: WorkspaceAccess, requires: string): boolean {
+  if (access.role !== "operator") return false;
+  const held = access.capabilities;
+  return requires.split(" | ").some((alternative) => {
+    if (alternative === "any_internal_member") return true;
+    const [capability, reach] = alternative.split(":");
+    if (reach === undefined) return false;
+    if (held === undefined) return true;
+    const needed = REACH_ORDER.indexOf(reach as Reach);
+    return held.some((grant) => grant.capability === capability && REACH_ORDER.indexOf(grant.reach) >= needed);
+  });
+}
+
+/** An internal member whose capabilities do not reach the view's first read. */
+export function lacksViewCapability(access: WorkspaceAccess, view: WorkspaceView): boolean {
+  const requirement = viewRequirements[view];
+  return access.role === "operator" && requirement !== undefined && !meets(access, requirement.requires);
+}
+
+/**
+ * Whether the member may change this control. A reach short of the workspace changes only the
+ * controls the member owns, as the API's refusal of another owner's control says.
+ */
+export function changesControl(access: WorkspaceAccess, control: { ownerMemberId: string }): boolean {
+  if (!meets(access, CHANGE_CONTROL_REQUIRES)) return false;
+  const [capability] = CHANGE_CONTROL_REQUIRES.split(":");
+  return meets(access, `${capability}:workspace`) || control.ownerMemberId === access.memberId;
+}
+
+/**
+ * Whether an internal member reaches a section of a view. External members keep their own role
+ * rules, so this answers only for an internal member.
+ */
+export function reachesSection(access: WorkspaceAccess, section: Section): boolean {
+  return meets(access, sectionRequirements[section].requires);
+}

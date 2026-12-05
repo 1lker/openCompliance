@@ -1,14 +1,14 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::access::Role;
+use crate::route_guard::APPROVE;
 
-/// Policies in use whose current revision was submitted for review and that no operator has
-/// approved or returned yet, waiting since the submission. One row per policy: an earlier revision
-/// can no longer be reviewed once a later one exists, and a retired policy is not reviewed at all.
-/// Every operator is asked.
+/// Policies in use whose current revision was submitted for review and that no one has approved or
+/// returned yet, waiting since the submission. One row per policy: an earlier revision can no longer
+/// be reviewed once a later one exists, and a retired policy is not reviewed at all. Every member
+/// whose presets grant approval is asked.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyApproval,
     action: WorkAction::ReviewPolicy,
-    roles: &[Role::Operator],
+    asks: APPROVE,
     grouped: false,
     items,
 };

@@ -16,6 +16,8 @@ import { EvidenceRemediationWorkflow } from "../remediation";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { sessionScopeKey } from "../data/queryClient";
+import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { observationDetail } from "./observationDetail";
 import { observationIdentifierItems } from "./observationIdentifiers";
@@ -123,7 +125,8 @@ export function CheckDetail({
         </MetadataList>
       </VStack>
 
-      {access?.role === "operator" && onAccessChange && check.status === "insufficient_evidence" && (
+      {access?.role === "operator" && reachesSection(access, "checkDrafts") && onAccessChange
+        && check.status === "insufficient_evidence" && (
         <>
           <Divider />
           <FollowUpDraft
@@ -147,9 +150,11 @@ export function CheckDetail({
       )}
 
       {canReviewCheck && access && onAccessChange && check.status === "failed"
+        && (access.role !== "operator"
+          || (reachesSection(access, "githubRemediations") && reachesSection(access, "githubSchedule")))
         && (!check.source || check.source.provider === "github") && (
         <EvidenceRemediationWorkflow
-          key={JSON.stringify([access.workspaceId, access.memberId, access.role, check.id])}
+          key={JSON.stringify([...sessionScopeKey(access), check.id])}
           check={check}
           checks={checks}
           access={access}
@@ -161,7 +166,7 @@ export function CheckDetail({
         <>
           <Divider />
           <AuditorReview
-            key={`${access.workspaceId}:${access.memberId}:${access.role}:${check.id}`}
+            key={JSON.stringify([...sessionScopeKey(access), check.id])}
             checkId={check.id}
             access={access}
             confirmed404={confirmedReview404}

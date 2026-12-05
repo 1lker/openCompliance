@@ -11,13 +11,13 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_FIELDS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
-    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, positive_id,
-    record_activity,
+    CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
+    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_fields, finish_write, invalid,
+    not_found, positive_id, record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
 };
 
@@ -67,8 +67,9 @@ pub async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     require_control(&mut tx, &member, id, false).await?;
+    let control_fields = control_fields();
     let mut revisions = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
              (SELECT r.definition, r.revision, r.revised_by_member_id, r.revised_at
@@ -136,6 +137,7 @@ pub async fn append(
         return Err(invalid());
     }
     require_control(&mut tx, &member, id, true).await?;
+    require_own_control(&mut tx, &member, id).await?;
 
     // Read revisions after acquiring the row lock so a waiting writer sees the committed head.
     let input = &request.input;
@@ -155,11 +157,11 @@ pub async fn append(
     let revision = current
         .checked_add(1)
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &input.definition.owner_member_id,
-        Role::Operator,
+        &CONTROL_OWNERS,
     )
     .await?;
     insert_revision(
@@ -297,14 +299,43 @@ pub(crate) async fn require_control(
     Ok(())
 }
 
+/// Refuses with `route_guard::WRONG_ROLE` a member whose contribution reaches only the controls
+/// they own, on a control whose current revision names another owner. They read every control;
+/// they change and add evidence only to their own. Call after `require_control` locked the row.
+pub(crate) async fn require_own_control(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), ApiFailure> {
+    let Some(own) = member.contribution_scope() else {
+        return Ok(());
+    };
+    let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
+        "SELECT current.definition->>'ownerMemberId' FROM ({}) current WHERE current.id=$2",
+        super::current_control_definitions()
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .flatten();
+    if owner.as_deref() == Some(own) {
+        Ok(())
+    } else {
+        Err(crate::route_guard::wrong_role())
+    }
+}
+
 async fn by_revision_request(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
+    let control_fields = control_fields();
     sqlx::query_as(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM program_controls c
          JOIN program_control_revisions snapshot
            ON (snapshot.workspace_id,snapshot.control_id) = (c.workspace_id,c.id)

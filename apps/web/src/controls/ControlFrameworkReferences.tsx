@@ -21,6 +21,7 @@ import { frameworkLabels, type FrameworkReference } from "./frameworkReferenceTr
 import type { Control } from "./transport";
 import { useControlFrameworkReferences } from "./useControlFrameworkReferences";
 import { useControlRequirements } from "./useControlRequirements";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 function MappedFacts({ controlRevision, mappedAt }: { controlRevision: number; mappedAt: string }) {
   return (
@@ -101,7 +102,7 @@ export default function ControlFrameworkReferences({
     <VStack as="section" id="control-framework-references" aria-labelledby="framework-references-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading id="framework-references-heading" level={3}>Framework references</Heading>
-        {!needsReload && vm.page && !vm.formOpen && (
+        {!needsReload && vm.page && !vm.formOpen && meets(access, MANAGE_CONTROL_REQUIRES) && (
           <Button ref={addButton} label="Add framework reference" isDisabled={listBusy} onClick={vm.openForm} />
         )}
       </HStack>

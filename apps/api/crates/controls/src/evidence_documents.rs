@@ -31,7 +31,7 @@ use settings::DocumentLimits;
 const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
 /// Longest document title, in characters.
-pub(crate) const TITLE_LIMIT: usize = 160;
+pub const TITLE_LIMIT: usize = 160;
 const FILE_NAME_LIMIT: usize = 255;
 const DOCUMENT_FIELDS: &str = concat!(
     "d.id::text AS id, d.title, d.classification, d.owner_member_id,
@@ -403,7 +403,7 @@ pub struct NewDocumentFields<'a> {
 }
 
 /// Whether the owner a new document names must be an active operator now.
-pub(crate) enum OwnerCheck {
+pub enum OwnerCheck {
     ActiveOperator,
     /// The caller already took the owner from a record it checked, such as the operator who
     /// asked for the evidence.
@@ -413,7 +413,7 @@ pub(crate) enum OwnerCheck {
 /// Stores a new document and its first version for `member` and commits. An exact retry of
 /// the same request returns the original upload with 200; a different one under the same
 /// request ID is refused.
-pub(crate) async fn create_document(
+pub async fn create_document(
     state: &AppState,
     mut tx: Transaction<'static, Postgres>,
     member: Member,
@@ -735,7 +735,7 @@ pub async fn version_exists(
 
 /// The upload limits the router carries, resolved only after the caller is authorized. A router
 /// built without them serves the documented defaults, so a refusal never depends on them.
-pub(crate) fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
+pub fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
     limits.map_or_else(DocumentLimits::default, |Extension(limits)| limits)
 }
 
@@ -848,7 +848,7 @@ async fn insert_event(
     Ok(())
 }
 
-pub(crate) fn bind_request(
+pub fn bind_request(
     member: &Member,
     workspace_id: &str,
     member_id: &str,
@@ -877,7 +877,7 @@ pub fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
 
 /// Checks name, type, size, content and, when the client declares one, its hash before anything
 /// is stored. The digest kept is always the one the server computes over the bytes it received.
-pub(crate) async fn receive(
+pub async fn receive(
     limits: &DocumentLimits,
     headers: &HeaderMap,
     file_name: &str,

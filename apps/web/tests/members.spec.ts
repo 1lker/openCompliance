@@ -10,14 +10,18 @@ const membersPath = /\/api\/members(?:\?|$)/;
 const operator = { workspaceId: "members-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
+  presets: ["administrator", "compliance_manager"],
   deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
   exampleRoster: false,
 };
 const tester: Row = {
-  ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", lastSignedInAt: null,
+  ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", presets: [], lastSignedInAt: null,
+};
+const omar: Row = {
+  ...owner, memberId: "omar", displayName: "Omar Haddad", contactEmail: null, presets: ["control_owner"], lastSignedInAt: null,
 };
 const former: Row = {
-  ...owner, memberId: "rex", displayName: "Rex Reviewer", contactEmail: null, role: null,
+  ...owner, memberId: "rex", displayName: "Rex Reviewer", contactEmail: null, role: null, presets: [],
   deactivatedAt: "2026-12-01T08:00:00Z", lastSignedInAt: "2026-11-30T10:00:00Z",
 };
 const code = "a".repeat(64);
@@ -42,7 +46,7 @@ async function mockDirectory(
       const body: Add = route.request().postDataJSON();
       writes.push({ path: "/api/members", body });
       const member: Row = { ...tester, memberId: body.newMemberId, displayName: body.displayName,
-        contactEmail: body.contactEmail ?? null, role: body.role, codeExpiresAt: "2026-12-03T10:15:00Z" };
+        contactEmail: body.contactEmail ?? null, role: body.role, presets: body.presets ?? [], codeExpiresAt: "2026-12-03T10:15:00Z" };
       members = [...members, member];
       return route.fulfill({ json: { access: operator, member, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } } });
     }
@@ -65,7 +69,7 @@ async function mockDirectory(
       deactivateFailures -= 1;
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
     }
-    const member: Row = action === "role" ? { ...current, role: body.role }
+    const member: Row = action === "role" ? { ...current, role: body.role, presets: body.presets ?? current.presets }
       : action === "deactivate" ? { ...current, role: null, deactivatedAt: "2026-12-03T10:00:00Z" } : current;
     members = members.map((row) => row.memberId === memberId ? member : row);
     return route.fulfill({ json: { access: operator, member, accessCode: action === "access-code" ? { code, expiresAt: "2026-12-03T10:15:00Z" } : null } });
@@ -124,6 +128,64 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await expect(page.getByText(code)).toHaveCount(0);
   await expect(table.getByText("Paula Participant")).toBeVisible();
   await expect(addButton).toBeFocused();
+});
+
+test("operators add an operator with the presets they choose", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await expect(dialog.getByRole("group", { name: /Presets/ })).toHaveCount(0);
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Omar Haddad");
+  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("omar");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Operator" }).click();
+  await expect(dialog.getByRole("checkbox", { name: /Administrator/ })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Compliance manager/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: /Administrator/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /Compliance manager/ }).uncheck();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+  expect(writes).toHaveLength(0);
+  await dialog.getByRole("checkbox", { name: /Control owner/ }).check();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+  expect(writes[0]).toEqual({ path: "/api/members", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "omar",
+    displayName: "Omar Haddad", contactEmail: null, role: "operator", presets: ["control_owner"], oidcSubject: null, requestId,
+  } });
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner")).toBeVisible();
+});
+
+test("operators change an operator's presets from the row menu", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar, tester], writes);
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Change presets" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change presets for Omar Haddad" });
+  await expect(dialog.getByRole("checkbox", { name: /Control owner/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Change presets" }).click();
+  expect(writes).toHaveLength(0);
+  await dialog.getByRole("checkbox", { name: /Contributor/ }).check();
+  await dialog.getByRole("button", { name: "Change presets" }).click();
+  await expect(dialog).toBeHidden();
+  expect(writes.at(-1)).toEqual({ path: "/api/members/omar/role", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
+    presets: ["control_owner", "contributor"], requestId,
+  } });
+  await expect(page.getByRole("button", { name: "Actions for Omar Haddad" })).toBeFocused();
+
+  // An external member holds no presets.
+  await openMenu(page, "Tess Tester");
+  await expect(page.getByRole("menuitem", { name: "Change role" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
 });
 
 test("operators change a role in place and focus returns to the row menu", async ({ page }) => {
@@ -338,5 +400,24 @@ for (const role of ["reviewer", "tester", "participant"] as const) {
     await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
     expect(requested).toBe(false);
+  });
+}
+
+for (const presets of [["auditor_admin"], "administrator"]) {
+  test(`a member row with presets the matrix does not know (${JSON.stringify(presets)}) keeps the screen and offers Retry`, async ({ page }) => {
+    let rows: unknown[] = [owner, { ...omar, presets }];
+    await mockSession(page);
+    await page.route(membersPath, (route) =>
+      route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: rows, nextAfter: null } }));
+    await page.goto("/?view=members");
+    await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Could not load this view" }), "the view itself failed to render").toHaveCount(0);
+
+    rows = [owner, omar];
+    await retry.click();
+    await expect(page.getByRole("table", { name: "Workspace members" }).getByText(omar.displayName!)).toBeVisible();
   });
 }

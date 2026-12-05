@@ -17,6 +17,7 @@ import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
+import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationHistoryEntry, RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
@@ -73,7 +74,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   const { state, reload, assign, dueDates } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const isOperator = access.role === "operator";
+  const mayAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
   const tasks = state.phase === "loading" ? undefined : state.tasks;
   const task = tasks ? tasks.find((item) => item.status === "open") ?? tasks[0] ?? null : undefined;
   const open = task?.status === "open";
@@ -100,7 +101,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
             The failed result stays recorded. The task is fixed when a later complete run of the same check passes.
           </Text>
         </VStack>
-        {isOperator && tasks !== undefined && assignable && (
+        {mayAssign && tasks !== undefined && assignable && (
           <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
             onClick={() => setDrawerOpen(true)} />
         )}
@@ -120,7 +121,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
-          {isOperator
+          {mayAssign
             ? "No one owns the fix yet. Assign an owner and a due date."
             : "No one owns the fix yet. Operators assign remediation."}
         </Text>
@@ -165,7 +166,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         </VStack>
       )}
 
-      {isOperator && (
+      {mayAssign && (
         <AssignTaskDrawer
           isOpen={drawerOpen}
           access={access}

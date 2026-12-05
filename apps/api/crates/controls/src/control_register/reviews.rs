@@ -17,13 +17,13 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    Applicability, ControlActivity, ControlDefinition, ControlQuery, ORIGINAL_DEFINITION,
-    PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, invalid, positive_id, record_activity, revisions,
-    text,
+    Applicability, CONTROL_OWNERS, ControlActivity, ControlDefinition, ControlQuery,
+    ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, invalid, positive_id,
+    record_activity, revisions, text,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     config::DueSoonWindow,
     people::{PersonRef, person_sql},
@@ -350,6 +350,7 @@ pub async fn record(
 ) -> Result<Recorded, ApiFailure> {
     input.validate(member)?;
     revisions::require_control(&mut *connection, member, id, true).await?;
+    revisions::require_own_control(&mut *connection, member, id).await?;
     let saved = sqlx::query_as::<
         _,
         (
@@ -414,11 +415,11 @@ pub async fn record(
             if *changed == definition {
                 return Err(api_error(StatusCode::CONFLICT, "control_unchanged"));
             }
-            access::require_workspace_role(
+            access::require_admitted_member(
                 &mut *connection,
                 &member.workspace_id,
                 &changed.owner_member_id,
-                Role::Operator,
+                &CONTROL_OWNERS,
             )
             .await?;
             Some(
@@ -639,6 +640,7 @@ pub async fn set_interval(
         return Err(invalid());
     }
     revisions::require_control(&mut tx, &member, id, true).await?;
+    revisions::require_own_control(&mut tx, &member, id).await?;
     let saved = sqlx::query(
         "UPDATE program_controls SET review_interval_months=$3
          WHERE workspace_id=$1 AND id=$2

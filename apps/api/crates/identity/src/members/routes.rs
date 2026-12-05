@@ -179,6 +179,7 @@ pub async fn add(
         display_name: &input.display_name,
         contact_email: input.contact_email.as_deref(),
         role: input.role,
+        presets: &input.presets,
         oidc_subject: subject.as_deref(),
     };
     let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
@@ -267,7 +268,9 @@ pub async fn change_role(
         member_id: actor_id,
         request_id,
         role,
+        presets,
     } = body(payload)?;
+    let presets = super::types::valid_presets(role, presets)?;
     let request_id = OperatorRequest {
         workspace_id,
         member_id: actor_id,
@@ -278,9 +281,18 @@ pub async fn change_role(
     let request = Request::ChangeRole {
         member_id: member,
         role,
+        presets: &presets,
     };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
-        store::change_role(&mut tx, &actor.workspace_id, member, role, &actor.member_id).await?;
+        store::change_role(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            role,
+            &presets,
+            &actor.member_id,
+        )
+        .await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
     finish(&state, tx, actor, member, None).await

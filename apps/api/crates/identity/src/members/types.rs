@@ -8,7 +8,9 @@ use utoipa::ToSchema;
 use crate::{
     ApiFailure,
     access::{self, Member, Role},
-    api_error, valid_id,
+    api_error,
+    capabilities::Preset,
+    valid_id,
 };
 
 /// Same bound the product uses for short record titles.
@@ -43,7 +45,7 @@ impl fmt::Display for MemberError {
         formatter.write_str(match self {
             Self::NotFound => "member not found",
             Self::MemberExists => "member already exists",
-            Self::LastOperator => "the last operator cannot lose operator access",
+            Self::LastOperator => "the last administrator cannot lose administration",
             Self::RoleUnchanged => "member already has this role",
             Self::IdentityTaken => "identity or member is already linked",
             Self::SignInMethodUnavailable => "access codes are available only in preview mode",
@@ -103,6 +105,9 @@ pub(crate) struct MemberRow {
     /// Null once the member is deactivated.
     #[schema(required = true)]
     pub(crate) role: Option<Role>,
+    /// The presets of an internal member; empty for an external or deactivated member.
+    #[schema(required = false)]
+    pub(crate) presets: Vec<Preset>,
     #[schema(required = true)]
     pub(crate) deactivated_at: Option<DateTime<Utc>>,
     pub(crate) identity_linked: bool,
@@ -181,6 +186,11 @@ pub struct AddMember {
     #[schema(max_length = 254)]
     pub contact_email: Option<String>,
     pub role: Role,
+    /// For an internal member (role `operator`), the presets of the permission matrix. Left out,
+    /// the member gets Administrator and Compliance manager, what every internal member held
+    /// before presets existed. Refused for an external role.
+    #[serde(default)]
+    pub presets: Vec<Preset>,
     /// Required when the workspace signs in with OIDC; refused in access-code mode.
     #[schema(min_length = 1, max_length = 255)]
     pub oidc_subject: Option<String>,
@@ -200,6 +210,8 @@ pub struct NewMember {
     pub display_name: String,
     pub contact_email: Option<String>,
     pub role: Role,
+    /// Empty: the presets an internal member gets when none are named.
+    pub presets: Vec<Preset>,
 }
 
 impl AddMember {
@@ -226,6 +238,7 @@ impl AddMember {
         {
             return Err(access::invalid());
         }
+        let presets = valid_presets(self.role, self.presets)?;
         Ok(ValidAdd {
             member: NewMember {
                 workspace_id: actor.workspace_id.clone(),
@@ -233,6 +246,7 @@ impl AddMember {
                 display_name,
                 contact_email,
                 role: self.role,
+                presets,
             },
             oidc_subject: self.oidc_subject,
             request_id,
@@ -248,6 +262,25 @@ pub struct ChangeRole {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub(crate) request_id: String,
     pub(crate) role: Role,
+    /// For role `operator`, the presets the member holds after the change. Left out, an internal
+    /// member keeps theirs, and a member who becomes internal gets Administrator and Compliance
+    /// manager. Refused for an external role.
+    #[serde(default)]
+    pub(crate) presets: Vec<Preset>,
+}
+
+/// The presets named for `role`, each once and in matrix order. Only an internal member holds
+/// presets.
+pub(crate) fn valid_presets(
+    role: Role,
+    mut presets: Vec<Preset>,
+) -> Result<Vec<Preset>, ApiFailure> {
+    if role != Role::Operator && !presets.is_empty() {
+        return Err(access::invalid());
+    }
+    presets.sort();
+    presets.dedup();
+    Ok(presets)
 }
 
 pub(crate) fn bounded_text(value: &str, maximum: usize) -> Option<String> {

@@ -3124,6 +3124,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRemediationTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/{id}/close": {
         parameters: {
             query?: never;
@@ -3134,6 +3150,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["closeRemediationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remediations/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadRemediationFixDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3677,6 +3709,12 @@ export interface components {
             newMemberId: string;
             /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
             oidcSubject?: string | null;
+            /**
+             * @description For an internal member (role `operator`), the presets of the permission matrix. Left out,
+             *     the member gets Administrator and Compliance manager, what every internal member held
+             *     before presets existed. Refused for an external role.
+             */
+            presets?: components["schemas"]["Preset"][];
             requestId: string;
             role: components["schemas"]["Role"];
             workspaceId: string;
@@ -4370,6 +4408,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description What a route requires of an internal member.
+         * @enum {string}
+         */
+        Capability: "workspace_administration" | "program_management" | "contribution" | "approval";
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -4467,6 +4510,12 @@ export interface components {
         CertificationBasis: "stated_by_vendor";
         ChangeRole: {
             memberId: string;
+            /**
+             * @description For role `operator`, the presets the member holds after the change. Left out, an internal
+             *     member keeps theirs, and a member who becomes internal gets Administrator and Compliance
+             *     manager. Refused for an external role.
+             */
+            presets?: components["schemas"]["Preset"][];
             requestId: string;
             role: components["schemas"]["Role"];
             workspaceId: string;
@@ -7069,6 +7118,11 @@ export interface components {
          * @enum {string}
          */
         GoverningDateKind: "pull_request_merged" | "checked" | "assessed" | "evidence_dated" | "observed" | "in_force";
+        /** @description One cell of the matrix. */
+        Grant: {
+            capability: components["schemas"]["Capability"];
+            reach: components["schemas"]["Reach"];
+        };
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
@@ -7427,8 +7481,19 @@ export interface components {
             /** @description The control's current title. */
             title: string;
         };
+        /**
+         * @description The member as the API answers with it: the presets with the capabilities they grant, read
+         *     from the matrix, so the web app hides what the member may not do without a list of its own.
+         */
         Member: {
+            /**
+             * @description What the presets grant, each capability at its widest reach. Left out for an external
+             *     member.
+             */
+            capabilities?: components["schemas"]["Grant"][];
             memberId: string;
+            /** @description Left out for an external member, who holds none. */
+            presets?: components["schemas"]["Preset"][];
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
@@ -7466,12 +7531,19 @@ export interface components {
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
+            /** @description The presets of an internal member; empty for an external or deactivated member. */
+            presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
         MyWork: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
+            /**
+             * @description The kinds of work this member can be asked to do, by the permission matrix, in source
+             *     order: what the queue holds once there is work.
+             */
+            asked: components["schemas"]["WorkKind"][];
             /**
              * Format: int32
              * @description Days ahead of today that count as due soon; null when the deployment sets no window.
@@ -8109,6 +8181,11 @@ export interface components {
         };
         /** @enum {string} */
         PolicyTextChangeKind: "unchanged" | "added" | "removed";
+        /**
+         * @description A named set of capabilities an internal member holds. A member may hold several.
+         * @enum {string}
+         */
+        Preset: "administrator" | "compliance_manager" | "control_owner" | "contributor";
         PreviewRequirement: {
             identifier: string;
             parent: string | null;
@@ -8267,6 +8344,11 @@ export interface components {
             title: string;
             url: string;
         };
+        /**
+         * @description How far a capability reaches. A wider reach admits every route a narrower one does.
+         * @enum {string}
+         */
+        Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
         ReadinessScopeEntry: {
@@ -8455,6 +8537,7 @@ export interface components {
             workspaceId: string;
         };
         RemediationTask: {
+            checkDetail: null | components["schemas"]["TaskCheck"];
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
@@ -9571,6 +9654,25 @@ export interface components {
             owner: null | components["schemas"]["PersonRef"];
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
+        };
+        /** @description The check a task names, as its assignee reads it on the task. */
+        TaskCheck: {
+            /** @description What the check requires. */
+            description: string;
+            /** @description What the check observed, oldest first. */
+            observations: components["schemas"]["TaskObservation"][];
+            result: components["schemas"]["TaskCheckResult"];
+        };
+        /**
+         * @description The result of the check a task names.
+         * @enum {string}
+         */
+        TaskCheckResult: "passed" | "failed" | "insufficient_evidence";
+        TaskObservation: {
+            detail: string;
+            label: string;
+            /** Format: date-time */
+            recordedAt: string;
         };
         /** @description Framework requirement identifiers and need level for one shipped pack edition. */
         TemplateFrameworkMapping: {
@@ -26986,6 +27088,74 @@ export interface operations {
             };
         };
     };
+    readRemediationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, with the result and observations of the check it names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid task ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace, or assigned to another member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     closeRemediationTask: {
         parameters: {
             query?: never;
@@ -27067,6 +27237,139 @@ export interface operations {
             };
         };
     };
+    uploadRemediationFixDocument: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Document title */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original upload for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Invalid metadata, file name or empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace, or assigned to another member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     recordRemediationFix: {
         parameters: {
             query?: never;
@@ -27119,7 +27422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Task or document version unavailable in this workspace */
+            /** @description Task or document version unavailable in this workspace, or the task is assigned to another member */
             404: {
                 headers: {
                     [name: string]: unknown;

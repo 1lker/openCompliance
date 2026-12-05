@@ -1,20 +1,25 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, control_register::OPERATOR_MEMBER, needs_attention::open_remediations};
+use crate::{needs_attention::open_remediations, route_guard::ASSIGNED_WORK};
 
 /// Remediation tasks the member owns that no passing check has verified yet, with the due date
 /// fixed when the task was recorded (none on GitHub tasks recorded before due dates). A task whose
-/// owner is no longer an operator of the workspace is every operator's, so someone can reassign it.
+/// owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who reassign it.
 /// A vendor finding's task names its vendor as parent and detail; a control review's task names its
 /// control as parent, with the control's current revision for the link.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::RemediationTask,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: ASSIGNED_WORK,
     grouped: false,
     items,
 };
 
 fn items() -> String {
+    open("task.owner_member_id=$2")
+}
+
+/// Open remediation tasks of the workspace that match `filter`, a predicate on `task`.
+pub(super) fn open(filter: &str) -> String {
     format!(
         "SELECT task.id::text AS id,COALESCE(task.vendor_id,task.control_id) AS parent_id,
                 task.control_revision AS revision,
@@ -22,7 +27,7 @@ fn items() -> String {
                 task.title AS title,task.vendor_name AS detail,task.due_on AS due_on,
                 NULL::date AS waiting_since
          FROM ({open_remediations}) task
-         WHERE task.owner_member_id=$2 OR NOT {OPERATOR_MEMBER}",
+         WHERE {filter}",
         open_remediations = open_remediations(),
     )
 }

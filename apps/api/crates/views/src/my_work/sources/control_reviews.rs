@@ -1,14 +1,14 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
-    access::Role,
     control_register::{current_control_definitions, reviews::review_due_on},
+    route_guard::OWN_CONTROLS,
 };
 
 /// Controls the member owns, governed by the day their next review is due.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ControlReview,
     action: WorkAction::ReviewControl,
-    roles: &[Role::Operator],
+    asks: OWN_CONTROLS,
     grouped: true,
     items,
 };

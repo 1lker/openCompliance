@@ -90,7 +90,14 @@ export type ExceptionResponse = {
   proposalWaitsFor: string | null;
   serverClockOffset: number;
 };
-export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string; expectedExceptionId?: string };
+export type ExceptionScope = {
+  access: WorkspaceAccess;
+  checkId: string;
+  digest: string;
+  expectedExceptionId?: string;
+  /** The member may propose or renew an exception and link its verified retest: program management. */
+  followsUp?: boolean;
+};
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
   | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl }

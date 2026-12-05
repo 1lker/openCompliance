@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { revalidateRemediationSession } from "./transport";
+import { sameAccess } from "../workspace-session/selectors";
 
 /**
  * Coordinates generation-watermarked `/api/session` revalidation across all
@@ -14,6 +15,8 @@ export function useRemediationAuth(
   onPermissionDenied: () => void,
 ) {
   const authGenClockRef = useRef(0);
+  const sessionRef = useRef(access);
+  sessionRef.current = access;
   const latestConfirmedSuccessGenRef = useRef(0);
 
   const nextRequestGen = useCallback(() => {
@@ -39,11 +42,7 @@ export function useRemediationAuth(
     try {
       const current = await revalidateRemediationSession(reqSignal);
       if (!isCurrent() || reqSignal.aborted) return;
-      if (
-        current.workspaceId !== access.workspaceId
-        || current.memberId !== access.memberId
-        || current.role !== access.role
-      ) {
+      if (!sameAccess(sessionRef.current, current)) {
         onAccessChange();
         return;
       }
@@ -56,7 +55,7 @@ export function useRemediationAuth(
       if (!isCurrent() || reqSignal.aborted) return;
       onAccessChange(sessionError instanceof ApiError ? sessionError : failure);
     }
-  }, [access.memberId, access.role, access.workspaceId, onAccessChange, onPermissionDenied]);
+  }, [onAccessChange, onPermissionDenied]);
 
   return {
     nextRequestGen,

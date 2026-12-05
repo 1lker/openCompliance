@@ -7,6 +7,7 @@ use super::{message::Message, transport::Failure};
 use crate::{
     access::{DEMO_WORKSPACE, Role},
     control_register::TODAY_UTC,
+    route_guard::ADMINISTER,
 };
 
 pub(crate) const EMAIL: &str = "email";
@@ -19,6 +20,7 @@ pub(crate) struct Candidate {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     pub(crate) role: Role,
+    pub(crate) presets: Vec<crate::capabilities::Preset>,
 }
 
 /// Active members whose digest for today has not been prepared, once today's digest hour has
@@ -29,7 +31,7 @@ pub(crate) async fn digest_candidates(
     limit: i64,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "SELECT m.workspace_id, m.member_id, m.role
+        "SELECT m.workspace_id, m.member_id, m.role, m.presets
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id <> $1 AND p.deactivated_at IS NULL
@@ -120,17 +122,20 @@ pub(crate) async fn contact(
     .await
 }
 
-pub(crate) async fn operators(
+/// The active members who administer the workspace's connectors, whom a collection alert asks
+/// to act: those the connector routes admit.
+pub(crate) async fn administrators(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(&format!(
         "SELECT m.member_id
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
-         WHERE m.workspace_id = $1 AND m.role = 'operator' AND p.deactivated_at IS NULL
+         WHERE m.workspace_id = $1 AND {} AND p.deactivated_at IS NULL
          ORDER BY m.member_id",
-    )
+        ADMINISTER.member_sql("m")
+    ))
     .bind(workspace)
     .fetch_all(connection)
     .await

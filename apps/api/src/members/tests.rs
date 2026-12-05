@@ -546,9 +546,16 @@ async fn a_member_whose_role_changes_mid_request_must_sign_in_again() {
 
         let mut demotion = pool.begin().await.unwrap();
         let demotion_pid = backend(&mut demotion).await;
-        store::change_role(&mut demotion, &workspace, "second", Role::Tester, "first")
-            .await
-            .unwrap();
+        store::change_role(
+            &mut demotion,
+            &workspace,
+            "second",
+            Role::Tester,
+            &[],
+            "first",
+        )
+        .await
+        .unwrap();
         let request = tokio::spawn({
             let (app, body) = (app.clone(), write.then(|| binding(&workspace, "second")));
             async move { call(&app, method, path, &second, body).await }
@@ -855,6 +862,7 @@ async fn identity_mode_adds_a_member_with_a_linked_identity() {
         display_name: "Ida".into(),
         contact_email: None,
         role: Role::Reviewer,
+        presets: Vec::new(),
     };
     let code = store::add(
         &mut tx,
@@ -970,6 +978,7 @@ async fn a_sign_in_during_a_role_change_of_the_same_member_completes_after_it() 
             &workspace,
             "diego",
             Role::Tester,
+            &[],
             "operator",
         )
         .await

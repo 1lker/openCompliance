@@ -13,6 +13,7 @@ use crate::{
     github_store::{self, CaptureLocation},
     people::{PersonRef, person_sql},
 };
+use open_compliance_core::route_guard::ASSIGNED_WORK;
 
 const PAGE_SIZE: usize = 30;
 const HISTORY_LIMIT: i32 = 30;
@@ -232,11 +233,13 @@ pub(crate) async fn assign(
     if !failure {
         return Err(Error::NotFound);
     }
-    let owner = sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM workspace_members
-         WHERE workspace_id = $1 AND member_id = $2 AND role = 'operator'
+    // The owner is a member the matrix lets fix assigned work, as for every remediation task.
+    let owner = sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT true FROM workspace_members member
+         WHERE member.workspace_id = $1 AND member.member_id = $2 AND {}
          FOR SHARE",
-    )
+        ASSIGNED_WORK.member_sql("member")
+    ))
     .bind(workspace)
     .bind(&input.owner_member_id)
     .fetch_optional(&mut **tx)

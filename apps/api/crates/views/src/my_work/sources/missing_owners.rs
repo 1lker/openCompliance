@@ -1,35 +1,53 @@
 use super::{
     super::{Source, WorkAction, WorkKind},
-    evidence_requests,
+    evidence_requests, remediation_tasks,
 };
-use crate::{access::Role, control_register::current_control_definitions};
+use crate::{
+    control_register::{CONTROL_OWNERS, current_control_definitions, member_admitted},
+    remediation_tasks::REMEDIATION_OWNERS,
+    route_guard::MANAGE_PROGRAM,
+};
 
-/// Controls whose owner is not a current operator of the workspace. Every operator is asked.
+/// Controls whose owner is no longer a member who may own a control. Every member who manages the
+/// program is asked.
 pub(super) const CONTROLS: Source = Source {
     kind: WorkKind::ControlOwner,
     action: WorkAction::AssignOwner,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: controls,
 };
 
-/// Risks whose owner is not a current operator of the workspace. Every operator is asked.
+/// Risks whose owner is not a current operator of the workspace. Every member who manages the
+/// program is asked.
 pub(super) const RISKS: Source = Source {
     kind: WorkKind::RiskOwner,
     action: WorkAction::AssignOwner,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: risks,
 };
 
 /// Evidence requests waiting for a submission from an assignee who may no longer be asked for
-/// evidence. Every operator is asked to reassign them, by the request's due date.
+/// evidence. Every member who manages the program, whom the reassign route admits, is asked to
+/// reassign them, by the request's due date.
 pub(super) const REQUESTS: Source = Source {
     kind: WorkKind::EvidenceRequest,
     action: WorkAction::AssignOwner,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: requests,
+};
+
+/// Open remediation tasks without an owner who may still own one: the owner left, is no longer an
+/// operator, or holds no preset that does assigned work. Every member who manages the program,
+/// whom assigning a task admits, is asked, at the check where a task is reassigned, by its due date.
+pub(super) const REMEDIATIONS: Source = Source {
+    kind: WorkKind::RemediationTask,
+    action: WorkAction::OpenCheck,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: remediations,
 };
 
 /// SQL: whether `owner` is a current operator of the workspace (`$1`).
@@ -47,9 +65,12 @@ fn controls() -> String {
                 control.definition->>'title' AS title,NULL::text AS detail,
                 NULL::date AS due_on,NULL::date AS waiting_since
          FROM ({controls}) control
-         WHERE NOT {operator}",
+         WHERE NOT EXISTS (SELECT 1 FROM workspace_members member
+                           WHERE member.workspace_id=$1
+                             AND member.member_id=control.definition->>'ownerMemberId'
+                             AND {may_own})",
         controls = current_control_definitions(),
-        operator = current_operator("control.definition->>'ownerMemberId'"),
+        may_own = CONTROL_OWNERS.member_sql("member"),
     )
 }
 
@@ -72,4 +93,8 @@ fn risks() -> String {
 
 fn requests() -> String {
     evidence_requests::awaiting("NOT pinned.assignee_active")
+}
+
+fn remediations() -> String {
+    remediation_tasks::open(&format!("NOT {}", member_admitted(REMEDIATION_OWNERS)))
 }
