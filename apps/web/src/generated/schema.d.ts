@@ -6890,10 +6890,10 @@ export interface components {
         /** @description One account's facts as the run read them. */
         OktaAccountObservation: {
             /**
-             * @description Authenticator enrollments, read only when the factor list is empty: the factor list
-             *     shows only factors the user's enrollment policy allows.
+             * @description Authenticator enrollments, read only when no factor counts: the factor list shows only
+             *     factors the user's enrollment policy allows.
              */
-            authenticatorEnrollments: number | null;
+            authenticatorEnrollments: components["schemas"]["OktaAuthenticatorEnrollment"][] | null;
             factors: components["schemas"]["OktaFactor"][];
             /** @description Every group the account belongs to, for the policy rules' people conditions. */
             groupIds: string[];
@@ -6904,7 +6904,10 @@ export interface components {
         };
         /** @description One account's result. */
         OktaAccountResult: {
-            /** @description The first Admin Console rule by priority that admits the account. */
+            /**
+             * @description The Admin Console rule that decided enforcement: the first rule by priority that allows
+             *     one factor, else the first that cannot be decided, else the first that admits the account.
+             */
             appliedRuleId: string | null;
             appliedRuleName: string | null;
             enforcement: null | components["schemas"]["OktaEnforcement"];
@@ -6951,10 +6954,23 @@ export interface components {
             enrollment: components["schemas"]["OktaMfaPart"];
             outcome: components["schemas"]["OktaOutcome"];
         };
+        /** @description One authenticator enrollment, as Okta Identity Engine lists it. */
+        OktaAuthenticatorEnrollment: {
+            /** @description The authenticator type, such as `app`, `security_key`, `phone` or `password`. */
+            authenticatorType: string;
+            /** @description The authenticator, such as `okta_verify` or `okta_password`. */
+            key: string | null;
+            status: string;
+        };
         OktaConnection: {
             access: components["schemas"]["Member"];
             /** @description Whether this workspace has an Okta org connected in the deployment settings. */
             configured: boolean;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
+             *     stopped and Run now is refused until it is reconnected.
+             */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             /**
              * Format: int32
@@ -7106,7 +7122,11 @@ export interface components {
          */
         OktaRunTrigger: "scheduled" | "manual";
         OktaScope: {
-            /** @description Whether the latest run's token held the scope; null before the first run. */
+            /**
+             * @description Whether the latest run's token held the scope; null before the first run, and when the
+             *     latest run got no answer on its scopes because its key was refused or unreadable or the
+             *     token endpoint could not be reached.
+             */
             granted: boolean | null;
             purpose: string;
             scope: string;

@@ -140,6 +140,20 @@ export const LIFECYCLES = {
   two_step_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled") },
   two_step_enforcement: { enforced: on("Enforced"), not_enforced: attention("Not enforced") },
   connector_run: { running: progress("Run in progress") },
+  okta_enrollment: { enrolled: on("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
+  okta_enforcement: {
+    enforced: on("Two factors required"),
+    not_enforced: attention("One factor allowed"),
+    undetermined: attention("Not decided"),
+  },
+  okta_standing: {
+    deactivated: plain("Deactivated"),
+    suspended: plain("Suspended"),
+    excluded: plain("Excluded"),
+    outside_roster: attention("Not in the roster"),
+    unread: attention("Not read"),
+  },
+  okta_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

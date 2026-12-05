@@ -14,6 +14,9 @@ const healthStates = new Set(["not_configured", "configured", "verified", "degra
 const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
 const failures = new Set(["key_unreadable", "key_refused", "no_scope", "unavailable"]);
 const standings = new Set(["evaluated", "deactivated", "suspended", "excluded", "outside_roster", "unread"]);
+const enrollments = new Set(["enrolled", "not_enrolled", "undetermined"]);
+const enforcements = new Set(["enforced", "not_enforced", "undetermined"]);
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -27,6 +30,15 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+function isOneOf(value: unknown, values: ReadonlySet<string>): boolean {
+  return value === null || (typeof value === "string" && values.has(value));
+}
+
+function isExclusion(value: unknown): boolean {
+  return value === null || (isRecord(value) && typeof value.userId === "string" && typeof value.reason === "string"
+    && typeof value.expiresOn === "string" && isoDate.test(value.expiresOn));
+}
+
 function isPart(value: unknown): boolean {
   return isRecord(value) && typeof value.satisfied === "number" && typeof value.total === "number";
 }
@@ -37,7 +49,10 @@ function isAccount(value: unknown): value is OktaAccountResult {
     && Array.isArray(value.roles) && value.roles.every((role) => isRecord(role) && typeof role.roleType === "string"
       && isNullableString(role.label) && isNullableString(role.groupId))
     && isStrings(value.factorTypes)
-    && (value.outcome === null || (typeof value.outcome === "string" && outcomes.has(value.outcome)));
+    && isOneOf(value.enrollment, enrollments) && isOneOf(value.enforcement, enforcements)
+    && isNullableString(value.appliedRuleId) && isNullableString(value.appliedRuleName)
+    && isExclusion(value.exclusion)
+    && isOneOf(value.outcome, outcomes);
 }
 
 function isRun(value: unknown): value is OktaRun {
@@ -61,6 +76,7 @@ function isEntry(value: unknown): value is OktaRosterEntry {
 
 function decodeConnection(payload: unknown): OktaConnection {
   if (!isRecord(payload) || typeof payload.configured !== "boolean" || typeof payload.running !== "boolean"
+    || typeof payload.disconnected !== "boolean"
     || typeof payload.health !== "string" || !healthStates.has(payload.health) || !isNullableString(payload.org)
     || !(payload.intervalHours === null || typeof payload.intervalHours === "number")
     || !(payload.nextRunAt === null || isTime(payload.nextRunAt))

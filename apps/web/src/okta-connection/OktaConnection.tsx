@@ -11,9 +11,9 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -28,8 +28,8 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { views } from "../workspace-nav";
 import { oktaConnectionKeys, oktaRunRefetchInterval } from "./queries";
 import {
   decideOktaRoster,
@@ -43,6 +43,8 @@ import {
 } from "./transport";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
+type Exclusion = { reason: string; expiresOn: string };
+type RosterDecision = { account: Account; change: OktaRosterChange; exclusion?: Exclusion };
 
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<OktaRun["failure"]>, { title: string; description: string }> = {
@@ -108,50 +110,47 @@ function accountName(account: Account): string {
   return account.login ?? "Account not read";
 }
 
+/** An account the run listed without evaluating it has no enrollment, enforcement or result of its own. */
+function NotEvaluated() {
+  return <Text type="supporting" color="secondary">Not evaluated</Text>;
+}
+
 function EnrollmentCell({ account }: { account: Account }) {
+  if (!account.enrollment) return <NotEvaluated />;
   const factors = account.factorTypes.map((type) => FACTOR_NAMES[type] ?? type);
-  switch (account.enrollment) {
-    case "enrolled":
-      return <StatusMark form="on" label="Enrolled" detail={factors.join(", ")} />;
-    case "not_enrolled":
-      return <StatusMark form="failure" label="Not enrolled" detail={factors.length > 0 ? factors.join(", ") : "Password only"} />;
-    case "undetermined":
-      return <StatusMark form="attention" label="Not decided" detail="Okta lists authenticators but no factor" />;
-    default:
-      return <StandingText account={account} />;
-  }
+  const detail = account.enrollment === "undetermined" ? "Okta lists an authenticator but no factor that counts"
+    : factors.length > 0 ? factors.join(", ") : "Password only";
+  return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={detail} />;
 }
 
 function EnforcementCell({ account }: { account: Account }) {
+  if (!account.enforcement) return <NotEvaluated />;
   const rule = account.appliedRuleName ? `Rule: ${account.appliedRuleName}` : undefined;
-  switch (account.enforcement) {
-    case "enforced":
-      return <StatusMark form="on" label="Two factors required" detail={rule} />;
-    case "not_enforced":
-      return <StatusMark form="failure" label="One factor allowed" detail={rule} />;
-    case "undetermined":
-      return <StatusMark form="attention" label="Not decided" detail={rule ?? "No Admin Console rule decides it"} />;
-    default:
-      return null;
-  }
+  return (
+    <LifecycleText kind="okta_enforcement" state={account.enforcement}
+      detail={account.enforcement === "undetermined" ? rule ?? "No Admin Console rule decides it" : rule} />
+  );
+}
+
+function ResultCell({ account }: { account: Account }) {
+  return account.outcome ? <CheckResultBadge result={account.outcome} /> : <NotEvaluated />;
 }
 
 /** Why an account is listed without being evaluated. */
 function StandingText({ account }: { account: Account }) {
   switch (account.standing) {
     case "deactivated":
-      return <StatusMark form="plain" label="Deactivated" detail="Listed, not counted" />;
     case "suspended":
-      return <StatusMark form="plain" label="Suspended" detail="Listed, not counted" />;
+      return <LifecycleText kind="okta_standing" state={account.standing} detail="Listed, not counted" />;
     case "excluded":
       return (
-        <StatusMark form="plain" label="Excluded"
+        <LifecycleText kind="okta_standing" state="excluded"
           detail={account.exclusion ? <>Until <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}</> : undefined} />
       );
     case "outside_roster":
-      return <StatusMark form="attention" label="Not in the roster" detail="Add it to the roster or exclude it" />;
+      return <LifecycleText kind="okta_standing" state="outside_roster" detail="Add it to the roster or exclude it" />;
     case "unread":
-      return <StatusMark form="attention" label="Not read" detail="Okta returned no account" />;
+      return <LifecycleText kind="okta_standing" state="unread" detail="Okta returned no account" />;
     default:
       return null;
   }
@@ -174,7 +173,7 @@ function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: Okta
   if (!entry) return [add, exclude];
   return entry.decision === "expected"
     ? [exclude, { label: "Remove from roster", onClick: () => decide("removed") }]
-    : [add, { label: "End exclusion", onClick: () => decide("removed") }];
+    : [add, { label: "Change exclusion", onClick: () => decide("excluded") }, { label: "End exclusion", onClick: () => decide("removed") }];
 }
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
@@ -187,23 +186,28 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function ExcludeDrawer({ account, busy, error, onSave, onClose }: {
+function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
   account: Account | null;
+  /** The exclusion in force, which the drawer changes. */
+  current: OktaRosterEntry | undefined;
   busy: boolean;
   error: string;
   onSave: (reason: string, expiresOn: string) => void;
   onClose: () => void;
 }) {
-  const [reason, setReason] = useState("");
-  const [expiresOn, setExpiresOn] = useState<DateInputProps["value"]>();
+  const [reason, setReason] = useState(current?.decision === "excluded" ? current.reason ?? "" : "");
+  const [expiresOn, setExpiresOn] = useState<DateInputProps["value"]>(
+    (current?.decision === "excluded" ? current.expiresOn ?? undefined : undefined) as DateInputProps["value"],
+  );
   const expiry = typeof expiresOn === "string" && isoDate.test(expiresOn) ? expiresOn : "";
   const disabledReason = !reason.trim() ? "Give a reason for the exclusion."
     : !expiry ? "Choose the last day the exclusion covers."
       : expiry < todayUtc() ? "The exclusion must cover today or a later day." : undefined;
   return (
-    <FormDrawer isOpen={account !== null} title="Exclude administrator"
+    <FormDrawer isOpen={account !== null} title={current?.decision === "excluded" ? "Change exclusion" : "Exclude administrator"}
       subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
-      submitLabel="Exclude" isSubmitting={busy} isDirty={reason.trim() !== "" || expiry !== ""} error={error}
+      submitLabel={current?.decision === "excluded" ? "Save exclusion" : "Exclude"} isSubmitting={busy}
+      isDirty={reason.trim() !== (current?.reason ?? "") || expiry !== (current?.expiresOn ?? "")} error={error}
       disabledReason={disabledReason} onSubmit={() => onSave(reason.trim(), expiry)} onClose={onClose}>
       {account && (
         <VStack gap={0.5}>
@@ -212,7 +216,8 @@ function ExcludeDrawer({ account, busy, error, onSave, onClose }: {
         </VStack>
       )}
       <TextArea label="Reason" value={reason} onChange={setReason} rows={3} maxLength={REASON_LIMIT} isDisabled={busy} />
-      <DateField label="Excluded until" value={expiresOn} onChange={setExpiresOn} isDisabled={busy} />
+      <DateField label="Excluded until (UTC)" value={expiresOn} onChange={setExpiresOn} isDisabled={busy}
+        min={todayUtc() as DateInputProps["min"]} />
     </FormDrawer>
   );
 }
@@ -229,6 +234,7 @@ function AccountsTable({ accounts, roster, busy, onDecide }: {
     <VStack gap={0.5}>
       <Text weight="semibold">{accountName(account)}</Text>
       <Text type="supporting" color="secondary">{roleNames(account) || "No admin role"}</Text>
+      <StandingText account={account} />
       <DecisionText entry={entries.get(account.userId)} />
     </VStack>
   );
@@ -236,7 +242,6 @@ function AccountsTable({ accounts, roster, busy, onDecide }: {
     <MoreMenu label={`Roster actions for ${accountName(account)}`} size="lg" alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
-  const result = (account: Account) => account.outcome ? <CheckResultBadge result={account.outcome} /> : null;
   const columns: TableColumn<Account>[] = isNarrow ? [{
     key: "userId",
     header: "Administrator",
@@ -247,21 +252,59 @@ function AccountsTable({ accounts, roster, busy, onDecide }: {
           {name(account)}
           {menu(account)}
         </HStack>
-        <EnrollmentCell account={account} />
-        <EnforcementCell account={account} />
-        {result(account)}
+        {account.standing === "evaluated" && (
+          <>
+            <EnrollmentCell account={account} />
+            <EnforcementCell account={account} />
+            <ResultCell account={account} />
+          </>
+        )}
       </VStack>
     ),
   }] : [
     { key: "userId", header: "Administrator", width: proportional(2, { minWidth: 180 }), renderCell: name },
     { key: "enrollment", header: "Enrollment", width: proportional(1.5, { minWidth: 140 }), renderCell: (account) => <EnrollmentCell account={account} /> },
     { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 140 }), renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: "Result", width: proportional(1, { minWidth: 120 }), renderCell: result },
+    { key: "outcome", header: "Result", width: proportional(1, { minWidth: 120 }), renderCell: (account) => <ResultCell account={account} /> },
     { key: "actions", header: "Actions", width: pixel(72), renderCell: menu },
   ];
   return (
     <Table aria-label="Okta administrators" data={[...accounts]} idKey="userId" density="compact" dividers="rows" columns={columns} />
   );
+}
+
+/**
+ * The one notice the page shows, the most pressing first: a disconnected connection, a run that
+ * read nothing, a scope Okta did not grant, then administrators who differ from the roster.
+ */
+function PageNotice({ connection, failure, missing, differences }: {
+  connection: Connection;
+  failure: { title: string; description: string } | null;
+  missing: readonly string[];
+  differences: number;
+}) {
+  if (connection.disconnected) {
+    return (
+      <Banner status="warning" role="status" title="Okta is disconnected"
+        description="Scheduled runs are stopped and earlier results stay. Reconnect Okta on Connections to run the check again."
+        endContent={<Link href={views.connectors.href} hasUnderline>Open Connections</Link>} />
+    );
+  }
+  if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
+  if (missing.length > 0) {
+    return (
+      <Banner status="warning" role="status" title={`Okta did not grant ${missing.join(", ")}`}
+        description="The parts of the check that need it are insufficient evidence until a super administrator grants it to the service app." />
+    );
+  }
+  if (differences > 0) {
+    return (
+      <Banner status="warning" role="status"
+        title={`${differences} administrator${differences === 1 ? " differs" : "s differ"} from the roster`}
+        description="A run never passes while a difference is open. Add each one to the roster, exclude it or remove it; decisions apply from the next run." />
+    );
+  }
+  return null;
 }
 
 /** The Okta org this workspace reads through an API service app, its scopes, the roster and the latest result. */
@@ -270,8 +313,6 @@ export default function OktaConnection({ access, onHeaderAction }: {
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const toast = useActionToast();
-  const [starting, setStarting] = useState(false);
-  const [deciding, setDeciding] = useState(false);
   const [excluding, setExcluding] = useState<Account | null>(null);
   const [excludeError, setExcludeError] = useState("");
 
@@ -293,54 +334,61 @@ export default function OktaConnection({ access, onHeaderAction }: {
     () => void queryClient.invalidateQueries({ queryKey: oktaConnectionKeys.connection(access), exact: true }),
     [access, queryClient],
   );
+  const { mutate: startRun, isPending: starting } = useMutation({
+    mutationFn: () => runOktaCheck(access),
+    onSuccess: setConnection,
+  });
+  const { mutate: recordDecision, isPending: deciding } = useMutation({
+    mutationFn: ({ account, change, exclusion }: RosterDecision) => decideOktaRoster(access, account.userId, change, exclusion),
+    onSuccess: setConnection,
+  });
 
   const runNow = useCallback(() => {
-    setStarting(true);
-    runOktaCheck(access)
-      .then((connection) => {
-        setConnection(connection);
-        toast.done("Run started");
-      })
-      .catch((error) => {
-        if (error instanceof ControlApiError && error.code === "okta_run_in_progress") {
-          toast.failed("A run is already in progress");
+    startRun(undefined, {
+      onSuccess: () => toast.done("Run started"),
+      onError: (error) => {
+        // An ended session goes back to sign-in through the query client's session scope.
+        if (error instanceof ApiError && error.status === 401) return;
+        if (error instanceof ControlApiError && (error.code === "okta_run_in_progress" || error.code === "connector_disconnected")) {
+          toast.failed(error.code === "okta_run_in_progress" ? "A run is already in progress" : "Okta is disconnected");
           refresh();
         } else {
           toast.failed("The Okta check could not run.", { retry: runNow });
         }
-      })
-      .finally(() => setStarting(false));
-  }, [access, setConnection, refresh, toast]);
+      },
+    });
+  }, [startRun, refresh, toast]);
 
   const configured = load.kind === "ready" && load.connection.configured;
   const running = load.kind === "ready" && load.connection.running;
+  const disconnected = load.kind === "ready" && load.connection.disconnected;
   useEffect(() => {
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="primary" isLoading={starting || running} isDisabled={starting || running} onClick={runNow} />
+      <Button label="Run now" variant="primary" isLoading={starting || running}
+        isDisabled={starting || running || disconnected} onClick={runNow} />
     ) : null);
-  }, [configured, starting, running, runNow, onHeaderAction]);
+  }, [configured, starting, running, disconnected, runNow, onHeaderAction]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
-  function decide(account: Account, change: OktaRosterChange, exclusion?: { reason: string; expiresOn: string }) {
+  function decide(account: Account, change: OktaRosterChange, exclusion?: Exclusion) {
     if (change === "excluded" && !exclusion) {
       setExcludeError("");
       setExcluding(account);
       return;
     }
-    setDeciding(true);
     setExcludeError("");
-    decideOktaRoster(access, account.userId, change, exclusion)
-      .then((connection) => {
-        setConnection(connection);
+    recordDecision({ account, change, exclusion }, {
+      onSuccess: () => {
         setExcluding(null);
         toast.done(change === "expected" ? "Added to the roster" : change === "excluded" ? "Excluded" : "Removed from the roster");
-      })
-      .catch(() => {
+      },
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === 401) return;
         if (exclusion) setExcludeError("The exclusion could not be saved. Try again.");
         else toast.failed("The roster could not be changed. Try again.");
         refresh();
-      })
-      .finally(() => setDeciding(false));
+      },
+    });
   }
 
   if (load.kind === "loading") return <WorkspacePending view="okta" />;
@@ -365,28 +413,27 @@ export default function OktaConnection({ access, onHeaderAction }: {
   const missing = run?.receipt.inputs.missingScopes ?? [];
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
+  const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
   return (
     <VStack gap={6}>
+      <PageNotice connection={connection} failure={failure} missing={missing} differences={differences} />
       <Region title="Connection"
         description="Open Compliance signs in to this org with the service app's private key for every run and writes nothing to Okta.">
         <Panel>
           <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Org">{connection.org ? <Code>{connection.org}</Code> : "Not available"}</MetadataListItem>
-            <MetadataListItem label="Connection"><ConnectorHealthText state={connection.health} /></MetadataListItem>
+            <MetadataListItem label="Connection">
+              <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
+            </MetadataListItem>
             <MetadataListItem label="Schedule">
               {connection.intervalHours ? `Every ${connection.intervalHours} hour${connection.intervalHours === 1 ? "" : "s"}` : "Not available"}
             </MetadataListItem>
             <MetadataListItem label="Next run">
-              {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime /> : "When the server starts its schedule"}
+              {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
+                : connection.disconnected ? "Stopped" : "When the server starts its schedule"}
             </MetadataListItem>
           </MetadataList>
         </Panel>
-        {failure && <Banner status="error" role="alert" title={failure.title} description={failure.description} />}
-        {!failure && missing.length > 0 && (
-          <Banner status="warning" role="status"
-            title={`Okta did not grant ${missing.join(", ")}`}
-            description="The parts of the check that need it are insufficient evidence until a super administrator grants it to the service app." />
-        )}
       </Region>
 
       <Region title="Scopes" description="The read-only scopes the service app needs, and whether the latest run's token held each one.">
@@ -398,9 +445,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
                   <Text><Code size="inherit">{scope.scope}</Code></Text>
                   <Text type="supporting" color="secondary">{scope.purpose}</Text>
                 </VStack>
-                {scope.granted === null ? <StatusMark form="plain" label="Not checked yet" />
-                  : scope.granted ? <StatusMark form="on" label="Granted" />
-                    : <StatusMark form="failure" label="Missing" />}
+                <LifecycleText kind="okta_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
               </HStack>
             </li>
           ))}
@@ -428,11 +473,6 @@ export default function OktaConnection({ access, onHeaderAction }: {
               )}
               <Link href={evidenceHref(run.checkId)} hasUnderline>Open check</Link>
             </HStack>
-            {differences > 0 && (
-              <Banner status="warning" role="status"
-                title={`${differences} administrator${differences === 1 ? " differs" : "s differ"} from the roster`}
-                description="A run never passes while a difference is open. Add each one to the roster, exclude it or remove it; decisions apply from the next run." />
-            )}
             {assessment && assessment.accounts.length > 0 && (
               <AccountsTable accounts={assessment.accounts} roster={connection.roster} busy={deciding}
                 onDecide={(account, change) => decide(account, change)} />
@@ -441,7 +481,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
         )}
       </Region>
 
-      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} busy={deciding} error={excludeError}
+      <ExcludeDrawer key={excluding?.userId ?? "closed"} account={excluding} current={excludedEntry} busy={deciding} error={excludeError}
         onSave={(reason, expiresOn) => excluding && decide(excluding, "excluded", { reason, expiresOn })}
         onClose={() => setExcluding(null)} />
     </VStack>

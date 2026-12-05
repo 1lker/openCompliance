@@ -34382,11 +34382,13 @@
         "properties": {
           "authenticatorEnrollments": {
             "type": [
-              "integer",
+              "array",
               "null"
             ],
-            "description": "Authenticator enrollments, read only when the factor list is empty: the factor list\nshows only factors the user's enrollment policy allows.",
-            "minimum": 0
+            "items": {
+              "$ref": "#/components/schemas/OktaAuthenticatorEnrollment"
+            },
+            "description": "Authenticator enrollments, read only when no factor counts: the factor list shows only\nfactors the user's enrollment policy allows."
           },
           "factors": {
             "type": "array",
@@ -34440,7 +34442,7 @@
               "string",
               "null"
             ],
-            "description": "The first Admin Console rule by priority that admits the account."
+            "description": "The Admin Console rule that decided enforcement: the first rule by priority that allows\none factor, else the first that cannot be decided, else the first that admits the account."
           },
           "appliedRuleName": {
             "type": [
@@ -34650,6 +34652,32 @@
         },
         "additionalProperties": false
       },
+      "OktaAuthenticatorEnrollment": {
+        "type": "object",
+        "description": "One authenticator enrollment, as Okta Identity Engine lists it.",
+        "required": [
+          "authenticatorType",
+          "key",
+          "status"
+        ],
+        "properties": {
+          "authenticatorType": {
+            "type": "string",
+            "description": "The authenticator type, such as `app`, `security_key`, `phone` or `password`."
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The authenticator, such as `okta_verify` or `okta_password`."
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "OktaConnection": {
         "type": "object",
         "required": [
@@ -34657,6 +34685,7 @@
           "configured",
           "org",
           "health",
+          "disconnected",
           "intervalHours",
           "nextRunAt",
           "running",
@@ -34671,6 +34700,10 @@
           "configured": {
             "type": "boolean",
             "description": "Whether this workspace has an Okta org connected in the deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen: scheduled runs are\nstopped and Run now is refused until it is reconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -35229,7 +35262,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the latest run's token held the scope; null before the first run."
+            "description": "Whether the latest run's token held the scope; null before the first run, and when the\nlatest run got no answer on its scopes because its key was refused or unreadable or the\ntoken endpoint could not be reached."
           },
           "purpose": {
             "type": "string"
