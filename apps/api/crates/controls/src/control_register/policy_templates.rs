@@ -527,6 +527,23 @@ mod tests {
     }
 
     #[test]
+    fn every_guidance_url_a_template_cites_in_its_text_is_in_its_sources() {
+        for template in &require_valid().unwrap().templates {
+            for word in template.content.split_whitespace() {
+                let Some(start) = word.find("https://") else {
+                    continue;
+                };
+                let url = word[start..].trim_end_matches(['.', ',', ';', ':', ')']);
+                assert!(
+                    template.sources.iter().any(|source| source.url == url),
+                    "{}: {url} is cited in the text but is not in sources",
+                    template.id
+                );
+            }
+        }
+    }
+
+    #[test]
     fn password_lengths_are_worded_as_nist_words_them_with_the_operators_value_beside_each() {
         let templates = require_valid().unwrap();
         let password = templates
