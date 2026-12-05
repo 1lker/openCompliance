@@ -596,7 +596,7 @@ test("a review of a control without an interval asks when the next review is due
 
   // A next review that is still ahead is offered again, so recording a review does not drop it.
   await reviews.getByRole("button", { name: "Record review" }).click();
-  await expect(drawer.getByLabel("Next review")).toHaveValue("2027-03-01");
+  await expect(drawer.getByLabel("Next review")).toHaveValue("1 Mar 2027");
 });
 
 test("a review of a control with an interval does not ask for a next review date", async ({ page }) => {
@@ -701,7 +701,7 @@ test("a review's remediation item holds its place while it loads, and says when 
   await expect(refresh).toBeVisible({ timeout: 20_000 });
   await expect(item.getByText("Tomás Reyes")).toBeVisible();
   fail = false;
-  await refresh.getByRole("button", { name: "Retry" }).click();
+  await reviews.getByRole("button", { name: "Retry" }).click();
   await expect(refresh).toHaveCount(0);
   await expect(item.getByText("A second approver is now required on the release job.")).toBeVisible();
 });
