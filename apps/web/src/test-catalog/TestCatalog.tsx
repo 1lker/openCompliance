@@ -14,6 +14,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { EntryState, lastCompleteRun, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
@@ -125,11 +126,11 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
 
   return (
     <VStack gap={5} className="test-catalog">
-      <Text type="supporting" color="secondary">
+      <PageHeaderDescription>
         {reviewer
           ? "Tests behind the records selected for your audit engagements."
           : "What each connected source checks, which version runs and how it has run so far."}
-      </Text>
+      </PageHeaderDescription>
       {catalog.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh tests."
           description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
