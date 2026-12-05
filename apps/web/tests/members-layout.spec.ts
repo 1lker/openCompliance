@@ -41,7 +41,8 @@ async function openMembers(page: Page, width: number) {
 /** The text of an element as it is laid out: one string per rendered line, in reading order. */
 async function renderedLines(element: Locator) {
   return element.evaluate((root) => {
-    const pieces: Array<{ centre: number; left: number; character: string }> = [];
+    type Piece = { centre: number; left: number; character: string };
+    const pieces: Piece[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -50,17 +51,17 @@ async function renderedLines(element: Locator) {
         range.setStart(node, index);
         range.setEnd(node, index + 1);
         const rect = range.getClientRects()[0];
-        if (rect && rect.width > 0) pieces.push({ centre: rect.top + rect.height / 2, left: rect.left, character: text[index] });
+        if (rect && rect.width > 0) pieces.push({ centre: rect.top + rect.height / 2, left: rect.left, character: text.charAt(index) });
       }
     }
     pieces.sort((a, b) => a.centre - b.centre);
-    const lines: Array<typeof pieces> = [];
+    const lines: Array<{ centre: number; pieces: Piece[] }> = [];
     for (const piece of pieces) {
       const line = lines.at(-1);
-      if (line && Math.abs(piece.centre - line[0].centre) <= 6) line.push(piece);
-      else lines.push([piece]);
+      if (line && Math.abs(piece.centre - line.centre) <= 6) line.pieces.push(piece);
+      else lines.push({ centre: piece.centre, pieces: [piece] });
     }
-    return lines.map((line) => line.sort((a, b) => a.left - b.left).map((piece) => piece.character).join("")
+    return lines.map((line) => line.pieces.sort((a, b) => a.left - b.left).map((piece) => piece.character).join("")
       .replaceAll(" ", " ").trim());
   });
 }
@@ -78,8 +79,8 @@ for (const width of [768, 1024, 1440]) {
     await expect(page.getByRole("button", { name: "Actions for Marcus Lee" })).toBeInViewport({ ratio: 1 });
     const scrolling = await table.evaluate((element) => {
       const found: string[] = [];
-      for (let node: HTMLElement | null = element; node && node !== document.body; node = node.parentElement) {
-        if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== "visible") found.push(node.className);
+      for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== "visible") found.push(node.tagName);
       }
       return found;
     });

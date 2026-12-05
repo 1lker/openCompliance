@@ -159,7 +159,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     {
       key: "signIn",
       header: "Sign-in",
-      width: proportional(1),
+      width: pixel(120),
       renderCell: (member) => <SignIn member={member} method={method} />,
     },
     {
