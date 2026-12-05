@@ -132,11 +132,10 @@ function WorkspaceApp({
   let vendorHeader = false;
   if (needsStartRedirect && startView) {
     content = <WorkspacePending view={startView} />;
-  } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} />;
   } else if (view === "roadmap") {
-    content = <WorkspaceRouteOutlet view="roadmap" />;
-  } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
+    content = roleRestricted && access ? <ViewUnavailable access={access} /> : <WorkspaceRouteOutlet view="roadmap" />;
+  } else if (isProtectedView(view) && state.kind === "loading") {
+    // The role may change with this read: a view is denied only once the session has answered.
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
@@ -173,6 +172,10 @@ function WorkspaceApp({
         />
       </VStack>
     );
+  } else if (roleRestricted && access) {
+    content = <ViewUnavailable access={access} />;
+  } else if (isProtectedView(view) && hideProtectedContent) {
+    content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation
