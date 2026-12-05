@@ -74,10 +74,10 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
 
 /** Requirement codes grouped under the framework that defines them. */
 export function requirementsByFramework(requirements: TestRequirement[]) {
-  const groups = new Map<string, { name: string; codes: TestRequirement[] }>();
+  const groups = new Map<string, { framework: string; name: string; codes: TestRequirement[] }>();
   for (const requirement of requirements) {
     const key = `${requirement.framework}/${requirement.edition}`;
-    const group = groups.get(key) ?? { name: requirement.frameworkName, codes: [] };
+    const group = groups.get(key) ?? { framework: requirement.framework, name: requirement.frameworkName, codes: [] };
     group.codes.push(requirement);
     groups.set(key, group);
   }

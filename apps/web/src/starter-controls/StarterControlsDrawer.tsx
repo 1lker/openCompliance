@@ -15,7 +15,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
@@ -35,6 +35,7 @@ import {
 } from "./transport";
 import "./starter-controls.css";
 import { useActionToast } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 type Mode = "starter" | "import";
@@ -390,7 +391,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
   const ownerPicker = (
-    <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
+    <PersonPicker access={access} role="operator" label="Owner" value={owner}
       description="Owns every created control. You can change owners on each control later."
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
@@ -445,7 +446,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
-            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={pack.name} className="starter-option"
+            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>} className="starter-option"
               description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>
