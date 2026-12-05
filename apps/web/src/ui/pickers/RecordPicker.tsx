@@ -9,7 +9,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "../overlay/widths";
+
+/** Narrower than the narrowest wide drawer: the drawer fills the screen and a row stacks its columns. */
+const NARROW_QUERY = `(width < ${WIDE_DRAWER_MIN_WIDTH_REM}rem)`;
 
 /** One row the record picker offers. */
 export type PickerRecord = {
@@ -108,6 +113,7 @@ export function RecordPicker({
   noMatchText: string;
 }) {
   const [draft, setDraft] = useState(search);
+  const isNarrow = useMediaQuery(NARROW_QUERY);
   useEffect(() => setDraft(search), [search]);
   const noun = label.toLowerCase();
   const atLimit = count >= limit;
@@ -120,27 +126,36 @@ export function RecordPicker({
   const allFit = unselected.length <= roomLeft;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
 
-  const columns: TableColumn<PickerRecord>[] = [
-    {
+  const choose = (record: PickerRecord) => {
+    const checked = isChosen(record.key);
+    return (
+      <CheckboxInput
+        label={record.title}
+        description={[record.kind, record.reference].filter(Boolean).join(" · ")}
+        value={checked}
+        isDisabled={isDisabled || (!checked && atLimit)}
+        disabledMessage={!checked && atLimit ? limitReason(limit) : undefined}
+        onChange={(next) => onToggle(record, next)}
+      />
+    );
+  };
+  // On a narrow screen the result and the date wrap under the title instead of squeezing it.
+  const columns: TableColumn<PickerRecord>[] = isNarrow
+    ? [{
       key: "title",
       header: "Record",
-      renderCell: (record) => {
-        const checked = isChosen(record.key);
-        return (
-          <CheckboxInput
-            label={record.title}
-            description={[record.kind, record.reference].filter(Boolean).join(" · ")}
-            value={checked}
-            isDisabled={isDisabled || (!checked && atLimit)}
-            disabledMessage={!checked && atLimit ? limitReason(limit) : undefined}
-            onChange={(next) => onToggle(record, next)}
-          />
-        );
-      },
-    },
-    { key: "result", header: "Result", renderCell: (record) => record.result },
-    { key: "date", header: "Date", renderCell: (record) => record.date },
-  ];
+      renderCell: (record) => (
+        <VStack gap={1}>
+          {choose(record)}
+          <HStack gap={2} vAlign="center" wrap="wrap">{record.result}{record.date}</HStack>
+        </VStack>
+      ),
+    }]
+    : [
+      { key: "title", header: "Record", renderCell: choose },
+      { key: "result", header: "Result", renderCell: (record) => record.result },
+      { key: "date", header: "Date", renderCell: (record) => record.date },
+    ];
 
   return (
     <VStack gap={3} aria-label={`Choose ${noun}`}>
@@ -204,7 +219,16 @@ export function RecordPicker({
               else onToggleAll(records.filter((record) => isChosen(record.key)), false);
             }}
           />
-          <Table data={[...records]} columns={columns} idKey="key" density="compact" verticalAlign="top" />
+          <Table
+            aria-label={label}
+            data={[...records]}
+            columns={columns}
+            idKey="key"
+            density="compact"
+            dividers="rows"
+            hasHover
+            verticalAlign="middle"
+          />
         </>
       )}
       {atLimit && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
