@@ -112,7 +112,7 @@ function FollowUpCard({
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               Requested <CheckTimestamp value={followUp.requestedAt} /> by
             </Text>
-            {people(followUp.requestedByMemberId)}
+            {people(followUp.requestedBy)}
           </HStack>
         </HStack>
 
@@ -144,9 +144,9 @@ function FollowUpCard({
               <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
                 <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                   Resolved <CheckTimestamp value={followUp.resolvedAt} />
-                  {followUp.resolvedByMemberId && " by"}
+                  {followUp.resolvedBy && " by"}
                 </Text>
-                {followUp.resolvedByMemberId && people(followUp.resolvedByMemberId)}
+                {followUp.resolvedBy && people(followUp.resolvedBy)}
               </HStack>
               {followUp.resolutionNote && (
                 <Text as="p" type="supporting" className="auditor-prose">{followUp.resolutionNote}</Text>

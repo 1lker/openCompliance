@@ -177,6 +177,14 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         crate::members::codes::issue_code(&pool, &workspace, "bob", Role::Operator, None)
             .await
             .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'alice', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut tx = pool.begin().await.unwrap();
     schedules::configure(
         &mut tx,
@@ -396,6 +404,16 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(history[0]["taskId"], task["id"]);
     assert_eq!(history[0]["actorMemberId"], "alice");
     assert_eq!(history[0]["ownerMemberId"], "bob");
+    assert_eq!(
+        history[0]["actor"],
+        json!({"id":"alice","displayName":"Priya Shah","active":true})
+    );
+    assert_eq!(
+        history[0]["owner"],
+        json!({"id":"bob","displayName":"","active":true})
+    );
+    assert_eq!(verified["proof"]["verifiedBy"], "alice");
+    assert_eq!(verified["proof"]["verifiedByPerson"], history[0]["actor"]);
     assert_eq!(history[0]["proofRunId"], "2");
     assert_eq!(history[0]["proofCheckId"], proof);
     assert_eq!(
@@ -466,7 +484,15 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert!(page["tasks"][0]["ownerMemberId"].is_null());
     assert_eq!(page["tasks"][0]["proof"], verified["proof"]);
     assert_eq!(page["tasks"][0]["failureCheckId"], failure);
-    assert_eq!(page["tasks"][0]["history"], verified["history"]);
+    let mut after_departure = verified["history"].clone();
+    for entry in after_departure.as_array_mut().unwrap() {
+        for field in ["actor", "owner"] {
+            if entry[field]["id"] == "bob" {
+                entry[field]["active"] = json!(false);
+            }
+        }
+    }
+    assert_eq!(page["tasks"][0]["history"], after_departure);
 
     let task_id: i64 = task["id"].as_str().unwrap().parse().unwrap();
     for (additional, truncated, oldest_actor) in [(27_i32, false, "alice"), (1, true, "bob")] {
@@ -501,6 +527,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
 }
 
 mod exception_retest;
+mod people;
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]

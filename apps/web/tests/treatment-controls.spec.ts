@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import type { Risk } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
 type LinkInput = components["schemas"]["LinkTreatmentControl"];
@@ -35,6 +36,7 @@ const historical: Control = {
 const oldLink: Link = {
   id: "33", riskRevision: 1, controlId: current.id, controlRevision: historical.revision,
   controlTitle: historical.title, linkedAt: timestamp, linkedByMemberId: "original-operator",
+  linkedBy: person("original-operator", "Dana Okafor"),
 };
 
 async function sessions(page: Page, access: () => WorkspaceAccess = () => operator) {
@@ -126,7 +128,8 @@ test("previews matching titles, pins an exact older revision and accepts the can
   const row = linked.getByRole("listitem").filter({ hasText: "Risk revision 2" });
   await expect(row).toContainText(historical.title);
   await expect(row).toContainText("Control revision 1");
-  await expect(row).toContainText("Linked by Unknown member");
+  await expect(row).toContainText("Linked by Dana Okafor");
+  await expect(row).not.toContainText("Unknown member");
   await expect(row).not.toContainText("original-operator");
   await expect(row.locator(`time[datetime="${timestamp}"]`)).toBeVisible();
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
@@ -157,6 +160,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
     if (input.expectedRiskRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     return route.fulfill({ status: 201, json: { access: operator, link: {
       ...oldLink, id: "37", riskRevision: 3, controlRevision: current.revision, controlTitle: current.title, linkedByMemberId: operator.memberId,
+      linkedBy: person(operator.memberId, "Priya Shah"),
     } } });
   });
 
@@ -198,6 +202,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
     }
     return route.fulfill({ status: 201, json: { access: operator, link: {
       ...oldLink, id: "37", riskRevision: 2, controlRevision: 3, controlTitle: "Wrong treatment control", linkedByMemberId: operator.memberId,
+      linkedBy: person(operator.memberId, "Priya Shah"),
     } } });
   });
   const section = await openTreatmentControls(page);
