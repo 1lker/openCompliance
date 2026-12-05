@@ -743,6 +743,27 @@ mod tests {
     }
 
     #[test]
+    fn a_link_with_whitespace_or_control_characters_inside_stops_startup() {
+        for value in [
+            "https://example.com/a b",
+            "https://example.com/a\tb",
+            "https://example.com/a\nb",
+            "https://example.com/a\u{a0}b",
+            "https://example.com/\u{0}",
+        ] {
+            assert_link_refused(value);
+        }
+    }
+
+    #[test]
+    fn a_link_over_the_text_limit_stops_startup() {
+        let prefix = "https://example.com/";
+        let at_limit = format!("{prefix}{}", "a".repeat(TEXT_MAX - prefix.len()));
+        assert!(with_link("trustPageUrl", &at_limit).is_ok());
+        assert_link_refused(&format!("{at_limit}a"));
+    }
+
+    #[test]
     fn a_link_must_be_https() {
         for value in [
             "http://example.com",
@@ -886,6 +907,40 @@ mod tests {
                 used.contains(&((*id).to_owned(), (*linked).to_owned())),
                 "{id}: reviewed site {linked} is no longer linked; remove it from the list"
             );
+        }
+    }
+
+    /// A Microsoft product is in scope of a standard only where the standard's regulatory
+    /// offering page lists it, so each certification cites the offering page of its own
+    /// standard, never the Azure-only page, a hub or the offering index.
+    #[test]
+    fn microsoft_product_certifications_cite_the_offering_page_of_their_own_standard() {
+        let catalog = parse(SHIPPED).unwrap();
+        for id in [
+            "microsoft-defender-for-endpoint",
+            "microsoft-entra-id",
+            "microsoft-intune",
+        ] {
+            for cert in &shipped_vendor(&catalog, id).certifications {
+                let url = Url::parse(&cert.source_url).unwrap();
+                let page = url
+                    .path()
+                    .strip_prefix("/en-us/compliance/regulatory/offering-")
+                    .unwrap_or_else(|| panic!("{id}: {} cites {}", cert.kind, cert.source_url));
+                let standard: String = cert
+                    .kind
+                    .to_lowercase()
+                    .chars()
+                    .filter(char::is_ascii_alphanumeric)
+                    .collect::<String>()
+                    .replace("iec", "");
+                let wanted: String = page.chars().filter(char::is_ascii_alphanumeric).collect();
+                assert!(
+                    standard.starts_with(&wanted),
+                    "{id}: {} cites the offering page for {page}",
+                    cert.kind
+                );
+            }
         }
     }
 
