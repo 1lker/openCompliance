@@ -3,9 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { useActionToast } from "../ui/feedback";
-import { googleCloudKeys } from "./queries";
+import { googleCloudConnectionQuery, googleCloudKeys } from "./queries";
 import {
-  readConnection,
   runNow,
   saveSchedule,
   verifyConnection,
@@ -29,10 +28,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
   const key = useMemo(() => googleCloudKeys.connection(access), [access]);
   const [verification, setVerification] = useState<GoogleCloudVerification | null>(null);
   const [scheduleError, setScheduleError] = useState("");
-  const connection = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => readConnection(access, signal),
-  });
+  const connection = useQuery(googleCloudConnectionQuery(access));
 
   useEffect(() => {
     if (connection.error instanceof ControlScopeError) onAccessChange();

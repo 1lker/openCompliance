@@ -13,6 +13,9 @@ type ProviderDisplay = {
   setup: { href: string; label: string; guideAnchor: string | null };
 };
 
+/** What the Connectors page says of a connector the server does not set up for this workspace. */
+export const NOT_ENABLED = "Not enabled on this server";
+
 /**
  * Everything a screen shows about a provider. Typed over the contract's provider list, so a provider
  * added to the API without an entry here fails the type check in this one place.

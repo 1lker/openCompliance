@@ -12,6 +12,17 @@ export type Validation = { connector: Connector; resources: ResourceCheck[] };
 
 export const INVENTORY_PATH = "/api/connectors/inventory";
 
+/**
+ * The connectors the inventory reports on. It lists each one the server sets up for the workspace, so
+ * one of these it does not list is not enabled here. Every other connector is read from its own screen's data.
+ */
+export const INVENTORY_PROVIDERS = ["github", "google_workspace", "azure", "aws"] as const satisfies readonly ConnectorProvider[];
+export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
+
+export function isInventoryProvider(provider: ConnectorProvider): provider is InventoryProvider {
+  return (INVENTORY_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
+}
+
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 
@@ -21,8 +32,7 @@ function isTime(value: unknown): value is string | null {
 
 function isConnector(value: unknown): value is Connector {
   return isRecord(value)
-    && (value.provider === "github" || value.provider === "google_workspace" || value.provider === "azure"
-      || value.provider === "aws")
+    && typeof value.provider === "string" && isInventoryProvider(value.provider as ConnectorProvider)
     && (value.collection === "connected" || value.collection === "disconnected")
     && healthStates.includes(value.health as ConnectorHealth)
     && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")

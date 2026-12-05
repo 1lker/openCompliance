@@ -12,7 +12,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import EmailDomainsCard from "../email-domains/EmailDomainsCard";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
@@ -21,6 +20,7 @@ import { providerDisplay } from "./providerDisplay";
 import {
   type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
+import { useConnectorRows } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
 import { useActionToast } from "../ui/feedback";
 
@@ -68,6 +68,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useConnectorInventory(access, onAccessChange);
+  const rows = useConnectorRows(access, vm.connectors);
   const toast = useActionToast();
   const isNarrow = useMediaQuery(NARROW_QUERY);
   const [task, setTask] = useState<Task>();
@@ -130,16 +131,6 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
     return <Banner status="error" role="alert" title="Connectors could not be loaded."
       endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
-  if (vm.connectors.length === 0) {
-    return (
-      <VStack gap={4}>
-        <EmptyState title="No connectors are enabled" headingLevel={2}
-          description="Connectors are enabled by the deployment settings. The setup check lists what each one still needs."
-          actions={<Button label="Open setup check" variant="secondary" href={views["setup-check"].href} />} />
-        <EmailDomainsCard access={access} />
-      </VStack>
-    );
-  }
 
   return (
     <VStack gap={4}>
@@ -148,11 +139,10 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
           endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
-      <Text type="supporting">{vm.connectors.length === 1 ? "1 connector" : `${vm.connectors.length} connectors`}</Text>
-      <ConnectorTable connectors={vm.connectors} isNarrow={isNarrow} onAction={act} />
+      <Text type="supporting">{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
+      <ConnectorTable rows={rows} isNarrow={isNarrow} onAction={act} />
       <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
       {result && <ValidationResult result={result} />}
-      <EmailDomainsCard access={access} />
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
           onClose={() => setTask(undefined)}

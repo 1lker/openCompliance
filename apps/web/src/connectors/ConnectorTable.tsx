@@ -1,4 +1,5 @@
 import { Code } from "@astryxdesign/core/Code";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,10 +10,11 @@ import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { Mark } from "../ui/marks/Mark";
-import { providerDisplay } from "./providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
   type Connector, type ConnectorHealth, type SecretProblem,
 } from "./transport";
+import type { ConnectorRow } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
@@ -114,24 +116,53 @@ function AwsSelection({ connector }: { connector: Connector }) {
   );
 }
 
-function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
+function Selection({ connector }: { connector: Connector }) {
+  return connector.provider === "github" ? <GitHubRepositories connector={connector} />
+    : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
+    : connector.provider === "aws" ? <AwsSelection connector={connector} />
+      : <GoogleSelection connector={connector} />;
+}
+
+/** The connector's name opens its own page, where it is set up, scoped and run. */
+function ConnectorIdentity({ row, isNarrow }: { row: ConnectorRow; isNarrow: boolean }) {
+  const display = providerDisplay[row.provider];
   return (
     <VStack gap={0.5}>
-      <Mark kind="connector" id={connector.provider}><Text weight="semibold">{providerDisplay[connector.provider].label}</Text></Mark>
-      <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
-      {connector.provider === "github" ? <GitHubRepositories connector={connector} />
-        : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
-        : connector.provider === "aws" ? <AwsSelection connector={connector} />
-          : <GoogleSelection connector={connector} />}
+      <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
+      <Text type="supporting">{display.resources}</Text>
+      {row.kind === "inventory" && <Selection connector={row.connector} />}
+      {row.kind === "own" && row.connection?.summary && <Text>{row.connection.summary}</Text>}
       {isNarrow && (
         <VStack gap={1}>
-          <HealthCell connector={connector} />
-          <RunTimes connector={connector} />
-          <SecretCell connector={connector} />
+          <StateCell row={row} />
+          <RunsCell row={row} />
+          {row.kind === "inventory" && <SecretCell connector={row.connector} />}
         </VStack>
       )}
     </VStack>
   );
+}
+
+/** Connected, not connected, or not enabled on this server; the inventory adds what it knows of the health. */
+function StateCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "inventory") return <HealthCell connector={row.connector} />;
+  if (row.kind === "not_enabled") {
+    return (
+      <VStack gap={0.5}>
+        <ConnectorHealthText state="not_configured" />
+        <Text type="supporting">{NOT_ENABLED}</Text>
+      </VStack>
+    );
+  }
+  return row.connection ? <ConnectorHealthText state={row.connection.health} /> : null;
+}
+
+function RunsCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "inventory") return <RunTimes connector={row.connector} />;
+  if (row.kind === "own" && row.connection) {
+    return <RunTime label="Last run" value={row.connection.lastRunAt} empty="none yet" />;
+  }
+  return null;
 }
 
 function HealthCell({ connector }: { connector: Connector }) {
@@ -191,45 +222,46 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
-export default function ConnectorTable({ connectors, isNarrow, onAction }: {
-  connectors: Connector[];
+/** Every connector the release ships: its name opens its own page, and an enabled one carries its actions here. */
+export default function ConnectorTable({ rows, isNarrow, onAction }: {
+  rows: ConnectorRow[];
   isNarrow: boolean;
   onAction: (connector: Connector, action: ConnectorAction) => void;
 }) {
-  const identity: TableColumn<Connector> = {
+  const identity: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
     width: proportional(1, { minWidth: isNarrow ? 0 : 200 }),
-    renderCell: (connector) => <ConnectorIdentity connector={connector} isNarrow={isNarrow} />,
+    renderCell: (row) => <ConnectorIdentity row={row} isNarrow={isNarrow} />,
   };
-  const actions: TableColumn<Connector> = {
+  const actions: TableColumn<ConnectorRow> = {
     key: "actions",
     header: "Actions",
     width: pixel(72),
-    renderCell: (connector) => (
+    renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
-        label={`Actions for ${providerDisplay[connector.provider].label}`}
+        label={`Actions for ${providerDisplay[row.provider].label}`}
         size="lg"
         alignment="end"
-        items={actionsFor(connector, (action) => onAction(connector, action))}
+        items={actionsFor(row.connector, (action) => onAction(row.connector, action))}
       />
     ),
   };
-  const columns: TableColumn<Connector>[] = isNarrow ? [identity, actions] : [
+  const columns: TableColumn<ConnectorRow>[] = isNarrow ? [identity, actions] : [
     identity,
-    { key: "health", header: "Health", width: pixel(200), renderCell: (connector) => <HealthCell connector={connector} /> },
-    { key: "runs", header: "Runs", width: pixel(280), renderCell: (connector) => <RunTimes connector={connector} /> },
+    { key: "health", header: "Health", width: pixel(200), renderCell: (row) => <StateCell row={row} /> },
+    { key: "runs", header: "Runs", width: pixel(280), renderCell: (row) => <RunsCell row={row} /> },
     {
       key: "secret",
       header: "Secret reference",
       width: proportional(1, { minWidth: 200 }),
-      renderCell: (connector) => <SecretCell connector={connector} />,
+      renderCell: (row) => row.kind === "inventory" && <SecretCell connector={row.connector} />,
     },
     actions,
   ];
   return (
     <VStack isScrollable maxWidth="100%">
-      <Table aria-label="Connectors" data={connectors} idKey="provider" density="compact" verticalAlign="top"
+      <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"
         columns={columns} />
     </VStack>
   );

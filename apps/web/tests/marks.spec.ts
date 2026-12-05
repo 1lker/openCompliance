@@ -161,7 +161,8 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
 test("a connector with a name-only decision shows its name alone, with no tile or image", async ({ page }) => {
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
   await open(page, "light", "/?view=connectors");
-  const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
+  const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]")
+    .filter({ has: page.getByRole("link", { name: "GitHub", exact: true }) });
   await expect(mark).toHaveAttribute("data-mark", "name-only");
   await expect(mark.getByText("GitHub", { exact: true })).toBeVisible();
   await expect(mark.locator(".oc-mark-tile, img")).toHaveCount(0);
