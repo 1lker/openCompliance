@@ -79,8 +79,9 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => { setScopes(scopeKeys.filter((scope) => next.includes(scope))); setProblem(null); }}>
         {scopeKeys.map((scope) => (
+          // A node, not a string: the list item cuts a string description to one line.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label}
-            description={apiTokenScopes[scope].description} />
+            description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
       <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
