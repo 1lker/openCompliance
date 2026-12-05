@@ -370,8 +370,8 @@ use checks::{
 };
 use evidence_store::EvidenceStore;
 use route_guard::{
-    ADMINISTER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits, ApiRoutes, MANAGE_PROGRAM,
-    OWN_CONTROLS,
+    ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
 };
 pub use route_guard_app::app;
@@ -510,6 +510,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::list,
         remediation_tasks::assign,
         remediation_tasks::fix,
+        remediation_tasks::read,
+        remediation_tasks::upload,
         remediation_tasks::due_dates,
         remediation_tasks::close,
         check_review::read,
@@ -1395,7 +1397,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/coverage",
-            route_guard::get(Members(ADMINISTER), github_routes::coverage::read),
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                github_routes::coverage::read,
+            ),
         )
         .route(
             "/connectors/github/verify",
@@ -1446,9 +1451,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/schedule",
-            route_guard::get(Members(ADMINISTER), github_schedule::history)
-                .post(Members(ADMINISTER), github_schedule::configure)
-                .layer(DefaultBodyLimit::max(1024)),
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                github_schedule::history,
+            )
+            .post(Members(ADMINISTER), github_schedule::configure)
+            .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/remediations/github",
@@ -1470,6 +1478,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/remediations/due-dates",
             route_guard::get(Members(MANAGE_PROGRAM), remediation_tasks::due_dates),
+        )
+        .route(
+            "/remediations/{id}",
+            route_guard::get(Members(ASSIGNED_WORK), remediation_tasks::read),
+        )
+        .route(
+            "/remediations/{id}/documents",
+            route_guard::post(Members(ASSIGNED_WORK), remediation_tasks::upload),
         )
         .route(
             "/remediations/{id}/fix",
@@ -2371,14 +2387,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/test-catalog",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
                 test_catalog_routes::list,
             ),
         )
         .route(
             "/test-catalog/{ruleId}",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
                 test_catalog_routes::read,
             ),
         )

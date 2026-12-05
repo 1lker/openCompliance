@@ -5730,7 +5730,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
     "/api/connectors/github/repositories": {
@@ -6065,7 +6065,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       },
       "post": {
         "tags": [
@@ -20381,7 +20381,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}": {
@@ -20472,7 +20472,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "contribution:own_controls | reviewer"
       }
     },
     "/api/vendors": {

@@ -9,6 +9,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use sqlx::{PgPool, migrate::Migrator, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -17,6 +18,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::{PRESETS, Preset, UNCHANGED_INTERNAL_MEMBER},
+    evidence_store::EvidenceStore,
     route_guard::{Declared, with_parameters},
 };
 
@@ -660,34 +662,80 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The answer a pinned row expects: the route guard's refusal, or any answer past it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pinned {
+    Refused,
+    Admitted,
+}
+
+const DUE_DATES: &str = "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent";
+const TEST_CATALOG: &str = "/api/test-catalog";
+const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
+const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
+
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
-/// when a declaration admits a preset it should not.
-const PINNED_ANSWERS: [(Preset, &str, &str, StatusCode); 4] = [
+/// when a declaration admits a preset it should not, or refuses one it should admit.
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 15] = [
+    (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        DUE_DATES,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "GET", DUE_DATES, Pinned::Refused),
+    (Preset::Contributor, "GET", DUE_DATES, Pinned::Refused),
+    // Control owners read the test catalogue that names the tests of their controls.
+    (Preset::Administrator, "GET", TEST_CATALOG, Pinned::Refused),
+    (Preset::ControlOwner, "GET", TEST_CATALOG, Pinned::Admitted),
+    (Preset::Contributor, "GET", TEST_CATALOG, Pinned::Refused),
+    // Program management reads the GitHub schedule and coverage it follows up; changing the
+    // schedule stays with workspace administration.
     (
         Preset::Administrator,
         "GET",
-        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
-        StatusCode::FORBIDDEN,
+        GITHUB_SCHEDULE,
+        Pinned::Admitted,
     ),
     (
         Preset::ComplianceManager,
         "GET",
-        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
-        StatusCode::NOT_FOUND,
+        GITHUB_SCHEDULE,
+        Pinned::Admitted,
     ),
     (
         Preset::ControlOwner,
         "GET",
-        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
-        StatusCode::FORBIDDEN,
+        GITHUB_SCHEDULE,
+        Pinned::Refused,
     ),
     (
-        Preset::Contributor,
-        "GET",
-        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
-        StatusCode::FORBIDDEN,
+        Preset::ComplianceManager,
+        "POST",
+        GITHUB_SCHEDULE,
+        Pinned::Refused,
     ),
+    (
+        Preset::Administrator,
+        "GET",
+        GITHUB_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        GITHUB_COVERAGE,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        GITHUB_COVERAGE,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", GITHUB_COVERAGE, Pinned::Refused),
 ];
 
 #[tokio::test]
@@ -706,17 +754,26 @@ async fn each_preset_gets_the_pinned_answer_on_each_pinned_route() {
             );
         }
         let method = Method::from_bytes(method.as_bytes()).unwrap();
-        let answer = call(&app, method.clone(), uri, &cookies[&preset], None).await;
-        let refused_alike = expected != StatusCode::FORBIDDEN || answer == wrong_role();
-        if answer.0 != expected || !refused_alike {
-            failures.push(format!("{preset:?} {method} {uri}: {answer:?}"));
+        let body = (method == Method::POST)
+            .then(|| json!({"workspaceId":workspace,"memberId":name,"enabled":true}));
+        let answer = call(&app, method.clone(), uri, &cookies[&preset], body).await;
+        let pinned = match expected {
+            Pinned::Refused => answer == wrong_role(),
+            Pinned::Admitted => {
+                ![StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN].contains(&answer.0)
+            }
+        };
+        if !pinned {
+            failures.push(format!(
+                "{preset:?} {method} {uri}: expected {expected:?}, got {answer:?}"
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// An evidence document version recorded straight in the store, for a fix to name.
-async fn stored_document(pool: &PgPool, workspace: &str, request: &str) -> i64 {
+/// An evidence document version `uploader` recorded straight in the store, for a fix to name.
+async fn stored_document(pool: &PgPool, workspace: &str, request: &str, uploader: &str) -> i64 {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO evidence_documents
              (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
@@ -731,12 +788,13 @@ async fn stored_document(pool: &PgPool, workspace: &str, request: &str) -> i64 {
         "INSERT INTO evidence_document_versions
              (workspace_id, document_id, version, content_digest, size_bytes, content_type,
               file_name, uploaded_by_member_id, request_id)
-         VALUES ($1, $2, 1, $3, 12, 'application/pdf', 'access-review.pdf', 'priya', $4)",
+         VALUES ($1, $2, 1, $3, 12, 'application/pdf', 'access-review.pdf', $5, $4)",
     )
     .bind(workspace)
     .bind(id)
     .bind("c".repeat(64))
     .bind(request)
+    .bind(uploader)
     .execute(pool)
     .await
     .unwrap();
@@ -789,20 +847,28 @@ async fn a_contributor_fixes_their_own_task_and_answers_their_own_request_only()
     .await;
     let own = remediation_task(&pool, &workspace, "cara").await;
     let others = remediation_task(&pool, &workspace, "dan").await;
-    let document = stored_document(&pool, &workspace, "fix-document").await;
-    let fix = |task: &str| {
+    let registered = stored_document(&pool, &workspace, "registered", "priya").await;
+    let document = stored_document(&pool, &workspace, "fix-document", "cara").await;
+    let fix_with = |task: &str, document: i64| {
         (
             format!("/api/remediations/{task}/fix"),
             json!({"workspaceId":workspace,"memberId":"cara","documentId":document.to_string(),
                 "documentVersion":1}),
         )
     };
+    let fix = |task: &str| fix_with(task, document);
 
     // Another member's task is refused before it is read; their own closes with the document.
     let (path, body) = fix(&others);
     assert_eq!(
         call(&app, Method::POST, &path, &cara, Some(body)).await,
         wrong_role()
+    );
+    // A document of the register they cannot read is not theirs to name.
+    let (path, body) = fix_with(&own, registered);
+    assert_eq!(
+        call(&app, Method::POST, &path, &cara, Some(body)).await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
     );
     let (path, body) = fix(&own);
     let (status, fixed) = call(&app, Method::POST, &path, &cara, Some(body)).await;
@@ -850,6 +916,170 @@ async fn a_contributor_fixes_their_own_task_and_answers_their_own_request_only()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{submitted}");
+}
+
+/// A failed check with one observation, and the task of the exception an auditor noted on it,
+/// owned by `owner`; returns the task's ID.
+async fn check_task(pool: &PgPool, workspace: &str, owner: &str) -> String {
+    let check = format!("branch-protection-{owner}");
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Main branch protection','Main takes changes only through a reviewed pull request.',
+                 'northwind/payments','2026-12-01T09:00:00Z','failed','github.branch_protection@1')",
+    )
+    .bind(workspace)
+    .bind(&check)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO observations (workspace_id,id,check_id,label,detail,recorded_at,source)
+         VALUES ($1,$2,$3,'Branch rule','Main accepts direct pushes.','2026-12-01T08:59:00Z','GitHub')",
+    )
+    .bind(workspace)
+    .bind(format!("{check}-rule"))
+    .bind(&check)
+    .execute(pool)
+    .await
+    .unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on)
+         VALUES ($1, 'review_disposition', $2, $3, 'priya', 'priya', 'high', '2030-01-02',
+                 '2030-01-02')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(&check)
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+async fn upload_file(app: &Router, path: &str, cookie: &str, bytes: &[u8]) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, cookie)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .body(Body::from(bytes.to_vec()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the_fix() {
+    let pool = pool().await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(
+        root.path(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .unwrap();
+    let mut state = state(pool.clone());
+    state.evidence_store = Some(EvidenceStore::open(root.path().to_path_buf()).unwrap());
+    let app = crate::app(state, Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let mut cookies = std::collections::HashMap::new();
+    for (member, preset) in [
+        ("cara", Preset::Contributor),
+        ("dan", Preset::Contributor),
+        ("ada", Preset::Administrator),
+    ] {
+        let cookie = sign_in_as(&pool, &app, &workspace, member, Role::Operator, &[preset]).await;
+        cookies.insert(member, cookie);
+    }
+    let cara = &cookies["cara"];
+    let own = check_task(&pool, &workspace, "cara").await;
+    let others = check_task(&pool, &workspace, "dan").await;
+
+    // The task carries the check it names: its result, what it requires and what it observed.
+    let (status, task) = call(
+        &app,
+        Method::GET,
+        &format!("/api/remediations/{own}"),
+        cara,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    assert_eq!(
+        task["checkDetail"],
+        json!({"result":"failed",
+            "description":"Main takes changes only through a reviewed pull request.",
+            "observations":[{"label":"Branch rule","detail":"Main accepts direct pushes.",
+                "recordedAt":"2026-12-01T08:59:00Z"}]}),
+        "{task}"
+    );
+    // Another member's task, or a member who contributes nothing, is refused before it is read.
+    for (cookie, task) in [(cara, &others), (&cookies["ada"], &own)] {
+        assert_eq!(
+            call(
+                &app,
+                Method::GET,
+                &format!("/api/remediations/{task}"),
+                cookie,
+                None
+            )
+            .await,
+            wrong_role(),
+            "{task}"
+        );
+    }
+
+    // The fix document is uploaded to the task and named in the fix.
+    let bytes = b"%PDF-1.7 synthetic branch protection settings export";
+    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let upload = |task: &str, request: &str| {
+        format!(
+            "/api/remediations/{task}/documents?workspaceId={workspace}&memberId=cara\
+             &requestId={request}&title=Branch%20protection%20settings&classification=internal\
+             &fileName=branch-protection.pdf&sha256={sha256}"
+        )
+    };
+    assert_eq!(
+        upload_file(&app, &upload(&others, "steal"), cara, bytes).await,
+        wrong_role()
+    );
+    let (status, stored) = upload_file(&app, &upload(&own, "settings"), cara, bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{stored}");
+    let (status, fixed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/remediations/{own}/fix"),
+        cara,
+        Some(json!({"workspaceId":workspace,"memberId":"cara",
+            "documentId":stored["document"]["id"],"documentVersion":stored["version"]["version"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(
+        fixed["fixDocument"]["title"], "Branch protection settings",
+        "{fixed}"
+    );
+    // A task whose fix is recorded takes no further document.
+    assert_eq!(
+        upload_file(&app, &upload(&own, "again"), cara, bytes).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"remediation_conflict"})
+        )
+    );
 }
 
 #[tokio::test]
@@ -991,6 +1221,39 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     let (status, asked) = call(&app, Method::POST, &requests, &manager, ask("cara")).await;
     assert_eq!(status, StatusCode::CREATED, "{asked}");
     assert_eq!(asked["request"]["assigneeActive"], true, "{asked}");
+
+    // A control's evidence schedule names only a member who could answer what it asks.
+    let scheduled = |assignee: &str| {
+        let mut body = definition(
+            &workspace,
+            "priya",
+            &format!("scheduled-{assignee}"),
+            "priya",
+        );
+        body["evidenceCadence"] = json!("periodic_manual");
+        body["evidenceInterval"] = json!("quarterly");
+        body["evidenceGraceDays"] = json!(10);
+        body["evidenceAssigneeMemberId"] = json!(assignee);
+        Some(body)
+    };
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/api/controls",
+        &manager,
+        scheduled("ada"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/controls",
+        &manager,
+        scheduled("cara"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
 
     // A remediation task whose owner could not fix it reads as unowned.
     remediation_task(&pool, &workspace, "ada").await;

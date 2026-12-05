@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -16,9 +15,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
-import { Identifier } from "../ui/Identifier";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { reachesSection } from "../workspace-session/capabilities";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
@@ -310,13 +307,9 @@ export default function ControlDefinitionForm({
         width="100%"
         isDisabled={locked}
       />
-      {cadence === "continuous_automated" && (reachesSection(access, "testCatalog")
-        ? <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
-        : rule !== null && (
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Automated test"><Identifier value={rule} label="rule version" /></MetadataListItem>
-          </MetadataList>
-        ))}
+      {cadence === "continuous_automated" && (
+        <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
+      )}
       {cadence === "periodic_manual" && (
         <>
           <Selector

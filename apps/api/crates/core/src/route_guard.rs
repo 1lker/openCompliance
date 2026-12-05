@@ -44,6 +44,8 @@ pub enum Internal {
     Anyone,
     /// An internal member whose presets grant the capability at least this far.
     Holding(Capability, Reach),
+    /// An internal member whose presets grant any of these capabilities at least this far.
+    HoldingAny(&'static [(Capability, Reach)]),
 }
 
 /// Who a route admits: internal members by capability, external members by role.
@@ -87,6 +89,9 @@ impl Admits {
             Internal::Holding(capability, reach) => {
                 member.reach(capability).is_some_and(|held| held >= reach)
             }
+            Internal::HoldingAny(grants) => grants.iter().any(|(capability, reach)| {
+                member.reach(*capability).is_some_and(|held| held >= *reach)
+            }),
         }
     }
 
@@ -102,12 +107,21 @@ impl Admits {
         match self.internal {
             Internal::Nobody => {}
             Internal::Anyone => alternatives.push(format!("{alias}.role='operator'")),
-            Internal::Holding(capability, reach) => {
+            Internal::Holding(..) | Internal::HoldingAny(_) => {
                 let presets: Vec<String> = PRESETS
                     .into_iter()
                     .filter(|preset| {
-                        capabilities::reach(&[*preset], capability)
-                            .is_some_and(|held| held >= reach)
+                        let held = |capability, reach| {
+                            capabilities::reach(&[*preset], capability)
+                                .is_some_and(|held| held >= reach)
+                        };
+                        match self.internal {
+                            Internal::Holding(capability, reach) => held(capability, reach),
+                            Internal::HoldingAny(grants) => grants
+                                .iter()
+                                .any(|(capability, reach)| held(*capability, *reach)),
+                            Internal::Nobody | Internal::Anyone => false,
+                        }
                     })
                     .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
                     .collect();
@@ -148,6 +162,15 @@ pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspa
 pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);
 /// Contribution to the work assigned to the member.
 pub const ASSIGNED_WORK: Admits = Admits::holding(Capability::Contribution, Reach::AssignedWork);
+/// Reads that workspace administration and program management both need: the GitHub schedule and
+/// coverage, which administration changes and program management follows up.
+pub const ADMINISTER_OR_MANAGE_PROGRAM: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::ProgramManagement, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// Every member, each reading only their own.
 pub const ANY_MEMBER: Admits = Admits {
     internal: Internal::Anyone,
@@ -186,11 +209,14 @@ impl Requirement {
         let internal = match admits.internal {
             Internal::Nobody => None,
             Internal::Anyone => Some("any_internal_member".to_owned()),
-            Internal::Holding(capability, reach) => Some(format!(
-                "{}:{}",
-                snake(&format!("{capability:?}")),
-                snake(&format!("{reach:?}"))
-            )),
+            Internal::Holding(capability, reach) => Some(grant_label(capability, reach)),
+            Internal::HoldingAny(grants) => Some(
+                grants
+                    .iter()
+                    .map(|(capability, reach)| grant_label(*capability, *reach))
+                    .collect::<Vec<_>>()
+                    .join(" | "),
+            ),
         };
         internal
             .into_iter()
@@ -203,6 +229,14 @@ impl Requirement {
             .collect::<Vec<_>>()
             .join(" | ")
     }
+}
+
+fn grant_label(capability: Capability, reach: Reach) -> String {
+    format!(
+        "{}:{}",
+        snake(&format!("{capability:?}")),
+        snake(&format!("{reach:?}"))
+    )
 }
 
 fn snake(name: &str) -> String {

@@ -13,7 +13,6 @@ import { testHref, versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { reachesSection } from "../workspace-session/capabilities";
 
 const NOT_AVAILABLE = "Not available";
 
@@ -24,31 +23,9 @@ function entryOf(entries: TestCatalogEntry[], rule: string) {
 
 /**
  * The automated test that checks a control: the rule and its version, the source that runs it and
- * whether that source is connected. A control with no connected source has no result to show. A
- * member who may not read the test catalogue sees the rule alone.
+ * whether that source is connected. A control with no connected source has no result to show.
  */
 export default function ControlAutomatedRule({ access, rule, onAccessError }: {
-  access: WorkspaceAccess;
-  rule: string;
-  onAccessError: (failure: unknown) => boolean;
-}) {
-  return reachesSection(access, "testCatalog")
-    ? <CatalogedRule access={access} rule={rule} onAccessError={onAccessError} />
-    : <RuleFacts rule={rule} />;
-}
-
-function RuleFacts({ rule }: { rule: string }) {
-  return (
-    <VStack as="section" aria-labelledby="control-automated-rule-heading" gap={2}>
-      <Heading level={3} id="control-automated-rule-heading">Automated test</Heading>
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Test"><Identifier value={rule} label="rule version" /></MetadataListItem>
-      </MetadataList>
-    </VStack>
-  );
-}
-
-function CatalogedRule({ access, rule, onAccessError }: {
   access: WorkspaceAccess;
   rule: string;
   onAccessError: (failure: unknown) => boolean;

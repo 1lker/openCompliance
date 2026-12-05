@@ -27,7 +27,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
-  tests: { route: "GET /api/test-catalog", requires: "program_management:workspace | reviewer" },
+  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
@@ -69,15 +69,24 @@ export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
-  githubSchedule: { route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace" },
-  githubCoverage: { route: "GET /api/connectors/github/coverage", requires: "workspace_administration:workspace" },
+  githubSchedule: {
+    route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
+  },
+  githubCoverage: {
+    route: "GET /api/connectors/github/coverage", requires: "workspace_administration:workspace | program_management:workspace",
+  },
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
   },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
   checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
-  testCatalog: { route: "GET /api/test-catalog", requires: "program_management:workspace | reviewer" },
+  controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
+  proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
+  linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
+  respondToFollowUp: {
+    route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
+  },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;
