@@ -32,6 +32,9 @@ export type ConnectorMark = Provenance & {
 
 export type MarkKind = "framework" | "connector";
 
+/** The framework or connector a heading, a title or a panel is about, by the id its manifest decision is under. */
+export type MarkRef = { kind: MarkKind; id: string };
+
 /**
  * One file in `./assets`. `theme` is the appearance it is drawn in: an owner that offers a black and a white
  * version gets one entry for each, and `any` is a file that reads on both.

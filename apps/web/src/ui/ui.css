@@ -216,14 +216,25 @@
 
 /*
  * The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word
- * would not fit beside it. A table cell lets its text break anywhere, which would let a name shrink to one letter
- * a line beside the mark, so the name takes the normal word breaking back.
+ * would not fit beside it. A flex item's automatic minimum size is its longest word, and the maximum size clamps
+ * that to the line, so a word wider than the whole line breaks inside the line instead of past it. A table cell lets
+ * its text break anywhere, which would let a name shrink to one letter a line beside the mark, so the name takes the
+ * normal word breaking back.
+ *
+ * A title is the exception: the boxes around it take their minimum size from its longest word, and a percentage
+ * maximum does not reach them, so a word wider than the page would still push the page sideways. A title's name
+ * may break anywhere, which only ever happens to a word wider than the room beside the mark.
  */
 .oc-mark-name {
   flex: 1 1 0;
-  min-inline-size: min-content;
+  max-inline-size: 100%;
   overflow-wrap: break-word;
   word-break: normal;
+}
+
+.oc-mark[data-size="lg"] .oc-mark-name,
+.oc-mark[data-size="lg"] .oc-mark-name * {
+  overflow-wrap: anywhere;
 }
 
 .oc-mark-tile,

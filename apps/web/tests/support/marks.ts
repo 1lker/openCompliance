@@ -63,14 +63,20 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   if (form === "file") await expect(symbol).toHaveAttribute("alt", "");
   else await expect(symbol).toHaveAttribute("aria-hidden", "true");
 
-  const symbolBox = await symbol.boundingBox();
-  const nameBox = await name.boundingBox();
-  const lineBox = await mark.locator(".oc-mark-name").first().boundingBox();
-  expect(symbolBox && nameBox && lineBox).toBeTruthy();
+  // Both boxes are read in one step, so a drawer still sliding in cannot put them out of line.
+  const { symbolBox, nameBox, lineBox } = await name.evaluate((element) => {
+    const root = element.closest("[data-mark]")!;
+    const drawn = [...root.querySelectorAll<HTMLElement>(".oc-mark-tile, img")].find((item) => getComputedStyle(item).display !== "none")!;
+    return {
+      symbolBox: drawn.getBoundingClientRect().toJSON() as DOMRect,
+      nameBox: element.getBoundingClientRect().toJSON() as DOMRect,
+      lineBox: root.querySelector(".oc-mark-name")!.getBoundingClientRect().toJSON() as DOMRect,
+    };
+  });
   // The mark comes first: beside the name, or above it when one word would not fit beside it.
-  expect(symbolBox!.x + symbolBox!.width <= nameBox!.x + 0.5 || symbolBox!.y + symbolBox!.height <= nameBox!.y + 0.5).toBe(true);
-  expect(symbolBox!.height).toBeCloseTo(await tokenHeight(page, stepTokens[step]), 0);
-  expect(symbolBox!.height).toBeLessThanOrEqual(lineBox!.height + 0.5);
+  expect(symbolBox.x + symbolBox.width <= nameBox.x + 0.5 || symbolBox.y + symbolBox.height <= nameBox.y + 0.5).toBe(true);
+  expect(symbolBox.height).toBeCloseTo(await tokenHeight(page, stepTokens[step]), 0);
+  expect(symbolBox.height).toBeLessThanOrEqual(lineBox.height + 0.5);
 }
 
 /** A name and its mark lie inside the cell or the page they sit in, and the page does not scroll sideways. */
