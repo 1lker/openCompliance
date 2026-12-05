@@ -90,6 +90,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   return (
     <FormDrawer isOpen={isOpen} title="Map control" subtitle="Link a control to the requirement it covers." onClose={onClose}
       onSubmit={() => void submit()} submitLabel="Map control" isSubmitting={busy} disabledReason={missing || undefined}
+      isDirty={requirementId !== (start.requirement ?? undefined) || controlId !== (start.controlId ?? undefined)}
       error={error || undefined}>
       {loadError && (
         <Banner status="error" role="alert" title="Could not load controls."

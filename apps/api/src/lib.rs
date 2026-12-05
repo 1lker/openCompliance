@@ -1255,7 +1255,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/complete",
-            route_guard::post(OPERATOR, google_routes::complete).layer(DefaultBodyLimit::max(8192)),
+            route_guard::post(OPERATOR, google_routes::complete)
+                .presenting_refusals(google_routes::consent_not_allowed)
+                .layer(DefaultBodyLimit::max(8192)),
         )
         .route(
             "/connectors/google-workspace/latest",
@@ -1315,6 +1317,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/slack/complete",
             route_guard::post(OPERATOR, slack_connector::routes::complete)
+                .presenting_refusals(slack_connector::routes::install_not_allowed)
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route(

@@ -1,9 +1,14 @@
 use axum::{Json, extract::State, http::HeaderMap};
 
-use super::{Coverage, scopes::Configured, store};
+use super::{
+    Coverage,
+    scopes::{Configured, GoogleWorkspaceConfig},
+    store,
+};
 use crate::{
     ApiError, ApiFailure, AppState, access,
     control_register::starter_controls::library,
+    github_routes,
     test_catalog::SHIPPED,
     test_catalog_routes::{AwsConfig, AzureConfig, GoogleCloudConfig, sources},
 };
@@ -25,6 +30,7 @@ pub async fn read(
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    google_workspace: GoogleWorkspaceConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -33,13 +39,25 @@ pub async fn read(
         &state,
         &google_cloud,
         azure.clone(),
+        &aws,
         &mut tx,
         &member.workspace_id,
     )
     .await?;
-    let configured = Configured::read(&mut tx, &member.workspace_id, &google_cloud, azure, &aws)
-        .await
-        .map_err(access::unavailable)?;
+    let github = github_routes::connection(&state)
+        .filter(|connection| connection.workspace() == member.workspace_id)
+        .map(|connection| connection.installation_id());
+    let configured = Configured::read(
+        &mut tx,
+        &member.workspace_id,
+        github,
+        &google_cloud,
+        azure,
+        &aws,
+        &google_workspace,
+    )
+    .await
+    .map_err(access::unavailable)?;
     let coverage = store::read(&mut tx, member, &sources, &configured, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
