@@ -462,36 +462,40 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   await expect(notice).toBeVisible();
   // Only the connector that failed is named; the others were read.
   await expect(notice).not.toContainText("Google Cloud");
-  await notice.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry" }).click();
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
   await expect(connectorRow(page, "Slack").getByText("Not available")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(reads).toBe(2);
 });
 
-test("a connector read the workspace scope refuses is not asked again, and the session is checked once", async ({ page }) => {
-  await mockSession(page, operator);
-  await routeOwnReads(page);
-  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
-  let sessions = 0;
-  await page.route("**/api/session", (route) => {
-    sessions += 1;
-    return route.fulfill({ json: operator });
-  });
+test("a connector read the workspace scope refuses reads as not available and is not asked again", async ({ page }) => {
+  await openInventory(page, [github]);
   let reads = 0;
   // An answer for another workspace is refused by the scope check, which is not a response the app retries.
   await page.route(googleCloudPath, (route) => {
     reads += 1;
     return route.fulfill({ json: { ...googleCloudOn, access: { ...operator, workspaceId: "other" } } });
   });
-  await page.goto("/?view=connectors");
+  await page.reload();
   await expect(connectorRow(page, "Google Cloud").getByText("Not available").first()).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Google Cloud" })).toBeVisible();
-  const checked = sessions;
   await page.waitForTimeout(500);
   expect(reads).toBe(1);
-  expect(sessions).toBe(checked);
-  expect(checked).toBeLessThanOrEqual(2);
+});
+
+test("a connector read the server refuses goes through the access path, once", async ({ page }) => {
+  await openInventory(page, [github]);
+  let reads = 0;
+  await page.route(slackPath, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(reads).toBe(1);
 });
 
 test("the header offers to validate a connector only when the inventory lets an operator validate one", async ({ page }) => {

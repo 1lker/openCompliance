@@ -55,17 +55,17 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled, retry: retryUnlessRefused });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled, retry: retryUnlessRefused });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
-  // A read the scope check or the server refused (a 401 is already handled for every query) goes through the
-  // session's access path once, and is not asked again.
+  // A read the server refused (a 401 is already handled for every query) goes through the session's access path
+  // once, as the inventory's own read does; one the scope check refused reads as not available, like the
+  // inventory's, and neither is asked again unless the person presses Retry.
   const handled = useRef(new Set<unknown>());
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
   useEffect(() => {
     for (const failure of [googleCloud.error, slack.error, emailDomains.error]) {
-      if (!isAccessFailure(failure) || handled.current.has(failure)) continue;
+      if (!(failure instanceof ApiError) || failure.status !== 403 || handled.current.has(failure)) continue;
       handled.current.add(failure);
-      if (failure instanceof ApiError && failure.status === 401) continue;
-      onAccessChangeRef.current(failure instanceof ApiError ? failure : undefined);
+      onAccessChangeRef.current(failure);
     }
   }, [googleCloud.error, slack.error, emailDomains.error]);
 
