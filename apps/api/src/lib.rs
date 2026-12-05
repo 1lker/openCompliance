@@ -638,7 +638,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::read,
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
-        aws_connector::routes::configure_schedule
+        aws_connector::routes::configure_schedule,
+        control_register::reviews::list,
+        remediation_tasks::control_reviews::record,
+        control_register::reviews::set_interval
     ),
     components(schemas(
         Health,
@@ -1700,6 +1703,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(OPERATOR, control_register::revisions::list)
                 .post(OPERATOR, control_register::revisions::append)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/reviews",
+            route_guard::get(OPERATOR, control_register::reviews::list)
+                .post(OPERATOR, remediation_tasks::control_reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/review-interval",
+            route_guard::put(OPERATOR, control_register::reviews::set_interval)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls/{id}/evidence-links",

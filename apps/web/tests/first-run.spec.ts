@@ -255,7 +255,7 @@ test("the Frameworks page says what is active, counts requirements with a contro
 test("Add starter controls on Frameworks and on a framework's requirements opens the same flow", async ({ page }) => {
   await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/frameworks");
-  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
   const drawer = drawerOf(page);
   await expect(page).toHaveURL(/\/frameworks$/);
   await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
@@ -292,7 +292,7 @@ function requestLog(page: Page) {
   return (entry: string) => log.filter((line) => line === entry).length;
 }
 
-const headerOpener = (page: Page) => page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" });
+const headerOpener = (page: Page) => page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" });
 /** The empty Controls page and a framework's requirement strip each offer the flow inside the page body. */
 const bodyOpener = (page: Page) => page.getByRole("main").getByRole("button", { name: "Add starter controls" });
 const SOC2_REQUIREMENTS = "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017";

@@ -13,6 +13,21 @@
   inline-size: 100%;
 }
 
+.oc-page-header-description-area {
+  display: contents;
+}
+
+.oc-page-header-action-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-page-header-action-area:empty {
+  display: none;
+}
+
 .oc-page-header-primary {
   display: flex;
   flex: 1 1 auto;
@@ -22,7 +37,13 @@
   flex: 1 1 auto;
 }
 
-@media (width >= 1024px) {
+/* Stacked, the actions a screen puts in the header fill the row, as the header's own primary action does. */
+.oc-page-header-action-area > *,
+.oc-page-header-action-area > * > :is(button, a[href]) {
+  flex: 1 1 auto;
+}
+
+@media (width >= 64rem) {
   .oc-page-header {
     flex-direction: row;
     align-items: flex-start;
@@ -42,8 +63,17 @@
     flex: none;
   }
 
-  .oc-page-header-primary > * {
+  .oc-page-header-primary > *,
+  .oc-page-header-action-area > *,
+  .oc-page-header-action-area > * > :is(button, a[href]) {
     flex: none;
+  }
+}
+
+/* Header actions keep the full touch height wherever the header stacks, not only below 40rem. */
+@media (width < 64rem), (pointer: coarse) {
+  .oc-page-header-actions :is(button, a[href]) {
+    min-block-size: var(--spacing-11);
   }
 }
 
@@ -247,6 +277,17 @@
   :where(a[href]:not(:is(p, span) a)) {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/*
+ * DESIGN.md 4.8: below 640 px the actions of a remediation card fill its width, whatever width the card has, so the
+ * rule keys on the screen and not on the card. The actions of a Region heading, a banner or a pagination row are not
+ * in a card and keep their size.
+ */
+@media (width < 40rem) {
+  .remediation-card .remediation-action-button {
+    inline-size: 100%;
   }
 }
 

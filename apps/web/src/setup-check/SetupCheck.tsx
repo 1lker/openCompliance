@@ -178,7 +178,7 @@ function Results({ result }: { result: SetupCheckResult }) {
     <>
       <VStack gap={1}>
         <Text type="supporting">
-          Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live from this server at <DateText value={result.checkedAt} withTime />.
+          Tested live from this server at <DateText value={result.checkedAt} withTime />.
         </Text>
         <Text>{summary(result.probes)}</Text>
         <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>

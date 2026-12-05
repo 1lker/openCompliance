@@ -11071,6 +11071,296 @@
         }
       }
     },
+    "/api/controls/{id}/review-interval": {
+      "put": {
+        "tags": [
+          "control_register::reviews"
+        ],
+        "operationId": "setControlReviewInterval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetControlReviewInterval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Review interval saved; the schedule after it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlReviewScheduleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval, or one that would put the next review after the last day of the date range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or operator role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review interval could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/reviews": {
+      "get": {
+        "tags": [
+          "control_register::reviews"
+        ],
+        "operationId": "listControlReviews",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control's review schedule and up to 30 recorded reviews, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviews could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "remediation_tasks::control_reviews"
+        ],
+        "operationId": "recordControlReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordControlReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Review recorded, with the revision or remediation task its outcome made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review, definition or remediation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or operator role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or the requested operator owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/revisions": {
       "get": {
         "tags": [
@@ -24091,7 +24381,7 @@
               "string",
               "null"
             ],
-            "description": "The control an evidence request asks evidence for."
+            "description": "The control an evidence request asks evidence for, or whose review opened a remediation\ntask."
           },
           "evidenceRevisionDigest": {
             "type": [
@@ -27198,6 +27488,22 @@
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
               },
+              "reviewDueOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "UTC day the next review is due: with a review interval, the latest review's day plus the\ninterval; otherwise the day the latest review set, or the next review date the definition\nstores. Null when the latest review left the date empty: the control has no next review. An\nolder revision shows the next review date it recorded."
+              },
+              "reviewIntervalMonths": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Months between reviews; null when the control has none, and on an older revision."
+              },
               "revisedAt": {
                 "type": "string",
                 "format": "date-time"
@@ -27467,6 +27773,264 @@
             "$ref": "#/components/schemas/Control"
           }
         }
+      },
+      "ControlReview": {
+        "type": "object",
+        "description": "One recorded review.",
+        "required": [
+          "id",
+          "revision",
+          "outcome",
+          "note",
+          "resultRevision",
+          "remediationTaskId",
+          "reviewedAt",
+          "reviewedBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ControlReviewOutcome"
+          },
+          "remediationTaskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The remediation task a \"needs work\" review opened."
+          },
+          "resultRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision the review recorded, for \"changed\" and \"not applicable\"."
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision that was reviewed."
+          }
+        }
+      },
+      "ControlReviewInput": {
+        "type": "object",
+        "description": "The review fields every outcome shares. The review route adds what opens a remediation task.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "outcome",
+          "note"
+        ],
+        "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlDefinition",
+                "description": "For \"changed\" only: the control's new definition."
+              }
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, the one reviewed."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "For a control without a review interval: the day its next review is due, or null for none.\nA review that leaves the key out keeps the date the control reads. A control with an\ninterval sets its next review itself, so a key here is refused."
+          },
+          "note": {
+            "type": "string",
+            "description": "What the reviewer found; for \"not applicable\", the reason the control no longer applies."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ControlReviewOutcome"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlReviewOutcome": {
+        "type": "string",
+        "description": "What a review found.",
+        "enum": [
+          "confirmed_unchanged",
+          "changed",
+          "not_applicable",
+          "needs_work"
+        ]
+      },
+      "ControlReviewPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "schedule",
+          "reviews",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlReview"
+            },
+            "description": "Up to 30 reviews, newest first."
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ControlReviewSchedule"
+          }
+        }
+      },
+      "ControlReviewRemediation": {
+        "type": "object",
+        "description": "The remediation task a \"needs work\" review opens.",
+        "required": [
+          "ownerMemberId",
+          "severity"
+        ],
+        "properties": {
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An operator in the same workspace."
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "How urgent the work is; the task is due on the severity's default date."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ControlReviewResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "review",
+          "schedule"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ControlReview"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ControlReviewSchedule"
+          }
+        }
+      },
+      "ControlReviewSchedule": {
+        "type": "object",
+        "description": "A control's review schedule.",
+        "required": [
+          "intervalMonths",
+          "dueOn",
+          "state",
+          "revision",
+          "intervalMonthsMax"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC day the next review is due: with an interval, the latest review's day plus the\ninterval; otherwise the day the latest review set, or the next review date the definition\nstores. Null when the latest review left the date empty: the control has no next review."
+          },
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Months between reviews; null when the control has none."
+          },
+          "intervalMonthsMax": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest interval the control may take today: a review recorded today still falls due\nby the last day of the date range."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, which a review confirms or changes."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ControlReviewState",
+                "description": "Null while the next review is not yet due soon."
+              }
+            ]
+          }
+        }
+      },
+      "ControlReviewScheduleResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "schedule"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ControlReviewSchedule"
+          }
+        }
+      },
+      "ControlReviewState": {
+        "type": "string",
+        "description": "How close a control is to its next review.",
+        "enum": [
+          "due_soon",
+          "due",
+          "overdue"
+        ]
       },
       "ConvertGitHubAppManifestRequest": {
         "type": "object",
@@ -37693,6 +38257,29 @@
           }
         }
       },
+      "RecordControlReview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ControlReviewInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "remediation": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ControlReviewRemediation",
+                    "description": "For \"needs work\" only: the remediation task the review opens."
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "RecordDispositionRequest": {
         "allOf": [
           {
@@ -40923,6 +41510,31 @@
           }
         ]
       },
+      "SetControlReviewInterval": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalMonths"
+        ],
+        "properties": {
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Months between reviews; null removes the interval."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetEmailDomainSchedule": {
         "type": "object",
         "required": [
@@ -41380,7 +41992,8 @@
           "connector_check",
           "review_disposition",
           "external_finding",
-          "vendor_finding"
+          "vendor_finding",
+          "control_review"
         ]
       },
       "StartLogin": {
@@ -44023,7 +44636,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a\nvendor finding's remediation task, its vendor."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",

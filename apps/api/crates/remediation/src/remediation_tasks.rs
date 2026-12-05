@@ -25,6 +25,7 @@ use crate::{
 };
 
 pub mod constants;
+pub mod control_reviews;
 pub mod store;
 
 pub use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};

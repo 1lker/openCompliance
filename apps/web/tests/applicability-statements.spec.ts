@@ -281,7 +281,7 @@ test("clears statement details on an unreadable older success and blocks restric
     await page.goto("/?view=applicability-statements");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-    await expect(page.getByRole("link", { name: "Applicability", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Statement of Applicability", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
 });

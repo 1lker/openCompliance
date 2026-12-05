@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type {
@@ -39,6 +39,15 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
       status,
     })),
   };
+}
+
+/** Opens the dialog that changes the owner, from the Ownership menu, and returns its form. */
+async function openOwnerChange(page: Page, remediation: Locator) {
+  await remediation.getByRole("button", { name: "Ownership actions" }).click();
+  await page.getByRole("menuitem", { name: "Reassign owner" }).click();
+  const form = page.getByRole("form", { name: "Remediation ownership" });
+  await expect(form).toBeVisible();
+  return form;
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
@@ -484,9 +493,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   // 2. Idempotent no-op submission with the SAME already-assigned owner rotates to a fresh `requestId`
   //    (because the previous attempt succeeded) and records a receipt WITHOUT adding a history entry!
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   expect(assignRequests).toHaveLength(3);
   expect(assignRequests[2]?.requestId).not.toBe(assignRequests[1]?.requestId);
   const timelineAfterNoop = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
@@ -494,8 +501,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expect(timelineAfterNoop).toHaveCount(2);
 
   // 3. Changing target after a failed attempt rotates to a fresh `requestId`.
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  const editForm = remediation.getByRole("form", { name: "Remediation ownership" });
+  const editForm = await openOwnerChange(page, remediation);
   failNextPost = true;
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
@@ -692,8 +698,9 @@ test("renders truncated history notice, retains history after owner removal, and
   const owner = remediation.locator(".oc-person", { hasText: "Dana Okafor" });
   await expect(owner.first()).toContainText("Left the workspace");
   await expect(owner.filter({ hasNotText: "Left the workspace" })).toHaveCount(0);
-  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
-  await expect(remediation.getByText("Retained remediation history")).toBeVisible();
+  // Nobody owns the task now: the Owner slot says so, and the timeline keeps naming Dana.
+  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(remediation.getByText(/no longer owns this task/)).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
@@ -722,7 +729,7 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
   await expect(section.getByText("Dana Okafor").first()).toBeVisible();
   await expect(section.getByText("Unknown member")).toHaveCount(0);
-  await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
+  await expect(section.getByText("No owner", { exact: true })).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
@@ -939,16 +946,12 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(alertBanner).toHaveCount(0);
 
   mode = "401-recover";
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
   await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   mode = "401-expired";
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
@@ -2093,4 +2096,479 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   await expect(remediation.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
+});
+
+async function routeOperatorRemediation(page: Page, tasks: RemediationTask[]) {
+  const access = { ...scope, role: "operator" } as const;
+  await page.route("**/api/overview", (route) => route.fulfill({ json: toOverview(allChecks, access) }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: allChecks, access } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+    json: { ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs: allRuns, nextBefore: null },
+  }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({
+    json: { ...scope, tasks, nextBefore: null } satisfies RemediationPage,
+  }));
+}
+
+function unownedTask(id: string, history: RemediationHistoryEntry[]): RemediationTask {
+  return {
+    id, failureRunId: failedRun.id, failureCheckId: failedCheckId, observedAt: failedAt,
+    openedAt: "2026-11-25T02:00:00Z", assignedAt: "2026-11-25T02:15:00Z",
+    ownerMemberId: null, owner: null, proof: null, history, historyTruncated: false,
+  };
+}
+
+test("a task whose owner left says No owner on Evidence and Overview, even when that owner has rejoined", async ({ page }) => {
+  // Marco owned the task, was removed, and joined again: the task has no owner, yet the server finds
+  // him in the workspace again and sends his assignment with `active: true`.
+  const rejoined = person("operator-2", "Marco Alvarez", true);
+  const task = unownedTask("110", [{
+    kind: "assigned", taskId: "110", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: rejoined.id, owner: rejoined, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }]);
+  await routeOperatorRemediation(page, [task]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(ownership.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(0);
+  await expect(ownership).not.toContainText("Left the workspace");
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 110" });
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
+});
+
+test("the Evidence timeline names a former owner who rejoined as a member, as the server reports them", async ({ page }) => {
+  const rejoined = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [unownedTask("115", [{
+    kind: "assigned", taskId: "115", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: rejoined.id, owner: rejoined, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const timeline = page.getByRole("region", { name: "Remediation", exact: true })
+    .getByRole("list", { name: "Remediation timeline" });
+  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(1);
+  await expect(timeline).not.toContainText("Left the workspace");
+});
+
+test("the Ownership card does not say a former owner who rejoined is out of the workspace", async ({ page }) => {
+  const rejoined = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [unownedTask("116", [{
+    kind: "assigned", taskId: "116", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: rejoined.id, owner: rejoined, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const ownership = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.getByText(/no longer owns this task/)).toBeVisible();
+  // He is a member again; only the task has no owner.
+  await expect(ownership).not.toContainText("no longer a workspace member");
+  await expect(ownership).not.toContainText("Left the workspace");
+});
+
+test("a signed-in member who owned a task and rejoined never reads as having left", async ({ page }) => {
+  // Priya is signed in. She was the owner, was removed, and joined again: the task has no owner, and
+  // the server sends her in the history as an active member.
+  const self = named(scope.memberId);
+  await routeOperatorRemediation(page, [unownedTask("117", [{
+    kind: "assigned", taskId: "117", actorMemberId: self.id, actor: self,
+    ownerMemberId: self.id, owner: self, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const people = timeline.locator(".oc-person", { hasText: "Priya Shah" });
+  await expect(people).toHaveCount(2);
+  for (const entry of await people.all()) {
+    await expect(entry).toContainText("You");
+    await expect(entry).not.toContainText("Left the workspace");
+  }
+  await expect(remediation).not.toContainText("Left the workspace");
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 117" });
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
+});
+
+/** A task Marco assigned to himself and then verified, whose owner slot is empty because he left. */
+function selfAssignedAndVerifiedTask(id: string, marco: ReturnType<typeof person>): RemediationTask {
+  return {
+    ...unownedTask(id, [
+      {
+        kind: "verified", taskId: id, actorMemberId: marco.id, actor: marco, ownerMemberId: null, owner: null,
+        proofRunId: laterPassedRun.id, proofCheckId: laterPassedCheckId, recordedAt: "2026-11-26T09:10:00Z",
+      },
+      {
+        kind: "assigned", taskId: id, actorMemberId: marco.id, actor: marco,
+        ownerMemberId: marco.id, owner: marco, proofRunId: null, proofCheckId: null,
+        recordedAt: "2026-11-25T02:15:00Z",
+      },
+    ]),
+    proof: {
+      runId: laterPassedRun.id, checkId: laterPassedCheckId, observedAt: laterPassedAt,
+      verifiedAt: "2026-11-26T09:10:00Z", verifiedBy: marco.id, verifiedByPerson: marco,
+    },
+  };
+}
+
+test("another operator sees a self-assigned and verified owner who rejoined as a member on every row", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [selfAssignedAndVerifiedTask("118", marco)]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  // Assigned by, owner, and verified by: Marco three times, each the same.
+  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(3);
+  await expect(remediation).not.toContainText("Left the workspace");
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 118" });
+  await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(1);
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
+});
+
+test("a self-assigned and verified owner who really left reads as having left on every row that names them", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", false);
+  await routeOperatorRemediation(page, [selfAssignedAndVerifiedTask("119", marco)]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const rows = remediation.getByRole("list", { name: "Remediation timeline" })
+    .locator(".oc-person", { hasText: "Marco Alvarez" });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Left the workspace" })).toHaveCount(3);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 119" });
+  await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toContainText("Left the workspace");
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+});
+
+test("Overview says No owner for a task whose owner was removed, with no second mark", async ({ page }) => {
+  const former = person("former-operator", "Dana Okafor", false);
+  const task = unownedTask("113", [{
+    kind: "assigned", taskId: "113", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: former.id, owner: former, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }]);
+  await routeOperatorRemediation(page, [task]);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 113" });
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card.getByText("Former operator removed")).toHaveCount(0);
+});
+
+test("the Evidence timeline says a removed owner left once, in the owner's own mark", async ({ page }) => {
+  const former = person("former-operator", "Dana Okafor", false);
+  const task = unownedTask("114", [{
+    kind: "assigned", taskId: "114", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: former.id, owner: former, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }]);
+  await routeOperatorRemediation(page, [task]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const entry = timeline.getByRole("listitem").filter({ has: page.locator(".oc-person", { hasText: "Dana Okafor" }) });
+  await expect(entry.locator(".oc-person", { hasText: "Dana Okafor" })).toContainText("Left the workspace");
+  await expect(entry.getByText("Left the workspace")).toHaveCount(1);
+  await expect(entry).not.toContainText("subsequently removed");
+});
+
+test("a task with no owner and no assignment on record says No owner instead of an empty owner", async ({ page }) => {
+  await routeOperatorRemediation(page, [unownedTask("111", [])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 111" });
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card.getByText("Former operator removed")).toHaveCount(0);
+});
+
+test("reassigning names the current owner in the owner picker before the member list loads", async ({ page }) => {
+  const owned: RemediationTask = {
+    id: "112", failureRunId: failedRun.id, failureCheckId: failedCheckId, observedAt: failedAt,
+    openedAt: "2026-11-25T02:00:00Z", assignedAt: "2026-11-25T02:15:00Z",
+    ownerMemberId: "operator-1", owner: named("operator-1"), proof: null,
+    history: [{
+      kind: "assigned", taskId: "112", actorMemberId: "operator-1", actor: named("operator-1"),
+      ownerMemberId: "operator-1", owner: named("operator-1"), proofRunId: null, proofCheckId: null,
+      recordedAt: "2026-11-25T02:15:00Z",
+    }],
+    historyTruncated: false,
+  };
+  await routeOperatorRemediation(page, [owned]);
+  // The member list never answers, so only what the task already names can label the owner.
+  await page.route("**/api/workspace/members?*", () => new Promise(() => undefined));
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const picker = (await openOwnerChange(page, remediation)).getByRole("combobox", { name: /Remediation owner/ });
+  await expect(picker).toContainText("Priya Shah");
+  await expect(picker).not.toContainText("operator-1");
+});
+
+/** Where a person's text sits: every piece on the name's line, and the initials beside that line. */
+async function personLayout(row: Locator) {
+  return row.evaluate((element) => {
+    const text = element.querySelector(".oc-person-text");
+    const initials = element.firstElementChild;
+    if (!text || !initials) throw new Error("not a person row");
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const pieces = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    const name = pieces[0];
+    if (!name) throw new Error("no text in the person row");
+    const middle = initials.getBoundingClientRect().top + initials.getBoundingClientRect().height / 2;
+    return {
+      oneLine: pieces.every((piece) => piece.top < name.bottom && piece.bottom > name.top),
+      initialsOnNameLine: middle >= name.top && middle <= name.bottom,
+    };
+  });
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("not rendered");
+  return box;
+}
+
+async function openTimeline(page: Page, tasks: RemediationTask[]) {
+  await routeOperatorRemediation(page, tasks);
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const timeline = page.getByRole("region", { name: "Remediation", exact: true })
+    .getByRole("list", { name: "Remediation timeline" });
+  await expect(timeline).toBeVisible();
+  return timeline;
+}
+
+test("each person in the timeline is one row: the name, the relationship after it, the initials on the name's line", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("121", marco)]);
+  const rows = timeline.locator(".oc-person", { hasText: "Marco Alvarez" });
+  await expect(rows).toHaveCount(3);
+  for (const relationship of ["Assigned by", "Owner", "Verified by"]) {
+    const row = rows.filter({ hasText: relationship });
+    await expect(row).toHaveCount(1);
+    expect(await personLayout(row)).toEqual({ oneLine: true, initialsOnNameLine: true });
+  }
+});
+
+test("a signed-in member in the timeline stays on the name's line with the relationship and You", async ({ page }) => {
+  const self = named(scope.memberId);
+  const timeline = await openTimeline(page, [unownedTask("124", [{
+    kind: "assigned", taskId: "124", actorMemberId: self.id, actor: self,
+    ownerMemberId: self.id, owner: self, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+  const rows = timeline.locator(".oc-person", { hasText: "Priya Shah" });
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    await expect(row).toContainText("You");
+    expect(await personLayout(row)).toEqual({ oneLine: true, initialsOnNameLine: true });
+  }
+});
+
+test("two people in one timeline entry sit closer together than two entries do", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("125", marco)]);
+  const entries = timeline.getByRole("listitem");
+  await expect(entries).toHaveCount(3);
+  const people = entries.nth(1).locator(".oc-person");
+  await expect(people).toHaveCount(2);
+  const first = await boxOf(people.nth(0));
+  const second = await boxOf(people.nth(1));
+  const nextTitle = await boxOf(entries.nth(2).locator(".remediation-timeline-body > :first-child"));
+  const within = second.y - (first.y + first.height);
+  const between = nextTitle.y - (second.y + second.height);
+  // Each person is a row of their own, and the gap between rows is the entry's own, smaller than the gap to the next entry.
+  expect(within).toBeGreaterThanOrEqual(0);
+  expect(within).toBeLessThan(between);
+});
+
+test("each timeline entry has three layers at most, and its dates share one supporting line", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("126", marco)]);
+  const bodies = timeline.locator(".remediation-timeline-body");
+  await expect(bodies).toHaveCount(3);
+  for (const body of await bodies.all()) {
+    expect(await body.locator(":scope > *").count()).toBeLessThanOrEqual(3);
+  }
+  // The failed run's window and the later passing check are facts of the supporting line, not layers of their own.
+  await expect(bodies.nth(0).locator(":scope > *").nth(1)).toContainText("Window");
+  await expect(bodies.nth(2).locator(":scope > *").nth(1)).toContainText("Later passing check");
+});
+
+test("the failed run's own sentence in the timeline is body text, larger than its supporting facts", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("127", marco)]);
+  const failed = timeline.locator(".remediation-timeline-body").nth(0);
+  const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  const sentence = failed.getByText("The reviewer approved pull request #44 after it was merged.");
+  await expect(sentence).toBeVisible();
+  expect(await fontSize(sentence)).toBeGreaterThan(await fontSize(failed.locator(".remediation-time").first()));
+});
+
+/** DESIGN.md 4.8: below 640 px (40rem) the actions of a card fill its width. */
+const narrowBelow = 640;
+
+test("on Overview an open task's action comes after its facts, and fills the row on a narrow screen", async ({ page }) => {
+  const owner = named("operator-2");
+  await routeOperatorRemediation(page, [{
+    ...unownedTask("122", [{
+      kind: "assigned", taskId: "122", actorMemberId: "operator-1", actor: named("operator-1"),
+      ownerMemberId: owner.id, owner, proofRunId: null, proofCheckId: null, recordedAt: "2026-11-25T02:15:00Z",
+    }]),
+    ownerMemberId: owner.id, owner,
+  }]);
+
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "GitHub remediations", exact: true })
+    .locator(".remediation-card").filter({ hasText: "Task 122" });
+  const action = await boxOf(card.getByRole("button", { name: "Verify with passing run" }));
+  const lastFact = await boxOf(card.getByText("History entries", { exact: true }));
+  // The row's own width: the Panel pads each row, and the action fills what is inside the padding.
+  const content = await card.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return element.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  expect(action.y).toBeGreaterThanOrEqual(lastFact.y + lastFact.height);
+  if ((page.viewportSize()?.width ?? 1440) < narrowBelow) expect(Math.abs(action.width - content)).toBeLessThanOrEqual(1);
+  else expect(action.width).toBeLessThan(content);
+});
+
+test("a card action fills the card below 640 px and keeps its size above it, even in a narrow card", async ({ page }) => {
+  await routeOperatorRemediation(page, [unownedTask("123", [])]);
+  const ownership = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
+    await page.goto(`/?view=evidence&check=${failedCheckId}`);
+    const card = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
+      has: page.getByRole("heading", { name: "Ownership", exact: true }),
+    });
+    await expect(card.getByRole("button", { name: "Assign new owner" })).toBeVisible();
+    return {
+      action: await boxOf(card.getByRole("button", { name: "Assign new owner" })),
+      heading: await boxOf(card.getByRole("heading", { name: "Ownership", exact: true })),
+      card: await boxOf(card),
+    };
+  });
+
+  // At 1024 px the Evidence split leaves the card narrower than 30rem, but the screen is wide: the action keeps
+  // its own size and stays on the heading's row.
+  const wide = await ownership(1024);
+  expect(wide.action.y).toBeLessThan(wide.heading.y + wide.heading.height);
+  expect(wide.action.width).toBeLessThan(wide.card.width / 2);
+
+  const narrow = await ownership(360);
+  expect(narrow.action.y).toBeGreaterThanOrEqual(narrow.heading.y + narrow.heading.height);
+  expect(narrow.action.width).toBeGreaterThan(narrow.heading.width);
+});
+
+test("the first assignment's action keeps its size above 640 px and fills the card below it", async ({ page }) => {
+  await routeOperatorRemediation(page, []);
+  const firstAssignment = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
+    await page.goto(`/?view=evidence&check=${failedCheckId}`);
+    const card = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
+      has: page.getByRole("heading", { name: "Ownership", exact: true }),
+    });
+    const action = card.getByRole("button", { name: "Assign owner", exact: true });
+    await expect(action).toBeVisible();
+    return { action: await boxOf(action), form: await boxOf(card.getByRole("form", { name: "Remediation ownership" })) };
+  });
+
+  // The card is narrower than 30rem on a wide screen, and the action is still its own size, not the card's.
+  const wide = await firstAssignment(1024);
+  expect(wide.action.width).toBeLessThan(wide.form.width / 2);
+
+  const narrow = await firstAssignment(360);
+  expect(Math.abs(narrow.action.width - narrow.form.width)).toBeLessThanOrEqual(1);
+});
+
+test("the later passing check in a timeline entry is drawn at the size of the supporting line it belongs to", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("129", marco)]);
+  const line = timeline.locator(".remediation-time").filter({ hasText: "Later passing check" });
+  const link = line.getByRole("link", { name: "Later passing check", exact: true });
+  await expect(link).toBeVisible();
+  const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  // The link's own text sits in an element inside the anchor, and that element sets the size the reader sees.
+  const linkText = link.locator("xpath=descendant-or-self::*[not(*)]");
+  expect(await fontSize(linkText)).toBe(await fontSize(line));
+});
+
+test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", async ({ page }) => {
+  const owner = named("operator-2");
+  await routeOperatorRemediation(page, [{
+    ...unownedTask("130", [{
+      kind: "assigned", taskId: "130", actorMemberId: "operator-1", actor: named("operator-1"),
+      ownerMemberId: owner.id, owner, proofRunId: null, proofCheckId: null, recordedAt: "2026-11-25T02:15:00Z",
+    }]),
+    ownerMemberId: owner.id, owner,
+  }]);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const rowAction = section.locator(".remediation-card").filter({ hasText: "Task 130" })
+    .getByRole("button", { name: "Verify with passing run" });
+  const regionAction = section.getByRole("button", { name: "Refresh", exact: true });
+  await expect(rowAction).toBeEnabled();
+  await expect(regionAction).toBeEnabled();
+  // A secondary button has a fill of its own; a ghost button has none.
+  const paint = (button: Locator) => button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { backgroundColor: style.backgroundColor, boxShadow: style.boxShadow };
+  });
+  const secondary = await paint(regionAction);
+  expect(secondary.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await paint(rowAction)).toEqual(secondary);
+});
+
+test("the owner dialog asks for one field and marks nothing as required", async ({ page }) => {
+  const owned: RemediationTask = {
+    ...unownedTask("128", []), ownerMemberId: "operator-1", owner: named("operator-1"),
+  };
+  await routeOperatorRemediation(page, [owned]);
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const form = await openOwnerChange(page, page.getByRole("region", { name: "Remediation", exact: true }));
+  await expect(form.getByRole("combobox", { name: /Remediation owner/ })).toBeVisible();
+  await expect(form).not.toContainText("Required");
 });
