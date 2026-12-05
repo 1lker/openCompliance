@@ -265,7 +265,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
   };
   // Only a connector the inventory reports has a secret reference and actions, and only one that is enabled has runs, so a
-  // column none of the rows fills is left out.
+  // column whose every cell would be the empty value is left out.
   const connected = rows.some((row) => row.kind === "inventory");
   const ran = rows.some((row) => row.kind !== "not_enabled");
   const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
