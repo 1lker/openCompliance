@@ -81,7 +81,7 @@ export function viewDescription(key: View): string | undefined {
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
-export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence"];
+export const publicViewKeys: readonly RailView[] = ["overview", "evidence"];
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
