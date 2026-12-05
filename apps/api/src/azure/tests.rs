@@ -1361,8 +1361,8 @@ async fn an_azure_cli_that_hangs_is_stopped_after_the_request_timeout() {
     let waited = started.elapsed();
     std::fs::remove_dir_all(&directory).unwrap();
     assert_eq!(token, Err(AuthError::Unavailable));
-    assert!(waited >= open_compliance_api::google_workspace::REQUEST_TIMEOUT);
-    assert!(waited < open_compliance_api::google_workspace::REQUEST_TIMEOUT * 2);
+    assert!(waited >= open_compliance_google_workspace::REQUEST_TIMEOUT);
+    assert!(waited < open_compliance_google_workspace::REQUEST_TIMEOUT * 2);
     // A missing CLI is unreadable, as Setup check reports it.
     assert_eq!(
         auth::cli_token(directory.join("missing").to_str().unwrap(), TENANT).await,
@@ -1378,7 +1378,7 @@ async fn a_hung_cli_behind_a_launcher_is_stopped_with_every_process_it_started()
 
     use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
-    use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
+    use open_compliance_google_workspace::REQUEST_TIMEOUT;
     let directory = std::env::temp_dir().join(format!(
         "open-compliance-azure-launcher-{}",
         crate::access::random_token().unwrap()

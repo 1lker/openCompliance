@@ -351,7 +351,7 @@ async fn an_app_that_cannot_see_the_repository_is_scope_denied_not_an_invalid_ke
 
 #[test]
 fn every_google_client_answer_has_its_own_reason() {
-    use open_compliance_api::google_workspace::oauth::ClientStatus;
+    use open_compliance_google_workspace::oauth::ClientStatus;
     for (status, expected, code) in [
         (ClientStatus::Accepted, Status::Ok, "client_accepted"),
         (ClientStatus::Rejected, Status::Failed, "client_rejected"),

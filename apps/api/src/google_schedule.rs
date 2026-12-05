@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{SourceError, admins::Collection, oauth::RefreshError};
+use open_compliance_google_workspace::{SourceError, admins::Collection, oauth::RefreshError};
 use sqlx::{Postgres, Transaction};
 
 use crate::{

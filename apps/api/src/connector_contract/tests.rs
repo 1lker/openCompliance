@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{AccountObservation, RULE_VERSION, Scope, SourceError};
+use open_compliance_google_workspace::{AccountObservation, RULE_VERSION, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -465,7 +465,7 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     assert!(
         portable::verify(
             relabelled.as_slice(),
-            &open_compliance_api::google_workspace::portable::digest(&relabelled),
+            &open_compliance_google_workspace::portable::digest(&relabelled),
             replayable_rules(),
         )
         .is_err()

@@ -19,7 +19,7 @@ pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
 
 /// What a derived key protects.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Purpose {
+pub enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
     /// The Google Workspace refresh tokens that unattended collection uses.
@@ -40,7 +40,7 @@ impl Purpose {
 }
 
 /// The extracted secret. Its bytes never leave this value.
-pub(crate) struct EncryptionSecret(Prk);
+pub struct EncryptionSecret(Prk);
 
 impl std::fmt::Debug for EncryptionSecret {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -49,12 +49,12 @@ impl std::fmt::Debug for EncryptionSecret {
 }
 
 impl EncryptionSecret {
-    pub(crate) fn from_bytes(secret: &[u8]) -> Self {
+    pub fn from_bytes(secret: &[u8]) -> Self {
         Self(Salt::new(HKDF_SHA256, &[]).extract(secret))
     }
 
     /// The AES-256-GCM key for `purpose`.
-    pub(crate) fn key(&self, purpose: Purpose) -> LessSafeKey {
+    pub fn key(&self, purpose: Purpose) -> LessSafeKey {
         let key = self
             .0
             .expand(&[purpose.info()], &AES_256_GCM)
@@ -66,7 +66,7 @@ impl EncryptionSecret {
 
 /// Seals `plain` under `key` and `aad` with a fresh random nonce. The result is the nonce
 /// followed by the ciphertext and its tag.
-pub(crate) fn seal(key: &LessSafeKey, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, Unspecified> {
+pub fn seal(key: &LessSafeKey, aad: &[u8], plain: &[u8]) -> Result<Vec<u8>, Unspecified> {
     let mut nonce = [0; NONCE_LEN];
     SystemRandom::new().fill(&mut nonce)?;
     let mut sealed = plain.to_vec();
@@ -82,7 +82,7 @@ pub(crate) fn seal(key: &LessSafeKey, aad: &[u8], plain: &[u8]) -> Result<Vec<u8
 
 /// Opens what [`seal`] produced under the same key and `aad`, hands the plaintext to `read`, then
 /// wipes it. `None` when the bytes do not open.
-pub(crate) fn open<T>(
+pub fn open<T>(
     key: &LessSafeKey,
     aad: &[u8],
     sealed: &[u8],
@@ -104,7 +104,7 @@ pub(crate) fn open<T>(
 
 /// Reads the secret at startup. `None` when unset: what needs it then answers that it is not set
 /// up. A missing, unreadable, empty or short secret stops the server.
-pub(crate) fn configure() -> io::Result<Option<EncryptionSecret>> {
+pub fn configure() -> io::Result<Option<EncryptionSecret>> {
     configure_with(&setting)
 }
 

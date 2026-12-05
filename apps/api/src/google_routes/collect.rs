@@ -3,7 +3,7 @@
 //! its Activity event, in the caller's transaction.
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
+use open_compliance_google_workspace::{
     AccountObservation, SCOPES, SourceError,
     admins::{self, Administrator, Difference, Part},
 };
@@ -50,7 +50,7 @@ pub(crate) struct SourceErrors {
 #[schema(as = GoogleAdminRunCheck)]
 pub(crate) struct RecordedCheck {
     pub(crate) rule_version: String,
-    pub(crate) outcome: open_compliance_api::google_workspace::Outcome,
+    pub(crate) outcome: open_compliance_google_workspace::Outcome,
 }
 
 /// The receipt of one administrator collection.
@@ -165,12 +165,12 @@ pub(crate) async fn record(
             rule_version: admins::RULE_VERSION.to_owned(),
             outcome: match assessment.result.outcome() {
                 crate::connector_contract::Outcome::Passed => {
-                    open_compliance_api::google_workspace::Outcome::Passed
+                    open_compliance_google_workspace::Outcome::Passed
                 }
                 crate::connector_contract::Outcome::Failed => {
-                    open_compliance_api::google_workspace::Outcome::Failed
+                    open_compliance_google_workspace::Outcome::Failed
                 }
-                _ => open_compliance_api::google_workspace::Outcome::InsufficientEvidence,
+                _ => open_compliance_google_workspace::Outcome::InsufficientEvidence,
             },
         },
         enrollment: assessment.evaluation.enrollment,

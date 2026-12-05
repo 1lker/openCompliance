@@ -11,25 +11,25 @@ use crate::access::Role;
 /// the member never set one.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PersonRef {
-    pub(crate) id: String,
-    pub(crate) display_name: String,
+pub struct PersonRef {
+    pub id: String,
+    pub display_name: String,
     /// Whether the member still belongs to this workspace, in any role. Whether they may still
     /// own or be assigned work is a separate field of the record. Sent to operators only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
-    pub(crate) active: Option<bool>,
+    pub active: Option<bool>,
 }
 
 /// A record that names people.
-pub(crate) trait NamesPeople {
+pub trait NamesPeople {
     /// Every person the record names.
     fn people(&mut self) -> Vec<&mut PersonRef>;
 }
 
 /// Leaves membership status out of `records` unless `viewer` is an operator: testers, reviewers
 /// and participants see who a record names, never whether that member left the workspace.
-pub(crate) fn as_seen_by<'a, T: NamesPeople + 'a>(
+pub fn as_seen_by<'a, T: NamesPeople + 'a>(
     viewer: Role,
     records: impl IntoIterator<Item = &'a mut T>,
 ) {
@@ -47,6 +47,7 @@ pub(crate) fn as_seen_by<'a, T: NamesPeople + 'a>(
 /// string literals) as a person object, or NULL when `$member` is NULL. `active` is whether the
 /// member still belongs to the workspace, in any role. Qualify a column `$member` with its table:
 /// the lookups have `member_id` columns of their own.
+#[macro_export]
 macro_rules! person_sql {
     ($workspace:literal, $member:literal) => {
         concat!(
@@ -60,10 +61,10 @@ macro_rules! person_sql {
         )
     };
 }
-pub(crate) use person_sql;
+pub use crate::person_sql;
 
 /// [`person_sql`] for SQL expressions known only at run time.
-pub(crate) fn person_json(workspace: &str, member: &str) -> String {
+pub fn person_json(workspace: &str, member: &str) -> String {
     format!(
         person_sql!("{workspace}", "{member}"),
         workspace = workspace,
@@ -73,8 +74,8 @@ pub(crate) fn person_json(workspace: &str, member: &str) -> String {
 
 /// Test helper: `value` as a tester, reviewer or participant reads it: every person object
 /// without its membership status.
-#[cfg(test)]
-pub(crate) fn without_status(value: &serde_json::Value) -> serde_json::Value {
+#[cfg(any(test, feature = "test-support"))]
+pub fn without_status(value: &serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Object(map) => {
             let person = map.contains_key("id") && map.contains_key("displayName");
@@ -94,8 +95,8 @@ pub(crate) fn without_status(value: &serde_json::Value) -> serde_json::Value {
 
 /// Test helper: `value` as read after member `id` left the workspace, so every person object
 /// naming them is no longer active.
-#[cfg(test)]
-pub(crate) fn mark_left(value: &mut serde_json::Value, id: &str) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_left(value: &mut serde_json::Value, id: &str) {
     match value {
         serde_json::Value::Object(map) => {
             if map.get("id").and_then(|value| value.as_str()) == Some(id)
@@ -110,6 +111,3 @@ pub(crate) fn mark_left(value: &mut serde_json::Value, id: &str) {
         _ => {}
     }
 }
-
-#[cfg(test)]
-mod tests;

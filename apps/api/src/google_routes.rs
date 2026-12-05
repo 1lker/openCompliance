@@ -12,7 +12,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
-use open_compliance_api::google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
+use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -319,7 +319,7 @@ pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, 
 #[schema(as = GoogleRunReceipt)]
 pub(crate) enum AnyReceipt {
     Administrators(collect::Receipt),
-    SelectedList(open_compliance_api::google_workspace::portable::Receipt),
+    SelectedList(open_compliance_google_workspace::portable::Receipt),
 }
 
 #[derive(Serialize, ToSchema)]
@@ -380,7 +380,7 @@ pub(crate) async fn complete(
             .expected()
     };
     let started_at = chrono::Utc::now();
-    let open_compliance_api::google_workspace::oauth::Grant {
+    let open_compliance_google_workspace::oauth::Grant {
         access: directory_grant,
         refresh,
         scopes,
@@ -545,14 +545,14 @@ mod tests;
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/runs/{id}/export",operation_id="exportGoogleDirectoryRun",
 params(("id"=String,Path,description="Stored Google Directory run ID")),
-responses((status=200,description="Portable normalized receipt with X-Content-SHA256 integrity pin",body=open_compliance_api::google_workspace::portable::Bundle,content_type="application/json",headers(("X-Content-SHA256"=String,description="SHA-256 of the complete download, prefixed by sha256:"))),
+responses((status=200,description="Portable normalized receipt with X-Content-SHA256 integrity pin",body=open_compliance_google_workspace::portable::Bundle,content_type="application/json",headers(("X-Content-SHA256"=String,description="SHA-256 of the complete download, prefixed by sha256:"))),
 (status=400,description="Invalid run ID"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Run outside operator scope"),(status=422,description="Stored receipt cannot be exported")))]
 pub(crate) async fn export(
     State(state): State<AppState>,
     axum::extract::Path(id): axum::extract::Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    use open_compliance_api::google_workspace::portable::{self, Bundle};
+    use open_compliance_google_workspace::portable::{self, Bundle};
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     lock_session(&state, &headers, &mut tx).await?;

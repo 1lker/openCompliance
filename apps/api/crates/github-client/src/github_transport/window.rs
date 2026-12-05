@@ -188,7 +188,7 @@ impl ListingOrder {
 }
 
 impl GitHubTransport {
-    pub(crate) async fn prepare_window(
+    pub async fn prepare_window(
         &self,
         credentials: &AppCredentials,
         repository: &Repository<'_>,
@@ -199,7 +199,7 @@ impl GitHubTransport {
         self.prepare_source(token.token, repository).await
     }
 
-    pub(crate) async fn verify_repository(
+    pub async fn verify_repository(
         &self,
         credentials: &AppCredentials,
         repository: &Repository<'_>,
@@ -231,7 +231,7 @@ impl GitHubTransport {
 
     /// Prepares a window of one selected repository by its immutable ID: the token reaches
     /// that repository only, and its current name is read from the installation.
-    pub(crate) async fn prepare_selected(
+    pub async fn prepare_selected(
         &self,
         credentials: &AppCredentials,
         repository_id: NonZeroU64,
@@ -275,7 +275,7 @@ impl GitHubTransport {
     /// Every repository the installation reaches, read to the last page with a token that
     /// holds metadata permission only.
     /// https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation
-    pub(crate) async fn list_installation(
+    pub async fn list_installation(
         &self,
         credentials: &AppCredentials,
     ) -> Result<Vec<InstalledRepository>, SourceError> {
@@ -364,7 +364,7 @@ impl GitHubTransport {
 
     /// Captures a window of the repository the source was prepared for, under the name GitHub
     /// reported for its ID.
-    pub(crate) async fn capture_prepared_window(
+    pub async fn capture_prepared_window(
         &self,
         source: WindowSource,
         from: DateTime<Utc>,

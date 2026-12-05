@@ -11,8 +11,8 @@ use crate::{
     github_source::{self, Collected, IssueEvent, PullRequest, PullRequestReview},
 };
 
-#[cfg(test)]
-pub(crate) mod fake_listing;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fake_listing;
 mod window;
 
 const API: &str = "https://api.github.com/";
@@ -26,13 +26,13 @@ const PAGE_SIZE: usize = 100;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 /// GitHub asks clients to wait at least one minute when a rate-limited response
 /// names no wait: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately
-pub(crate) const RATE_LIMIT_FALLBACK_WAIT: Duration = Duration::from_secs(60);
+pub const RATE_LIMIT_FALLBACK_WAIT: Duration = Duration::from_secs(60);
 /// GitHub reports merge times in whole seconds, so a shorter window cannot separate merges.
-pub(crate) const SOURCE_TIME_RESOLUTION: Duration = Duration::from_secs(1);
+pub const SOURCE_TIME_RESOLUTION: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum SourceError {
+pub enum SourceError {
     Configuration,
     Authentication,
     ScopeDenied,
@@ -60,13 +60,13 @@ impl fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
-pub(crate) struct Repository<'a> {
-    pub(crate) owner: &'a str,
-    pub(crate) name: &'a str,
+pub struct Repository<'a> {
+    pub owner: &'a str,
+    pub name: &'a str,
 }
 
 impl Repository<'_> {
-    pub(crate) fn valid(&self) -> bool {
+    pub fn valid(&self) -> bool {
         let segment = |value: &str| {
             !value.is_empty()
                 && !matches!(value, "." | "..")
@@ -78,14 +78,14 @@ impl Repository<'_> {
     }
 }
 
-pub(crate) struct AppCredentials {
+pub struct AppCredentials {
     app_id: NonZeroU64,
     installation_id: NonZeroU64,
     key: EncodingKey,
 }
 
 impl AppCredentials {
-    pub(crate) fn new(
+    pub fn new(
         app_id: NonZeroU64,
         installation_id: NonZeroU64,
         pem: &[u8],
@@ -98,11 +98,11 @@ impl AppCredentials {
         })
     }
 
-    pub(crate) fn app_id(&self) -> NonZeroU64 {
+    pub fn app_id(&self) -> NonZeroU64 {
         self.app_id
     }
 
-    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+    pub fn installation_id(&self) -> NonZeroU64 {
         self.installation_id
     }
 
@@ -127,22 +127,22 @@ impl AppCredentials {
     }
 }
 
-pub(crate) struct Capture {
-    pub(crate) repository_id: Option<NonZeroU64>,
-    pub(crate) snapshot: ApprovalSnapshot,
-    pub(crate) review_failure: Option<SourceError>,
-    pub(crate) dismissal_failure: Option<SourceError>,
+pub struct Capture {
+    pub repository_id: Option<NonZeroU64>,
+    pub snapshot: ApprovalSnapshot,
+    pub review_failure: Option<SourceError>,
+    pub dismissal_failure: Option<SourceError>,
 }
 
-pub(crate) struct WindowSource {
-    pub(crate) repository_id: NonZeroU64,
+pub struct WindowSource {
+    pub repository_id: NonZeroU64,
     repository_name: String,
     token: String,
 }
 
 impl WindowSource {
     /// The repository's current `owner/name`, as GitHub reported it for its ID.
-    pub(crate) fn full_name(&self) -> &str {
+    pub fn full_name(&self) -> &str {
         &self.repository_name
     }
 
@@ -166,22 +166,22 @@ pub(crate) enum TokenScope<'a> {
 
 /// A repository the installation reaches, as GitHub lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct InstalledRepository {
-    pub(crate) id: NonZeroU64,
-    pub(crate) full_name: String,
-    pub(crate) archived: bool,
+pub struct InstalledRepository {
+    pub id: NonZeroU64,
+    pub full_name: String,
+    pub archived: bool,
 }
 
-pub(crate) struct WindowCaptures {
-    pub(crate) repository_id: NonZeroU64,
-    pub(crate) captures: Vec<(NonZeroU64, Capture)>,
-    pub(crate) failure: Option<SourceError>,
+pub struct WindowCaptures {
+    pub repository_id: NonZeroU64,
+    pub captures: Vec<(NonZeroU64, Capture)>,
+    pub failure: Option<SourceError>,
     /// With [`SourceError::WindowLimit`]: the merge time of the first merged pull request
     /// past the limit, counted from the window's start. The window ending there fits.
-    pub(crate) fits_before: Option<DateTime<Utc>>,
+    pub fits_before: Option<DateTime<Utc>>,
 }
 
-pub(crate) struct GitHubTransport {
+pub struct GitHubTransport {
     client: Client,
     api: Url,
     rate_limit_wait: Mutex<Option<Duration>>,
@@ -195,11 +195,11 @@ struct InstallationToken {
 }
 
 impl GitHubTransport {
-    pub(crate) fn new() -> Result<Self, SourceError> {
+    pub fn new() -> Result<Self, SourceError> {
         Self::with_api(Url::parse(API).expect("GitHub API URL is valid"))
     }
 
-    pub(crate) fn with_api(api: Url) -> Result<Self, SourceError> {
+    pub fn with_api(api: Url) -> Result<Self, SourceError> {
         // Ask for compressed responses; `decode` limits the decompressed body.
         let client = Client::builder()
             .gzip(true)
@@ -217,7 +217,7 @@ impl GitHubTransport {
 
     /// The longest wait GitHub asked for since the last call, read from the
     /// `retry-after` or `x-ratelimit-reset` header of a rate-limited response.
-    pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
+    pub fn take_rate_limit_wait(&self) -> Option<Duration> {
         self.rate_limit_wait
             .lock()
             .ok()
@@ -233,7 +233,7 @@ impl GitHubTransport {
         }
     }
 
-    pub(crate) async fn capture(
+    pub async fn capture(
         &self,
         credentials: &AppCredentials,
         repository: Repository<'_>,
@@ -250,7 +250,7 @@ impl GitHubTransport {
     }
 
     /// Captures one pull request of a repository a window source was prepared for.
-    pub(crate) async fn capture_from(
+    pub async fn capture_from(
         &self,
         source: &WindowSource,
         number: NonZeroU64,

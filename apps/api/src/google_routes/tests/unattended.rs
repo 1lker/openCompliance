@@ -12,7 +12,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use open_compliance_api::google_workspace::{Directory, READ_SCOPE, SCOPES, oauth::OAuth};
+use open_compliance_google_workspace::{Directory, READ_SCOPE, SCOPES, oauth::OAuth};
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 use sqlx::PgPool;

@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use open_compliance_api::google_workspace::{Directory, oauth::OAuth};
+use open_compliance_google_workspace::{Directory, oauth::OAuth};
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 use sqlx::PgPool;

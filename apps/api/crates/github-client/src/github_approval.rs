@@ -4,37 +4,37 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-pub(crate) const RULE_VERSION: &str = "github.change-approval@1";
+pub const RULE_VERSION: &str = "github.change-approval@1";
 
 /// One merged pull request with submitted review and dismissal-event coverage.
 /// Collectors mark coverage complete after exhausting the corresponding pages.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ApprovalSnapshot {
-    pub(crate) author_id: Option<NonZeroU64>,
-    pub(crate) merged_at: Option<DateTime<Utc>>,
-    pub(crate) head_sha: Option<CommitSha>,
+pub struct ApprovalSnapshot {
+    pub author_id: Option<NonZeroU64>,
+    pub merged_at: Option<DateTime<Utc>>,
+    pub head_sha: Option<CommitSha>,
     #[serde(default)]
-    pub(crate) reviews_complete: bool,
+    pub reviews_complete: bool,
     #[serde(default)]
-    pub(crate) dismissal_history_complete: bool,
-    pub(crate) reviews: Option<Vec<Review>>,
-    pub(crate) dismissals: Option<Vec<Dismissal>>,
+    pub dismissal_history_complete: bool,
+    pub reviews: Option<Vec<Review>>,
+    pub dismissals: Option<Vec<Dismissal>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Review {
-    pub(crate) id: Option<NonZeroU64>,
-    pub(crate) reviewer_id: Option<NonZeroU64>,
+pub struct Review {
+    pub id: Option<NonZeroU64>,
+    pub reviewer_id: Option<NonZeroU64>,
     /// The reviewer's GitHub login when the capture was made, for readers. It is a label that can
     /// change: the rule compares `reviewer_id` only, and equality and order ignore the login. A
     /// capture made before it was stored has none, and its stored bytes stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) reviewer_login: Option<String>,
-    pub(crate) submitted_at: Option<DateTime<Utc>>,
-    pub(crate) state: Option<ReviewState>,
-    pub(crate) commit_sha: Option<CommitSha>,
+    pub reviewer_login: Option<String>,
+    pub submitted_at: Option<DateTime<Utc>>,
+    pub state: Option<ReviewState>,
+    pub commit_sha: Option<CommitSha>,
 }
 
 type ReviewFacts<'a> = (
@@ -79,7 +79,7 @@ impl Ord for Review {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(try_from = "String")]
-pub(crate) struct CommitSha(String);
+pub struct CommitSha(String);
 
 impl TryFrom<String> for CommitSha {
     type Error = &'static str;
@@ -93,14 +93,14 @@ impl TryFrom<String> for CommitSha {
 }
 
 impl CommitSha {
-    pub(crate) fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum ReviewState {
+pub enum ReviewState {
     Approved,
     ChangesRequested,
     Commented,
@@ -120,7 +120,7 @@ impl ReviewState {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum ReviewDecision {
+pub enum ReviewDecision {
     Approved,
     ChangesRequested,
     Commented,
@@ -128,16 +128,16 @@ pub(crate) enum ReviewDecision {
 
 #[derive(Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Dismissal {
-    pub(crate) event_id: Option<NonZeroU64>,
-    pub(crate) review_id: Option<NonZeroU64>,
-    pub(crate) dismissed_at: Option<DateTime<Utc>>,
-    pub(crate) prior_state: Option<ReviewDecision>,
+pub struct Dismissal {
+    pub event_id: Option<NonZeroU64>,
+    pub review_id: Option<NonZeroU64>,
+    pub dismissed_at: Option<DateTime<Utc>>,
+    pub prior_state: Option<ReviewDecision>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Outcome {
+pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
@@ -145,12 +145,12 @@ pub(crate) enum Outcome {
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Evaluation {
-    pub(crate) rule_version: &'static str,
-    pub(crate) outcome: Outcome,
+pub struct Evaluation {
+    pub rule_version: &'static str,
+    pub outcome: Outcome,
 }
 
-pub(crate) fn evaluate(snapshot: &ApprovalSnapshot) -> Evaluation {
+pub fn evaluate(snapshot: &ApprovalSnapshot) -> Evaluation {
     Evaluation {
         rule_version: RULE_VERSION,
         outcome: evaluate_history(snapshot).unwrap_or(Outcome::InsufficientEvidence),

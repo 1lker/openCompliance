@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeZone, Utc};
-use open_compliance_api::google_workspace::SourceError;
+use open_compliance_google_workspace::SourceError;
 use serde_json::{Value, json};
 
 use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};

@@ -3,9 +3,7 @@
 use std::num::NonZeroU64;
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
-    AccountObservation, Scope, SourceError as GoogleError,
-};
+use open_compliance_google_workspace::{AccountObservation, Scope, SourceError as GoogleError};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{

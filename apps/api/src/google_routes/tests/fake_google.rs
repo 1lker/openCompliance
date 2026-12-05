@@ -13,7 +13,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use open_compliance_api::google_workspace::SCOPES;
+use open_compliance_google_workspace::SCOPES;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 

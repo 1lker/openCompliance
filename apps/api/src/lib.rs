@@ -1,7 +1,3 @@
-extern crate self as open_compliance_api;
-
-mod access;
-mod api_core;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
@@ -11,7 +7,6 @@ mod check_review;
 mod check_review_store;
 mod checks;
 mod collection_catch_up;
-mod config;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
@@ -21,10 +16,8 @@ mod control_register;
 mod deployment_check;
 mod email_domain;
 mod evidence_documents;
-mod evidence_store;
 mod external_findings;
 mod framework_packs;
-mod github_approval;
 mod github_inventory;
 mod github_remediation;
 mod github_remediation_store;
@@ -32,30 +25,20 @@ mod github_repositories;
 mod github_routes;
 mod github_schedule;
 mod github_schedule_store;
-mod github_source;
 mod github_store;
-mod github_transport;
 mod github_window_store;
 mod google_cloud;
 mod google_routes;
 mod google_schedule;
-pub mod google_workspace;
 mod handoff_package;
-mod limits;
 mod members;
 mod my_work;
 mod needs_attention;
 mod notifications;
-mod oidc_provider;
 mod oidc_routes;
-mod oidc_store;
-mod page_cursor;
-mod people;
 mod portable_bundle;
 mod remediation_tasks;
-mod route_guard;
 mod route_guard_app;
-mod server_secret;
 mod setup_check;
 mod slack_connector;
 mod test_catalog;
@@ -63,6 +46,25 @@ mod test_catalog_routes;
 mod test_catalog_view;
 mod vendors;
 mod workspace_activity;
+
+/// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
+mod oidc_store {
+    pub(crate) use open_compliance_core::oidc_store::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_core::page_cursor`, with the paging tests that drive the router.
+mod page_cursor {
+    pub(crate) use open_compliance_core::page_cursor::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_core::people`, with the naming tests that drive the router.
+mod people {
+    pub(crate) use open_compliance_core::people::*;
+    #[cfg(test)]
+    mod tests;
+}
 
 use std::{
     any::Any,
@@ -91,6 +93,11 @@ use sqlx::{
 };
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
+
+use open_compliance_core::{
+    access, api_core, config, evidence_store, limits, oidc_provider, route_guard, server_secret,
+};
+use open_compliance_github_client::{github_approval, github_source, github_transport};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
@@ -425,8 +432,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-google-directory"
     {
-        let result =
-            open_compliance_api::google_workspace::portable::verify(File::open(path)?, digest)?;
+        let result = open_compliance_google_workspace::portable::verify(File::open(path)?, digest)?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }

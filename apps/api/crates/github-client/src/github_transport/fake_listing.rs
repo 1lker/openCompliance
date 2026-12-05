@@ -4,22 +4,22 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Deserialize)]
-pub(crate) struct ListingRequest {
-    pub(crate) query: String,
-    pub(crate) variables: Variables,
+pub struct ListingRequest {
+    pub query: String,
+    pub variables: Variables,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Variables {
-    pub(crate) owner: String,
-    pub(crate) name: String,
-    pub(crate) first: usize,
+pub struct Variables {
+    pub owner: String,
+    pub name: String,
+    pub first: usize,
     after: Option<String>,
 }
 
 impl ListingRequest {
     /// The page asked for, counting from one. A synthetic cursor names the page it ends.
-    pub(crate) fn page(&self) -> usize {
+    pub fn page(&self) -> usize {
         self.variables.after.as_deref().map_or(1, |cursor| {
             cursor
                 .parse::<usize>()
@@ -31,7 +31,7 @@ impl ListingRequest {
 
 /// A listed pull request; a merge time makes it merged, otherwise it is closed at its last
 /// update.
-pub(crate) fn pull(
+pub fn pull(
     id: u64,
     number: u64,
     repository: (u64, &str),
@@ -50,7 +50,7 @@ pub(crate) fn pull(
 }
 
 /// Page `page` of the listing, telling whether another page follows.
-pub(crate) fn page(page: usize, nodes: Vec<Value>, more: bool) -> Value {
+pub fn page(page: usize, nodes: Vec<Value>, more: bool) -> Value {
     let end_cursor = (!nodes.is_empty()).then(|| page.to_string());
     json!({"data": {"repository": {"pullRequests": {
         "pageInfo": {"hasNextPage": more, "endCursor": end_cursor},

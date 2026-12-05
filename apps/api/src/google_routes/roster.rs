@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
+use open_compliance_google_workspace::{
     AccountObservation,
     admins::{self, Administrator, Difference, DifferenceKind, Roles},
 };

@@ -1,6 +1,6 @@
 use super::*;
 use crate::access::{AccessPolicy, Role};
-use open_compliance_api::google_workspace::{SourceError, admins::Collection};
+use open_compliance_google_workspace::{SourceError, admins::Collection};
 use serde_json::json;
 use sqlx::PgPool;
 use url::Url;
@@ -174,7 +174,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             );
             // A receipt of the earlier selected super-admin list stays exportable and replays offline.
             let v1 = json!({"customerId":"C1","selectedUserIds":["123"],"coverage":"incomplete",
-                "sourceError":"scope_denied","check":{"ruleVersion":open_compliance_api::google_workspace::RULE_VERSION,
+                "sourceError":"scope_denied","check":{"ruleVersion":open_compliance_google_workspace::RULE_VERSION,
                 "outcome":"insufficient_evidence"},"observations":[]});
             let run_id: i64 = sqlx::query_scalar(
                 "INSERT INTO google_directory_runs (workspace_id, member_id, receipt) VALUES ($1, $2, $3) RETURNING id",
@@ -208,7 +208,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                 .await
                 .unwrap();
             let result =
-                open_compliance_api::google_workspace::portable::verify(bytes.as_ref(), &digest).unwrap();
+                open_compliance_google_workspace::portable::verify(bytes.as_ref(), &digest).unwrap();
             assert_eq!(serde_json::to_value(result).unwrap(), run.receipt["check"]);
             assert_eq!(
                 export(State(state.clone()), id, foreign)

@@ -11,9 +11,9 @@ use openidconnect::{
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 type DiscoveredClient = CoreClient<
     EndpointSet,
@@ -24,17 +24,17 @@ type DiscoveredClient = CoreClient<
     EndpointMaybeSet,
 >;
 
-pub(crate) struct Config<'a> {
-    pub(crate) issuer: &'a str,
-    pub(crate) client_id: &'a str,
-    pub(crate) client_secret: Option<&'a str>,
-    pub(crate) redirect_uri: &'a str,
-    pub(crate) required_acr: Option<&'a str>,
-    pub(crate) allow_loopback_http: bool,
+pub struct Config<'a> {
+    pub issuer: &'a str,
+    pub client_id: &'a str,
+    pub client_secret: Option<&'a str>,
+    pub redirect_uri: &'a str,
+    pub required_acr: Option<&'a str>,
+    pub allow_loopback_http: bool,
 }
 
 impl Config<'_> {
-    pub(crate) fn validate(&self) -> Result<(), Error> {
+    pub fn validate(&self) -> Result<(), Error> {
         self.validated_urls().map(|_| ())
     }
 
@@ -58,7 +58,7 @@ impl Config<'_> {
     }
 }
 
-pub(crate) struct Provider {
+pub struct Provider {
     issuer: IssuerUrl,
     client: DiscoveredClient,
     http: BoundedHttp,
@@ -68,7 +68,7 @@ pub(crate) struct Provider {
 
 /// Whether the provider's discovery document lists the authentication context class sign-in requires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AcrAdvertisement {
+pub enum AcrAdvertisement {
     NotRequired,
     Listed,
     NotListed,
@@ -76,14 +76,14 @@ pub(crate) enum AcrAdvertisement {
     Unpublished,
 }
 
-pub(crate) struct LoginAttempt {
-    pub(crate) authorization_url: Url,
-    pub(crate) pending: PendingLogin,
+pub struct LoginAttempt {
+    pub authorization_url: Url,
+    pub pending: PendingLogin,
 }
 
 /// Authorization flow material for server-side storage.
 #[derive(Serialize, Deserialize)]
-pub(crate) struct PendingLogin {
+pub struct PendingLogin {
     issuer: IssuerUrl,
     state: CsrfToken,
     nonce: Nonce,
@@ -91,18 +91,18 @@ pub(crate) struct PendingLogin {
 }
 
 impl PendingLogin {
-    pub(crate) fn state(&self) -> &str {
+    pub fn state(&self) -> &str {
         self.state.secret()
     }
 }
 
-pub(crate) struct Identity {
-    pub(crate) issuer: String,
-    pub(crate) subject: String,
+pub struct Identity {
+    pub issuer: String,
+    pub subject: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Error {
+pub enum Error {
     InvalidConfig,
     Discovery,
     Transport,
@@ -127,7 +127,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Provider {
-    pub(crate) async fn discover(config: Config<'_>) -> Result<Self, Error> {
+    pub async fn discover(config: Config<'_>) -> Result<Self, Error> {
         let (issuer, redirect) = config.validated_urls()?;
 
         let loopback_origin = (issuer.url().scheme() == "http").then(|| issuer.url().origin());
@@ -178,7 +178,7 @@ impl Provider {
         })
     }
 
-    pub(crate) fn acr_advertisement(&self) -> AcrAdvertisement {
+    pub fn acr_advertisement(&self) -> AcrAdvertisement {
         match (&self.required_acr, &self.advertised_acr) {
             (None, _) => AcrAdvertisement::NotRequired,
             (Some(_), None) => AcrAdvertisement::Unpublished,
@@ -189,7 +189,7 @@ impl Provider {
         }
     }
 
-    pub(crate) fn begin(&self) -> LoginAttempt {
+    pub fn begin(&self) -> LoginAttempt {
         let (challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
         let mut request = self
             .client
@@ -214,7 +214,7 @@ impl Provider {
         }
     }
 
-    pub(crate) async fn complete(
+    pub async fn complete(
         &self,
         code: String,
         callback_state: &str,
