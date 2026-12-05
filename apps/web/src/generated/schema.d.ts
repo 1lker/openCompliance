@@ -5051,6 +5051,7 @@ export interface components {
             rationale: string;
             /** Format: date-time */
             recordedAt: string;
+            reviewer: components["schemas"]["PersonRef"];
             reviewerMemberId: string;
             /** Format: int32 */
             revisionNumber: number;
@@ -5908,6 +5909,7 @@ export interface components {
             prompt: string;
         };
         FollowUpResponse: {
+            author: components["schemas"]["PersonRef"];
             authorMemberId: string;
             id: string;
             note: string;
@@ -6614,8 +6616,10 @@ export interface components {
             status: components["schemas"]["Health"];
         };
         HistoryEntry: {
+            actor: components["schemas"]["PersonRef"];
             actorMemberId: string;
             kind: components["schemas"]["HistoryKind"];
+            owner: null | components["schemas"]["PersonRef"];
             ownerMemberId?: string | null;
             proofCheckId?: string | null;
             proofRunId?: string | null;
@@ -8154,10 +8158,12 @@ export interface components {
             prompt: string;
             /** Format: date-time */
             requestedAt: string;
+            requestedBy: components["schemas"]["PersonRef"];
             requestedByMemberId: string;
             resolutionNote?: string | null;
             /** Format: date-time */
             resolvedAt?: string | null;
+            resolvedBy: null | components["schemas"]["PersonRef"];
             resolvedByMemberId?: string | null;
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
@@ -8370,6 +8376,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             scopeEntry: components["schemas"]["ScopeEntry"];
         };
@@ -8980,6 +8987,7 @@ export interface components {
             observedAt: string;
             /** Format: date-time */
             openedAt: string;
+            owner: null | components["schemas"]["PersonRef"];
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
         };
@@ -9187,6 +9195,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
             /** Format: int32 */
             riskRevision: number;
@@ -9440,6 +9449,8 @@ export interface components {
             /** Format: date-time */
             verifiedAt: string;
             verifiedBy: string;
+            /** @description The member `verified_by` names, by display name. */
+            verifiedByPerson: components["schemas"]["PersonRef"];
         };
         VerifiedRetest: {
             /** Format: date-time */

@@ -203,7 +203,7 @@ export function RevisionHistorySection({
                       </Text>
                       <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
                         <Text as="span" type="supporting" color="secondary">Reviewer</Text>
-                        {people(revision.reviewerMemberId)}
+                        {people(revision.reviewer)}
                       </HStack>
                     </VStack>
                   }

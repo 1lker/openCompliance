@@ -26,7 +26,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
               label={
                 <HStack as="span" gap={2} wrap="wrap" vAlign="center">
                   <Text as="span" type="label" weight="semibold">Operator response</Text>
-                  {people(response.authorMemberId)}
+                  {people(response.author)}
                   <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                     <CheckTimestamp value={response.recordedAt} />
                   </Text>

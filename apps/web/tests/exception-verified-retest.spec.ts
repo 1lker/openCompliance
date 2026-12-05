@@ -39,8 +39,10 @@ const verifiedAt = "2026-11-27T18:12:13.123456Z";
 const task: RemediationTask = {
   id: "12", failureCheckId: failed.id, failureRunId: "30", openedAt: "2026-11-25T12:00:00Z",
   assignedAt: "2026-11-25T12:00:00Z", observedAt: failed.checkedAt, ownerMemberId: fixture.ownerMemberId,
-  history: [], historyTruncated: false,
-  proof: { runId: "32", checkId: "proof-check-later-run", observedAt, verifiedAt, verifiedBy: "verification-operator" },
+  owner, history: [], historyTruncated: false,
+  proof: {
+    runId: "32", checkId: "proof-check-later-run", observedAt, verifiedAt, verifiedBy: "verification-operator", verifiedByPerson: verifier,
+  },
 };
 const link: VerifiedRetest = {
   remediationId: task.id, proofRunId: "32", proofCheckId: "proof-check-later-run", proofEvidenceRevisionDigest: proofDigest,
@@ -61,7 +63,7 @@ async function mockReview(page: Page, access: WorkspaceAccess, archived = false)
   const digest = archived ? currentDigest : failedDigest;
   const earlier = archived ? {
     id: "9", revisionNumber: 1, disposition: "exception_noted" as const, rationale: "Saved prior reviewer disposition.",
-    reviewerMemberId: reviewer.memberId, recordedAt: failed.checkedAt, evidenceRevisionDigest: failedDigest,
+    reviewerMemberId: reviewer.memberId, reviewer: decider, recordedAt: failed.checkedAt, evidenceRevisionDigest: failedDigest,
   } : null;
   const response: ReviewResponse = {
     ...access, checkId: failed.id, evidenceRevisionDigest: digest, evidence,

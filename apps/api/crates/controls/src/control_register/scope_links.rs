@@ -20,10 +20,15 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    people::{PersonRef, person_sql},
 };
 
-const FIELDS: &str = "link.id::text AS link_id, link.control_revision, link.linked_at, link.linked_by_member_id,
-        entry.id::text AS id, entry.kind, entry.name, entry.description, entry.created_at, entry.created_by_member_id";
+const FIELDS: &str = concat!(
+    "link.id::text AS link_id, link.control_revision, link.linked_at, link.linked_by_member_id, ",
+    person_sql!("link.workspace_id", "link.linked_by_member_id"),
+    " AS linked_by,
+        entry.id::text AS id, entry.kind, entry.name, entry.description, entry.created_at, entry.created_by_member_id"
+);
 const JOIN: &str = "JOIN program_scope_current_entries entry
      ON (entry.workspace_id,entry.id)=(link.workspace_id,link.scope_entry_id)";
 
@@ -61,6 +66,8 @@ struct ScopeAssignment {
     scope_entry: ScopeEntry,
     linked_at: DateTime<Utc>,
     linked_by_member_id: String,
+    #[sqlx(json)]
+    linked_by: PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]
