@@ -193,6 +193,42 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
 }
 
 #[test]
+fn work_whose_owner_can_no_longer_do_it_asks_only_members_whose_reassignment_the_api_admits() {
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let routes = crate::api_routes(&policy);
+    let requirement = |method: &str, path: &str| {
+        routes
+            .declared()
+            .iter()
+            .find(|route| route.method.as_str() == method && route.path == path)
+            .and_then(|route| route.requirement.admits())
+            .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
+    };
+    // Each of these kinds has two sources: the owner's own work first, then the work of an owner
+    // who may no longer do it, which goes to the members who may give it a new owner.
+    for (kind, method, path) in [
+        (
+            WorkKind::EvidenceRequest,
+            "POST",
+            "/controls/{id}/evidence-requests/{evidence_request_id}/reassign",
+        ),
+        (WorkKind::RemediationTask, "POST", "/remediations"),
+    ] {
+        let sources: Vec<_> = SOURCES
+            .iter()
+            .filter(|source| source.kind.as_str() == kind.as_str())
+            .collect();
+        assert_eq!(sources.len(), 2, "{}", kind.as_str());
+        assert_eq!(
+            sources[1].asks,
+            requirement(method, path),
+            "{} without an owner asks whom {method} {path} admits",
+            kind.as_str()
+        );
+    }
+}
+
+#[test]
 fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
     let contributor = access::Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
     assert_eq!(
