@@ -1,5 +1,5 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, control_register::needs_attention::OPEN_REMEDIATIONS};
+use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
 
 /// Remediation tasks the member owns that no passing check has verified yet, with the due date
 /// fixed when the task was recorded (none on GitHub tasks recorded before due dates). A vendor

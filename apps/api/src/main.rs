@@ -39,6 +39,7 @@ mod google_schedule;
 mod handoff_package;
 mod members;
 mod my_work;
+mod needs_attention;
 mod notifications;
 mod oidc_provider;
 mod oidc_routes;
@@ -179,7 +180,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
         control_register::readiness::list,
-        control_register::needs_attention::list,
+        needs_attention::list,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
@@ -1645,7 +1646,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/workspace/readiness/needs-attention",
-            route_guard::get(OPERATOR, control_register::needs_attention::list),
+            route_guard::get(OPERATOR, needs_attention::list),
         )
         .route(
             "/workspace/readiness/exceptions",
