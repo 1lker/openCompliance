@@ -18,7 +18,7 @@ impl Fixture {
             .collect()
     }
 
-    async fn readiness(&self, scope: &str, cookie: &str) -> Value {
+    pub(super) async fn readiness(&self, scope: &str, cookie: &str) -> Value {
         let (status, readiness) = self
             .call(&format!("{READINESS}?scope={scope}"), cookie, None)
             .await;

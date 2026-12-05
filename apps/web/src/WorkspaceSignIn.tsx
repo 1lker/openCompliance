@@ -2,10 +2,13 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
 import { AccessEndedBanner } from "./access-ended/AccessEndedBanner";
 import { useAccessEndedNotice } from "./access-ended/accessEnded";
+import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
+import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
@@ -32,6 +35,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "email-domains": "Sign in to view email domains",
   azure: "Sign in to view the Azure connection",
   aws: "Sign in to view the AWS account",
+  entra: "Sign in to view Microsoft Entra ID",
   "setup-check": "Sign in to run the setup check",
   connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",
@@ -48,6 +52,15 @@ export default function WorkspaceSignIn({
   appearanceMenu: ReactNode;
 }) {
   const accessEnded = useAccessEndedNotice();
+  // A connector sign-in that came back after the session ended says so before the person signs in, and
+  // not again once they have: the reason leaves the address with the sign-in. The page carries one warning
+  // (DESIGN.md 4.5), and ended audit access is the one that matters: connecting again is no next step for it.
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const sessionEnded = returnedSessionEnded(view, search);
+  const signedIn = () => {
+    if (sessionEnded) onNavigateSearch(withoutReturnedReason(search, sessionEnded), { replace: true });
+    onSuccess();
+  };
   return (
     <div className="workspace-sign-in">
       <header className="workspace-sign-in-header">
@@ -57,9 +70,11 @@ export default function WorkspaceSignIn({
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
-          {accessEnded && <AccessEndedBanner accessEnded={accessEnded.accessEnded} />}
+          {accessEnded
+            ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
+            : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
           <ExampleRoleChooser />
-          <EvidenceSignIn onSuccess={onSuccess} showHeading={false} />
+          <EvidenceSignIn onSuccess={signedIn} showHeading={false} />
         </VStack>
       </main>
     </div>

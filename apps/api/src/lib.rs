@@ -129,6 +129,13 @@ mod aws_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_entra::entra`, with the Microsoft Entra ID tests that call handlers through
+/// the router's helper.
+mod entra {
+    pub(crate) use open_compliance_entra::entra::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -148,6 +155,13 @@ mod control_register {
     /// tests that use the control register's test helpers.
     pub(crate) mod starter_controls {
         pub(crate) use open_compliance_controls::control_register::starter_controls::*;
+        #[cfg(test)]
+        mod tests;
+    }
+    /// `open_compliance_controls::control_register::evidence_items`, with the evidence item tests
+    /// that adopt starter entries and link documents through the router.
+    pub(crate) mod evidence_items {
+        pub(crate) use open_compliance_controls::control_register::evidence_items::*;
         #[cfg(test)]
         mod tests;
     }
@@ -563,6 +577,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         evidence_documents::holders::delete_version,
         control_register::document_pins::list,
         control_register::document_pins::pin,
+        control_register::evidence_items::list,
+        control_register::evidence_items::add,
+        control_register::evidence_items::revise,
+        control_register::evidence_items::revisions,
+        control_register::evidence_items::link_document,
+        control_register::evidence_items::read_library_changes,
+        control_register::evidence_items::apply_library_changes,
         audit_engagement::document_versions::download,
         audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
@@ -624,7 +645,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::read,
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
-        aws_connector::routes::configure_schedule
+        aws_connector::routes::configure_schedule,
+        entra::routes::read,
+        entra::routes::run_now,
+        entra::routes::configure_schedule,
+        control_register::reviews::list,
+        remediation_tasks::control_reviews::record,
+        control_register::reviews::set_interval
     ),
     components(schemas(
         Health,
@@ -943,6 +970,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
+    let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra_schedule = entra
+        .clone()
+        .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -991,6 +1022,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = aws {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = entra {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -1023,6 +1057,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = aws_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = entra_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1241,7 +1279,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/complete",
-            route_guard::post(OPERATOR, google_routes::complete).layer(DefaultBodyLimit::max(8192)),
+            route_guard::post(OPERATOR, google_routes::complete)
+                .presenting_refusals(google_routes::consent_not_allowed)
+                .layer(DefaultBodyLimit::max(8192)),
         )
         .route(
             "/connectors/google-workspace/latest",
@@ -1301,6 +1341,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/slack/complete",
             route_guard::post(OPERATOR, slack_connector::routes::complete)
+                .presenting_refusals(slack_connector::routes::install_not_allowed)
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route(
@@ -1351,6 +1392,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/aws/schedule",
             route_guard::post(OPERATOR, aws_connector::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/entra",
+            route_guard::get(OPERATOR, entra::routes::read),
+        )
+        .route(
+            "/connectors/entra/runs",
+            route_guard::post(OPERATOR, entra::routes::run_now),
+        )
+        .route(
+            "/connectors/entra/schedule",
+            route_guard::put(OPERATOR, entra::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/inventory",
@@ -1683,6 +1737,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(OPERATOR, control_register::revisions::list)
                 .post(OPERATOR, control_register::revisions::append)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/reviews",
+            route_guard::get(OPERATOR, control_register::reviews::list)
+                .post(OPERATOR, remediation_tasks::control_reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/review-interval",
+            route_guard::put(OPERATOR, control_register::reviews::set_interval)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls/{id}/evidence-links",
@@ -2061,6 +2126,35 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/controls/{id}/document-pins",
             route_guard::get(OPERATOR, control_register::document_pins::list)
                 .post(OPERATOR, control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-items",
+            route_guard::get(OPERATOR, control_register::evidence_items::list)
+                .post(OPERATOR, control_register::evidence_items::add)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/library-changes",
+            route_guard::get(
+                OPERATOR,
+                control_register::evidence_items::read_library_changes,
+            )
+            .post(
+                OPERATOR,
+                control_register::evidence_items::apply_library_changes,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/revisions",
+            route_guard::get(OPERATOR, control_register::evidence_items::revisions)
+                .post(OPERATOR, control_register::evidence_items::revise)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/documents",
+            route_guard::post(OPERATOR, control_register::evidence_items::link_document)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(

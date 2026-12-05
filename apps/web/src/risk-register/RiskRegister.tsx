@@ -17,6 +17,7 @@ import RiskSnapshot from "./RiskSnapshot";
 import TreatmentControls from "./TreatmentControls";
 import type { Risk } from "./transport";
 import { useRiskRegister } from "./useRiskRegister";
+import { PageHeaderActions } from "../ui/PageHeader";
 
 export default function RiskRegister({ access, onAccessChange }: {
   access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
@@ -69,9 +70,9 @@ export default function RiskRegister({ access, onAccessChange }: {
   return (
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
       {records.page && !formOpen && (
-        <VStack hAlign="start">
-          <Button id="add-risk" label="Add risk" isDisabled={loading} onClick={() => edit("new", "add-risk")} />
-        </VStack>
+        <PageHeaderActions>
+          <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading} onClick={() => edit("new", "add-risk")} />
+        </PageHeaderActions>
       )}
       {formOpen && (
         <RiskForm key={vm.initial ? `${vm.initial.id}:${vm.initial.revision}` : "new"} access={access}

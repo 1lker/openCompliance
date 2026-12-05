@@ -4,12 +4,12 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { DateText } from "../ui/DateText";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
@@ -68,19 +68,22 @@ export default function GoogleWorkspaceConnector({
     viewState.kind === "ready" && viewState.oidc && status !== null && consentState.kind !== "unconfigured";
   const startingConsent = consentState.kind === "starting";
   const blocked = viewState.kind === "ready" && collectionBlock(viewState.connector) !== undefined;
+  // A connection that was set up is the one that has its stored access or a health other than "not set up" or "revoked".
+  const connected = status !== null
+    && (status.grant !== null || (status.health !== "not_configured" && status.health !== "revoked"));
 
   useEffect(() => {
     onHeaderAction(
       canStartConsent ? (
         <Button
           label="Start collection"
-          variant="primary"
+          variant={connected ? "secondary" : "primary"}
           isDisabled={blocked || action !== null}
           onClick={() => setConsenting(true)}
         />
       ) : null,
     );
-  }, [canStartConsent, blocked, action, onHeaderAction]);
+  }, [canStartConsent, connected, blocked, action, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -156,9 +159,9 @@ export default function GoogleWorkspaceConnector({
 
   return (
     <VStack gap={5} className="gws-connector-root">
-      <Text as="p" color="secondary">
+      <PageHeaderDescription>
         Checks that every administrator in the confirmed roster has 2-Step Verification enrolled and enforced.
-      </Text>
+      </PageHeaderDescription>
       <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 

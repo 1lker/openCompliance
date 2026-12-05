@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { routeRepositories, reportOf, scope, selected, settingsTestsPath } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -278,4 +279,32 @@ test("refuses a return that this browser did not start", async ({ page }) => {
   await page.goto("/?view=github&code=a1b2c3&state=forged");
   await expect(page.getByRole("alert")).toContainText("different browser session");
   expect(conversions).toBe(0);
+});
+
+test("the Create GitHub App drawer sets its permissions summary under a section heading", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
+  await page.goto("/?view=github");
+  await page.getByRole("button", { name: "Create GitHub App" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create GitHub App", exact: true });
+  await expect(drawer).toBeVisible();
+  const permissions = drawer.getByRole("heading", { name: "Read-only permissions" });
+  await expect(permissions).toBeVisible();
+  await expect(permissions).toHaveAttribute("aria-level", "2");
+});
+
+test("closing the Create GitHub App drawer asks before discarding what was typed, and a discarded form opens clean", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
+  await page.goto("/?view=github");
+  const open = async () => {
+    await page.getByRole("button", { name: "Create GitHub App" }).click();
+    const drawer = page.getByRole("dialog", { name: "Create GitHub App", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    (drawer) => drawer.getByLabel(/^Organization/).fill("northwind"),
+    (drawer) => expect(drawer.getByLabel(/^Organization/)).toHaveValue("northwind"));
+  const drawer = await open();
+  await expect(drawer.getByLabel(/^Organization/)).toHaveValue("");
 });

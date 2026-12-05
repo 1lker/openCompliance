@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 20] {
+fn writers() -> [Writer; 24] {
     [
         Writer {
             name: "capture one change",
@@ -182,6 +182,39 @@ fn writers() -> [Writer; 20] {
             method: Method::POST,
             path: "/api/connectors/aws/runs",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "configure the Microsoft Entra ID schedule",
+            method: Method::PUT,
+            path: "/api/connectors/entra/schedule",
+            body: |_, _| json!({"intervalHours": 6, "enabled": false}),
+            event: Some(crate::entra::routes::SCHEDULE_CONFIGURED),
+        },
+        Writer {
+            name: "run the Microsoft Entra ID test",
+            method: Method::POST,
+            path: "/api/connectors/entra/runs",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "record a control review",
+            method: Method::POST,
+            path: "/api/controls/1/reviews",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "review-1",
+                    "expectedRevision": 1, "outcome": "confirmed_unchanged", "note": "Checked with the owner.",
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "set a control's review interval",
+            method: Method::PUT,
+            path: "/api/controls/1/review-interval",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalMonths": 12}),
             event: None,
         },
     ]

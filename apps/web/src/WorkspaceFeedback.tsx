@@ -25,7 +25,6 @@ const labels: Record<WorkspaceView, string> = {
   members: "Loading members",
   "my-work": "Loading my work",
   activity: "Loading workspace activity",
-  roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
   "google-workspace": "Loading Google Workspace",
   "google-cloud": "Loading Google Cloud",
@@ -33,6 +32,7 @@ const labels: Record<WorkspaceView, string> = {
   "email-domains": "Loading email domains",
   azure: "Loading Azure connection",
   aws: "Loading the AWS account",
+  entra: "Loading Microsoft Entra ID",
   "setup-check": "Running the setup check",
   connectors: "Loading connectors",
   notifications: "Loading notifications",
@@ -264,23 +264,6 @@ function FindingsPending() {
   return <SplitWorkspacePending panelWidth="min(70%, 9rem)" rowCount={2} />;
 }
 
-function RoadmapPending() {
-  return (
-    <VStack className="roadmap-content" gap={6}>
-      <VStack gap={2}>
-        <Placeholder width="min(85%, 16rem)" />
-        <Placeholder height={2} radius="rounded" />
-      </VStack>
-      <Divider />
-      <VStack gap={2}>
-        <Placeholder width="min(75%, 14rem)" height={6} />
-        <Placeholder width="min(92%, 20rem)" />
-        <PendingRows count={3} />
-      </VStack>
-    </VStack>
-  );
-}
-
 function ConnectionPending() {
   return (
     <VStack className="workspace-feedback-connection" gap={6}>
@@ -320,7 +303,6 @@ const layout = {
   members: () => <PendingRows count={5} framed />,
   "my-work": () => <PendingRows count={5} framed />,
   activity: () => <PendingRows count={5} framed />,
-  roadmap: RoadmapPending,
   github: ConnectionPending,
   frameworks: () => <PendingRows count={5} framed />,
   tests: () => <PendingRows count={3} framed />,
@@ -330,6 +312,7 @@ const layout = {
   "email-domains": () => <PendingRows count={3} framed />,
   azure: ConnectionPending,
   aws: ConnectionPending,
+  entra: ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
   connectors: () => <PendingRows count={2} framed />,
   notifications: () => <PendingRows count={6} framed />,

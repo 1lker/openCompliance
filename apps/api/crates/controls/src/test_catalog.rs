@@ -14,6 +14,7 @@ use crate::{
     azure::rules as azure,
     connector_contract::{RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
+    entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
@@ -249,6 +250,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_ACCESS_ANALYZER,
     aws::CATALOG_CONFIG_RECORDER,
     aws::CATALOG_SECURITY_HUB,
+    entra::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -257,6 +259,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         .into_iter()
         .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
         .chain(crate::azure::rules::RULES)
+        .chain([crate::entra::rules::RULE])
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control
@@ -458,6 +461,15 @@ fn find_version<'a>(rules: &'a [CatalogRule], identifier: &str) -> Option<&'a Ca
 /// `github.change-approval@1`, names: any version this release describes.
 pub fn rule_of(identifier: &str) -> Option<&'static CatalogRule> {
     find_version(SHIPPED, identifier)
+}
+
+/// Whether the shipped email domain rule reads a listed domain that sends mail (`true`) or a
+/// parked one (`false`). A rule of another source reads neither.
+pub fn reads_email_domain(rule_id: &str, sends_mail: bool) -> bool {
+    crate::email_domain::rules::ALL
+        .into_iter()
+        .find(|rule| rule.identity().id == rule_id)
+        .is_some_and(|rule| rule.reads(sends_mail))
 }
 
 /// What the starter library says about a catalog rule.

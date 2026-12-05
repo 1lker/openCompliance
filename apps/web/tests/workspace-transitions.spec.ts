@@ -164,13 +164,8 @@ test("retains the authenticated workspace shell across native navigation links",
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [check] } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await mockReviewEndpoint(page, () => ({ access, checks: [check] }));
-  await page.route("**/roadmap.json", (route) => route.fulfill({
-    json: { milestones: [{
-      id: "fixture", title: "Evidence sharing", description: "Share records with a reviewer.",
-      items: [{ id: "review", title: "Review an evidence bundle", description: "Verify the received file.", status: "planned" }],
-    }] },
-  }));
-  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/audit-engagements*", (route) =>
+    route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
   await page.goto("/");
 
   const heading = (name: string) => page.getByRole("heading", { name, exact: true, level: 1 });
@@ -203,7 +198,7 @@ test("retains the authenticated workspace shell across native navigation links",
   }
 
   let active = "Home";
-  for (const [name, path] of [["Evidence", "/evidence"], ["Roadmap", "/roadmap"], ["Home", "/"]] as const) {
+  for (const [name, path] of [["Evidence", "/evidence"], ["Audit engagements", "/audit-engagements"], ["Home", "/"]] as const) {
     const navigation = await openNavigation();
     await expect(navigation.getByRole("link", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
     const link = navigation.getByRole("link", { name, exact: true });
@@ -217,7 +212,6 @@ test("retains the authenticated workspace shell across native navigation links",
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
     if (name === "Evidence") await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
-    if (name === "Roadmap") await expect(page.getByRole("progressbar", { name: "Roadmap completion", exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     active = name;
   }
@@ -281,10 +275,12 @@ test("verifies session scope on protected links and history transitions without 
     return { access: operatorAccess, checks: [privateCheck, sharedCheck] };
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/roadmap.json", (route) => route.fulfill({
-    json: { milestones: [{ id: "m1", title: "Milestone", description: "Desc", items: [] }] },
-  }));
-  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/audit-engagements*", (route) => {
+    if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    return route.fulfill({
+      json: { access: activeSession === "reviewer" ? reviewerAccess : operatorAccess, engagements: [], nextAfter: null },
+    });
+  });
 
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
@@ -344,10 +340,10 @@ test("verifies session scope on protected links and history transitions without 
     return (window as unknown as { __leaks: string[] }).__leaks;
   })).toEqual([]);
 
-  // Navigating to Roadmap and returning via Back after expiry must not flash cached Reviewer evidence.
-  await clickNav("Roadmap");
-  await expect(page).toHaveURL("/roadmap");
-  await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+  // Navigating to Audit engagements and returning via Back after expiry must not flash cached Reviewer evidence.
+  await clickNav("Audit engagements");
+  await expect(page).toHaveURL("/audit-engagements");
+  await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
   activeSession = "expired";
   await page.evaluate(() => {
@@ -1107,10 +1103,8 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   await mockOptionalOperatorPanels(page);
   await mockReviewEndpoint(page, () => ({ access, checks: fullEvidenceChecks }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/roadmap.json", (route) => route.fulfill({
-    json: { milestones: [{ id: "m1", title: "Milestone", description: "Desc", items: [] }] },
-  }));
-  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/audit-engagements*", (route) =>
+    route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
   await page.route("**/api/session", (route) =>
     sessionStatus === 503
       ? route.fulfill({ status: 503, json: { error: "unavailable" } })
@@ -1200,9 +1194,9 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
   expect(checksCalls).toBe(checksAfterEvidence);
 
-  // 5. Roadmap -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
-  await clickNav("Roadmap");
-  await expect(page).toHaveURL("/roadmap");
+  // 5. Audit engagements -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
+  await clickNav("Audit engagements");
+  await expect(page).toHaveURL("/audit-engagements");
   const overviewBeforeBack = overviewCalls;
   await page.goBack();
   await expect(page).toHaveURL("/");

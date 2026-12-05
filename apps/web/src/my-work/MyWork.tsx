@@ -90,8 +90,15 @@ function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
 }
 
+/** A remediation item opened from a record rather than a check opens that record. */
+function recordItemLabel(item: WorkItem): string | undefined {
+  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
+}
+
 function actionLabel(item: WorkItem): string {
-  return isGroupedRow(item) ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction]) : actionLabels[item.primaryAction];
+  return isGroupedRow(item)
+    ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
+    : recordItemLabel(item) ?? actionLabels[item.primaryAction];
 }
 
 /** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */

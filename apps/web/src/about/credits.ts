@@ -1,7 +1,8 @@
 /**
- * Open Compliance's own license. `license` is the SPDX identifier in apps/web/package.json and
- * apps/api/Cargo.toml; the text the app serves is a copy of the repository's LICENSE file, and
- * tests/design-language.spec.ts checks both.
+ * Open Compliance's own license. `license` is the SPDX identifier in apps/web/package.json and in the
+ * Cargo workspace, where the root Cargo.toml declares it once and every crate inherits it; the text
+ * the app serves is a copy of the repository's LICENSE file, and tests/design-language.spec.ts checks
+ * the web package and every workspace crate.
  */
 export const OPEN_COMPLIANCE_LICENSE = {
   license: "Apache-2.0",

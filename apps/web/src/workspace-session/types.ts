@@ -27,7 +27,6 @@ export type WorkspaceView =
   | "members"
   | "my-work"
   | "activity"
-  | "roadmap"
   | "github"
   | "frameworks"
   | "google-workspace"
@@ -36,13 +35,14 @@ export type WorkspaceView =
   | "email-domains"
   | "azure"
   | "aws"
+  | "entra"
   | "setup-check"
   | "connectors"
   | "notifications"
   | "tests"
   | "connector-coverage";
 
-export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
+export type ProtectedView = Exclude<WorkspaceView, "github">;
 
 export type WorkspaceState =
   | { kind: "loading" }

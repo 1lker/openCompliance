@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -145,12 +146,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("activity", () => import("./screens/ActivityScreen")),
   });
-  const roadmapRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: viewPaths.roadmap,
-    validateSearch: searchParams(),
-    ...screenOptions("roadmap", () => import("./screens/RoadmapScreen")),
-  });
   const githubRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.github,
@@ -178,7 +173,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["google-workspace"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams(CONNECTOR_RETURNS["google-workspace"].param),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
   });
   const googleCloudRoute = createRoute({
@@ -190,7 +185,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const slackRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.slack,
-    validateSearch: searchParams("slackError"),
+    validateSearch: searchParams(CONNECTOR_RETURNS.slack.param),
     ...screenOptions("slack", () => import("./screens/SlackScreen")),
   });
   const emailDomainsRoute = createRoute({
@@ -210,6 +205,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.aws,
     validateSearch: searchParams(),
     ...screenOptions("aws", () => import("./screens/AwsScreen")),
+  });
+  const entraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.entra,
+    validateSearch: searchParams(),
+    ...screenOptions("entra", () => import("./screens/EntraScreen")),
   });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -264,7 +265,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assignedPoliciesRoute,
       membersRoute,
       activityRoute,
-      roadmapRoute,
       githubRoute,
       myWorkRoute,
       vendorsRoute,
@@ -275,6 +275,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       emailDomainsRoute,
       azureRoute,
       awsRoute,
+      entraRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,

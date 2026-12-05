@@ -80,7 +80,6 @@ export interface TimelineEntry {
   summary: string;
   actor?: PersonRecord | null;
   owner?: PersonRecord | null;
-  currentOwnerRemoved?: boolean;
   taskId?: string;
   failureCheckId?: string;
   failureRunId?: string;
