@@ -137,9 +137,9 @@ for (const connection of connections) {
     });
 
     for (const [role, access, back] of [
-      ["reviewer", reviewer, { name: "Back to overview", href: "/" }],
-      ["tester", tester, { name: "Go to external findings", href: "/external-findings" }],
-      ["participant", participant, { name: "Go to assigned policies", href: "/assigned-policies" }],
+      ["reviewer", reviewer, { name: "Go to My work", href: "/my-work" }],
+      ["tester", tester, { name: "Go to My work", href: "/my-work" }],
+      ["participant", participant, { name: "Go to My work", href: "/my-work" }],
     ] as const) {
       test(`tells a ${role} that only an operator can connect it, and who to ask`, async ({ page }) => {
         await routeSession(page, access, { oidc: true });
