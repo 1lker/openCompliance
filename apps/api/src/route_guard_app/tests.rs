@@ -518,7 +518,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = crate_files(&root);
-    for module in ["access.rs", "vendors.rs", "test_catalog/routes.rs"] {
+    for module in ["access.rs", "vendors.rs", "test_catalog_routes.rs"] {
         assert!(
             files.contains(&root.join(module)),
             "the module walk missed {module}"

@@ -18,10 +18,8 @@ use crate::{
     connector_contract::{CoverageReason, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
     framework_packs::Origin,
-    test_catalog::{
-        CatalogRule, LibraryRule, requirement_names,
-        view::{IntendedControl, StarterControl},
-    },
+    test_catalog::{CatalogRule, LibraryRule, requirement_names},
+    test_catalog_view::{IntendedControl, StarterControl},
 };
 
 pub(crate) mod routes;

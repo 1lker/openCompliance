@@ -7,7 +7,6 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names};
 use crate::{
     access::Member,
     audit_engagement::team_open,
@@ -17,6 +16,7 @@ use crate::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
         starter_controls::library::{Library, LibraryEntry},
     },
+    test_catalog::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names},
 };
 
 /// Whose results a catalog read may include.

@@ -18,9 +18,6 @@ use crate::{
     slack_connector::rules as slack,
 };
 
-pub(crate) mod routes;
-pub(crate) mod view;
-
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -427,7 +424,7 @@ pub(crate) fn requirement_names(
         .map(|entry| (pack.name.as_str(), entry.title.as_str()))
 }
 
-fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> {
+pub(crate) fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> {
     rules.iter().find(|entry| entry.rule.id == rule_id)
 }
 

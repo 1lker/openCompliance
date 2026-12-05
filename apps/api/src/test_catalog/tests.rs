@@ -13,9 +13,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, LibraryRule, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid,
-    validate,
-    view::{self, Sources, Viewer},
+    CatalogProblem, LibraryRule, RuleVersion, SHIPPED, ensure_shipped_valid, ensure_valid, validate,
 };
 use crate::{
     AppState,
@@ -31,6 +29,7 @@ use crate::{
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
+    test_catalog_view::{self as view, Sources, Viewer},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";

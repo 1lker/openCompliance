@@ -54,6 +54,8 @@ mod server_secret;
 mod setup_check;
 mod slack_connector;
 mod test_catalog;
+mod test_catalog_routes;
+mod test_catalog_view;
 mod vendors;
 mod workspace_activity;
 
@@ -315,8 +317,8 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         email_domain::routes::remove_domain,
         email_domain::routes::set_schedule,
         email_domain::routes::run_now,
-        test_catalog::routes::list,
-        test_catalog::routes::read,
+        test_catalog_routes::list,
+        test_catalog_routes::read,
         connector_coverage::routes::read,
         vendors::list,
         vendors::create,
@@ -1823,11 +1825,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/test-catalog",
-            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::list),
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog_routes::list),
         )
         .route(
             "/test-catalog/{ruleId}",
-            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog::routes::read),
+            route_guard::get(OPERATOR_OR_REVIEWER, test_catalog_routes::read),
         )
         .route(
             "/connector-coverage",
