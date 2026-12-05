@@ -15,6 +15,7 @@ import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvi
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
+import { changesControl } from "../workspace-session/capabilities";
 
 export default function ControlManualEvidence({
   access,
@@ -45,7 +46,7 @@ export default function ControlManualEvidence({
     <VStack as="section" id="control-manual-evidence" aria-labelledby="manual-evidence-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading id="manual-evidence-heading" level={3}>Manual evidence</Heading>
-        {!needsReload && !vm.formOpen && (
+        {!needsReload && !vm.formOpen && changesControl(access, control) && (
           <Button ref={recordButton} label="Record manual evidence" onClick={vm.openForm} />
         )}
       </HStack>

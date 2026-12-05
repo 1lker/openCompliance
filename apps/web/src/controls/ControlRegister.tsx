@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets } from "../workspace-session/capabilities";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
@@ -234,7 +235,9 @@ export default function ControlRegister({
       ) : !form && (
         <EmptyState title="No controls yet" headingLevel={2}
           description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
-          actions={<Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />} />
+          actions={meets(access, ADOPT_STARTER_CONTROLS_REQUIRES)
+            ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+            : undefined} />
       )}
       {selected && !editing && (
         <>
@@ -248,7 +251,7 @@ export default function ControlRegister({
             stalePins={stalePins}
             onAccessError={handleHistoryError}
             onReloadControl={reloadSelectedControl}
-            editAction={(
+            editAction={changesControl(access, selected) ? (
               <Button
                 ref={editControl}
                 label="Edit control"
@@ -256,7 +259,7 @@ export default function ControlRegister({
                 isDisabled={Boolean(form)}
                 onClick={() => setForm(selected)}
               />
-            )}
+            ) : undefined}
           />
         </>
       )}

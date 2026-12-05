@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
+import { lacksViewCapability } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -86,6 +87,7 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
+  if (lacksViewCapability(access, view)) return true;
   if (view === "my-work") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;

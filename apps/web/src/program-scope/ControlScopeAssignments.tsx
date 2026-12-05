@@ -13,6 +13,7 @@ import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
 import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
 import { bounded, useScopeRecords } from "./useScopeRecords";
 import { useActionToast } from "../ui/feedback";
+import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -81,7 +82,7 @@ export default function ControlScopeAssignments({
     <VStack as="section" id="control-scope-assignments" aria-labelledby="scope-assignments-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading id="scope-assignments-heading" level={3}>Scope assignments</Heading>
-        {!needsReload && records.page && !formOpen && (
+        {!needsReload && records.page && !formOpen && meets(access, MANAGE_CONTROL_REQUIRES) && (
           <Button ref={assignButton} label="Assign scope entry" isDisabled={records.status === "loading"}
             onClick={() => { setError(""); setFormOpen(true); }} />
         )}

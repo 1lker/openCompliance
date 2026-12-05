@@ -31,6 +31,7 @@ import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
+import { CREATE_CONTROL_REQUIRES, meets } from "./workspace-session/capabilities";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -243,7 +244,7 @@ function WorkspaceApp({
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
-          && !roleRestricted && !verifyingNavigation ? (
+          && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
             onClick={() => setControlCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (

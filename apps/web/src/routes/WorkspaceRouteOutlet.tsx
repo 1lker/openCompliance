@@ -7,6 +7,7 @@ import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@ta
 import type { WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { viewForPath } from "./paths";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
@@ -22,14 +23,15 @@ export class ViewRestrictedError extends Error {
 /** The shared denied state for a view the current role may not open. */
 export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
   const tester = access.role === "tester";
+  const ownWork = lacksViewCapability(access, "overview");
   return (
     <EmptyState
       title="View unavailable"
       description="This view is not available for your current workspace role."
       headingLevel={2}
       actions={
-        <Link href={tester ? views.findings.href : views.overview.href} hasUnderline>
-          {tester ? "Go to external findings" : "Back to overview"}
+        <Link href={tester ? views.findings.href : ownWork ? views["my-work"].href : views.overview.href} hasUnderline>
+          {tester ? "Go to external findings" : ownWork ? "Go to my work" : "Back to overview"}
         </Link>
       }
     />
