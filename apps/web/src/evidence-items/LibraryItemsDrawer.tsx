@@ -38,16 +38,17 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       <CheckboxList label="Evidence items" isLabelHidden value={chosen} hasDividers isDisabled={busy}
         onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
         {changes.map((change) => (
-          <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId} label={change.shipped.name}
+          <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId}
+            label={<Text as="span" weight="semibold" dir="auto">{change.shipped.name}</Text>}
             description={(
               <VStack gap={1}>
-                {change.change === "changed" && (
-                  <Text type="supporting">Updated in the library. Applying it records the new text as a new revision.</Text>
-                )}
-                <Text type="supporting" dir="auto">{change.shipped.description}</Text>
                 <Text type="supporting">
                   {ITEM_TYPE_LABELS[change.shipped.type]} · {cadenceText(change.shipped)} · {change.shipped.providingRole} · {ITEM_NEED_LABELS[change.shipped.need]}
                 </Text>
+                <Text dir="auto">{change.shipped.description}</Text>
+                {change.change === "changed" && (
+                  <Text>Updated in the library. Applying it records the new text as a new revision.</Text>
+                )}
               </VStack>
             )} />
         ))}

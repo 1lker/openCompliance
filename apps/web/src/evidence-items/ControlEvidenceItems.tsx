@@ -1,7 +1,6 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -20,6 +19,7 @@ import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { Person } from "../ui/Person";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { EvidenceItemFormDrawer, NotApplicableDrawer } from "./EvidenceItemForm";
@@ -70,29 +70,32 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
     <li>
       <HStack gap={2} justify="between" vAlign="start">
         <VStack gap={1}>
-          <Text as="span" weight="semibold" dir="auto">{item.name}</Text>
-          <EvidenceItemStateText state={item.state} required={item.need === "required"}
-            evidenceOn={item.latestDocument?.evidenceOn ?? null} dueOn={item.dueOn} />
-          <Text type="supporting" dir="auto">{item.description}</Text>
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <Text as="span" weight="semibold" dir="auto">{item.name}</Text>
+            <EvidenceItemStateText state={item.state} required={item.need === "required"}
+              evidenceOn={item.latestDocument?.evidenceOn ?? null} dueOn={item.dueOn} />
+          </HStack>
           <Text type="supporting">
             {ITEM_TYPE_LABELS[item.type]} · {cadenceText(item)} · {item.providingRole} · {ITEM_NEED_LABELS[item.need]}
           </Text>
-          {item.requiredWhen && <Text type="supporting" dir="auto">Required when {item.requiredWhen}</Text>}
-          {item.latestDocument && (
-            <Text type="supporting" dir="auto">
-              {item.latestDocument.title}, version {item.latestDocument.version}
-              {item.documentCount > 1 ? ` and ${item.documentCount - 1} earlier` : ""}
-            </Text>
-          )}
+          <VStack gap={1}>
+            <Text dir="auto">{item.description}</Text>
+            {item.requiredWhen && <Text dir="auto">Required when {item.requiredWhen}</Text>}
+            {item.status === "not_applicable" && <Text dir="auto">Reason: {item.notApplicableReason}</Text>}
+          </VStack>
           {item.status === "not_applicable" && (
-            <VStack gap={1}>
-              <Text type="supporting" dir="auto">Reason: {item.notApplicableReason}</Text>
-              <HStack gap={1.5} vAlign="center" wrap="wrap">
-                <Text type="supporting">Marked by</Text>
-                <Person person={item.revisedBy} />
-                <Text type="supporting">on <DateText value={item.revisedAt} /></Text>
-              </HStack>
-            </VStack>
+            <HStack gap={1.5} vAlign="center" wrap="wrap" paddingInlineStart={2}>
+              <Person person={item.revisedBy} />
+              <Text type="supporting">· <DateText value={item.revisedAt} /></Text>
+            </HStack>
+          )}
+          {item.latestDocument && (
+            <HStack paddingInlineStart={2}>
+              <Text type="supporting" dir="auto">
+                {item.latestDocument.title}, version {item.latestDocument.version}
+                {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
+              </Text>
+            </HStack>
           )}
         </VStack>
         <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={[
@@ -225,17 +228,16 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
   };
 
   return (
-    <VStack as="section" aria-labelledby="control-evidence-items-heading" gap={2}>
-      <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading level={3} id="control-evidence-items-heading">Evidence items</Heading>
-        <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
-      </HStack>
-      {offered.data && offered.data.changes.length > 0 && (
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <Text color="secondary">{offerText(offered.data.changes)}</Text>
-          <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
-        </HStack>
-      )}
+    <Region title="Evidence items" level={3} headingId="control-evidence-items-heading"
+      description={offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
+      actions={(
+        <>
+          {offered.data && offered.data.changes.length > 0 && (
+            <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
+          )}
+          <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
+        </>
+      )}>
       {list.status === "loading" && !list.page && <Skeleton height={96} />}
       {list.status === "error" && (
         <Banner status="error" role="alert" title="Could not load evidence items."
@@ -355,6 +357,6 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
             });
           }} />
       )}
-    </VStack>
+    </Region>
   );
 }

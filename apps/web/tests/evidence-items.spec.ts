@@ -96,11 +96,14 @@ test("an item's history lists every revision with who made it and when", async (
   const history = page.getByRole("dialog", { name: "Item history" }).getByRole("list", { name: `History of ${name}` });
   const entries = history.getByRole("listitem");
   await expect(entries).toHaveCount(2);
-  await expect(entries.nth(0).getByText("Revision 2 · Not applicable")).toBeVisible();
+  await expect(entries.nth(0).getByText(name, { exact: true })).toBeVisible();
+  await expect(entries.nth(0).getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(entries.nth(0).getByText(/Revision 2$/)).toBeVisible();
   await expect(entries.nth(0).getByText(/^Reason: No production database/)).toBeVisible();
   await expect(entries.nth(0).getByText("Daniel Okafor", { exact: true })).toBeVisible();
   await expect(entries.nth(0).locator('time[datetime="2026-11-20T10:00:00Z"]')).toBeVisible();
-  await expect(entries.nth(1).getByText("Revision 1 · Active")).toBeVisible();
+  await expect(entries.nth(1).getByText("Active", { exact: true })).toBeVisible();
+  await expect(entries.nth(1).getByText(/Revision 1$/)).toBeVisible();
   await expect(entries.nth(1).getByText("Priya Shah", { exact: true })).toBeVisible();
   await expect(entries.nth(1).locator('time[datetime="2026-12-01T09:00:00Z"]')).toBeVisible();
 });
@@ -267,7 +270,7 @@ test("the history of an item is a list without a frame, and shows no earlier ans
 
   await menu("Review of direct production database accounts").click();
   await page.getByRole("menuitem", { name: "View history" }).click();
-  await expect(history.getByText("Revision 1 · Active")).toHaveCount(0);
+  await expect(history.getByRole("listitem")).toHaveCount(0);
   await expect(history.getByRole("listitem")).toHaveCount(3);
 });
 

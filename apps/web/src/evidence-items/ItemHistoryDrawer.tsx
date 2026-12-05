@@ -10,6 +10,7 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
+import { StatusMark } from "../ui/status/StatusMark";
 import { evidenceItemKeys } from "./queryKeys";
 import { ITEM_STATUS_LABELS, listEvidenceItemRevisions, type EvidenceItem, type EvidenceItemRevision } from "./transport";
 
@@ -36,17 +37,21 @@ function Revisions({ access, controlId, item, onAccessError }: {
         <List hasDividers aria-label={`History of ${item.name}`}>
           {revisions.map((revision) => (
             <ListItem key={revision.id}
-              label={`Revision ${revision.revision} · ${ITEM_STATUS_LABELS[revision.status]}`}
+              label={(
+                <HStack gap={2} wrap="wrap" vAlign="center">
+                  <Text as="span" dir="auto">{revision.definition.name}</Text>
+                  <StatusMark form={revision.status === "active" ? "on" : "plain"} label={ITEM_STATUS_LABELS[revision.status]} />
+                </HStack>
+              )}
               description={(
                 <VStack gap={1}>
-                  <Text type="supporting" dir="auto">{revision.definition.name}</Text>
-                  {revision.notApplicableReason && (
-                    <Text type="supporting" dir="auto">Reason: {revision.notApplicableReason}</Text>
-                  )}
                   <HStack gap={1.5} vAlign="center" wrap="wrap">
                     <Person person={revision.revisedBy} />
-                    <Text type="supporting"><DateText value={revision.revisedAt} withTime /></Text>
+                    <Text type="supporting">
+                      · <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
+                    </Text>
                   </HStack>
+                  {revision.notApplicableReason && <Text dir="auto">Reason: {revision.notApplicableReason}</Text>}
                 </VStack>
               )} />
           ))}
