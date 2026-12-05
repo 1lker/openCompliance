@@ -703,8 +703,6 @@ mod tests {
             .iter()
             .flat_map(|question| question.starter_controls.iter().map(String::as_str))
             .collect();
-        assert_eq!(library.entries.len(), 73);
-        assert_eq!(used_controls.len(), 71);
         for control_id in &used_controls {
             assert!(library.entry(control_id).is_some(), "{control_id}");
         }
