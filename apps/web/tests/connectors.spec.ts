@@ -549,6 +549,12 @@ async function secretCell(page: Page, name: string) {
   const headers = await table.getByRole("columnheader").allInnerTexts();
   return connectorRow(page, name).getByRole("cell").nth(headers.indexOf("Secret reference"));
 }
+/** The same cell once its connector's own read has answered: a read still answering leaves it empty, and every answer fills it. */
+async function settledSecretCell(page: Page, name: string) {
+  const cell = await secretCell(page, name);
+  await expect(cell, name).toHaveText(/\S/);
+  return cell;
+}
 const noSecretColumn = "The secret reference has its own column from 640 px.";
 
 test("an enabled Slack connector reads as connected with its last run, and one nobody connected as not connected", async ({ page }) => {
@@ -600,7 +606,7 @@ test("only a read that failed says Not available for its secret reference, and R
   const answered = { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) };
   await openInventory(page, [github], answered);
   for (const name of ["Google Cloud", "Slack", "Email domains"]) {
-    await expect(await secretCell(page, name), name).not.toContainText("Not available");
+    await expect(await settledSecretCell(page, name), name).not.toContainText("Not available");
   }
   let readable = false;
   await page.route(slackPath, (route) => (
@@ -609,12 +615,12 @@ test("only a read that failed says Not available for its secret reference, and R
   await page.reload();
   await expect(await secretCell(page, "Slack")).toHaveText("Not available");
   // The two connectors that answered keep what they read.
-  await expect(await secretCell(page, "Google Cloud")).not.toContainText("Not available");
-  await expect(await secretCell(page, "Email domains")).not.toContainText("Not available");
+  await expect(await settledSecretCell(page, "Google Cloud")).not.toContainText("Not available");
+  await expect(await settledSecretCell(page, "Email domains")).not.toContainText("Not available");
   readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(await secretCell(page, "Slack")).not.toContainText("Not available");
   await expect((await secretCell(page, "Slack")).getByRole("link")).toBeVisible();
+  await expect(await secretCell(page, "Slack")).not.toContainText("Not available");
 });
 
 test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
@@ -622,7 +628,7 @@ test("Google Cloud's secret reference names where its credential comes from", as
   const texts: string[] = [];
   for (const credentialSource of ["application_default", "key_file"] as const) {
     await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
-    texts.push((await (await secretCell(page, "Google Cloud")).innerText()).trim());
+    texts.push((await (await settledSecretCell(page, "Google Cloud")).innerText()).trim());
   }
   // Each source reads differently, and neither reads as a missing or unknown value.
   expect(new Set(texts).size).toBe(2);
