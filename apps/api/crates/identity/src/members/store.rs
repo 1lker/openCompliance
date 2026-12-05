@@ -7,11 +7,11 @@ use crate::{
     oidc_store,
 };
 
-pub(crate) use crate::access::lock_workspace;
+pub use crate::access::lock_workspace;
 
-pub(crate) struct IssuedCode {
-    pub(crate) code: String,
-    pub(crate) expires_at: DateTime<Utc>,
+pub struct IssuedCode {
+    pub code: String,
+    pub expires_at: DateTime<Utc>,
 }
 
 struct Event<'a> {
@@ -83,7 +83,7 @@ async fn keep_an_operator(
 
 /// Replaces any pending sign-in code of an existing member with a new one-time code.
 /// Only the digest is stored; the code is returned once to the caller.
-pub(crate) async fn issue_code(
+pub async fn issue_code(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -129,7 +129,7 @@ pub(crate) async fn issue_code(
 /// Answers a repeated add or reissue. The first response's code is stored only as a digest,
 /// so it cannot be returned again: while the member's code is still unused it is replaced by
 /// a new one, and once it was used there is nothing to return.
-pub(crate) async fn replace_unused_code(
+pub async fn replace_unused_code(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -151,7 +151,7 @@ pub(crate) async fn replace_unused_code(
 }
 
 /// Links an external identity to an existing member.
-pub(crate) async fn link_identity(
+pub async fn link_identity(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -194,7 +194,7 @@ pub(crate) async fn link_identity(
 }
 
 /// Writes the profile of an active member and clears an earlier deactivation.
-pub(crate) async fn save_profile(
+pub async fn save_profile(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -224,7 +224,7 @@ pub(crate) async fn save_profile(
 
 /// Adds a member with a profile, then sets up their sign-in method. A member ID that was
 /// deactivated earlier can be added again; its earlier records keep their attribution.
-pub(crate) async fn add(
+pub async fn add(
     connection: &mut PgConnection,
     input: &NewMember,
     actor: &str,
@@ -288,7 +288,7 @@ pub(crate) async fn add(
 
 /// Changes a role in place. Sessions end so the member signs in again under the new role,
 /// and grants that only the previous role could hold end with it.
-pub(crate) async fn change_role(
+pub async fn change_role(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -353,7 +353,7 @@ pub(crate) async fn change_role(
 /// Ends a member's access: sessions, pending codes, linked identities and every grant end
 /// with the membership row. Records they authored keep their member ID, and the profile
 /// stays so the name remains readable.
-pub(crate) async fn deactivate(
+pub async fn deactivate(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -368,7 +368,7 @@ pub(crate) async fn deactivate(
 
 /// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
 /// recovery tool, so it is not limited by the last-operator rule.
-pub(crate) async fn end_access(
+pub async fn end_access(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,

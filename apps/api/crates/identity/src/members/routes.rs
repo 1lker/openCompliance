@@ -27,7 +27,7 @@ use crate::{
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct DirectoryQuery {
+pub struct DirectoryQuery {
     after: Option<String>,
 }
 
@@ -103,7 +103,7 @@ async fn finish(
         (status = 500, description = "Members could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DirectoryQuery>, QueryRejection>,
@@ -155,7 +155,7 @@ pub(crate) async fn list(
         (status = 500, description = "Member could not be added", body = ApiError)
     )
 )]
-pub(crate) async fn add(
+pub async fn add(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<AddMember>, JsonRejection>,
@@ -211,7 +211,7 @@ pub(crate) async fn add(
         (status = 500, description = "Code could not be issued", body = ApiError)
     )
 )]
-pub(crate) async fn reissue_code(
+pub async fn reissue_code(
     State(state): State<AppState>,
     Path(member_id): Path<String>,
     headers: HeaderMap,
@@ -255,7 +255,7 @@ pub(crate) async fn reissue_code(
         (status = 500, description = "Role could not be changed", body = ApiError)
     )
 )]
-pub(crate) async fn change_role(
+pub async fn change_role(
     State(state): State<AppState>,
     Path(member_id): Path<String>,
     headers: HeaderMap,
@@ -300,7 +300,7 @@ pub(crate) async fn change_role(
         (status = 500, description = "Member could not be deactivated", body = ApiError)
     )
 )]
-pub(crate) async fn deactivate(
+pub async fn deactivate(
     State(state): State<AppState>,
     Path(member_id): Path<String>,
     headers: HeaderMap,

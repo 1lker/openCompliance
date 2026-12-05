@@ -31,23 +31,23 @@ const ACCESS_ENDED_REDIRECT: &str = "/?signIn=access_ended";
 const REVIEWER_START: &str = "/?view=engagements";
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct AuthOptions {
+pub struct AuthOptions {
     oidc: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StartLogin {
+pub struct StartLogin {
     workspace_id: String,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Callback {
+pub struct Callback {
     state: String,
     code: String,
 }
 
-pub(crate) struct ProviderSettings {
+pub struct ProviderSettings {
     issuer: String,
     client_id: String,
     assurance: String,
@@ -57,11 +57,11 @@ pub(crate) struct ProviderSettings {
 }
 
 impl ProviderSettings {
-    pub(crate) fn issuer(&self) -> &str {
+    pub fn issuer(&self) -> &str {
         &self.issuer
     }
 
-    pub(crate) fn config(&self) -> Config<'_> {
+    pub fn config(&self) -> Config<'_> {
         Config {
             issuer: &self.issuer,
             client_id: &self.client_id,
@@ -152,13 +152,13 @@ fn configuration(policy: &access::AccessPolicy) -> io::Result<AuthenticationSett
     }))
 }
 
-pub(crate) enum AuthenticationMode {
+pub enum AuthenticationMode {
     Preview { explicit: bool },
     Oidc,
 }
 
 /// Applies the startup static rules without activating the session policy.
-pub(crate) fn check_configuration(policy: &access::AccessPolicy) -> io::Result<AuthenticationMode> {
+pub fn check_configuration(policy: &access::AccessPolicy) -> io::Result<AuthenticationMode> {
     match configuration(policy)? {
         AuthenticationSettings::Preview { explicit } => {
             Ok(AuthenticationMode::Preview { explicit })
@@ -171,7 +171,7 @@ pub(crate) fn check_configuration(policy: &access::AccessPolicy) -> io::Result<A
 }
 
 /// Provider settings for a live deployment check, when shared OIDC sign-in is configured.
-pub(crate) fn live_provider_settings(
+pub fn live_provider_settings(
     policy: &access::AccessPolicy,
 ) -> io::Result<Option<ProviderSettings>> {
     match configuration(policy)? {
@@ -180,7 +180,7 @@ pub(crate) fn live_provider_settings(
     }
 }
 
-pub(crate) async fn configure(
+pub async fn configure(
     policy: &access::AccessPolicy,
     pool: &PgPool,
 ) -> Result<Option<(Provider, access::OidcSessionPolicy)>, io::Error> {
@@ -261,7 +261,7 @@ fn flow_cookie(
     path = "/api/authentication",
     responses((status = 200, description = "Available sign-in method", body = AuthOptions))
 )]
-pub(crate) async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
+pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
     Json(AuthOptions {
         oidc: state.oidc.is_some(),
     })
@@ -278,7 +278,7 @@ pub(crate) async fn options(State(state): State<AppState>) -> Json<AuthOptions> 
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn start(
+pub async fn start(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Form<StartLogin>, FormRejection>,
@@ -327,7 +327,7 @@ pub(crate) async fn start(
         (status = 404, description = "OIDC is unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn callback(
+pub async fn callback(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Query<Callback>, QueryRejection>,

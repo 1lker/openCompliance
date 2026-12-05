@@ -12,7 +12,7 @@ use crate::access::{Member, Role};
 
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-pub(crate) enum Request<'a> {
+pub enum Request<'a> {
     Add {
         member_id: &'a str,
         display_name: &'a str,
@@ -33,7 +33,7 @@ pub(crate) enum Request<'a> {
 }
 
 /// True when this actor already made exactly this request under `request_id`.
-pub(crate) async fn is_replay(
+pub async fn is_replay(
     connection: &mut PgConnection,
     actor: &Member,
     request_id: &str,
@@ -56,7 +56,7 @@ pub(crate) async fn is_replay(
 }
 
 /// Remembers a request in the transaction that carried it out.
-pub(crate) async fn record(
+pub async fn record(
     connection: &mut PgConnection,
     actor: &Member,
     request_id: &str,

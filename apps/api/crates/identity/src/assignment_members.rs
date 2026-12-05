@@ -16,7 +16,7 @@ pub(crate) const PAGE_SIZE: usize = 30;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct MemberQuery {
+pub struct MemberQuery {
     workspace_id: String,
     member_id: String,
     role: Role,
@@ -35,7 +35,7 @@ pub(crate) struct AssignmentMember {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MemberPage {
+pub struct MemberPage {
     access: Member,
     member_ids: Vec<String>,
     /// The same members in the same order, with their display names.
@@ -62,7 +62,7 @@ pub(crate) struct MemberPage {
         (status = 500, description = "Members could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<MemberQuery>, QueryRejection>,

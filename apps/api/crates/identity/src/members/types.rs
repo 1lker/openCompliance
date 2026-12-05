@@ -19,7 +19,7 @@ pub(crate) const CONTACT_EMAIL_MAX_CHARS: usize = 254;
 pub(crate) const OIDC_SUBJECT_MAX_BYTES: usize = 255;
 
 #[derive(Debug)]
-pub(crate) enum MemberError {
+pub enum MemberError {
     NotFound,
     MemberExists,
     LastOperator,
@@ -80,7 +80,7 @@ impl From<MemberError> for ApiFailure {
     }
 }
 
-pub(crate) enum SignInSetup<'a> {
+pub enum SignInSetup<'a> {
     AccessCode,
     Identity { issuer: &'a str, subject: &'a str },
 }
@@ -118,7 +118,7 @@ pub(crate) struct MemberRow {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MemberDirectory {
+pub struct MemberDirectory {
     pub(crate) access: Member,
     pub(crate) sign_in_method: SignInMethod,
     pub(crate) members: Vec<MemberRow>,
@@ -128,15 +128,15 @@ pub(crate) struct MemberDirectory {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct OneTimeCode {
+pub struct OneTimeCode {
     /// Shown once. Only its digest is stored.
-    pub(crate) code: String,
-    pub(crate) expires_at: DateTime<Utc>,
+    pub code: String,
+    pub expires_at: DateTime<Utc>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct MemberChange {
+pub struct MemberChange {
     pub(crate) access: Member,
     pub(crate) member: MemberRow,
     #[schema(required = true)]
@@ -146,7 +146,7 @@ pub(crate) struct MemberChange {
 /// Every write names the session it expects and carries a request ID.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct OperatorRequest {
+pub struct OperatorRequest {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
@@ -155,7 +155,7 @@ pub(crate) struct OperatorRequest {
 
 impl OperatorRequest {
     /// Confirms the session and returns the request ID.
-    pub(crate) fn check(self, actor: &Member) -> Result<String, ApiFailure> {
+    pub fn check(self, actor: &Member) -> Result<String, ApiFailure> {
         if self.workspace_id != actor.workspace_id {
             return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
         }
@@ -171,39 +171,39 @@ impl OperatorRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct AddMember {
-    pub(crate) workspace_id: String,
-    pub(crate) member_id: String,
+pub struct AddMember {
+    pub workspace_id: String,
+    pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
-    pub(crate) new_member_id: String,
+    pub new_member_id: String,
     #[schema(min_length = 1, max_length = 160)]
-    pub(crate) display_name: String,
+    pub display_name: String,
     #[schema(max_length = 254)]
-    pub(crate) contact_email: Option<String>,
-    pub(crate) role: Role,
+    pub contact_email: Option<String>,
+    pub role: Role,
     /// Required when the workspace signs in with OIDC; refused in access-code mode.
     #[schema(min_length = 1, max_length = 255)]
-    pub(crate) oidc_subject: Option<String>,
+    pub oidc_subject: Option<String>,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
-    pub(crate) request_id: String,
+    pub request_id: String,
 }
 
-pub(crate) struct ValidAdd {
-    pub(crate) member: NewMember,
-    pub(crate) oidc_subject: Option<String>,
-    pub(crate) request_id: String,
+pub struct ValidAdd {
+    pub member: NewMember,
+    pub oidc_subject: Option<String>,
+    pub request_id: String,
 }
 
-pub(crate) struct NewMember {
-    pub(crate) workspace_id: String,
-    pub(crate) member_id: String,
-    pub(crate) display_name: String,
-    pub(crate) contact_email: Option<String>,
-    pub(crate) role: Role,
+pub struct NewMember {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub display_name: String,
+    pub contact_email: Option<String>,
+    pub role: Role,
 }
 
 impl AddMember {
-    pub(crate) fn validate(self, actor: &Member) -> Result<ValidAdd, ApiFailure> {
+    pub fn validate(self, actor: &Member) -> Result<ValidAdd, ApiFailure> {
         let request_id = OperatorRequest {
             workspace_id: self.workspace_id,
             member_id: self.member_id,
@@ -242,7 +242,7 @@ impl AddMember {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ChangeRole {
+pub struct ChangeRole {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
@@ -267,7 +267,7 @@ fn valid_email(value: &str) -> Option<String> {
 }
 
 /// Same rule the `link-oidc-identity` command enforces.
-pub(crate) fn valid_subject(subject: &str) -> bool {
+pub fn valid_subject(subject: &str) -> bool {
     !subject.is_empty()
         && subject.len() <= OIDC_SUBJECT_MAX_BYTES
         && subject.bytes().all(|byte| byte.is_ascii_graphic())

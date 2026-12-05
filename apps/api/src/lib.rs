@@ -1,5 +1,4 @@
 mod approval_example;
-mod assignment_members;
 mod audit_engagement;
 mod check_drafts;
 mod check_review;
@@ -13,11 +12,9 @@ mod evidence_documents;
 mod external_findings;
 mod framework_packs;
 mod handoff_package;
-pub mod members;
 mod my_work;
 mod needs_attention;
 mod notifications;
-mod oidc_routes;
 mod remediation_tasks;
 mod route_guard_app;
 mod setup_check;
@@ -139,6 +136,12 @@ mod slack_connector {
     #[cfg(test)]
     pub(crate) mod tests;
 }
+/// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
+pub mod members {
+    pub use open_compliance_identity::members::*;
+    #[cfg(test)]
+    mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -180,6 +183,7 @@ use open_compliance_github::{
 use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
 use open_compliance_google::google_schedule;
+use open_compliance_identity::{assignment_members, oidc_routes};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

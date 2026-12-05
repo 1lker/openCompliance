@@ -522,7 +522,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 13] = [
+const KNOWN_FILES: [&str; 14] = [
     "src/vendors.rs",
     "src/test_catalog_routes.rs",
     "crates/azure/src/azure.rs",
@@ -534,6 +534,7 @@ const KNOWN_FILES: [&str; 13] = [
     "crates/google-cloud/src/google_cloud.rs",
     "crates/google-workspace/src/google_workspace.rs",
     "crates/google/src/google_routes.rs",
+    "crates/identity/src/members.rs",
     "crates/migrations/src/lib.rs",
     "crates/slack/src/slack_connector.rs",
 ];
@@ -569,7 +570,7 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
     let access_exempt = [
         "crates/core/src/access.rs",
         router,
-        "src/members/example_roster.rs",
+        "crates/identity/src/members/example_roster.rs",
     ];
     let mut found = Vec::new();
     for file in files {
