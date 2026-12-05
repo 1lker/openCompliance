@@ -1,0 +1,106 @@
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
+import { severities, type Severity } from "../connector-remediation/transport";
+import type { Control } from "../controls/transport";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import type { ControlReviewOutcome } from "./transport";
+
+export const OUTCOME_LABEL: Record<ControlReviewOutcome, string> = {
+  confirmed_unchanged: "Confirmed unchanged",
+  changed: "Changed",
+  not_applicable: "Not applicable any more",
+  needs_work: "Needs work",
+};
+
+const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
+  confirmed_unchanged: "The control still describes what is done. No new revision.",
+  changed: "Edit the definition next. The saved revision is recorded with this review.",
+  not_applicable: "The control is excluded from now on, with your note as the reason.",
+  needs_work: "What is done falls short. A remediation item is opened for the fix.",
+};
+
+const OUTCOMES = Object.keys(OUTCOME_LABEL) as ControlReviewOutcome[];
+const NOTE_LIMIT = 2_000;
+
+/** What the review drawer hands back: the outcome, the note and, for "needs work", the remediation item. */
+export type ReviewChoice = {
+  outcome: ControlReviewOutcome;
+  note: string;
+  remediation?: { ownerMemberId: string; severity: Severity };
+};
+
+export function RecordReviewDrawer({ access, control, busy, error, onClose, onSubmit, onAccessChange }: {
+  access: WorkspaceAccess; control: Control; busy: boolean; error: string;
+  onClose: () => void; onSubmit: (choice: ReviewChoice) => void; onAccessChange: (error?: ApiError) => void;
+}) {
+  const [outcome, setOutcome] = useState<ControlReviewOutcome>("confirmed_unchanged");
+  const [note, setNote] = useState("");
+  const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
+  const [severity, setSeverity] = useState<Severity | null>(null);
+  const needsWork = outcome === "needs_work";
+  const trimmed = note.trim();
+  const missing = !trimmed
+    ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
+    : [...trimmed].length > NOTE_LIMIT ? "Use up to 2,000 characters."
+      : needsWork && !owner ? "Choose who owns the fix."
+        : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
+
+  function submit() {
+    if (missing) return;
+    onSubmit({
+      outcome,
+      note: trimmed,
+      ...(needsWork && severity ? { remediation: { ownerMemberId: owner, severity } } : {}),
+    });
+  }
+
+  return (
+    <FormDrawer title="Record review" subtitle={control.title} onClose={onClose} onSubmit={submit}
+      submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
+      disabledReason={missing} isDirty={Boolean(note) || outcome !== "confirmed_unchanged"}>
+      <RadioList label="Outcome" value={outcome} isRequired isDisabled={busy}
+        onChange={(value) => { if ((OUTCOMES as string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
+        {OUTCOMES.map((item) => (
+          <RadioListItem key={item} value={item} label={OUTCOME_LABEL[item]} description={OUTCOME_DESCRIPTION[item]} />
+        ))}
+      </RadioList>
+      <TextArea label={outcome === "not_applicable" ? "Reason" : "Note"} value={note} onChange={setNote} rows={3}
+        maxLength={NOTE_LIMIT} isRequired isDisabled={busy} />
+      {needsWork && (
+        <>
+          <AssignmentMemberSelector access={access} role="operator" label="Fix owner" value={owner}
+            onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
+            knownPeople={control.owner ? [control.owner] : undefined} />
+          <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy}
+            description="Sets the due date of the remediation item."
+            onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
+            {severities.map((item) => <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]} />)}
+          </RadioList>
+        </>
+      )}
+    </FormDrawer>
+  );
+}
+
+export function ReviewIntervalDrawer({ control, current, busy, error, onClose, onSubmit }: {
+  control: Control; current: number | null; busy: boolean; error: string;
+  onClose: () => void; onSubmit: (months: number | null) => void;
+}) {
+  const [months, setMonths] = useState<number | null>(current);
+  const invalid = months !== null && (!Number.isInteger(months) || months < 1);
+  return (
+    <FormDrawer title="Set review interval" subtitle={control.title} onClose={onClose}
+      onSubmit={() => { if (!invalid) onSubmit(months); }} submitLabel="Save interval" isSubmitting={busy}
+      error={error || undefined} disabledReason={invalid ? "Enter a whole number of months, 1 or more." : undefined}
+      isDirty={months !== current}>
+      <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
+        description="The next review is due this long after the latest one. Leave empty to keep the next review date the control stores."
+        hasClear min={1} isIntegerOnly isOptional isDisabled={busy} />
+    </FormDrawer>
+  );
+}

@@ -1,0 +1,218 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import ControlDefinitionForm from "../controls/ControlDefinitionForm";
+import { ControlApiError, listControlRevisions, type Control, type ControlDefinition } from "../controls/transport";
+import { shouldRetry } from "../data/queryClient";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { DueText, type TimeState } from "../ui/status/DueText";
+import { WrittenText } from "../ui/WrittenText";
+import { OUTCOME_LABEL, RecordReviewDrawer, ReviewIntervalDrawer, type ReviewChoice } from "./ControlReviewDrawers";
+import { controlReviewKeys } from "./queries";
+import {
+  listControlReviews, recordControlReview, setControlReviewInterval,
+  type ControlReviewSchedule, type ReviewRequest,
+} from "./transport";
+
+const STATE: Record<NonNullable<ControlReviewSchedule["state"]>, TimeState> = {
+  due_soon: "due_soon",
+  due: "due_soon",
+  overdue: "overdue",
+};
+
+const FAILURES: Record<string, string> = {
+  revision_changed: "The control changed since you opened it. Reload it and review the current revision.",
+  control_excluded: "The control is already excluded.",
+  control_unchanged: "The definition is the same as the current revision. Record it as confirmed unchanged.",
+  invalid_remediation_owner: "Choose an operator of this workspace to own the fix.",
+};
+
+function newRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function failureMessage(failure: unknown) {
+  return failure instanceof ControlApiError && failure.code && FAILURES[failure.code]
+    ? FAILURES[failure.code]!
+    : "Could not save. Try again.";
+}
+
+function intervalText(months: number | null) {
+  if (months === null) return "No interval: the next review is the date the control stores.";
+  if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
+  return months === 1 ? "Every month" : `Every ${months} months`;
+}
+
+/** The review schedule of one control, its recorded reviews, and the review action. */
+export default function ControlReviews({ access, control, onAccessError, onReloadControl }: {
+  access: WorkspaceAccess; control: Control; onAccessError: (failure: unknown) => boolean;
+  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const key = controlReviewKeys.control(access, control.id);
+  const reviews = useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam, signal }) => listControlReviews(access, control.id, pageParam, bounded(signal)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    retry: (count, failure) => !isScopeFailure(failure) && shouldRetry(count, failure),
+  });
+  const loadFailure = reviews.error;
+  useEffect(() => {
+    if (loadFailure && isScopeFailure(loadFailure)) onAccessError(loadFailure);
+  }, [loadFailure, onAccessError]);
+  const [task, setTask] = useState<"review" | "change" | "interval" | null>(null);
+  const [choice, setChoice] = useState<ReviewChoice | null>(null);
+  const [error, setError] = useState("");
+  const requestId = useRef<string>(newRequestId());
+  const opener = useRef<HTMLButtonElement>(null);
+  const record = useMutation({
+    mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
+      recordControlReview(access, control.id, review, signal),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key, exact: true }),
+  });
+  const interval = useMutation({
+    mutationFn: ({ months, signal }: { months: number | null; signal: AbortSignal }) =>
+      setControlReviewInterval(access, control.id, months, signal),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key, exact: true }),
+  });
+  const first = reviews.data?.pages[0];
+  const schedule = first?.schedule;
+  const recorded = reviews.data?.pages.flatMap((page) => page.reviews) ?? [];
+  const busy = record.isPending || interval.isPending;
+
+  function close() {
+    setTask(null);
+    setChoice(null);
+    setError("");
+    requestId.current = newRequestId();
+    opener.current?.focus();
+  }
+
+  async function save(review: Omit<ReviewRequest, "requestId" | "expectedRevision">, message: string) {
+    setError("");
+    try {
+      const signal = bounded(new AbortController().signal);
+      await record.mutateAsync({
+        review: { ...review, requestId: requestId.current, expectedRevision: control.revision }, signal,
+      });
+      if (review.outcome === "not_applicable") await onReloadControl(signal);
+      close();
+      toast.done(message);
+    } catch (failure) {
+      if (!onAccessError(failure)) setError(failureMessage(failure));
+    }
+  }
+
+  function chosen(next: ReviewChoice) {
+    if (next.outcome === "changed") {
+      setChoice(next);
+      setTask("change");
+      return;
+    }
+    void save({ outcome: next.outcome, note: next.note, ...(next.remediation ? { remediation: next.remediation } : {}) },
+      next.outcome === "needs_work" ? "Review recorded. Remediation item opened." : "Review recorded.");
+  }
+
+  async function saveChanged(definition: ControlDefinition, id: string, signal: AbortSignal) {
+    if (!choice) return undefined;
+    const saved = await record.mutateAsync({
+      review: { outcome: "changed", note: choice.note, definition, requestId: id, expectedRevision: control.revision },
+      signal: bounded(signal),
+    });
+    const { revisions } = await listControlRevisions(access, control.id, null, bounded(signal));
+    const latest = revisions[0];
+    if (!latest) throw new Error("Latest revision unavailable");
+    return { status: saved.status === 200 ? 200 as const : 201 as const, control: latest };
+  }
+
+  async function saveInterval(months: number | null) {
+    setError("");
+    try {
+      await interval.mutateAsync({ months, signal: bounded(new AbortController().signal) });
+      close();
+      toast.done("Review interval saved.");
+    } catch (failure) {
+      if (!onAccessError(failure)) setError(failureMessage(failure));
+    }
+  }
+
+  return (
+    <VStack as="section" id="control-reviews" aria-labelledby="control-reviews-heading" gap={3}>
+      <Heading id="control-reviews-heading" level={3}>Reviews</Heading>
+      {reviews.isPending && !reviews.isError && <Text as="p" color="secondary">Loading reviews</Text>}
+      {reviews.isError && !reviews.data && (
+        <VStack hAlign="start">
+          <Button label="Retry loading reviews" variant="secondary" onClick={() => void reviews.refetch()} />
+        </VStack>
+      )}
+      {schedule && (
+        <>
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Next review">
+              <DueText date={schedule.dueOn} state={schedule.state ? STATE[schedule.state] : "none"} />
+            </MetadataListItem>
+            <MetadataListItem label="Review interval"><Text type="body">{intervalText(schedule.intervalMonths)}</Text></MetadataListItem>
+          </MetadataList>
+          <HStack gap={2} wrap="wrap">
+            <Button ref={opener} label="Record review" variant="secondary" isDisabled={busy}
+              onClick={() => { requestId.current = newRequestId(); setTask("review"); }} />
+            <Button label="Set interval" variant="ghost" isDisabled={busy} onClick={() => setTask("interval")} />
+          </HStack>
+          {recorded.length === 0 ? (
+            <Text as="p" color="secondary">No reviews recorded yet. Record one when the owner has checked the control.</Text>
+          ) : (
+            <VStack as="ol" gap={2} aria-label="Recorded reviews">
+              {recorded.map((review) => (
+                <VStack as="li" key={review.id} gap={0.5}>
+                  <HStack as="span" gap={2} wrap="wrap" vAlign="center">
+                    <Text as="span" weight="semibold">{OUTCOME_LABEL[review.outcome]}</Text>
+                    <Text as="span" color="secondary"><DateText value={review.reviewedAt} withTime /></Text>
+                    <Text as="span" color="secondary"><bdi>{personInSentence(review.reviewedBy)}</bdi></Text>
+                    <Text as="span" color="secondary">
+                      Revision {review.revision}{review.resultRevision ? ` → revision ${review.resultRevision}` : ""}
+                    </Text>
+                  </HStack>
+                  <WrittenText as="p">{review.note}</WrittenText>
+                </VStack>
+              ))}
+            </VStack>
+          )}
+          {reviews.hasNextPage && (
+            <VStack hAlign="start">
+              <Button label="Load older reviews" variant="secondary" isLoading={reviews.isFetchingNextPage}
+                onClick={() => void reviews.fetchNextPage()} />
+            </VStack>
+          )}
+        </>
+      )}
+      {task === "review" && (
+        <RecordReviewDrawer access={access} control={control} busy={busy} error={error} onClose={close}
+          onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
+      )}
+      {task === "change" && (
+        <ControlDefinitionForm access={access} initial={control} onAccessChange={(failure) => { onAccessError(failure); }}
+          save={saveChanged} onCancel={close}
+          onSaved={() => {
+            void onReloadControl(bounded(new AbortController().signal)).catch(() => undefined);
+            close();
+            toast.done("Review recorded with the changed control.");
+          }} />
+      )}
+      {task === "interval" && schedule && (
+        <ReviewIntervalDrawer control={control} current={schedule.intervalMonths} busy={busy} error={error}
+          onClose={close} onSubmit={(months) => void saveInterval(months)} />
+      )}
+    </VStack>
+  );
+}

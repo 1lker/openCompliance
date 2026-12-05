@@ -208,7 +208,7 @@ export default function ControlRegister({
                 key: "nextReview",
                 header: "Next review",
                 width: pixel(132),
-                renderCell: (control) => <DateText value={control.nextReviewOn} />,
+                renderCell: (control) => <DateText value={control.reviewDueOn ?? control.nextReviewOn} />,
               },
             ]}
           />

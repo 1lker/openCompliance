@@ -21,7 +21,7 @@ export function ControlFields({ control }: { control: Control }) {
           <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label="Next review"><DateText value={control.nextReviewOn} /></MetadataListItem>
+      <MetadataListItem label="Next review"><DateText value={control.reviewDueOn ?? control.nextReviewOn} /></MetadataListItem>
       <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
     </MetadataList>
   );

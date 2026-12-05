@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import ControlReviews from "../control-reviews/ControlReviews";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
@@ -114,6 +115,8 @@ export default function ControlDetailSection({
         <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
       <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
+      <ControlReviews key={`reviews:${control.id}`} access={access} control={control} onAccessError={onAccessError}
+        onReloadControl={onReloadControl} />
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button
