@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
-import { routeRepositories, reportOf, scope, selected, settingsTestsPath } from "./support/githubRepositories";
+import { routeRepositories, reportOf, scope, selected, settingsTestsPath, routeOperatorSession } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
 import { expectOneToastOnly, notifications } from "./support/toast";
+
+test.beforeEach(async ({ page }) => {
+  await routeOperatorSession(page);
+});
 
 const connectionPath = "**/api/connectors/github";
 const runPath = `${settingsTestsPath}/run`;

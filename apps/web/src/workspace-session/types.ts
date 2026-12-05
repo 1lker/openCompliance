@@ -43,7 +43,8 @@ export type WorkspaceView =
   | "tests"
   | "connector-coverage";
 
-export type ProtectedView = Exclude<WorkspaceView, "github">;
+/** Every workspace view needs a session: one signed out gets the sign-in screen. */
+export type ProtectedView = WorkspaceView;
 
 export type WorkspaceState =
   | { kind: "loading" }

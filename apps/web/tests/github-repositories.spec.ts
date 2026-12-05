@@ -11,8 +11,13 @@ import {
   scope,
   selected,
   verifyRepositoriesPath,
+  routeOperatorSession,
 } from "./support/githubRepositories";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
+
+test.beforeEach(async ({ page }) => {
+  await routeOperatorSession(page);
+});
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
