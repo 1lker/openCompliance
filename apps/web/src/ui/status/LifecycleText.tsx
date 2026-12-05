@@ -115,12 +115,6 @@ export const LIFECYCLES = {
     suppressed: plain("Not sent"),
     failed: failure("Delivery failed"),
   },
-  roadmap: {
-    planned: plain("Planned"),
-    in_progress: progress("In progress"),
-    in_review: progress("In review"),
-    done: done("Done"),
-  },
   repository: {
     selected: on("Selected"),
     out_of_scope: plain("Out of scope"),

@@ -277,24 +277,6 @@ See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-y
 
 The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](docs/connector-setup.md#select-repositories).
 
-## Roadmap
-
-Edit `apps/web/public/roadmap.json` to update scope and delivery status. Use `relatedPullRequests` to track additional pull requests for the same item. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
-
-For private repositories, install GitHub CLI and set `GH_TOKEN` in the host shell. Prefer a read-only GitHub App installation token scoped to the repository in the roadmap. Installation tokens expire after one hour. Refresh the token and restart the watcher with the updated environment before it expires. A short-lived, read-only fine-grained personal access token scoped to the same repository also works when it can read the GraphQL fields. [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Fine-grained tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) · [GitHub CLI environment](https://cli.github.com/manual/gh_help_environment)
-
-For a GitHub App, start with read-only **Pull requests** for PR metadata and **Checks** and **Commit statuses** for the data behind the head commit's status rollup. Confirm the credential can read the GraphQL fields with the first sync. [GitHub App repository permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) · [GitHub App GraphQL authorization](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#choosing-permissions-for-graphql-api-access)
-
-Create the first snapshot, start the app with the optional status mount, and leave the watcher running on the host.
-
-```sh
-node scripts/sync-roadmap.mjs
-docker compose -f compose.yaml -f compose.roadmap.yaml up --build -d
-node scripts/sync-roadmap.mjs --watch
-```
-
-The watcher refreshes the snapshot every minute. Docker mounts a read-only feed containing the last successful sync time and each tracked PR’s number, URL, state, draft flag, and CI summary. The browser reads that feed, and the GitHub credential stays on the host. The bundled plan remains available when the feed is unavailable.
-
 ## Built with
 
 The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.
