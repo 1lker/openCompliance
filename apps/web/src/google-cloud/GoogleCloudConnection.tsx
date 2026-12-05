@@ -14,6 +14,7 @@ import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -215,10 +216,10 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
   }
   return (
     <VStack gap={6}>
-      <Text as="p" color="secondary">
+      <PageHeaderDescription>
         A read-only service account reads each project when you choose Run now and on the schedule you set. Every test
         records its result per project; a project that could not be read stays unproven.
-      </Text>
+      </PageHeaderDescription>
       {state.refreshFailed && (
         <Banner status="warning" role="status" title="Google Cloud could not be refreshed"
           description={<>Showing results loaded at <DateText value={state.loadedAt} withTime />.</>}
