@@ -1,12 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -16,9 +16,11 @@ import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { ActionRegion } from "./ActionRegion";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
 import EntraResultRegion from "./EntraResultRegion";
+import EntraScheduleDialog from "./EntraScheduleDialog";
 import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraCredentialSource } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
@@ -55,7 +57,7 @@ function LatestRun({ connection }: { connection: Connection }) {
 
 function ConnectionFacts({ connection }: { connection: Connection }) {
   return (
-    <MetadataList label={{ position: "top" }}>
+    <MetadataList orientation="horizontal">
       <MetadataListItem label="Connection">
         <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
       </MetadataListItem>
@@ -75,7 +77,6 @@ function ConnectionFacts({ connection }: { connection: Connection }) {
       <MetadataListItem label="Accounts selected">
         {connection.selectedAccounts === 1 ? "1 account" : `${connection.selectedAccounts} accounts`}
       </MetadataListItem>
-      <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
     </MetadataList>
   );
 }
@@ -83,10 +84,11 @@ function ConnectionFacts({ connection }: { connection: Connection }) {
 function ScheduleFacts({ connection }: { connection: Connection }) {
   const { schedule } = connection;
   return (
-    <MetadataList columns="multi" label={{ position: "top" }}>
+    <MetadataList orientation="horizontal">
       <MetadataListItem label="Schedule">
         {schedule === null ? "Not set up" : schedule.enabled ? intervalText(schedule.intervalHours) : "Off"}
       </MetadataListItem>
+      <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
       <MetadataListItem label="Next run">
         {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
           : connection.disconnected ? "Stopped" : "Not scheduled"}
@@ -151,11 +153,16 @@ export default function EntraConnection({ access, onAccessChange }: {
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
 
+  function openSchedule() {
+    setScheduleError("");
+    setEditingSchedule(true);
+  }
+
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
     if (!error) setEditingSchedule(false);
-    // The drawer shows its own failure; Disable schedule has no form open, so a toast says it.
+    // The dialog shows its own failure; Disable schedule has no form open, so a toast says it.
     else if (editingSchedule) setScheduleError(error);
     else toast.failed(error);
   }
@@ -170,44 +177,40 @@ export default function EntraConnection({ access, onAccessChange }: {
         <Panel><ConnectionFacts connection={connection} /></Panel>
       </Region>
 
-      <Region
+      <ActionRegion
         title="Schedule"
         description="Every scheduled run reads the tenant and records one result. A run that cannot read records insufficient evidence and the schedule keeps running."
-        actions={
-          <HStack gap={2} wrap="wrap">
-            <Button label={scheduleOn ? "Edit schedule" : "Enable schedule"} variant="secondary"
-              isDisabled={savingSchedule || connection.disconnected}
-              onClick={() => {
-                setScheduleError("");
-                setEditingSchedule(true);
-              }} />
-            {scheduleOn && (
-              <Button label="Disable schedule" variant="secondary" isLoading={savingSchedule && !editingSchedule}
-                isDisabled={savingSchedule} onClick={() => void submitSchedule(false, intervalHours)} />
-            )}
-          </HStack>
-        }
+        menu={scheduleOn ? (
+          <MoreMenu label="Schedule actions" size="lg" alignment="end" items={[
+            { label: "Edit schedule", isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
+            { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
+          ]} />
+        ) : undefined}
+        actions={scheduleOn ? undefined : (width) => (
+          <Button label="Enable schedule" variant="secondary" width={width}
+            isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
+        )}
       >
         <Panel><ScheduleFacts connection={connection} /></Panel>
-      </Region>
+      </ActionRegion>
 
-      <ScheduleDrawer
-        isOpen={editingSchedule}
-        enabled={scheduleOn}
-        intervalHours={intervalHours}
-        busy={savingSchedule}
-        error={scheduleError}
-        subtitle="Scheduled runs read the tenant with the connector's read-only app registration, in UTC."
-        onSave={(hours) => void submitSchedule(true, hours)}
-        onClose={() => setEditingSchedule(false)}
-      />
+      {editingSchedule && (
+        <EntraScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={savingSchedule}
+          error={scheduleError}
+          onSave={(hours) => void submitSchedule(true, hours)}
+          onClose={() => setEditingSchedule(false)}
+        />
+      )}
 
       <EntraResultRegion
         connection={connection}
-        action={
-          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
+        action={(width) => (
+          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" width={width} isLoading={starting}
             isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
-        }
+        )}
       />
 
       <EntraPermissions
