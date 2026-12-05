@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use super::{
     Config,
-    auth::CredentialSource,
+    auth::{AuthError, CredentialSource},
     rules::{self, Evidence, Permission},
     schedule,
 };
@@ -48,6 +48,12 @@ pub(crate) struct RunView {
     /// Whether every part of the tenant was read in full. Empty while running.
     #[schema(required = true)]
     complete: Option<bool>,
+    /// The coverage of the check the run stored. Empty while running and when it stored none.
+    #[schema(required = true)]
+    coverage: Option<CoverageState>,
+    /// Why the run got no token, if it got none.
+    #[schema(required = true)]
+    sign_in_failure: Option<AuthError>,
     /// True when an operator chose Run now.
     requested: bool,
     /// True while the run is unfinished and its lease has not expired.
@@ -133,6 +139,8 @@ struct RunRow {
     started_at: DateTime<Utc>,
     finished_at: Option<DateTime<Utc>>,
     complete: Option<bool>,
+    coverage: Option<String>,
+    sign_in_failure: Option<String>,
     requested: bool,
     running: bool,
 }
@@ -227,10 +235,13 @@ async fn describe(
 ) -> Result<Connection, sqlx::Error> {
     let workspace = &member.workspace_id;
     let last_run = sqlx::query_as::<_, RunRow>(
-        "SELECT started_at, finished_at, complete,
-                requested_by_member_id IS NOT NULL AS requested,
-                finished_at IS NULL AND lease_expires_at > statement_timestamp() AS running
-         FROM entra_runs WHERE workspace_id = $1 AND tenant_id = $2 ORDER BY id DESC LIMIT 1",
+        "SELECT run.started_at, run.finished_at, run.complete, record.coverage,
+                run.sign_in_failure, run.requested_by_member_id IS NOT NULL AS requested,
+                run.finished_at IS NULL AND run.lease_expires_at > statement_timestamp() AS running
+         FROM entra_runs run
+         LEFT JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (run.workspace_id, run.check_id)
+         WHERE run.workspace_id = $1 AND run.tenant_id = $2 ORDER BY run.id DESC LIMIT 1",
     )
     .bind(workspace)
     .bind(&config.tenant_id)
@@ -297,6 +308,8 @@ async fn describe(
             started_at: run.started_at,
             finished_at: run.finished_at,
             complete: run.complete,
+            coverage: run.coverage.as_deref().and_then(CoverageState::parse),
+            sign_in_failure: run.sign_in_failure.as_deref().and_then(AuthError::parse),
             requested: run.requested,
             running: run.running,
         }),

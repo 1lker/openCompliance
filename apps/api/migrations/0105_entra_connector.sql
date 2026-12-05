@@ -29,12 +29,16 @@ CREATE TABLE entra_runs (
     evidence jsonb CHECK (evidence IS NULL OR jsonb_typeof(evidence) = 'object'),
     -- The check the run stored; its evidence is the evidence above.
     check_id text,
+    -- Why the run got no token, if it got none, so the connection can say why it read nothing.
+    sign_in_failure text
+        CHECK (sign_in_failure IN ('unreadable', 'not_rsa_key', 'refused', 'unavailable')),
     -- A run in progress renews this once it has read the tenant; a lease nobody renews is a
     -- run no server instance is working on, and the next run claim closes it.
     lease_expires_at timestamptz NOT NULL,
     CHECK ((finished_at IS NULL) = (complete IS NULL)),
     CHECK (finished_at IS NOT NULL OR evidence IS NULL),
-    CHECK ((evidence IS NULL) = (check_id IS NULL))
+    CHECK ((evidence IS NULL) = (check_id IS NULL)),
+    CHECK (finished_at IS NOT NULL OR sign_in_failure IS NULL)
 );
 CREATE INDEX entra_runs_latest ON entra_runs (workspace_id, tenant_id, id DESC);
 

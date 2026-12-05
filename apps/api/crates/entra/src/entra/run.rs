@@ -104,12 +104,14 @@ pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence
 
 /// The check of a run whose token could not be had: nothing was read, so it is insufficient
 /// evidence and names why. Only Microsoft Entra ID refusing the credential reads as a refusal;
-/// a credential file the server cannot read and an unreachable token endpoint read as the
-/// source being unavailable.
+/// a credential file the server cannot read, a certificate whose key is not RSA and an
+/// unreachable token endpoint read as the source being unavailable.
 pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
     let error = match error {
         AuthError::Refused => SourceError::NoToken,
-        AuthError::Unreadable | AuthError::Unavailable => SourceError::Unavailable,
+        AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
+            SourceError::Unavailable
+        }
     };
     let now = Utc::now();
     let snapshot = Snapshot {
@@ -151,28 +153,28 @@ pub async fn execute(
     claim: &Claim,
 ) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
-    let (result, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
+    let (result, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
             collect(&Graph::new(client.clone(), token), config, Some(lease)).await?,
-            false,
+            None,
         ),
-        Err(error) => (unread(config, error), error == AuthError::Refused),
+        Err(error) => (unread(config, error), Some(error)),
     };
-    record_run(pool, config, claim, &result, refused).await
+    record_run(pool, config, claim, &result, sign_in).await
 }
 
 /// Stores the run's check and evidence, finishes the run and records health, in one
 /// transaction that first holds the connector's inventory row and then the run's own row. When
 /// the connector was disconnected since the run started, even if it was reconnected, the run
 /// finishes incomplete and stores no check, no evidence and no health. A run that was closed
-/// meanwhile stores nothing at all.
+/// meanwhile stores nothing at all. `sign_in` is why the run got no token, if it got none.
 pub async fn record_run(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
     (check, evidence): &(CheckResult, Evidence),
-    refused: bool,
+    sign_in: Option<AuthError>,
 ) -> Result<Summary, RunError> {
     let mut tx = pool.begin().await?;
     let connected = schedule::connected_since(&mut tx, &config.workspace, claim).await?;
@@ -193,7 +195,7 @@ pub async fn record_run(
             Summary {
                 accounts: config.accounts.len(),
                 gap: check.collection().coverage.reasons().first().copied(),
-                refused,
+                refused: sign_in == Some(AuthError::Refused),
                 disconnected: false,
             },
             stored,
@@ -209,7 +211,7 @@ pub async fn record_run(
             None,
         )
     };
-    finish(&mut tx, config, claim.id, &summary, stored).await?;
+    finish(&mut tx, config, claim.id, &summary, stored, sign_in).await?;
     tx.commit().await?;
     Ok(summary)
 }
@@ -238,6 +240,7 @@ async fn finish(
     run_id: i64,
     summary: &Summary,
     stored: Option<(String, &Evidence)>,
+    sign_in: Option<AuthError>,
 ) -> Result<(), sqlx::Error> {
     let (check_id, evidence) = match stored {
         Some((check_id, evidence)) => (
@@ -251,7 +254,8 @@ async fn finish(
     };
     sqlx::query(
         "UPDATE entra_runs
-         SET finished_at = statement_timestamp(), complete = $3, evidence = $4, check_id = $5
+         SET finished_at = statement_timestamp(), complete = $3, evidence = $4, check_id = $5,
+             sign_in_failure = $6
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&config.workspace)
@@ -259,6 +263,7 @@ async fn finish(
     .bind(summary.complete())
     .bind(evidence)
     .bind(check_id)
+    .bind(sign_in.map(AuthError::as_str))
     .execute(&mut *tx)
     .await?;
     if !summary.disconnected {

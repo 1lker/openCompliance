@@ -51,14 +51,44 @@ impl Credentials {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why a run could not get a token. The run keeps it, so the connection says why it read
+/// nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EntraSignInFailure)]
 pub enum AuthError {
     /// The secret or certificate could not be read on the server.
     Unreadable,
+    /// The certificate file's private key is not an RSA key. Microsoft's certificate sign-in
+    /// takes an assertion signed with PS256, an RSA signature (certificate credentials page).
+    NotRsaKey,
     /// Microsoft Entra ID refused the credential, for example an expired secret.
     Refused,
     /// The token endpoint could not be reached or answered unexpectedly.
     Unavailable,
+}
+
+impl AuthError {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unreadable => "unreadable",
+            Self::NotRsaKey => "not_rsa_key",
+            Self::Refused => "refused",
+            Self::Unavailable => "unavailable",
+        }
+    }
+
+    /// The inverse of [`Self::as_str`].
+    pub fn parse(value: &str) -> Option<Self> {
+        [
+            Self::Unreadable,
+            Self::NotRsaKey,
+            Self::Refused,
+            Self::Unavailable,
+        ]
+        .into_iter()
+        .find(|error| error.as_str() == value)
+    }
 }
 
 #[derive(Deserialize)]
@@ -110,21 +140,37 @@ pub fn thumbprint(pem: &str) -> Option<String> {
     Some(URL_SAFE_NO_PAD.encode(Sha256::digest(der)))
 }
 
+/// The certificate file's RSA private key. A key the file holds that is an elliptic curve or
+/// Edwards key is named as not RSA, not as unreadable.
+fn signing_key(pem: &str) -> Result<EncodingKey, AuthError> {
+    let block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
+    EncodingKey::from_rsa_pem(block.as_bytes()).map_err(|_| {
+        if block.starts_with("-----BEGIN EC PRIVATE KEY-----")
+            || EncodingKey::from_ec_pem(block.as_bytes()).is_ok()
+            || EncodingKey::from_ed_pem(block.as_bytes()).is_ok()
+        {
+            AuthError::NotRsaKey
+        } else {
+            AuthError::Unreadable
+        }
+    })
+}
+
 /// A client assertion for the token endpoint, signed with the certificate's private key.
-pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Option<String> {
-    let key = EncodingKey::from_rsa_pem(pem_block(pem, "PRIVATE KEY")?.as_bytes()).ok()?;
+pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<String, AuthError> {
+    let key = signing_key(pem)?;
     let mut header = Header::new(Algorithm::PS256);
-    header.x5t_s256 = Some(thumbprint(pem)?);
+    header.x5t_s256 = Some(thumbprint(pem).ok_or(AuthError::Unreadable)?);
     let now = Utc::now();
     let claims = AssertionClaims {
         aud: audience,
         iss: client_id,
         sub: client_id,
-        jti: crate::access::random_token().ok()?,
+        jti: crate::access::random_token().map_err(|_| AuthError::Unreadable)?,
         nbf: now.timestamp(),
         exp: (now + Duration::minutes(ASSERTION_LIFETIME_MINUTES)).timestamp(),
     };
-    jsonwebtoken::encode(&header, &claims, &key).ok()
+    jsonwebtoken::encode(&header, &claims, &key).map_err(|_| AuthError::Unreadable)
 }
 
 async fn read_file(path: &Path) -> Result<String, AuthError> {
@@ -200,8 +246,7 @@ pub async fn token(
         }
         Credentials::ClientCertificate { client_id, file } => {
             let pem = read_file(file).await?;
-            let assertion = client_assertion(&pem, client_id, &token_endpoint(tenant))
-                .ok_or(AuthError::Unreadable)?;
+            let assertion = client_assertion(&pem, client_id, &token_endpoint(tenant))?;
             client_credentials(
                 client,
                 tenant,

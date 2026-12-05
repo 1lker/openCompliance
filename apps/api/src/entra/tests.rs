@@ -259,7 +259,7 @@ async fn only_the_workspace_operator_reads_and_runs_and_the_result_shows_each_ac
         .unwrap()
         .unwrap();
     let result = run::result_of(&compliant(), &settings);
-    let summary = run::record_run(&pool, &settings, &claim, &result, false)
+    let summary = run::record_run(&pool, &settings, &claim, &result, None)
         .await
         .unwrap();
     assert!(summary.complete());
@@ -293,7 +293,7 @@ async fn an_entra_receipt_is_exported_and_replays_offline() {
     let settings = settings_for(&workspace);
     let claim = requested(&pool, &settings).await;
     let result = run::result_of(&compliant(), &settings);
-    run::record_run(&pool, &settings, &claim, &result, false)
+    run::record_run(&pool, &settings, &claim, &result, None)
         .await
         .unwrap();
     let check_id: String = sqlx::query_scalar(
@@ -776,7 +776,7 @@ async fn the_result_evidence_and_schedule_belong_to_the_tenant_the_deployment_re
         &first,
         &claim,
         &run::result_of(&compliant(), &first),
-        false,
+        None,
     )
     .await
     .unwrap();
@@ -798,7 +798,7 @@ async fn the_result_evidence_and_schedule_belong_to_the_tenant_the_deployment_re
         &other,
         &claim,
         &run::result_of(&snapshot, &other),
-        false,
+        None,
     )
     .await
     .unwrap();
@@ -846,6 +846,85 @@ async fn a_credential_file_the_server_cannot_read_degrades_the_connection_and_is
 }
 
 #[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_certificate_whose_key_is_not_rsa_is_its_own_reason_on_the_latest_run() {
+    let (pool, state) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let latest_run = |settings: Arc<Config>| {
+        let (state, operator) = (state.clone(), operator.clone());
+        async move {
+            json(read_as(&state, Some(Extension(settings)), operator).await)["lastRun"].clone()
+        }
+    };
+    // A secret file the server cannot read stays an unreadable credential.
+    let unreadable = settings_for(&workspace);
+    let claim = requested(&pool, &unreadable).await;
+    run::execute(&pool, &unreadable, &schedule::client().unwrap(), &claim)
+        .await
+        .unwrap();
+    let run = latest_run(unreadable).await;
+    assert_eq!(run["signInFailure"], "unreadable", "{run}");
+    // Nothing was read, so the run's coverage is unknown, never partial.
+    assert_eq!(run["coverage"], "unknown", "{run}");
+
+    // An elliptic curve key, in a SEC1 or a PKCS #8 block, is no RSA key. The run asks Microsoft
+    // nothing either way.
+    let directory = tempfile::tempdir().unwrap();
+    for (name, generate) in [
+        (
+            "sec1",
+            &[
+                "ecparam",
+                "-name",
+                "prime256v1",
+                "-genkey",
+                "-noout",
+                "-out",
+            ][..],
+        ),
+        (
+            "pkcs8",
+            &[
+                "genpkey",
+                "-algorithm",
+                "EC",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-out",
+            ][..],
+        ),
+    ] {
+        let key = directory.path().join(format!("{name}-key.pem"));
+        let generated = std::process::Command::new("openssl")
+            .args(generate)
+            .arg(&key)
+            .output()
+            .unwrap();
+        assert!(generated.status.success(), "{name}");
+        let pem = directory.path().join(format!("{name}.pem"));
+        std::fs::write(&pem, std::fs::read_to_string(&key).unwrap()).unwrap();
+        let settings = Arc::new(Config {
+            workspace: workspace.clone(),
+            tenant_id: TENANT.into(),
+            accounts: vec![PRIYA.into()],
+            credentials: Credentials::ClientCertificate {
+                client_id: CLIENT.into(),
+                file: pem,
+            },
+        });
+        let claim = requested(&pool, &settings).await;
+        let summary = run::execute(&pool, &settings, &schedule::client().unwrap(), &claim)
+            .await
+            .unwrap();
+        assert!(!summary.refused, "{name}");
+        let run = latest_run(settings).await;
+        assert_eq!(run["signInFailure"], "not_rsa_key", "{name}: {run}");
+        assert_eq!(run["coverage"], "unknown", "{name}: {run}");
+    }
+}
+
+#[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn connectors_shows_the_configured_tenants_runs_and_its_next_run_after_a_reconnect() {
     use crate::test_catalog::tests::{app, database, get, post, sign_in};
@@ -866,7 +945,7 @@ async fn connectors_shows_the_configured_tenants_runs_and_its_next_run_after_a_r
         &first,
         &claim,
         &run::result_of(&compliant(), &first),
-        false,
+        None,
     )
     .await
     .unwrap();
