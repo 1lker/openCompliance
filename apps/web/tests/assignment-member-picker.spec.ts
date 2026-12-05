@@ -77,7 +77,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", async ({ page }) => {
+test("offers people by name with their role from the first server page, asks the server again for each search, and names the chosen person", { tag: "@matrix" }, async ({ page }) => {
   await setupBaseRoutes(page);
   const memberRequests: Array<Record<string, string | null>> = [];
   let failing = false;

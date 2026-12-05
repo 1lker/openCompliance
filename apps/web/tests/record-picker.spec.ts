@@ -220,7 +220,7 @@ test("the drawer has one primary button: the picker's rows and tray carry none",
   expect(fills.filter((fill) => fill === primaryFill)).toHaveLength(1);
 });
 
-test("reaching the selection limit disables further ticks and says why, and a failed page keeps the selection", async ({ page }) => {
+test("reaching the selection limit disables further ticks and says why, and a failed page keeps the selection", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const selectAll = drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ });
