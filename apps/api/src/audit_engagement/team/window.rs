@@ -12,7 +12,7 @@ use crate::{ApiFailure, access, api_error, config::setting};
 pub(crate) const MAX_WINDOW_SETTING: &str = "OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS";
 
 /// Free-text reasons for an extension or a reopening share the limit of other audit notes.
-pub(crate) const REASON_MAX_CHARS: usize = crate::check_review::FOLLOW_UP_TEXT_LIMIT;
+pub(crate) const REASON_MAX_CHARS: usize = crate::limits::FOLLOW_UP_TEXT_LIMIT;
 
 /// The deployment's maximum access window. When it is not set, a window is limited only by the
 /// end date the operator chooses.

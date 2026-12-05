@@ -23,12 +23,12 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    check_review::FOLLOW_UP_TEXT_LIMIT,
     connector_contract::{
         Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
 pub(crate) const DISCONNECTED: &str = "google_workspace_disconnected";

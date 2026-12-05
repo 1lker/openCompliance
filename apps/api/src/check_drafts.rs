@@ -13,7 +13,8 @@ use crate::{
     ApiError, AppState,
     access::{self, Member},
     api_error,
-    check_review::{self, FOLLOW_UP_TEXT_LIMIT, ReviewFailure},
+    check_review::{self, ReviewFailure},
+    limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
 pub(crate) mod provider;
