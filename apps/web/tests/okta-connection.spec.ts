@@ -27,6 +27,7 @@ function account(overrides: Partial<OktaAccountResult> & Pick<OktaAccountResult,
     roles: [],
     factorTypes: [],
     enrollment: null,
+    smsOrVoiceOnly: false,
     enforcement: null,
     appliedRuleId: null,
     appliedRuleName: null,
@@ -211,6 +212,8 @@ test("a refused key is named without the API's code, and nothing is shown as rea
   const rows = page.getByRole("table", { name: "Okta administrators" }).getByRole("row").filter({ hasText: "Account not read" });
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({ hasText: "Not read" })).toHaveCount(4);
+  // The run never reached Okta, so it cannot say an account holds no admin role.
+  await expect(page.getByText("No admin role")).toHaveCount(0);
   await expect(result.getByText("Enrolled", { exact: true })).toHaveCount(0);
   const list = page.getByRole("list", { name: "Okta scopes" });
   await expect(list.getByRole("listitem").filter({ hasText: "Not checked yet" })).toHaveCount(4);
@@ -240,6 +243,118 @@ test("an account listed without being evaluated fills every column, and the page
   // A missing scope and an open roster difference: one notice, the scope's.
   await expect(page.getByRole("status").filter({ hasText: "Okta did not grant okta.policies.read" })).toBeVisible();
   await expect(page.getByText("1 administrator differs from the roster")).toHaveCount(0);
+});
+
+test("an account whose only factor is SMS or a voice call is enrolled and says so, and Duo is named", async ({ page }) => {
+  await mockSession(page, operator);
+  const phone = account({
+    userId: AIKO, login: "aiko.tanaka@northwind.example",
+    roles: [{ roleType: "APP_ADMIN", label: "Application Administrator", groupId: null }], factorTypes: ["sms", "call"],
+    enrollment: "enrolled", smsOrVoiceOnly: true, enforcement: "enforced", appliedRuleId: "ruladmins", appliedRuleName: "Administrators", outcome: "passed",
+  });
+  const duo = account({
+    userId: MARCUS, login: "marcus.lee@northwind.example",
+    roles: [{ roleType: "ORG_ADMIN", label: "Organization Administrator", groupId: null }], factorTypes: ["web", "sms"],
+    enrollment: "enrolled", enforcement: "enforced", appliedRuleId: "ruladmins", appliedRuleName: "Administrators", outcome: "passed",
+  });
+  const passed = run({ outcome: "passed" });
+  passed.receipt.assessment = { ...passed.receipt.assessment, outcome: "passed", accounts: [phone, duo], differences: [] };
+  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: passed }) }));
+  await page.goto("/okta");
+  await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("Enrolled");
+  await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("SMS or voice only");
+  await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("Passed");
+  // A stronger factor beside SMS: the factors are named, with Duo as Duo and not as "web".
+  await expect(row(page, "marcus.lee@northwind.example")).toContainText("Duo, SMS");
+  await expect(row(page, "marcus.lee@northwind.example")).not.toContainText("SMS or voice only");
+  await expect(row(page, "marcus.lee@northwind.example")).not.toContainText("web");
+});
+
+test("an administrator's cell says each fact once, and the roster decision shows only when it differs from the run", async ({ page }) => {
+  await mockSession(page, operator);
+  const lenaExclusion = { userId: LENA, reason: "Covers support until the new hire starts", expiresOn: "2026-12-31" };
+  const excluded = run();
+  excluded.receipt.assessment = {
+    ...excluded.receipt.assessment,
+    differences: [],
+    accounts: accounts.map((entry) => entry.userId === LENA ? { ...entry, standing: "excluded", exclusion: lenaExclusion } : entry),
+  };
+  await page.route(path, (route) => route.fulfill({
+    json: connection({
+      latestRun: excluded,
+      roster: [...connection().roster, {
+        userId: LENA, decision: "excluded", reason: lenaExclusion.reason, expiresOn: lenaExclusion.expiresOn,
+        decidedBy: { id: "priya-shah", displayName: "Priya Shah", active: true }, decidedAt: "2026-12-04T10:00:00Z",
+      }],
+    }),
+  }));
+  await page.goto("/okta");
+  // The exclusion's day and the word Excluded are said once, not again as a roster decision.
+  const lena = await row(page, "lena.novak@northwind.example").getByRole("cell").first().innerText();
+  expect(lena.match(/31 Dec 2026/g)).toHaveLength(1);
+  expect(lena.match(/Excluded/g)).toHaveLength(1);
+  // The run and the decision agree for every other row, so no row repeats "In the roster".
+  await expect(page.getByRole("table", { name: "Okta administrators" }).getByText("In the roster")).toHaveCount(0);
+});
+
+test("the connection facts are one row at desktop widths", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.goto("/okta");
+  const region = page.getByRole("region", { name: "Connection" });
+  await expect(region).toContainText("northwind.okta.com");
+  const labels = ["Org", "Connection", "Schedule", "Next run"];
+  const tops: number[] = [];
+  for (const label of labels) {
+    const box = await region.getByText(label, { exact: true }).last().boundingBox();
+    tops.push(Math.round(box?.y ?? -1));
+  }
+  expect(tops.every((top) => top >= 0)).toBe(true);
+  // From 1024 px up the four facts share one row; below it they may wrap.
+  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(new Set(tops).size).toBe(1);
+});
+
+test("Run now is a secondary action: a connected connection has no primary", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.goto("/okta");
+  await expect(page.getByRole("button", { name: "Run now" })).toHaveAttribute("data-variant", "secondary");
+});
+
+test("the disconnected notice names Connectors in its sentence and keeps its text width", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, nextRunAt: null }) }));
+  await page.goto("/okta");
+  const notice = page.getByRole("status").filter({ hasText: "Okta is disconnected" });
+  await expect(notice.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", /connectors/);
+  await expect(notice).not.toContainText("Connections");
+  // The link sits in the sentence, so the text is not squeezed beside it, even at 360 px.
+  const width = (await notice.boundingBox())?.width ?? 0;
+  const text = (await notice.getByText("Scheduled runs are stopped", { exact: false }).boundingBox())?.width ?? 0;
+  expect(text).toBeGreaterThan(width * 0.6);
+});
+
+test("a refresh that fails keeps the last result on screen with a warning and Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let failing = false;
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return failing ? route.fulfill({ status: 400, json: { error: "bad_request" } }) : route.fulfill({ json: connection() });
+  });
+  await page.goto("/okta");
+  await expect(row(page, "priya.shah@northwind.example")).toBeVisible();
+  failing = true;
+  // Coming back to the tab reads the connection again.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const notice = page.getByRole("status").filter({ hasText: "Okta data could not be refreshed" });
+  await expect(notice).toContainText("Showing results loaded at");
+  await expect(row(page, "priya.shah@northwind.example")).toBeVisible();
+  failing = false;
+  const before = reads;
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(notice).toBeHidden();
+  expect(reads).toBeGreaterThan(before);
 });
 
 test("Run now after the session ended goes back to sign-in", async ({ page }) => {
@@ -355,7 +470,8 @@ test("the roster takes an administrator in, and an exclusion needs a reason and 
   await page.goto("/okta");
 
   const lena = row(page, "lena.novak@northwind.example");
-  await expect(lena).toContainText("Not decided");
+  await expect(lena).toContainText("Not in the roster");
+  await expect(lena).not.toContainText("Not decided");
   await lena.getByRole("button", { name: "Roster actions for lena.novak@northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Exclude" }).click();
   const drawer = page.getByRole("dialog", { name: "Exclude administrator" });
