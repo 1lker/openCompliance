@@ -4,10 +4,12 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
-import type { Overview, WorkspaceAccess } from "../api";
+import { Fragment, useCallback, useEffect } from "react";
+import { ApiError, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
-import { packKey } from "../framework-packs/transport";
+import { packKey, type PackSummary } from "../framework-packs/transport";
+import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
@@ -15,6 +17,7 @@ import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -22,23 +25,9 @@ function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many;
 }
 
-/** One count with its total, linked to where the counted records are listed. */
-function CountLink({ href, label, count, total, noun }: {
-  href: string;
-  label: ReactNode;
-  count: number;
-  total: number;
-  /** What is counted, when the label does not already say it. */
-  noun?: string;
-}) {
-  return (
-    <HStack as="span" gap={1.5} vAlign="center">
-      {label}
-      <Link href={href} hasUnderline>
-        <Text type="body" hasTabularNumbers>{noun ? `${count} of ${total} ${noun}` : `${count} of ${total}`}</Text>
-      </Link>
-    </HStack>
-  );
+/** One count with its total. */
+function CountText({ count, total, noun }: { count: number; total: number; noun: string }) {
+  return <Text type="body" hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
 }
 
 type ResultCount = { result: CheckResult; count: number };
@@ -57,7 +46,10 @@ const resultWords: Record<CheckResult, string> = {
   not_run: "Not run",
 };
 
-/** One line of check results as counts, each with the total it is part of. */
+/**
+ * One line of check results as counts, each with the total it is part of. The checks are listed by
+ * Recent checks below, which links to all of them; no list filters them by result yet.
+ */
 function CheckCounts({ overview }: { overview: Overview }) {
   const { total, failed, insufficientEvidence, passed } = overview;
   const notApplicable = total - failed - insufficientEvidence - passed;
@@ -68,12 +60,21 @@ function CheckCounts({ overview }: { overview: Overview }) {
     ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
   ];
   const noun = plural(total, "check", "checks");
+  const narrow = useIsNarrow();
+  const items = counts.map(({ result, count }) => (
+    <HStack as="span" key={result} gap={1.5} vAlign="center">
+      <ResultLabel result={result} count={count} />
+      <CountText count={count} total={total} noun={noun} />
+    </HStack>
+  ));
+  // Below 640 px the counts stack, one per line, rather than wrapping around their separators.
+  if (narrow) return <VStack as="p" gap={1} aria-label="Check results">{items}</VStack>;
   return (
     <HStack as="p" gap={3} vAlign="center" wrap="wrap" aria-label="Check results">
-      {counts.map(({ result, count }, index) => (
-        <Fragment key={result}>
+      {items.map((item, index) => (
+        <Fragment key={item.key}>
           {index > 0 && <Text type="body" color="secondary" aria-hidden>·</Text>}
-          <CountLink href={views.evidence.href} label={<ResultLabel result={result} count={count} />} count={count} total={total} noun={noun} />
+          {item}
         </Fragment>
       ))}
     </HStack>
@@ -95,12 +96,13 @@ function NoChecks() {
 
 /**
  * One line per active framework: how many of its requirements have a control, linked to its gaps. With none active,
- * activating one is the next step.
+ * activating one is the next step. A failed read is the page's one banner; these counts keep the earlier result, or say they have none.
  */
-function FrameworkCounts({ access }: { access: WorkspaceAccess }) {
-  const packs = useQuery(packsQuery(access));
-  if (!packs.data) return null;
-  const active = packs.data.filter((pack) => pack.active);
+function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
+  const narrow = useIsNarrow();
+  if (!loaded) {
+    return failed ? <Text type="body" color="secondary">Framework counts not available</Text> : null;
+  }
   if (active.length === 0) {
     if (isRoleRestricted(access, "frameworks")) return null;
     return (
@@ -115,34 +117,73 @@ function FrameworkCounts({ access }: { access: WorkspaceAccess }) {
   }
   return (
     <VStack as="ul" gap={1} aria-label="Active frameworks">
-      {active.map((pack) => (
-        <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
-          <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>
-          <Text type="body" color="secondary" aria-hidden>·</Text>
-          <CountLink
-            href={workspaceHref("frameworks", { pack: packKey(pack) })}
-            label={<Text type="body" color="secondary">Requirements with a control:</Text>}
-            count={pack.mappedRequirementCount}
-            total={pack.requirementCount}
-          />
-        </HStack>
-      ))}
+      {active.map((pack) => {
+        const mark = <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>;
+        const mapped = (
+          <HStack as="span" gap={1.5} vAlign="center" wrap="wrap">
+            <Text type="body" color="secondary">Requirements with a control:</Text>
+            <Link href={workspaceHref("frameworks", { pack: packKey(pack) })} hasUnderline
+              label={`${pack.name} requirements with a control: ${pack.mappedRequirementCount} of ${pack.requirementCount}`}>
+              <Text type="body" hasTabularNumbers>{`${pack.mappedRequirementCount} of ${pack.requirementCount}`}</Text>
+            </Link>
+          </HStack>
+        );
+        return narrow ? (
+          <VStack as="li" key={packKey(pack)} gap={0.5}>{mark}{mapped}</VStack>
+        ) : (
+          <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
+            {mark}
+            <Text type="body" color="secondary" aria-hidden>·</Text>
+            {mapped}
+          </HStack>
+        );
+      })}
     </VStack>
   );
 }
 
+/**
+ * The framework counts' read. Only a refused session asks the workspace to check it again; a scope that offers no
+ * packs, or an answer that is not a list of packs, takes these counts away and leaves the rest of Home alone.
+ */
+function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const packs = useQuery({ ...packsQuery(access), enabled: access.workspaceId !== "demo" });
+  const refused = packs.error instanceof ApiError && (packs.error.status === 401 || packs.error.status === 403)
+    ? packs.error
+    : undefined;
+  useEffect(() => {
+    if (refused) onAccessChange(refused);
+  }, [refused, onAccessChange]);
+  const withdrawn = Boolean(packs.error && isScopeFailure(packs.error));
+  const active = packs.data?.filter((pack) => pack.active) ?? [];
+  const failed = packs.isError && !withdrawn;
+  const { refetch } = packs;
+  const retry = useCallback(() => void refetch(), [refetch]);
+  const loaded = Boolean(packs.data);
+  useHomeRead("counts", { failed, hasResult: loaded, retry });
+  return { active, failed, withdrawn, loaded, loadedAt: packs.dataUpdatedAt ? new Date(packs.dataUpdatedAt).toISOString() : undefined };
+}
+
 /** Coverage as counts with their totals: check results, then each active framework. No percentages and no stage cards. */
-export default function HomeCounts({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
+export default function HomeCounts({ access, overview, onAccessChange }: {
+  access: WorkspaceAccess;
+  overview: Overview | undefined;
+  onAccessChange: (error?: ApiError) => void;
+}) {
   const hasChecks = Boolean(overview && overview.total > 0);
+  const { active, failed, withdrawn, loaded, loadedAt } = useFrameworkCounts(access, onAccessChange);
   return (
     <Region
       title="Coverage"
       headingId={HEADING_ID}
-      meta={overview?.latestCheckedAt ? <>Latest check · <DateText value={overview.latestCheckedAt} withTime /></> : undefined}
+      meta={metaLine([
+        overview?.latestCheckedAt && <>Latest check · <DateText value={overview.latestCheckedAt} withTime /></>,
+        failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />,
+      ])}
     >
       <VStack gap={2}>
         {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks />}
-        <FrameworkCounts access={access} />
+        {!withdrawn && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
       </VStack>
     </Region>
   );

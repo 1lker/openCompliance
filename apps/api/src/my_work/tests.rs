@@ -116,9 +116,14 @@ fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
         let sql = queue_sql(role, Rows::Grouped);
         let mut offered = 0;
         for source in SOURCES {
-            let included = sql.contains(&format!("'{}'", source.kind.as_str()));
-            assert_eq!(included, source.roles.contains(&role));
-            offered += usize::from(included);
+            let kind = source.kind.as_str();
+            let included = sql.contains(&format!("'{kind}'"));
+            // Two sources may give one kind of work to different roles.
+            let kind_offered = SOURCES
+                .iter()
+                .any(|other| other.kind.as_str() == kind && other.roles.contains(&role));
+            assert_eq!(included, kind_offered, "{kind}");
+            offered += usize::from(source.roles.contains(&role));
         }
         assert!(offered > 0);
     }
