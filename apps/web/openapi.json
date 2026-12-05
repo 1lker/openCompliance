@@ -2628,7 +2628,16 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title or repository contains, ignoring case and surrounding whitespace",
+            "description": "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2666,7 +2675,7 @@
             }
           },
           "400": {
-            "description": "Invalid page size or exclusive cursor",
+            "description": "Invalid page size, result or exclusive cursor",
             "content": {
               "application/json": {
                 "schema": {

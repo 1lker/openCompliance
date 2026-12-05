@@ -11420,8 +11420,10 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
-                /** @description Text the check title or repository contains, ignoring case and surrounding whitespace */
+                /** @description Text the check title, repository or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
+                /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
+                result?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -11442,7 +11444,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckSummaries"];
                 };
             };
-            /** @description Invalid page size or exclusive cursor */
+            /** @description Invalid page size, result or exclusive cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
