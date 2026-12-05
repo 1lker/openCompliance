@@ -13,10 +13,11 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     config::DueSoonWindow,
     people::{PersonRef, person_sql},
+    route_guard::{Admits, OWN_CONTROLS},
     valid_id,
 };
 
@@ -27,17 +28,38 @@ pub const TITLE_MAX: usize = 160;
 pub const TEXT_MAX: usize = 2000;
 /// Largest JSON body a control write accepts.
 pub const BODY_LIMIT: usize = 32 * 1024;
-const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+/// Members who may own a control: those who may change it, as the revision route admits them. An
+/// owner who no longer may leaves the control without an owner.
+pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
+
+/// The columns of a control (`c`) at a revision (`snapshot`), with whether its owner may still
+/// own it.
+fn control_fields() -> String {
+    [
+        "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
                SELECT 1 FROM workspace_members owner
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
-                 AND owner.role = 'operator'
+                 AND ",
+        &CONTROL_OWNERS.member_sql("owner"),
+        "
            ) AS owner_active, ",
-    person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"), " AS owner, ",
-    person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by, ",
-    person_sql!("c.workspace_id", "snapshot.definition->>'evidenceAssigneeMemberId'"), " AS evidence_assignee");
+        concat!(
+            person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"),
+            " AS owner, ",
+            person_sql!("c.workspace_id", "snapshot.revised_by_member_id"),
+            " AS revised_by, ",
+            person_sql!(
+                "c.workspace_id",
+                "snapshot.definition->>'evidenceAssigneeMemberId'"
+            ),
+            " AS evidence_assignee"
+        ),
+    ]
+    .concat()
+}
 
 pub const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
@@ -57,6 +79,17 @@ pub const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
 
 /// SQL: today's calendar day in UTC on the database clock.
 pub const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
+
+/// SQL: whether `owner_member_id` is a member of the workspace (`$1`) whom `admits` admits.
+pub fn member_admitted(admits: Admits) -> String {
+    format!(
+        "EXISTS (
+    SELECT 1 FROM workspace_members member
+    WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND {}
+)",
+        admits.member_sql("member")
+    )
+}
 
 /// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
 pub const OPERATOR_MEMBER: &str = "EXISTS (
@@ -320,8 +353,9 @@ pub async fn list(
     let cadence = evidence_schedule::cadence_of(&definition);
     let next_review = format!("({definition}->>'nextReviewOn')::date");
     let review_state = date_state(&next_review, "$7::int");
+    let control_fields = control_fields();
     let mut controls = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM (
              SELECT c.* FROM program_controls c
              LEFT JOIN LATERAL (
@@ -399,11 +433,11 @@ pub async fn create(
     }
 
     let definition = &input.definition;
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &definition.owner_member_id,
-        Role::Operator,
+        &CONTROL_OWNERS,
     )
     .await?;
     let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
@@ -534,8 +568,9 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
+    let control_fields = control_fields();
     sqlx::query_as(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
              SELECT {ORIGINAL_DEFINITION} AS definition, 1 AS revision,

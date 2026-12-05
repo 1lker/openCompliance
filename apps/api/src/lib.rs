@@ -1469,7 +1469,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/remediations/due-dates",
-            route_guard::get(Members(ASSIGNED_WORK), remediation_tasks::due_dates),
+            route_guard::get(Members(MANAGE_PROGRAM), remediation_tasks::due_dates),
         )
         .route(
             "/remediations/{id}/fix",

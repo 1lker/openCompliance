@@ -11,13 +11,13 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_FIELDS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
-    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, positive_id,
-    record_activity,
+    CONTROL_OWNERS, Control, ControlActivity, ControlDefinition, ControlQuery, ControlResponse,
+    CreateControl, ORIGINAL_DEFINITION, PAGE_SIZE, control_fields, finish_write, invalid,
+    not_found, positive_id, record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
 };
 
@@ -67,8 +67,9 @@ pub async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     require_control(&mut tx, &member, id, false).await?;
+    let control_fields = control_fields();
     let mut revisions = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
              (SELECT r.definition, r.revision, r.revised_by_member_id, r.revised_at
@@ -154,11 +155,11 @@ pub async fn append(
     let revision = current
         .checked_add(1)
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &input.definition.owner_member_id,
-        Role::Operator,
+        &CONTROL_OWNERS,
     )
     .await?;
     insert_revision(
@@ -276,8 +277,9 @@ async fn by_revision_request(
     id: i64,
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
+    let control_fields = control_fields();
     sqlx::query_as(&format!(
-        "{CONTROL_FIELDS}
+        "{control_fields}
          FROM program_controls c
          JOIN program_control_revisions snapshot
            ON (snapshot.workspace_id,snapshot.control_id) = (c.workspace_id,c.id)

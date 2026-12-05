@@ -186,7 +186,7 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
             };
             let key = format!("collection_incomplete:{}", alert.id);
             let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
-            for operator in store::operators(&mut tx, &alert.workspace_id).await? {
+            for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
                 queue_for(
                     &mut tx,
                     config,

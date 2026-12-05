@@ -497,6 +497,10 @@ async fn a_collection_alert_reaches_only_members_who_administer_the_workspace() 
         .await
         .unwrap();
     }
+    // The channel is set up before the alert is raised.
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
          VALUES ($1, 'github', 'consecutive_incomplete_runs', 3, 2, 'source_timeout')",

@@ -17,8 +17,8 @@ use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
 use open_compliance_connectors::{checks, connector_contract};
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, limits,
-    oidc_provider, page_cursor, people, route_guard, valid_id,
+    ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
+    limits, oidc_provider, page_cursor, people, route_guard, valid_id,
 };
 use open_compliance_email_domain::email_domain;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};

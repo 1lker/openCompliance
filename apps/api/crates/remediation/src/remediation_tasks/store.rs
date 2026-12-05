@@ -9,9 +9,14 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
-    control_register::{OPERATOR_MEMBER, TODAY_UTC, date_overdue},
+    control_register::{TODAY_UTC, date_overdue, member_admitted},
     people::{NamesPeople, PersonRef, person_json},
+    route_guard::{ASSIGNED_WORK, Admits},
 };
+
+/// Members who may own a remediation task: those the fix route admits. A task whose owner no
+/// longer may reads as unowned.
+pub const REMEDIATION_OWNERS: Admits = ASSIGNED_WORK;
 
 /// Tasks per page; matches the GitHub remediation history page.
 const PAGE_SIZE: usize = 20;
@@ -321,12 +326,13 @@ pub fn finding_remediation_json(finding: &str) -> String {
         "(SELECT jsonb_build_object(
              'id', task.id::text,
              'status', CASE WHEN {TASK_OPEN} THEN 'open' ELSE 'verified' END,
-             'owner', {owner}, 'unowned', NOT {OPERATOR_MEMBER}, 'severity', task.severity,
+             'owner', {owner}, 'unowned', NOT {owned}, 'severity', task.severity,
              'dueOn', task.due_on, 'overdue', COALESCE({TASK_OPEN} AND {overdue}, false),
              'closureNote', task.closure_note)
           FROM remediation_tasks task
           WHERE (task.workspace_id, task.id) = ({finding}.workspace_id, {finding}.remediation_task_id))",
         owner = person_json("task.workspace_id", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
         overdue = date_overdue("task.due_on"),
     )
 }
@@ -341,7 +347,7 @@ fn task_select() -> String {
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', task.opened_at) AS failed_at,
-                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
+                COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
@@ -396,6 +402,7 @@ fn task_select() -> String {
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
         owner = person_json("$1", "task.owner_member_id"),
+        owned = member_admitted(REMEDIATION_OWNERS),
         verifier = person_json("$1", "task.verified_by"),
         actor = person_json("$1", "entry.actor_member_id"),
         entry_owner = person_json("$1", "entry.owner_member_id"),
@@ -667,14 +674,9 @@ pub(crate) async fn open(
         };
     }
     let found = source(tx, workspace, input.source_kind, &input.source_id).await?;
-    if access::require_workspace_role(
-        tx,
-        workspace,
-        &input.owner_member_id,
-        access::Role::Operator,
-    )
-    .await
-    .is_err()
+    if access::require_admitted_member(tx, workspace, &input.owner_member_id, &REMEDIATION_OWNERS)
+        .await
+        .is_err()
     {
         return Err(Error::InvalidOwner);
     }

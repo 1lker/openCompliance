@@ -24,7 +24,7 @@ use crate::{
     ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
-    capabilities::{Capability, Reach},
+    capabilities::{self, Capability, PRESETS, Reach},
 };
 
 /// The status a signed-in member gets on every route their role may not call.
@@ -93,6 +93,47 @@ impl Admits {
     /// Admits nobody at all: a declaration no test lets through.
     pub fn is_empty(&self) -> bool {
         self.internal == Internal::Nobody && self.external.is_empty()
+    }
+
+    /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
+    /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
+    pub fn member_sql(&self, alias: &str) -> String {
+        let mut alternatives = Vec::new();
+        match self.internal {
+            Internal::Nobody => {}
+            Internal::Anyone => alternatives.push(format!("{alias}.role='operator'")),
+            Internal::Holding(capability, reach) => {
+                let presets: Vec<String> = PRESETS
+                    .into_iter()
+                    .filter(|preset| {
+                        capabilities::reach(&[*preset], capability)
+                            .is_some_and(|held| held >= reach)
+                    })
+                    .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
+                    .collect();
+                if !presets.is_empty() {
+                    alternatives.push(format!(
+                        "({alias}.role='operator' AND {alias}.presets && ARRAY[{}]::member_preset[])",
+                        presets.join(",")
+                    ));
+                }
+            }
+        }
+        if !self.external.is_empty() {
+            alternatives.push(format!(
+                "{alias}.role IN ({})",
+                self.external
+                    .iter()
+                    .map(|role| format!("'{}'", format!("{role:?}").to_lowercase()))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ));
+        }
+        if alternatives.is_empty() {
+            "FALSE".to_owned()
+        } else {
+            format!("({})", alternatives.join(" OR "))
+        }
     }
 }
 

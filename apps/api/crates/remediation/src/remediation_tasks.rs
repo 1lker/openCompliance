@@ -27,7 +27,7 @@ use crate::{
 pub mod constants;
 pub mod store;
 
-pub use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};
+pub use store::{DueDateDefaults, REMEDIATION_OWNERS, RemediationTask, Severity, SourceKind};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

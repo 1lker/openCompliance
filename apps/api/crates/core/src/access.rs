@@ -280,16 +280,6 @@ impl Member {
             .then_some(self.member_id.as_str())
     }
 
-    /// Refuses with `route_guard::WRONG_ROLE` unless the member holds `capability` across the
-    /// workspace, for a route whose action, named in the request body, decides what it needs.
-    pub fn require_capability(&self, capability: Capability) -> Result<(), ApiFailure> {
-        if self.reach(capability) == Some(Reach::Workspace) {
-            Ok(())
-        } else {
-            Err(route_guard::wrong_role())
-        }
-    }
-
     /// Reads only what an audit engagement or a grant shares with them.
     pub fn is_reviewer(&self) -> bool {
         self.role == Role::Reviewer
@@ -607,6 +597,32 @@ pub async fn require_workspace_role(
     .map_err(unavailable)?
     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
     Ok(())
+}
+
+/// Refuses as not found unless `member_id` is a member of `workspace` whom `admits` admits by
+/// their role and presets, and holds their row against a concurrent change until the
+/// transaction ends: for naming the owner or assignee of a record, who must be able to act on it.
+pub async fn require_admitted_member(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    admits: &route_guard::Admits,
+) -> Result<(), ApiFailure> {
+    let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
+        "SELECT role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    if admits.admits(&Member::new(workspace, member_id, role, &presets)) {
+        Ok(())
+    } else {
+        Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+    }
 }
 
 pub async fn event(

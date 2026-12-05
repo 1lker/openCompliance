@@ -1,7 +1,11 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{control_register::current_control_definitions, route_guard::MANAGE_PROGRAM};
+use crate::{
+    control_register::{CONTROL_OWNERS, current_control_definitions},
+    route_guard::MANAGE_PROGRAM,
+};
 
-/// Controls whose owner is not a current operator of the workspace. Every operator is asked.
+/// Controls whose owner is no longer a member who may own a control. Every member who manages the
+/// program is asked.
 pub(super) const CONTROLS: Source = Source {
     kind: WorkKind::ControlOwner,
     action: WorkAction::AssignOwner,
@@ -34,9 +38,12 @@ fn controls() -> String {
                 control.definition->>'title' AS title,NULL::text AS detail,
                 NULL::date AS due_on,NULL::date AS waiting_since
          FROM ({controls}) control
-         WHERE NOT {operator}",
+         WHERE NOT EXISTS (SELECT 1 FROM workspace_members member
+                           WHERE member.workspace_id=$1
+                             AND member.member_id=control.definition->>'ownerMemberId'
+                             AND {may_own})",
         controls = current_control_definitions(),
-        operator = current_operator("control.definition->>'ownerMemberId'"),
+        may_own = CONTROL_OWNERS.member_sql("member"),
     )
 }
 

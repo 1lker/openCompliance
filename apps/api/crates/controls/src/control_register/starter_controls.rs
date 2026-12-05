@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     ApiFailure,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     framework_packs::REQUIREMENT_IS_SECTION,
 };
@@ -106,7 +106,7 @@ fn definition(
     Ok(definition)
 }
 
-/// The owner every new control gets must be an operator of the workspace.
+/// The owner every new control gets must be a member who may own a control.
 async fn require_owner(
     connection: &mut PgConnection,
     member: &Member,
@@ -115,7 +115,13 @@ async fn require_owner(
     if !crate::valid_id(owner) {
         return Err(super::invalid());
     }
-    access::require_workspace_role(connection, &member.workspace_id, owner, Role::Operator).await
+    access::require_admitted_member(
+        connection,
+        &member.workspace_id,
+        owner,
+        &super::CONTROL_OWNERS,
+    )
+    .await
 }
 
 /// Serializes adoptions and imports within one workspace without blocking other writers.
