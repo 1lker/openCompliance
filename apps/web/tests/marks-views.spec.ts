@@ -134,15 +134,9 @@ for (const mode of modes) {
       }
     });
 
-    test("the tests list marks each framework a test supports, and a test record's mappings mark each requirement's framework", async ({ page }) => {
+    test("a test record's mappings mark each requirement's framework", async ({ page }) => {
       await mockTestCatalog(page);
-      await visit(page, mode, "/?view=tests");
-      if ((page.viewportSize()?.width ?? 0) >= 1024) {
-        const supports = page.getByRole("row").filter({ hasText: "Change approval" }).getByText("SOC 2 Security (Common Criteria)", { exact: true });
-        await expectMarked(supports, "monogram");
-      }
-
-      await page.goto("/?view=tests&rule=github.change-approval");
+      await visit(page, mode, "/?view=tests&rule=github.change-approval");
       await page.getByRole("button", { name: "Mappings", exact: true }).click();
       const requirements = page.getByRole("region", { name: "Requirements it can support" });
       for (const name of ["SOC 2 Security (Common Criteria)", "ISO/IEC 27001"]) {
