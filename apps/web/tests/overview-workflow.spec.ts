@@ -15,8 +15,8 @@ test.describe("Workflow navigation", () => {
       {
         title: "Monitoring & evidence",
         keys: [
-          "overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "connectors",
-          "connector-coverage", "tests",
+          "overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "okta",
+          "connectors", "connector-coverage", "tests",
         ],
       },
       {

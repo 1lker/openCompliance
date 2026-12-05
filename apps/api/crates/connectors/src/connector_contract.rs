@@ -31,6 +31,7 @@ pub enum Provider {
     Azure,
     Aws,
     Entra,
+    Okta,
 }
 
 impl Provider {
@@ -44,6 +45,7 @@ impl Provider {
             Self::Azure => "azure",
             Self::Aws => "aws",
             Self::Entra => "entra",
+            Self::Okta => "okta",
         }
     }
 

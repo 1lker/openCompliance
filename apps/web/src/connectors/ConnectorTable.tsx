@@ -120,6 +120,16 @@ function EntraTenant({ connector }: { connector: Connector }) {
   return <Text>{count === 1 ? "1 tenant" : `${count} tenants`}</Text>;
 }
 
+/** Okta reads one org; its administrator roster is confirmed on the connector's own screen. */
+function OktaSelection({ connector }: { connector: Connector }) {
+  return (
+    <VStack gap={0.5}>
+      {connector.resources.map((org) => <Text key={org}><Code size="inherit">{org}</Code></Text>)}
+      <Text type="supporting" color="secondary">Administrator roster on the Okta screen</Text>
+    </VStack>
+  );
+}
+
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
@@ -129,6 +139,7 @@ function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNa
         : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
         : connector.provider === "aws" ? <AwsSelection connector={connector} />
         : connector.provider === "entra" ? <EntraTenant connector={connector} />
+        : connector.provider === "okta" ? <OktaSelection connector={connector} />
           : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>

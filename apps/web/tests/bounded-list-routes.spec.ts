@@ -32,6 +32,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
+  "/api/connectors/okta": "the scopes are the fixed read-only set the release asks for; the roster holds the operator's decisions for the org's administrators, and the latest run lists the administrators, which every run reads in full",
   "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
   "/api/connectors/entra": "the permissions are the fixed set the release reads with; the accounts are the ones the server's settings select, which every run reads in full; the other holders are the tenant's directory role holders, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",

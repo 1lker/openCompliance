@@ -25,7 +25,7 @@ use crate::{
     entra,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes,
+    google_routes, okta_connector,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -81,6 +81,7 @@ type GoogleConfig = Option<Extension<Arc<google_routes::Config>>>;
 type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 type EntraConfig = Option<Extension<Arc<entra::Config>>>;
+type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -117,12 +118,14 @@ async fn github_selection(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bootstraps(
     state: &AppState,
     google: &GoogleConfig,
     azure: &AzureConfig,
     aws: &AwsConfig,
     entra: &EntraConfig,
+    okta: &OktaConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -196,6 +199,18 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(config) = okta_connector::routes::configured_for(okta, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Okta,
+            resources: vec![config.org().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.key_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -210,6 +225,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "azure" => Ok(Provider::Azure),
         "aws" => Ok(Provider::Aws),
         "entra" => Ok(Provider::Entra),
+        "okta" => Ok(Provider::Okta),
         _ => Err(not_found()),
     }
 }
@@ -222,11 +238,12 @@ async fn bootstrap_for(
     azure: &AzureConfig,
     aws: &AwsConfig,
     entra: &EntraConfig,
+    okta: &OktaConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
-    bootstraps(state, google, azure, aws, entra, workspace, selected)
+    bootstraps(state, google, azure, aws, entra, okta, workspace, selected)
         .into_iter()
         .find(|item| item.provider == provider)
         .ok_or_else(not_found)
@@ -291,6 +308,7 @@ pub async fn list(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
@@ -302,6 +320,7 @@ pub async fn list(
         &azure,
         &aws,
         &entra,
+        &okta,
         &member.workspace_id,
         selected,
     ) {
@@ -340,7 +359,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws or entra")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra or okta")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -350,12 +369,14 @@ pub async fn list(
         (status = 422, description = "The current secret reference cannot be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn validate(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -377,6 +398,7 @@ pub async fn validate(
         &azure,
         &aws,
         &entra,
+        &okta,
         &member.workspace_id,
         provider,
     )
@@ -440,7 +462,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws or entra")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra or okta")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -458,6 +480,7 @@ pub async fn change_scope(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -470,6 +493,7 @@ pub async fn change_scope(
         &azure,
         &aws,
         &entra,
+        &okta,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -533,7 +557,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws or entra")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra or okta")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -552,6 +576,7 @@ pub async fn rotate_secret_reference(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -565,6 +590,7 @@ pub async fn rotate_secret_reference(
         &azure,
         &aws,
         &entra,
+        &okta,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -661,6 +687,7 @@ async fn set_connected(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -677,6 +704,7 @@ async fn set_connected(
             &azure,
             &aws,
             &entra,
+            &okta,
             &first.workspace_id,
             provider,
         )
@@ -709,6 +737,7 @@ async fn set_connected(
         &azure,
         &aws,
         &entra,
+        &okta,
         &member.workspace_id,
         provider,
     )
@@ -786,7 +815,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws or entra")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra or okta")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -794,12 +823,14 @@ async fn entra_next_run(
         (status = 404, description = "No such connector in this workspace", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn disconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -809,6 +840,7 @@ pub async fn disconnect(
         azure,
         aws,
         entra,
+        okta,
         provider_name,
         headers,
         false,
@@ -821,7 +853,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws or entra")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra or okta")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -829,12 +861,14 @@ pub async fn disconnect(
         (status = 404, description = "No such connector in this workspace", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn reconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -844,6 +878,7 @@ pub async fn reconnect(
         azure,
         aws,
         entra,
+        okta,
         provider_name,
         headers,
         true,

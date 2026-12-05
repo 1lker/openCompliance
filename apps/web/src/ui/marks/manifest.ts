@@ -333,6 +333,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Microsoft logos and product icons (Azure, Microsoft 365, Entra, Intune, Defender, Azure DevOps) need an express licence.",
     checkedOn: "2026-12-04",
   },
+  okta: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "okta",
+    researchDecision: "name-only",
+    owner: "Okta, Inc.",
+    sourceUrl: "https://www.okta.com/newsroom/",
+    guidelinesUrl: "https://www.okta.com/terms-of-use-for-okta-content/",
+    rule: "Okta's terms restrict use to unaltered assets and give no clear grant for integration logos.",
+    checkedOn: "2026-12-04",
+  },
 };
 
 const github = connectorMarks.github;
