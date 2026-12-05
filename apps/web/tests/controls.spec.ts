@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { expectOneToastOnly, notifications } from "./support/toast";
-import { chosenPerson } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -102,7 +102,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await mockSession(page, () => operator);
   await page.route("**/api/workspace/members?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("role")).toBe("operator");
-    return route.fulfill({ json: { access: operator, memberIds: ["alpha-operator"], nextAfter: null } });
+    return route.fulfill({ json: memberPage(operator, [["alpha-operator", "Oscar Operator"]]) });
   });
   const submitted: components["schemas"]["CreateControl"][] = [];
   await page.route(controlsPath, (route) => {
@@ -126,10 +126,10 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Scope").fill(first.scope);
   const owner = form.getByRole("combobox", { name: "Control owner" });
   await owner.click();
-  await expect(page.getByRole("option", { name: /^alpha-operator/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Oscar Operator/ })).toBeVisible();
   await owner.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(chosenPerson(form, "Control owner")).toHaveText("alpha-operator");
+  await expect(chosenPerson(form, "Control owner")).toHaveText("Oscar Operator");
   await form.getByRole("radio", { name: "Excluded" }).check();
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
@@ -395,7 +395,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   const receipt: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null };
   const concurrent: Control = { ...receipt, revision: 2, objective: "Definition updated after creation", revisedByMemberId: "another-operator" };
   await page.route("**/api/workspace/members?*", (route) =>
-    route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Oscar Operator"]]) }));
   const writes: components["schemas"]["CreateControl"][] = [];
   await page.route(controlsPath, (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, controls: [], nextBefore: null } });
@@ -415,7 +415,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${operator.memberId}`) }).click();
+  await page.getByRole("option", { name: /^Oscar Operator/ }).click();
   await form.getByLabel("Next review date").fill(receipt.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();

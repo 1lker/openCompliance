@@ -7,6 +7,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -91,7 +92,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes).toHaveLength(0);
   await confirm.getByRole("button", { name: "Pin statement", exact: true }).click();
   await expect(picker.getByRole("button", { name: "Remove statement" })).toBeFocused();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();

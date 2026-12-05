@@ -9,7 +9,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceSource, showTrayItems } from "./support/engagementPicker";
+import { chooseEvidenceSource, showTrayItems, trayCount } from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -361,14 +361,14 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(confirm.getByRole("button", { name: "Pin Prowler result", exact: true })).toBeEnabled();
 
   await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
 
   await choices.getByRole("button", { name: "Review Prowler result 400" }).click();
   await expect(confirm.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Coverage: Complete", { exact: true })).toBeVisible();
   await expect(confirm.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
   await confirm.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("2 of 50 selected");
+  await expect(trayCount(form)).toHaveText("2 of 50 selected");
   await expect(form.getByRole("heading", { name: "Prowler scanner results (2 selected)" })).toBeVisible();
 
   // Changing the UTC period so result 400 (observed 2026-01-01) falls outside marks that selected row
@@ -404,7 +404,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await form.getByRole("button", { name: "Hide Prowler results", exact: true }).click();
   await form.getByRole("button", { name: "Choose statement", exact: true }).click();
   await form.getByRole("button", { name: "Hide saved statements", exact: true }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("2 of 50 selected");
+  await expect(trayCount(form)).toHaveText("2 of 50 selected");
 
   // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
   await showTrayItems(form);
@@ -503,14 +503,14 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
     if (!(await check.isVisible())) await form.getByRole("button", { name: "Load more checks" }).click();
     await check.check();
   }
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("48 of 50 selected");
+  await expect(trayCount(form)).toHaveText("48 of 50 selected");
 
   // Pin 1 applicability statement -> 49 / 50
   const statementRegion = form.getByRole("region", { name: "Applicability statement", exact: true });
   await statementRegion.getByRole("button", { name: "Choose statement" }).click();
   await statementRegion.getByRole("button", { name: "Review Q1 Statement (statement 16)" }).click();
   await statementRegion.getByRole("button", { name: "Pin statement" }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("49 of 50 selected");
+  await expect(trayCount(form)).toHaveText("49 of 50 selected");
 
   // Pin 1 Prowler result -> 50 / 50 (shared limit reached)
   await form.getByRole("button", { name: "Choose Prowler results", exact: true }).click();
@@ -519,14 +519,14 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await choices.getByRole("button", { name: "Review Prowler result 401" }).click();
   await choices.getByRole("button", { name: "Pin Prowler result", exact: true }).click();
 
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("50 of 50 selected");
+  await expect(trayCount(form)).toHaveText("50 of 50 selected");
   await expect(choices.getByText("Selection limit reached (50 / 50).")).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeDisabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeDisabled();
 
   // Removing the pinned Prowler result drops count to 49 / 50 and re-enables selection
   await choices.getByRole("button", { name: "Unpin Prowler result 401", exact: true }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("49 of 50 selected");
+  await expect(trayCount(form)).toHaveText("49 of 50 selected");
   await expect(choices.getByRole("button", { name: "Review Prowler result 400" })).toBeEnabled();
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });

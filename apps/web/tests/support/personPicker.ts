@@ -10,3 +10,13 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function chosenPerson(scope: Page | Locator, field: string): Locator {
   return scope.getByRole("button", { name: new RegExp(`^${escaped(field)}\\b`) });
 }
+
+/** A page of members that names everyone it lists, as the API does: a person it names no one for reads `Unknown member`. */
+export function memberPage<Access>(access: Access, people: ReadonlyArray<readonly [memberId: string, displayName: string]>, nextAfter: string | null = null) {
+  return {
+    access,
+    memberIds: people.map(([memberId]) => memberId),
+    members: people.map(([memberId, displayName]) => ({ memberId, displayName })),
+    nextAfter,
+  };
+}

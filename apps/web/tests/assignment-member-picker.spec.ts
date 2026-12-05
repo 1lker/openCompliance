@@ -5,7 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chosenPerson } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -169,12 +169,12 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
 
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
-    const memberIds = role === "tester"
-      ? ["alpha-tester"]
+    const people: Array<[string, string]> = role === "tester"
+      ? [["alpha-tester", "Tessa Tester"]]
       : role === "operator"
-        ? ["alpha-operator"]
-        : ["alpha-operator", "alpha-auditor"];
-    return route.fulfill({ json: { access: operatorAccess, memberIds, nextAfter: null } });
+        ? [["alpha-operator", "Oscar Operator"]]
+        : [["alpha-operator", "Oscar Operator"], ["alpha-auditor", "Audrey Auditor"]];
+    return route.fulfill({ json: memberPage(operatorAccess, people) });
   });
 
   await page.route("**/api/external-findings", async (route) => {
@@ -273,9 +273,9 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   expect(findingRequests).toHaveLength(0);
 
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: /^alpha-tester(?!-)/ }).click();
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await page.getByRole("option", { name: /^alpha-operator/ }).click();
+  await page.getByRole("option", { name: /^Oscar Operator/ }).click();
 
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not create finding. Try again." })).toBeVisible();
@@ -332,8 +332,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
     return route.fulfill({
       json: {
         access: operatorAccess,
-        memberIds: role === "tester" ? ["alpha-tester"] : ["alpha-operator"],
-        nextAfter: null,
+        ...memberPage(operatorAccess, role === "tester" ? [["alpha-tester", "Tessa Tester"]] : [["alpha-operator", "Oscar Operator"]]),
       } satisfies MemberPage,
     });
   });
@@ -342,8 +341,8 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: /^alpha-tester(?!-)/ }).click();
-  await expect(chosenPerson(page, "Tester")).toHaveText("alpha-tester");
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
+  await expect(chosenPerson(page, "Tester")).toHaveText("Tessa Tester");
 
   mode = "403";
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
@@ -363,13 +362,13 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: /^alpha-tester(?!-)/ }).click();
+  await page.getByRole("option", { name: /^Tessa Tester/ }).click();
 
   mode = "mismatch";
   currentSession = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
-  await expect(page.getByText("alpha-tester")).toHaveCount(0);
+  await expect(page.getByText("Tessa Tester")).toHaveCount(0);
 });
 
 test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", async ({ page }) => {
@@ -379,10 +378,12 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
     return route.fulfill({
       json: {
         access: operatorAccess,
-        memberIds: role === "tester"
-          ? ["alpha-tester", "alpha-tester-with-a-very-long-identifier-for-wrapping"]
-          : ["alpha-operator"],
-        nextAfter: "alpha-tester-with-a-very-long-identifier-for-wrapping",
+        ...(role === "tester"
+          ? memberPage(operatorAccess, [
+            ["alpha-tester", "Tessa Tester"],
+            ["alpha-tester-with-a-very-long-identifier-for-wrapping", "Alexandria Tester-With-A-Very-Long-Display-Name-For-Wrapping"],
+          ], "alpha-tester-with-a-very-long-identifier-for-wrapping")
+          : memberPage(operatorAccess, [["alpha-operator", "Oscar Operator"]])),
       } satisfies MemberPage,
     });
   });
@@ -399,9 +400,9 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   }
 
   await testerTrigger.click();
-  await expect(page.getByRole("option", { name: /^alpha-tester(?!-)/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
   if (viewportWidth < 1024) {
-    const option = page.getByRole("option", { name: /^alpha-tester(?!-)/ });
+    const option = page.getByRole("option", { name: /^Tessa Tester/ });
     await expect.poll(async () => (await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
   await expectAccessible(page);
@@ -417,7 +418,7 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await expect(page.getByRole("option", { name: /^alpha-tester(?!-)/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 

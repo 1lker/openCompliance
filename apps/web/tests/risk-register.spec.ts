@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
 import { expectOneToastOnly, notifications } from "./support/toast";
-import { chosenPerson } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 type Risk = Omit<DecodedRisk, "exceptions"> & { exceptions?: RiskException[] };
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
@@ -49,7 +49,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
     expect(url.searchParams.get("role")).toBe("operator");
     expect(url.searchParams.get("memberId")).toBe(getAccess()?.memberId);
     expect(url.searchParams.get("workspaceId")).toBe(getAccess()?.workspaceId);
-    return route.fulfill({ json: { access: getAccess(), memberIds: [owner], nextAfter: null } });
+    return route.fulfill({ json: memberPage(getAccess(), [[owner, "Lena Fischer"]]) });
   });
 }
 
@@ -130,7 +130,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   expect(catalogCursors).toHaveLength(0);
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   await form.getByRole("button", { name: "Load older scope entries", exact: true }).click();
@@ -239,7 +239,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   await expectOneToastOnly(page);
@@ -312,7 +312,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -335,7 +335,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   let memberReads = 0;
   await page.route("**/api/workspace/members?*", (route) => {
     memberReads += 1;
-    return route.fulfill({ json: { access: operator, memberIds: [owner], nextAfter: null } });
+    return route.fulfill({ json: memberPage(operator, [[owner, "Lena Fischer"]]) });
   });
   let catalogReads = 0;
   await page.route(scopePath, (route) => {
@@ -404,7 +404,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await save.click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
-  await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
+  await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
   await form.getByRole("button", { name: "Choose scope entries" }).click();
   await form.getByRole("combobox", { name: /^Scope entry/ }).click();
   await page.getByRole("option", { name: /^Payments/ }).click();
@@ -473,7 +473,7 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, new RegExp(`^${owner}`));
+    if (isCreate) await selectOption(page, form, /^Risk owner/, /^Lena Fischer/);
     const save = form.getByRole("button", { name: isCreate ? "Save risk" : "Save reassessment" });
     await save.click();
     await expect(form.getByRole("alert")).toContainText("Could not save the risk.");

@@ -84,3 +84,11 @@ export async function showTrayItems(scope: Page | Locator) {
   const count = scope.getByLabel("Selected items", { exact: true }).getByRole("button", { name: /^\d+ of \d+ selected$/ });
   if ((await count.count()) > 0 && (await count.getAttribute("aria-expanded")) === "false") await count.click();
 }
+
+/**
+ * The tray's count line, "3 of 50 selected": the one live region that says it. When the line is folded the count is a
+ * button, which carries an empty status of its own that this leaves out.
+ */
+export function trayCount(scope: Page | Locator): Locator {
+  return scope.getByLabel("Selected items", { exact: true }).getByRole("status").filter({ hasText: /\d+ of \d+ selected$/ });
+}

@@ -4,7 +4,7 @@ import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
-import { chooseEvidenceSource, fillEngagement, openEngagementDrawer, operator, prepareCheckPicker, showTrayItems } from "./support/engagementPicker";
+import { chooseEvidenceSource, fillEngagement, openEngagementDrawer, operator, prepareCheckPicker, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
 
 // The engagement's record picker (DESIGN.md pattern 9): search, a result filter, a checkbox per row, a
@@ -87,8 +87,6 @@ const table = (drawer: Locator) => drawer.getByRole("table");
 const rows = (drawer: Locator) => table(drawer).getByRole("checkbox");
 const tray = (drawer: Locator) => drawer.getByLabel("Selected items", { exact: true });
 const tokens = (drawer: Locator) => tray(drawer).getByRole("listitem");
-// The count line is the tray's one live region; the count button inside it carries a status of its own, which is empty.
-const trayCount = (drawer: Locator) => tray(drawer).getByRole("status").filter({ hasText: /\d+ of \d+ selected$/ });
 
 test("finds one of 1,000 checks by its title or its identifier within the shared loading budget", async ({ page }) => {
   // The clock starts at the press that opens the drawer, so a slow open counts against the budget.

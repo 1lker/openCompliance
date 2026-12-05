@@ -7,7 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceSource } from "./support/engagementPicker";
+import { chooseEvidenceSource, trayCount } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -107,7 +107,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
   expect(writes).toHaveLength(0);
   await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
-  await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("1 of 50 selected");
+  await expect(trayCount(form)).toHaveText("1 of 50 selected");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();

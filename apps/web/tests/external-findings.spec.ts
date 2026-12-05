@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { chosenPerson } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -90,12 +90,12 @@ async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
-    const memberIds = role === "tester"
-      ? ["tester-1", "tester-2", "tester-missing"]
+    const people: Array<[string, string]> = role === "tester"
+      ? [["tester-1", "Tessa One"], ["tester-2", "Toby Two"], ["tester-missing", "Milo Missing"]]
       : role === "operator"
-        ? ["operator-1", "operator-2"]
+        ? [["operator-1", "Olga One"], ["operator-2", "Oskar Two"]]
         : [];
-    return route.fulfill({ json: { access, memberIds, nextAfter: null } });
+    return route.fulfill({ json: memberPage(access, people) });
   });
 }
 
@@ -266,9 +266,9 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await page.getByLabel(/Title/i).fill("Verbose error banner");
   await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: /^tester-missing\b/ }).click();
+  await page.getByRole("option", { name: /^Milo Missing/ }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await page.getByRole("option", { name: /^operator-2\b/ }).click();
+  await page.getByRole("option", { name: /^Oskar Two/ }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
   await page.getByRole("button", { name: "Create finding", exact: true }).click();

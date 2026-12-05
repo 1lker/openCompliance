@@ -7,7 +7,7 @@ import { truncateMiddle } from "../src/ui/truncate";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
-import { chosenPerson } from "./support/personPicker";
+import { chosenPerson, memberPage } from "./support/personPicker";
 
 const requester = { workspaceId: "custody-fixture", memberId: "requesting-operator", role: "operator" } satisfies WorkspaceAccess;
 const assignee = { ...requester, memberId: "assigned-operator" } satisfies WorkspaceAccess;
@@ -56,7 +56,7 @@ async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess | unde
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(controls, (route) => route.fulfill({ json: { access: getAccess(), controls: items, nextBefore: null } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
-    access: getAccess(), memberIds: [assignee.memberId], nextAfter: null,
+    ...memberPage(getAccess(), [[assignee.memberId, "Asha Assigned"]]),
   } }));
 }
 
@@ -75,11 +75,11 @@ async function fillRequest(page: Page, panel: Locator) {
   await expect(form).toBeVisible();
   const assigneeField = form.getByRole("combobox", { name: /^Assignee\b/ });
   await assigneeField.click();
-  const option = page.getByRole("option", { name: new RegExp(`^${assignee.memberId}`) });
+  const option = page.getByRole("option", { name: /^Asha Assigned/ });
   await expect(option).toBeVisible();
   await assigneeField.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(chosenPerson(form, "Assignee")).toHaveText(assignee.memberId);
+  await expect(chosenPerson(form, "Assignee")).toHaveText("Asha Assigned");
   await form.getByLabel("Evidence requested").fill(`  ${open.prompt}  `);
   await form.getByLabel("Due date (UTC)").fill(open.dueOn);
   return form;
@@ -348,7 +348,7 @@ async function fillFollowUp(page: Page, panel: Locator, dueOn: string) {
   await review.getByRole("radio", { name: "Accept and request follow-up", exact: true }).check();
   await review.getByLabel("Review reason").fill(followUpReason);
   await review.getByRole("combobox", { name: /^Assignee\b/ }).click();
-  await page.getByRole("option", { name: new RegExp(`^${requester.memberId}`) }).click();
+  await page.getByRole("option", { name: /^Reza Requesting/ }).click();
   await review.getByLabel("Evidence requested").fill(child.prompt);
   await review.getByLabel("Due date (UTC)").fill(dueOn);
   return review;
@@ -413,7 +413,7 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
 test("requests a historical follow-up and visits and submits its exact linked detail outside the list", async ({ page }) => {
   await mockWorkspace(page, () => requester, [changed]);
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
-    access: requester, memberIds: [requester.memberId], nextAfter: null,
+    ...memberPage(requester, [[requester.memberId, "Reza Requesting"]]),
   } }));
   const detailIds: string[] = [];
   let childReads = 0;
@@ -540,7 +540,7 @@ test("does not acknowledge a follow-up when the saved child has a different assi
   let access: WorkspaceAccess | undefined = requester;
   await mockWorkspace(page, () => access);
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
-    access: requester, memberIds: [requester.memberId], nextAfter: null,
+    ...memberPage(requester, [[requester.memberId, "Reza Requesting"]]),
   } }));
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [submittedRequest], nextBefore: null } }));
   await page.route(parentPath, (route) => route.fulfill({ json: { access: requester, request: submittedRequest } }));

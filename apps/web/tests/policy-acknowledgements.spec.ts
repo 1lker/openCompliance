@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { memberPage } from "./support/personPicker";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -312,7 +313,7 @@ test("operators assign the exact published revision and retain active and revoke
   await page.route(`${policyPath}/revisions`, (route) => route.fulfill({ json: { access: operator, revisions: [draft, latest, first], nextBefore: null } }));
   await page.route("**/api/workspace/members?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("role")).toBe("participant");
-    return route.fulfill({ json: { access: operator, memberIds: [participant.memberId], nextAfter: null } });
+    return route.fulfill({ json: memberPage(operator, [[participant.memberId, "Marco Alvarez"]]) });
   });
   const revoked = { ...acknowledged, recipientMemberId: revokedMember, recipient: person(revokedMember, "Lena Fischer", false), active: false };
   const writes: components["schemas"]["AssignPolicyAcknowledgement"][] = [];
@@ -353,7 +354,7 @@ test("operators assign the exact published revision and retain active and revoke
   await start.press("Enter");
   await expect(historic.getByRole("heading", { name: "Assign acknowledgement" })).toBeFocused();
   await historic.getByRole("combobox", { name: /^Participant\b/ }).click();
-  await page.getByRole("option", { name: new RegExp(`^${participant.memberId}`) }).click();
+  await page.getByRole("option", { name: /^Marco Alvarez/ }).click();
   const send = historic.getByRole("button", { name: "Send assignment" });
   await send.press("Enter");
   await expect(historic.getByRole("alert").filter({ hasText: "Could not assign the acknowledgement." })).toBeVisible();

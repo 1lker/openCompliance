@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
 import { expectToastsClearedByForm, notifications } from "./support/toast";
+import { memberPage } from "./support/personPicker";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -193,7 +194,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   const acceptableUse: Control = { ...base, id: "8", title: "Acceptable use policy", evidenceCadence: "policy" };
   const policies = [policy, acceptableUse];
   let current: Control = policy;
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
   await page.route(controlsPath, (route) => {
     if (route.request().method() === "POST") {
       const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, ...definition } = route.request().postDataJSON() as components["schemas"]["CreateControl"];
@@ -240,7 +241,7 @@ test("keeps a filtered register to the controls that match after a revision or a
   await form.getByLabel("Objective").fill(handWritten.objective);
   await form.getByLabel("Scope").fill(handWritten.scope);
   await form.getByRole("combobox", { name: "Control owner" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${operator.memberId}`) }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
   await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
   await form.getByRole("button", { name: "Save control" }).click();
   await expect(notifications(page).getByText("Control saved.")).toBeVisible();
@@ -251,7 +252,7 @@ test("keeps a filtered register to the controls that match after a revision or a
 
 /** A register of one hand-written control whose revisions are recorded as the API would. */
 async function mockRevisions(page: Page, submissions: components["schemas"]["ReviseControl"][]) {
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
   await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [handWritten], nextBefore: null } }));
   await page.route("**/api/controls/1/evidence-periods*", (route) => route.fulfill({
     json: { access: operator, asOf: "2026-12-03T09:15:00Z", revision: 1, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", periods: [], nextBefore: null },
@@ -352,7 +353,7 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
 
 test("names the rule in the message when the release does not know it", async ({ page }) => {
   await mockSession(page);
-  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
   await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [twoStep], nextBefore: null } }));
   await page.route("**/api/controls/5/revisions*", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [twoStep], nextBefore: null } });
