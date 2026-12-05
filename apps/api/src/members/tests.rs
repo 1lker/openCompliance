@@ -66,7 +66,7 @@ async fn redeem(app: &Router, code: &str) -> String {
 }
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     redeem(app, &code).await
@@ -841,7 +841,7 @@ async fn a_request_id_for_a_different_request_is_refused() {
 async fn identity_mode_adds_a_member_with_a_linked_identity() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
         .await
         .unwrap();
     let issuer = "https://issuer.example.test";
@@ -906,12 +906,13 @@ async fn a_sign_in_during_a_role_change_of_the_same_member_completes_after_it() 
     let app = app(&pool);
     for round in 0..RACE_ROUNDS {
         let workspace = access::random_token().unwrap();
-        access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
             .await
             .unwrap();
-        let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
-            .await
-            .unwrap();
+        let code =
+            crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+                .await
+                .unwrap();
         sqlx::query(
             "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
              VALUES ($1, $2, 'diego', statement_timestamp() - interval '1 minute')",
@@ -996,7 +997,7 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
     .execute(&pool)
     .await
     .unwrap();
-    let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+    let code = crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
         .await
         .unwrap();
 

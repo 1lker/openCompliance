@@ -147,7 +147,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     .await
     .unwrap();
 
-    let reviewer_code = access::issue_code(
+    let reviewer_code = crate::members::codes::issue_code(
         &pool,
         &workspace,
         "auditor",
@@ -156,9 +156,10 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     )
     .await
     .unwrap();
-    let operator_code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
+    let operator_code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),

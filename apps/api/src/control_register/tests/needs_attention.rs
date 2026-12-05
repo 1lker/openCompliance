@@ -176,7 +176,9 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "retired").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "retired")
+        .await
+        .unwrap();
 
     let (status, body) = call(&app, NEEDS_ATTENTION, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");

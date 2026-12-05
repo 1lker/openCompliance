@@ -25,7 +25,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -256,7 +256,9 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     assert_eq!(narrowed["total"], 1);
     assert_eq!(narrowed["latestCheckedAt"], "2026-01-04T00:00:00Z");
     assert_eq!(recent_ids(&narrowed), ["older"]);
-    access::revoke(&pool, &workspace, "auditor").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "auditor")
+        .await
+        .unwrap();
     assert_eq!(
         get(&app, "/api/overview", Some(&reviewer)).await.0,
         StatusCode::UNAUTHORIZED

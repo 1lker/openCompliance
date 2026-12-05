@@ -58,7 +58,7 @@ impl Fixture {
         role: Role,
         check: Option<&str>,
     ) -> String {
-        let code = access::issue_code(&self.pool, workspace, member, role, check)
+        let code = crate::members::codes::issue_code(&self.pool, workspace, member, role, check)
             .await
             .unwrap();
         let response = self

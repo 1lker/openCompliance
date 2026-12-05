@@ -13,10 +13,11 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let operator_code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
-    let foreign_code = access::issue_code(
+    let operator_code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
+    let foreign_code = crate::members::codes::issue_code(
         &pool,
         &foreign_workspace,
         "foreign-operator",
@@ -82,10 +83,15 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     )
     .await;
     tx.commit().await.unwrap();
-    let reviewer_code =
-        access::issue_code(&pool, &workspace, "reviewer", Role::Reviewer, Some(&failed))
-            .await
-            .unwrap();
+    let reviewer_code = crate::members::codes::issue_code(
+        &pool,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some(&failed),
+    )
+    .await
+    .unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),

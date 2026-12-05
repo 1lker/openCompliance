@@ -7,12 +7,12 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error, members, oidc_store,
+    ApiError, ApiFailure, AppState, api_error, oidc_store,
     route_guard::{self, Admission},
 };
 use ended::{AccessEndedRefusal, SessionRefusal};
@@ -746,20 +746,6 @@ pub(crate) async fn end_session(
     Ok(ended)
 }
 
-pub(crate) async fn issue_code(
-    pool: &PgPool,
-    workspace: &str,
-    member: &str,
-    role: Role,
-    check: Option<&str>,
-) -> Result<String, Box<dyn std::error::Error>> {
-    let mut tx = pool.begin().await?;
-    grant(&mut tx, workspace, member, role, check).await?;
-    let issued = members::store::issue_code(&mut tx, workspace, member, None, check).await?;
-    tx.commit().await?;
-    Ok(issued.code)
-}
-
 pub(crate) async fn grant(
     connection: &mut PgConnection,
     workspace: &str,
@@ -807,17 +793,6 @@ pub(crate) async fn grant(
         .await?;
     }
     Ok(())
-}
-
-pub(crate) async fn revoke(
-    pool: &PgPool,
-    workspace: &str,
-    member: &str,
-) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    lock_workspace(&mut tx, workspace).await?;
-    members::store::end_access(&mut tx, workspace, member, None).await?;
-    tx.commit().await
 }
 
 /// Membership changes lock the workspace row first, then membership rows. Every path that

@@ -66,7 +66,7 @@ async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (S
 }
 
 async fn sign_in(app: &Router, pool: &PgPool, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = send(

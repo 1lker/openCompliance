@@ -40,7 +40,7 @@ pub(super) async fn signed_in_operator(
 ) -> (String, String, String) {
     let workspace = access::random_token().unwrap();
     let member = "operator".to_owned();
-    let code = access::issue_code(pool, &workspace, &member, Role::Operator, None)
+    let code = crate::members::codes::issue_code(pool, &workspace, &member, Role::Operator, None)
         .await
         .unwrap();
     let cookie = sign_in_fixture(router, &code).await;

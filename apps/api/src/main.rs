@@ -522,11 +522,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             } => {
                 println!(
                     "{}",
-                    access::issue_code(&pool, workspace, member, role, check).await?
+                    members::codes::issue_code(&pool, workspace, member, role, check).await?
                 );
             }
             AccessCommand::Revoke { workspace, member } => {
-                access::revoke(&pool, workspace, member).await?
+                members::codes::revoke(&pool, workspace, member).await?
             }
             AccessCommand::Link {
                 workspace,

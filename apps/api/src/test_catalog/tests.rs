@@ -113,7 +113,7 @@ pub(crate) async fn sign_in(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = app
@@ -1197,7 +1197,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
     };
     let pool = database().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+    crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
         .await
         .unwrap();
     let older = record_github(

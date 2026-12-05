@@ -123,7 +123,7 @@ const MALFORMED_ID: &str = "x";
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
     let member = format!("{role:?}").to_lowercase();
-    let code = access::issue_code(pool, workspace, &member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, &member, role, None)
         .await
         .unwrap();
     let response = app
@@ -271,7 +271,7 @@ async fn capture_pool() -> PgPool {
 async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_shared() {
     let pool = capture_pool().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "tester", Role::Tester, None)
+    crate::members::codes::issue_code(&pool, &workspace, "tester", Role::Tester, None)
         .await
         .unwrap();
     // A check of the workspace that no review grant shares with anyone.

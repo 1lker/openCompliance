@@ -78,7 +78,9 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{new}");
-    access::revoke(&pool, &workspace, "assignee").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "assignee")
+        .await
+        .unwrap();
 
     let body = json!({"workspaceId":workspace,"memberId":"operator","requestId":"followup-review","attempt":1,
         "review":{"kind":"follow_up_requested","reason":"  Need a second custody record. ",

@@ -217,7 +217,7 @@ async fn runs_outside_an_approved_exception_in_force_are_not_covered() {
     let reviewer = f
         .login(&w, "reviewer", Role::Reviewer, Some(&rejected))
         .await;
-    access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&approved))
+    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&approved))
         .await
         .unwrap();
     f.exception(&pending, &operator, &reviewer, None, 0).await;

@@ -123,7 +123,9 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
          ($1,$2,9001,1,'peer','Peer due work',$5,'operator','peer-due'),
          ($1,$2,9002,1,'retired','Inactive assignee work',$5,'operator','inactive-due')",
     ).bind(&workspace).bind(first_number).bind(second_number).bind(yesterday).bind(earlier).execute(&pool).await.unwrap();
-    access::revoke(&pool, &workspace, "retired").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "retired")
+        .await
+        .unwrap();
 
     let (status, mine) = call(&app, READINESS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{mine}");

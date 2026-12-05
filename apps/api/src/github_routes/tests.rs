@@ -305,9 +305,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         .unwrap();
     assert!(key.status.success());
     let workspace = access::random_token().unwrap();
-    let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
+    let code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
     let directory = tempfile::tempdir().unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
@@ -565,9 +566,15 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(window_events, 5);
 
     let path = "/api/connectors/github/schedule";
-    let reviewer = access::issue_code(&pool, &workspace, "reviewer", Role::Reviewer, Some(check))
-        .await
-        .unwrap();
+    let reviewer = crate::members::codes::issue_code(
+        &pool,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some(check),
+    )
+    .await
+    .unwrap();
     let reviewer_cookie = sign_in_fixture(&router, &reviewer).await;
     assert_eq!(
         schedule_history(&router, &reviewer_cookie, path).await.0,

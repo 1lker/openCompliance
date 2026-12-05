@@ -181,7 +181,9 @@ async fn framework_references_preserve_scope_canonical_identity_and_control_hist
     assert_eq!(older["references"], json!([original]));
     assert!(older["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "operator").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "operator")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &path, Some(&operator), None).await.0,
         StatusCode::UNAUTHORIZED

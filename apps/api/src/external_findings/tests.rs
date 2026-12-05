@@ -59,7 +59,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = request(
@@ -312,7 +312,9 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         "private"
     );
 
-    access::revoke(&pool, &workspace, "tester").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "tester")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &detail, &tester, None).await.0,
         StatusCode::UNAUTHORIZED
