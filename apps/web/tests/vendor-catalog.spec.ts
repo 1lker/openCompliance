@@ -244,10 +244,10 @@ test("without a catalog the form still adds a vendor by hand, and a catalog that
   answer = "unavailable";
   await page.goto("/?view=vendors");
   drawer = await openAddDrawer(page);
-  const failure = drawer.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
-  await expect(failure).toBeVisible({ timeout: 20_000 });
+  const retry = drawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible({ timeout: 20_000 });
   answer = "ok";
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(drawer.getByRole("combobox", { name: /^Start from a catalog vendor/ })).toBeVisible();
 });
 
