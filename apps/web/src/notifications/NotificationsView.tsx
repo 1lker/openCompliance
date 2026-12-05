@@ -249,7 +249,7 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   return (
     <HStack gap={2} wrap="wrap">
       <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
-      <Button label="Send test" variant="primary" isLoading={sending} isDisabled={!loaded?.settings} onClick={send} />
+      <Button label="Send test" variant="secondary" isLoading={sending} isDisabled={!loaded?.settings} onClick={send} />
     </HStack>
   );
 }
