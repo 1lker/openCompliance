@@ -3484,6 +3484,12 @@ export interface components {
             newMemberId: string;
             /** @description Required when the workspace signs in with OIDC; refused in access-code mode. */
             oidcSubject?: string | null;
+            /**
+             * @description For an internal member (role `operator`), the presets of the permission matrix. Left out,
+             *     the member gets Administrator and Compliance manager, what every internal member held
+             *     before presets existed. Refused for an external role.
+             */
+            presets?: components["schemas"]["Preset"][];
             requestId: string;
             role: components["schemas"]["Role"];
             workspaceId: string;
@@ -4156,6 +4162,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description What a route requires of an internal member.
+         * @enum {string}
+         */
+        Capability: "workspace_administration" | "program_management" | "contribution" | "approval";
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -4181,6 +4192,12 @@ export interface components {
         CertificateState: "no_certificate" | "valid" | "expiring" | "expired";
         ChangeRole: {
             memberId: string;
+            /**
+             * @description For role `operator`, the presets the member holds after the change. Left out, an internal
+             *     member keeps theirs, and a member who becomes internal gets Administrator and Compliance
+             *     manager. Refused for an external role.
+             */
+            presets?: components["schemas"]["Preset"][];
             requestId: string;
             role: components["schemas"]["Role"];
             workspaceId: string;
@@ -6361,6 +6378,11 @@ export interface components {
          * @enum {string}
          */
         GoverningDateKind: "pull_request_merged" | "checked" | "assessed" | "evidence_dated" | "observed" | "in_force";
+        /** @description One cell of the matrix. */
+        Grant: {
+            capability: components["schemas"]["Capability"];
+            reach: components["schemas"]["Reach"];
+        };
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
@@ -6695,8 +6717,16 @@ export interface components {
             /** @description The control's current title. */
             title: string;
         };
+        /**
+         * @description The member as the API answers with it: the presets with the capabilities they grant, read
+         *     from the matrix, so the web app hides what the member may not do without a list of its own.
+         */
         Member: {
+            /** @description What the presets grant, each capability at its widest reach. Empty for an external member. */
+            capabilities?: components["schemas"]["Grant"][];
             memberId: string;
+            /** @description Empty for an external member. */
+            presets?: components["schemas"]["Preset"][];
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
@@ -6734,6 +6764,8 @@ export interface components {
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
+            /** @description The presets of an internal member; empty for an external or deactivated member. */
+            presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
         MyWork: {
@@ -7354,6 +7386,11 @@ export interface components {
         };
         /** @enum {string} */
         PolicyTextChangeKind: "unchanged" | "added" | "removed";
+        /**
+         * @description A named set of capabilities an internal member holds. A member may hold several.
+         * @enum {string}
+         */
+        Preset: "administrator" | "compliance_manager" | "control_owner" | "contributor";
         PreviewRequirement: {
             identifier: string;
             parent: string | null;
@@ -7492,6 +7529,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description How far a capability reaches. A wider reach admits every route a narrower one does.
+         * @enum {string}
+         */
+        Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
         ReadinessScopeEntry: {
