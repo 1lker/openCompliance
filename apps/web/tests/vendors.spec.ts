@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -59,6 +60,8 @@ async function routeSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  // The owner field opens with the signed-in member chosen and asks the server for their name; a refused read would clear it.
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: memberPage(access, [[operator.memberId, "Priya Shah"]]) }));
 }
 
 /**

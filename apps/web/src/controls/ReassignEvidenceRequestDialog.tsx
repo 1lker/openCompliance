@@ -8,7 +8,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { trimProgramText } from "../program-scope/transport";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "./evidenceRequestRoles";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
@@ -55,7 +55,7 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
                   onChange={(value) => { setRole(value as AssignableRole); setAssignee(""); setReturned(new Set()); }}>
                   {ASSIGNABLE_ROLES.map((option) => <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />)}
                 </RadioList>
-                <AssignmentMemberSelector key={role} access={access} role={role} label="New assignee" value={assigneeMemberId}
+                <PersonPicker key={role} access={access} role={role} label="New assignee" value={assigneeMemberId}
                   onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy} width="100%"
                   status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
                 <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
