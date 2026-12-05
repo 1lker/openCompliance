@@ -931,18 +931,8 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 33] = [
         VENDOR_CATALOG,
         Pinned::Admitted,
     ),
-    (
-        Preset::ControlOwner,
-        "GET",
-        VENDOR_CATALOG,
-        Pinned::Refused,
-    ),
-    (
-        Preset::Contributor,
-        "GET",
-        VENDOR_CATALOG,
-        Pinned::Refused,
-    ),
+    (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
+    (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
 ];
 
 #[tokio::test]
