@@ -102,7 +102,7 @@ pub(crate) struct Roster {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleWorkspaceStatus)]
-pub(crate) struct Status {
+pub struct Status {
     pub(crate) unattended: Unattended,
     /// The read-only scopes consent asks for.
     pub(crate) requested_scopes: Vec<String>,
@@ -237,7 +237,7 @@ async fn operator_write(
         (status = 404, description = "Operator access required, or the connector is not set up for this workspace", body = ApiError)
     )
 )]
-pub(crate) async fn status(
+pub async fn status(
     State(state): State<AppState>,
     config: GoogleConfig,
     headers: HeaderMap,
@@ -254,7 +254,7 @@ pub(crate) async fn status(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GoogleScheduleRequest)]
-pub(crate) struct ScheduleRequest {
+pub struct ScheduleRequest {
     interval_hours: i32,
     enabled: bool,
 }
@@ -273,7 +273,7 @@ pub(crate) struct ScheduleRequest {
         (status = 409, description = "Unattended collection is not set up, no grant is stored, or the connector is disconnected", body = ApiError)
     )
 )]
-pub(crate) async fn configure_schedule(
+pub async fn configure_schedule(
     State(state): State<AppState>,
     config: GoogleConfig,
     headers: HeaderMap,
@@ -341,7 +341,7 @@ pub(crate) async fn configure_schedule(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GoogleRosterDecisionRequest)]
-pub(crate) struct DecisionRequest {
+pub struct DecisionRequest {
     decision: roster::Decision,
     /// Why, as Activity and the roster record it.
     reason: String,
@@ -366,7 +366,7 @@ pub(crate) struct DecisionRequest {
         (status = 409, description = "No open difference for this account, and it is not an excluded account to return; or, for an exclusion, the account's roles changed since they were shown", body = ApiError)
     )
 )]
-pub(crate) async fn decide(
+pub async fn decide(
     State(state): State<AppState>,
     config: GoogleConfig,
     Path(user_id): Path<String>,
@@ -439,7 +439,7 @@ pub(crate) async fn decide(
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleDisconnect)]
-pub(crate) struct Disconnect {
+pub struct Disconnect {
     /// Whether Google confirmed the token is revoked. When it did not, the stored token is
     /// still deleted and the administrator removes the access from their Google account.
     pub(crate) revoked_at_google: bool,
@@ -458,7 +458,7 @@ pub(crate) struct Disconnect {
         (status = 409, description = "No grant is stored", body = ApiError)
     )
 )]
-pub(crate) async fn disconnect(
+pub async fn disconnect(
     State(state): State<AppState>,
     config: GoogleConfig,
     headers: HeaderMap,
@@ -494,7 +494,7 @@ pub(crate) async fn disconnect(
 }
 
 /// A disconnect that has stopped collection and still has to end the stored grant.
-pub(crate) struct Started {
+pub struct Started {
     stored: Option<grant::StoredGrant>,
     /// Whether this disconnect stopped a connected connector.
     stopped: bool,
@@ -506,7 +506,7 @@ pub(crate) struct Started {
 /// consent that completes after this commits is refused and stores nothing. The Connectors
 /// screen and the Google Workspace screen both disconnect through it, then [`revoke`] and
 /// [`forget`].
-pub(crate) async fn begin_ending(
+pub async fn begin_ending(
     connection: &mut PgConnection,
     workspace: &str,
     inventory_resources: &[String],
@@ -545,7 +545,7 @@ pub(crate) async fn begin_ending(
 }
 
 /// The stored grant a disconnect ends, after Google was asked to revoke it.
-pub(crate) struct Ending {
+pub struct Ending {
     connection_id: Option<String>,
     stopped: bool,
     pub(crate) revoked_at_google: bool,
@@ -553,7 +553,7 @@ pub(crate) struct Ending {
 
 /// Asks Google to revoke the grant [`begin_ending`] read. Runs outside any transaction; whether
 /// Google answers or not, [`forget`] then deletes the sealed token.
-pub(crate) async fn revoke(config: Option<&Config>, workspace: &str, started: Started) -> Ending {
+pub async fn revoke(config: Option<&Config>, workspace: &str, started: Started) -> Ending {
     let Started { stored, stopped } = started;
     let Some(stored) = stored else {
         return Ending {
@@ -582,7 +582,7 @@ pub(crate) async fn revoke(config: Option<&Config>, workspace: &str, started: St
 
 /// Finishes a disconnect in the caller's transaction: deletes the sealed token `ending` names
 /// and records `google_workspace_disconnected` once.
-pub(crate) async fn forget(
+pub async fn forget(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,

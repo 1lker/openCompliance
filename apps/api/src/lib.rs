@@ -15,8 +15,6 @@ mod evidence_documents;
 mod external_findings;
 mod framework_packs;
 mod google_cloud;
-mod google_routes;
-mod google_schedule;
 mod handoff_package;
 pub mod members;
 mod my_work;
@@ -105,6 +103,18 @@ mod github_schedule {
     mod catch_up_tests;
 }
 
+/// `open_compliance_google::google_routes`, with the Google Workspace tests that drive the router
+/// with a connector configuration of their own or call handlers through the router's helper.
+mod google_routes {
+    pub(crate) use open_compliance_google::google_routes::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, axum::Extension, axum::Form, axum::Json,
+        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, axum::http::header,
+    };
+    #[cfg(test)]
+    mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -145,6 +155,7 @@ use open_compliance_github::{
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
+use open_compliance_google::google_schedule;
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

@@ -84,7 +84,7 @@ async fn finish(transaction: &mut Transaction<'_, Postgres>, job: &Job) -> Resul
     Ok(())
 }
 
-pub(crate) async fn run(state: AppState, config: Arc<Config>) {
+pub async fn run(state: AppState, config: Arc<Config>) {
     if state.access.oidc.is_none() || config.seal().is_none() {
         return;
     }
@@ -106,7 +106,7 @@ fn unread(error: SourceError) -> Collection {
 }
 
 /// Runs the workspace's collection when it is due. Whether a run was recorded.
-pub(crate) async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::Error> {
+pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::Error> {
     let Some(seal) = config.seal() else {
         return Ok(false);
     };

@@ -278,7 +278,7 @@ pub(crate) async fn record_accounts(
 
 /// Seeds the roster from the retired environment list on the first start after the upgrade and
 /// records that it did. Later starts leave the roster alone.
-pub(crate) async fn seed_legacy(
+pub async fn seed_legacy(
     pool: &PgPool,
     workspace: &str,
     user_ids: &[String],

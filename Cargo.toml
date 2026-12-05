@@ -50,6 +50,7 @@ open-compliance-google-workspace = { path = "apps/api/crates/google-workspace" }
 open-compliance-migrations = { path = "apps/api/crates/migrations" }
 open-compliance-connectors = { path = "apps/api/crates/connectors" }
 open-compliance-github = { path = "apps/api/crates/github" }
+open-compliance-google = { path = "apps/api/crates/google" }
 # Router tests of a feature crate reach the router through this dev-dependency.
 open-compliance-api = { path = "apps/api" }
 

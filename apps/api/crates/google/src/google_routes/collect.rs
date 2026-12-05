@@ -25,7 +25,7 @@ use crate::{
 pub(crate) const COLLECTED: &str = "google_workspace_collected";
 
 /// Who started a run.
-pub(crate) enum Trigger<'a> {
+pub enum Trigger<'a> {
     /// An operator's consent; the operator is the actor.
     Consent { member: &'a str },
     /// The schedule, under the stored grant. Like scheduled GitHub runs it records no Activity
@@ -77,14 +77,14 @@ pub(crate) struct Receipt {
     pub(crate) observations: Vec<AccountObservation>,
 }
 
-pub(crate) struct Recorded {
+pub struct Recorded {
     pub(crate) id: i64,
-    pub(crate) receipt: Value,
+    pub receipt: Value,
     pub(crate) check_id: String,
 }
 
 #[derive(Debug)]
-pub(crate) enum RecordError {
+pub enum RecordError {
     Database(sqlx::Error),
     Check,
 }
@@ -105,7 +105,7 @@ pub(crate) fn missing_scopes(granted: &[String]) -> Vec<String> {
 }
 
 /// Health after a run: a credential refused before anything was read is revoked.
-pub(crate) fn health_after(collection: &admins::Collection) -> HealthChange {
+pub fn health_after(collection: &admins::Collection) -> HealthChange {
     let error = collection
         .administrators
         .as_ref()
@@ -121,7 +121,7 @@ pub(crate) fn health_after(collection: &admins::Collection) -> HealthChange {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn record(
+pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
     customer: &str,

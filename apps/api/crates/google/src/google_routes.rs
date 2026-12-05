@@ -1,7 +1,7 @@
-pub(crate) mod collect;
-pub(crate) mod grant;
-pub(crate) mod roster;
-pub(crate) mod screen;
+pub mod collect;
+pub mod grant;
+pub mod roster;
+pub mod screen;
 
 use std::{io, sync::Arc};
 
@@ -30,7 +30,7 @@ use crate::{
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
 pub(crate) const CONSENTED: &str = "google_workspace_consented";
 
-pub(crate) struct Config {
+pub struct Config {
     workspace: String,
     customer: String,
     /// The retired `OPEN_COMPLIANCE_GOOGLE_USER_IDS` list; it only seeds the roster once.
@@ -46,15 +46,15 @@ pub(crate) struct Config {
 }
 
 impl Config {
-    pub(crate) fn workspace(&self) -> &str {
+    pub fn workspace(&self) -> &str {
         &self.workspace
     }
 
-    pub(crate) fn customer(&self) -> &str {
+    pub fn customer(&self) -> &str {
         &self.customer
     }
 
-    pub(crate) fn client(&self) -> (&OAuth, &ClientSecret) {
+    pub fn client(&self) -> (&OAuth, &ClientSecret) {
         (&self.oauth, &self.secret)
     }
 
@@ -66,12 +66,12 @@ impl Config {
         self.seal.as_ref()
     }
 
-    pub(crate) fn legacy_user_ids(&self) -> Option<&[String]> {
+    pub fn legacy_user_ids(&self) -> Option<&[String]> {
         self.legacy_user_ids.as_deref()
     }
 
-    #[cfg(test)]
-    pub(crate) fn fixture(workspace: String, secret_file: &str) -> Arc<Self> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture(workspace: String, secret_file: &str) -> Arc<Self> {
         Arc::new(Self::synthetic(
             workspace,
             secret_file,
@@ -85,8 +85,8 @@ impl Config {
         ))
     }
 
-    #[cfg(test)]
-    pub(crate) fn synthetic(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn synthetic(
         workspace: String,
         secret_file: &str,
         oauth: OAuth,
@@ -107,14 +107,11 @@ impl Config {
     }
 
     /// Where the client secret was read from; the value itself stays in memory only.
-    pub(crate) fn secret_file(&self) -> &str {
+    pub fn secret_file(&self) -> &str {
         &self.secret_file
     }
 
-    pub(crate) fn load(
-        policy: &access::AccessPolicy,
-        shared_oidc: bool,
-    ) -> io::Result<Option<Arc<Self>>> {
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         let keys = ["WORKSPACE", "CUSTOMER", "CLIENT_ID", "CLIENT_SECRET_FILE"];
         let values = keys.map(|key| setting(&format!("OPEN_COMPLIANCE_GOOGLE_{key}")));
         let legacy = setting("OPEN_COMPLIANCE_GOOGLE_USER_IDS");
@@ -224,13 +221,13 @@ fn invalid() -> ApiFailure {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GoogleConsentStart {
-    authorization_url: String,
+pub struct GoogleConsentStart {
+    pub authorization_url: String,
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
 responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
-pub(crate) async fn start(
+pub async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -273,9 +270,9 @@ pub(crate) async fn start(
 
 #[derive(Deserialize, ToSchema)]
 #[schema(as = GoogleConsentCallback)]
-pub(crate) struct Callback {
-    state: String,
-    code: String,
+pub struct Callback {
+    pub state: String,
+    pub code: String,
 }
 
 // The top-level cross-site redirect cannot carry the Strict session cookie. An
@@ -283,7 +280,7 @@ pub(crate) struct Callback {
 #[utoipa::path(get,path="/api/connectors/google-workspace/callback",operation_id="returnGoogleWorkspaceConsent",
 params(("code"=String, Query),("state"=String, Query)),
 responses((status=200,description="Same-origin consent confirmation",body=String,content_type="text/html"),(status=400,description="Invalid Google consent response")))]
-pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFailure> {
+pub async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFailure> {
     if access::digest_token(&input.state).is_none()
         || input.code.is_empty()
         || input.code.len() > 2048
@@ -324,30 +321,30 @@ pub(crate) enum AnyReceipt {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GoogleRun {
-    id: String,
+pub struct GoogleRun {
+    pub id: String,
     #[schema(value_type=collect::Receipt)]
-    receipt: Value,
+    pub receipt: Value,
     /// Evidence check recorded for this run.
-    check_id: String,
+    pub check_id: String,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GoogleRecordedRun {
+pub struct GoogleRecordedRun {
     id: String,
     recorded_at: chrono::DateTime<chrono::Utc>,
     #[schema(value_type=AnyReceipt)]
-    receipt: Value,
+    pub receipt: Value,
     /// Evidence check recorded for this run; absent until a stored receipt is replayed.
     #[schema(required = true)]
     check_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct GoogleLatestRun {
+pub struct GoogleLatestRun {
     #[schema(required = true)]
-    latest: Option<GoogleRecordedRun>,
+    pub latest: Option<GoogleRecordedRun>,
     /// Connection health, recorded separately from every check outcome.
     health: HealthState,
 }
@@ -355,7 +352,7 @@ pub(crate) struct GoogleLatestRun {
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
 responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
-pub(crate) async fn complete(
+pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -471,7 +468,7 @@ pub(crate) async fn complete(
     }))
 }
 
-async fn consume(
+pub async fn consume(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
@@ -526,7 +523,7 @@ async fn consume(
 
 #[utoipa::path(get,path="/api/connectors/google-workspace/latest",operation_id="getLatestGoogleWorkspaceRun",
 responses((status=200,description="Most recent scoped run, with coverage separate from check outcome",body=GoogleLatestRun),(status=401,description="Sign-in required"),(status=404,description="Operator access required")))]
-pub(crate) async fn latest(
+pub async fn latest(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<GoogleLatestRun>, ApiFailure> {
@@ -540,14 +537,11 @@ pub(crate) async fn latest(
     Ok(Json(GoogleLatestRun { latest, health }))
 }
 
-#[cfg(test)]
-mod tests;
-
 #[utoipa::path(post,path="/api/connectors/google-workspace/runs/{id}/export",operation_id="exportGoogleDirectoryRun",
 params(("id"=String,Path,description="Stored Google Directory run ID")),
 responses((status=200,description="Portable normalized receipt with X-Content-SHA256 integrity pin",body=open_compliance_google_workspace::portable::Bundle,content_type="application/json",headers(("X-Content-SHA256"=String,description="SHA-256 of the complete download, prefixed by sha256:"))),
 (status=400,description="Invalid run ID"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Run outside operator scope"),(status=422,description="Stored receipt cannot be exported")))]
-pub(crate) async fn export(
+pub async fn export(
     State(state): State<AppState>,
     axum::extract::Path(id): axum::extract::Path<String>,
     headers: HeaderMap,

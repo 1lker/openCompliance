@@ -1919,6 +1919,7 @@ dependencies = [
  "open-compliance-core",
  "open-compliance-github",
  "open-compliance-github-client",
+ "open-compliance-google",
  "open-compliance-google-workspace",
  "open-compliance-migrations",
  "openidconnect",
@@ -2031,6 +2032,26 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-google"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "oauth2",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tracing",
  "utoipa",
 ]
 

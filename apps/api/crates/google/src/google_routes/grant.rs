@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// The key that seals refresh tokens. Its bytes never leave this value.
-pub(crate) struct TokenSeal(LessSafeKey);
+pub struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -34,7 +34,7 @@ fn aad(workspace: &str, connection: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
+    pub fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::GoogleRefreshToken))
     }
 
