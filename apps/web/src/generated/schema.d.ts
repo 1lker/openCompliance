@@ -13309,7 +13309,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description GitHub refused the code, for example because it was already used or expired */
+            /** @description GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached */
             502: {
                 headers: {
                     [name: string]: unknown;
