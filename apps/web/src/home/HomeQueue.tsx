@@ -78,7 +78,7 @@ export default function HomeQueue({
               isCompact
               headingLevel={3}
               title="Nothing is waiting for you"
-              description={askedDescription(data.asked)}
+              description={askedDescription(data.asked, access.role)}
             />
           ) : (
             <WorkTable rows={rows} headingId={HEADING_ID} asOf={data.asOf} access={access} onOpen={open} />
