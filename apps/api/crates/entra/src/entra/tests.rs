@@ -320,6 +320,17 @@ async fn an_eligible_assignment_is_found_when_granted_and_not_observed_when_refu
     let priya = account(&refused, PRIYA);
     assert_eq!(priya.enforcement, Enforcement::NotDetermined);
     assert_eq!(priya.outcome, AccountOutcome::InsufficientEvidence);
+
+    // An account that cannot do MFA does not fail while no role it holds was observed.
+    fetch.set(
+        collect::registration_url(LENA),
+        Ok(registration(false, true, &["email"])),
+    );
+    let (refused, _) = evaluated(&fetch, &[LENA]).await;
+    assert_eq!(
+        account(&refused, LENA).outcome,
+        AccountOutcome::InsufficientEvidence
+    );
 }
 
 #[tokio::test]
