@@ -33,7 +33,7 @@ Store the edition and criterion identifier with each mapping. Operators supply t
 ## Sprint 4 · Continuous checks and audit handoff
 
 - Record a run history and a dated coverage window. Deduplicate scheduled work, expose failed collections, and make retry safe. Preserve raw results when an operator accepts an exception. Record the owner, rationale, approval, and expiry. Let an independent reviewer request, inspect, and disposition the exact evidence revision.
-- Support manual evidence and documented attestations alongside automated checks. Visible states include the last run, covered scope, source freshness, and missing evidence. Treat evidence review, automated test output, and formal conclusion as separate fields. [Vanta automated test evidence](https://help.vanta.com/en/articles/11345529-automated-test-evidence) · [Drata custom tests](https://help.drata.com/en/articles/13401776-create-and-publish-custom-tests) · [CISO Assistant evidence revisions](https://github.com/intuitem/ciso-assistant-community/blob/main/product-docs/concepts/evidence.md)
+- Support manual evidence and documented attestations alongside automated checks. Visible states include the last run, covered scope, source freshness, and missing evidence. Treat evidence review, automated test output, and formal conclusion as separate fields.
 - Acceptance: pass duplicate-job and partial-failure cases, stale evidence, exception expiry, auditable review revisions, and scoped reviewer export. A model-assisted draft retains source and prompt provenance and requires an operator decision.
 
 ### Time-limited check exceptions

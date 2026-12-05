@@ -2564,6 +2564,7 @@ dependencies = [
  "open-compliance-controls",
  "open-compliance-core",
  "open-compliance-email-domain",
+ "open-compliance-entra",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-google",
@@ -2708,6 +2709,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-email-domain",
+ "open-compliance-entra",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-google-cloud",
@@ -2767,6 +2769,28 @@ dependencies = [
  "tracing",
  "utoipa",
  "x509-cert",
+]
+
+[[package]]
+name = "open-compliance-entra"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "jsonwebtoken",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
 ]
 
 [[package]]
@@ -2929,6 +2953,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-entra",
  "open-compliance-github",
  "open-compliance-google",
  "open-compliance-google-cloud",

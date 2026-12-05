@@ -10,12 +10,12 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
 import { isControlDate, type Control } from "../controls/transport";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 
@@ -104,7 +104,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       )}
       {needsWork && (
         <>
-          <AssignmentMemberSelector access={access} role="operator" label="Fix owner" value={owner}
+          <PersonPicker access={access} role="operator" label="Fix owner" value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
             knownPeople={control.owner ? [control.owner] : undefined} />
           <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy}

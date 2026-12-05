@@ -2628,7 +2628,16 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title or repository contains, ignoring case and surrounding whitespace",
+            "description": "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
             "required": false,
             "schema": {
               "type": "string"
@@ -2666,7 +2675,7 @@
             }
           },
           "400": {
-            "description": "Invalid page size or exclusive cursor",
+            "description": "Invalid page size, result or exclusive cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -5329,6 +5338,196 @@
         }
       }
     },
+    "/api/connectors/entra": {
+      "get": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "getEntraConnection",
+        "responses": {
+          "200": {
+            "description": "The Microsoft Entra ID connection and the latest result with the outcome per selected account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The public demo has no Microsoft Entra ID connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/entra/runs": {
+      "post": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "runEntraTest",
+        "responses": {
+          "202": {
+            "description": "The run started; its result appears on the connection when it finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraRunStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress, or the connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/entra/schedule": {
+      "put": {
+        "tags": [
+          "entra::routes"
+        ],
+        "operationId": "configureEntraSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntraScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule was saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntraConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github": {
       "get": {
         "tags": [
@@ -7233,7 +7432,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or entra",
             "required": true,
             "schema": {
               "type": "string"
@@ -7294,7 +7493,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or entra",
             "required": true,
             "schema": {
               "type": "string"
@@ -7355,7 +7554,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or entra",
             "required": true,
             "schema": {
               "type": "string"
@@ -7446,7 +7645,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or entra",
             "required": true,
             "schema": {
               "type": "string"
@@ -7547,7 +7746,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure or aws",
+            "description": "github, google_workspace, azure, aws or entra",
             "required": true,
             "schema": {
               "type": "string"
@@ -15350,7 +15549,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -22478,7 +22677,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order",
+            "description": "Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -24021,13 +24220,20 @@
       },
       "AssignmentMember": {
         "type": "object",
-        "description": "A member offered in the picker, by display name (empty when the member has not set one).",
+        "description": "A member offered in the picker, by display name (empty when the member has not set one), with the\ncontact email that tells two members of the same name apart.",
         "required": [
           "memberId",
           "displayName",
-          "role"
+          "role",
+          "contactEmail"
         ],
         "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "displayName": {
             "type": "string"
           },
@@ -27298,7 +27504,8 @@
           "slack",
           "email_domain",
           "azure",
-          "aws"
+          "aws",
+          "entra"
         ]
       },
       "ConnectorResourceCheck": {
@@ -29984,6 +30191,642 @@
           "access_ended",
           "reviewer_removed"
         ]
+      },
+      "EntraAccount": {
+        "type": "object",
+        "description": "One selected account and its facts, each with the time it was read.",
+        "required": [
+          "objectId",
+          "displayName",
+          "userPrincipalName",
+          "enabled",
+          "roles",
+          "capability",
+          "registered",
+          "methods",
+          "enforcement",
+          "enforcedBy",
+          "policies",
+          "outcome",
+          "excluded",
+          "accountObservedAt",
+          "rolesObservedAt",
+          "registrationObservedAt",
+          "enforcementObservedAt"
+        ],
+        "properties": {
+          "accountObservedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capability": {
+            "$ref": "#/components/schemas/EntraCapability"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null when the account could not be read."
+          },
+          "enforcedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraEnforcementSource"
+              }
+            ]
+          },
+          "enforcement": {
+            "$ref": "#/components/schemas/EntraEnforcement"
+          },
+          "enforcementObservedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "excluded": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraExclusion"
+              }
+            ]
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EntraAccountOutcome"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Conditional Access policies that decided enforcement: those that require MFA for the\naccount, or, when it is not determined, those whose conditions leave it open."
+          },
+          "registered": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Registered for MFA, which is weaker than capable; null when not read."
+          },
+          "registrationObservedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRoleHolding"
+            }
+          },
+          "rolesObservedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userPrincipalName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EntraAccountOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "excluded"
+        ]
+      },
+      "EntraCapability": {
+        "type": "string",
+        "enum": [
+          "capable",
+          "registered_not_capable",
+          "not_registered",
+          "not_read"
+        ]
+      },
+      "EntraConnection": {
+        "type": "object",
+        "description": "The connection as the operator sees it. When the connector is not configured for this\nworkspace only `configured: false`, the test and the permissions are returned.",
+        "required": [
+          "access",
+          "configured",
+          "test",
+          "permissions",
+          "registrationLagHours",
+          "tenantId",
+          "clientId",
+          "credentialSource",
+          "selectedAccounts",
+          "schedule",
+          "health",
+          "disconnected",
+          "lastRun",
+          "nextRunAt",
+          "result"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraCredentialSource"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraPermission"
+            },
+            "description": "Every application permission the rule reads with, the fact it unlocks and its licence."
+          },
+          "registrationLagHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far registration details can lag behind a change, as Microsoft documents it."
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraResult"
+              }
+            ]
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before that."
+              }
+            ]
+          },
+          "selectedAccounts": {
+            "type": "integer",
+            "description": "How many accounts the server's settings select.",
+            "minimum": 0
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "test": {
+            "$ref": "#/components/schemas/EntraTest"
+          }
+        }
+      },
+      "EntraCredentialSource": {
+        "type": "string",
+        "enum": [
+          "client_secret",
+          "client_certificate"
+        ]
+      },
+      "EntraEnforcement": {
+        "type": "string",
+        "enum": [
+          "enforced",
+          "not_enforced",
+          "not_determined"
+        ]
+      },
+      "EntraEnforcementSource": {
+        "type": "string",
+        "enum": [
+          "security_defaults",
+          "conditional_access"
+        ]
+      },
+      "EntraEvidence": {
+        "type": "object",
+        "description": "What one run found, stored on the run and shown on the connection screen.",
+        "required": [
+          "capability",
+          "enforcement",
+          "securityDefaults",
+          "eligibleAssignments",
+          "registrationDetails",
+          "conditionalAccess",
+          "accounts",
+          "otherHolders"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraAccount"
+            }
+          },
+          "capability": {
+            "$ref": "#/components/schemas/EntraPart"
+          },
+          "conditionalAccess": {
+            "$ref": "#/components/schemas/EntraReadState"
+          },
+          "eligibleAssignments": {
+            "$ref": "#/components/schemas/EntraReadState"
+          },
+          "enforcement": {
+            "$ref": "#/components/schemas/EntraPart"
+          },
+          "otherHolders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRoleHolder"
+            }
+          },
+          "registrationDetails": {
+            "$ref": "#/components/schemas/EntraReadState"
+          },
+          "securityDefaults": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null when security defaults could not be read."
+          }
+        }
+      },
+      "EntraExclusion": {
+        "type": "string",
+        "enum": [
+          "disabled",
+          "no_role"
+        ]
+      },
+      "EntraHolderKind": {
+        "type": "string",
+        "enum": [
+          "guest",
+          "service_principal",
+          "not_selected"
+        ]
+      },
+      "EntraPart": {
+        "type": "object",
+        "description": "How many of the evaluated accounts satisfy one part of the rule.",
+        "required": [
+          "satisfied",
+          "total"
+        ],
+        "properties": {
+          "satisfied": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "EntraPermission": {
+        "type": "object",
+        "description": "One application permission the rule reads with, the fact it unlocks and the licence that\nfact needs.",
+        "required": [
+          "permission",
+          "unlocks",
+          "licence"
+        ],
+        "properties": {
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permission": {
+            "type": "string"
+          },
+          "unlocks": {
+            "type": "string"
+          }
+        }
+      },
+      "EntraReadState": {
+        "type": "string",
+        "enum": [
+          "read",
+          "refused",
+          "unread"
+        ]
+      },
+      "EntraResult": {
+        "type": "object",
+        "description": "The latest recorded result and the evidence per account it was decided on.",
+        "required": [
+          "result",
+          "coverage",
+          "coverageReasons",
+          "checkedAt",
+          "checkId",
+          "evidence"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraEvidence"
+              }
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
+      },
+      "EntraRoleHeld": {
+        "type": "string",
+        "description": "How a principal holds a directory role.",
+        "enum": [
+          "active",
+          "eligible",
+          "group"
+        ]
+      },
+      "EntraRoleHolder": {
+        "type": "object",
+        "description": "A role holder that is not evaluated: guests, service principals and unselected accounts.",
+        "required": [
+          "objectId",
+          "displayName",
+          "kind",
+          "roles"
+        ],
+        "properties": {
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntraHolderKind"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntraRoleHolding"
+            }
+          }
+        }
+      },
+      "EntraRoleHolding": {
+        "type": "object",
+        "required": [
+          "role",
+          "held",
+          "scope"
+        ],
+        "properties": {
+          "held": {
+            "$ref": "#/components/schemas/EntraRoleHeld"
+          },
+          "role": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/EntraRoleScope",
+            "description": "A role scoped to part of the directory still makes the account an administrator there."
+          }
+        }
+      },
+      "EntraRoleScope": {
+        "type": "string",
+        "description": "What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets\na role only where it is assigned to the whole tenant.",
+        "enum": [
+          "tenant",
+          "administrative_unit",
+          "object",
+          "other"
+        ]
+      },
+      "EntraRun": {
+        "type": "object",
+        "required": [
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "coverage",
+          "signInFailure",
+          "requested",
+          "running"
+        ],
+        "properties": {
+          "complete": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every part of the tenant was read in full. Empty while running."
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverage",
+                "description": "The coverage of the check the run stored. Empty while running and when it stored none."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "True when an operator chose Run now."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while the run is unfinished and its lease has not expired."
+          },
+          "signInFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraSignInFailure",
+                "description": "Why the run got no token, if it got none."
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EntraRunStarted": {
+        "type": "object",
+        "required": [
+          "access",
+          "runId"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "EntraSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EntraScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntraSignInFailure": {
+        "type": "string",
+        "description": "Why a run could not get a token. The run keeps it, so the connection says why it read\nnothing.",
+        "enum": [
+          "unreadable",
+          "not_rsa_key",
+          "refused",
+          "unavailable"
+        ]
+      },
+      "EntraTest": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title"
+        ],
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "EntryMapping": {
         "type": "object",
@@ -35552,7 +36395,7 @@
             "items": {
               "$ref": "#/components/schemas/AssignmentMember"
             },
-            "description": "The same members in the same order, with their display names."
+            "description": "The same members in the same order, with their display names and contact emails."
           },
           "nextAfter": {
             "type": [

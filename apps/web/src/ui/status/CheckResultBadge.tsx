@@ -19,6 +19,9 @@ export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
   not_run: { label: "Not run", form: "plain" },
 };
 
+/** The column width, in px, that shows the longest result badge in full; the Evidence check table uses it too. */
+export const CHECK_RESULT_COLUMN_WIDTH = 184;
+
 export function CheckResultBadge({ result }: { result: CheckResult }) {
   const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
   return spec.form === "badge"

@@ -491,7 +491,7 @@ export function ProwlerEvidenceChoices({
             <Button
               type="button"
               label="Pin Prowler result"
-              variant="primary"
+              variant="secondary"
               className="engagements-touch-action"
               isDisabled={!canPinCandidate(activeInspect.controlId, activeInspect.evidence)}
               onClick={() => {

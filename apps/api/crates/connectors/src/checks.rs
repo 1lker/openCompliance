@@ -245,20 +245,22 @@ async fn read_scoped(
     .await
 }
 
-/// One page of authorized check summaries, newest first. `search` keeps checks whose title or
-/// repository contains the text, ignoring case.
+/// One page of authorized check summaries, newest first. `search` keeps checks whose title,
+/// repository or identifier contains the text, ignoring case; `results`, when given, keeps checks
+/// with one of those results.
 pub async fn summaries(
     connection: &mut PgConnection,
     member: Option<&Member>,
     limit: u16,
     cursor: Option<CheckCursor>,
     search: Option<&str>,
+    results: Option<&[CheckStatus]>,
 ) -> Result<CheckSummaries, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(CheckSummaries::default());
     };
     let after = if cursor.is_some() {
-        "AND checks.checked_at <= $5 AND (checks.checked_at < $5 OR checks.id > $6)"
+        "AND checks.checked_at <= $6 AND (checks.checked_at < $6 OR checks.id > $7)"
     } else {
         ""
     };
@@ -274,7 +276,9 @@ pub async fn summaries(
          WHERE {CHECK_SCOPE}
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
-                OR strpos(lower(checks.repository), lower($4)) > 0)
+                OR strpos(lower(checks.repository), lower($4)) > 0
+                OR strpos(lower(checks.id), lower($4)) > 0)
+           AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
            {after}
          ORDER BY checks.checked_at DESC, checks.id LIMIT $3"
     );
@@ -282,7 +286,8 @@ pub async fn summaries(
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
-        .bind(search);
+        .bind(search)
+        .bind(results.map(<[CheckStatus]>::to_vec));
     let query = if let Some(cursor) = cursor {
         query.bind(cursor.checked_at).bind(cursor.id)
     } else {

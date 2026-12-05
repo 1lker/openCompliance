@@ -29,6 +29,7 @@ open-compliance-github.workspace = true
 open-compliance-google.workspace = true
 open-compliance-azure.workspace = true
 open-compliance-aws.workspace = true
+open-compliance-entra.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true
