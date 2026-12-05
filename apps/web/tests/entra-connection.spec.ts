@@ -959,10 +959,17 @@ test("the heading-row actions end the row, and take the full width under the hea
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 1440);
 });
 
-test("is in the navigation for an operator and not for a reviewer", async ({ page }) => {
+test("is reached from Connectors for an operator, and is not offered to a reviewer", async ({ page }) => {
   await openConnection(page, configured);
   const operatorNavigation = await openNavigation(page);
-  await expect(operatorNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveAttribute("href", "/entra");
+  await expect(operatorNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveCount(0);
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [] } }));
+  for (const path of [/\/api\/connectors\/google-cloud$/, /\/api\/connectors\/slack$/, /\/api\/email-domains$/]) {
+    await page.route(path, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  }
+  await page.goto("/connectors");
+  await expect(page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Microsoft Entra ID", exact: true }))
+    .toHaveAttribute("href", "/entra");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, reviewer);
   let reads = 0;
