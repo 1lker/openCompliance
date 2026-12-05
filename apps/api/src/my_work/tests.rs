@@ -11,6 +11,7 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
 };
 
+mod operator_queue;
 mod queue;
 pub(crate) mod seed;
 
@@ -94,7 +95,7 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
 #[test]
 fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
     for role in ALL_ROLES {
-        let sql = queue_sql(role);
+        let sql = queue_sql(role, Rows::Grouped);
         let mut offered = 0;
         for source in SOURCES {
             let included = sql.contains(&format!("'{}'", source.kind.as_str()));

@@ -1,12 +1,16 @@
 use super::Source;
 
+mod check_results;
+mod connector_attention;
 mod control_reviews;
 mod engagements;
 mod evidence_requests;
 pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
+mod missing_owners;
 mod policy_acknowledgements;
+mod policy_approvals;
 mod remediation_tasks;
 mod vendor_certificates;
 mod vendor_reviews;
@@ -23,4 +27,10 @@ pub const SOURCES: &[&Source] = &[
     &engagements::SOURCE,
     &vendor_reviews::SOURCE,
     &vendor_certificates::SOURCE,
+    &check_results::FAILED,
+    &check_results::INSUFFICIENT_EVIDENCE,
+    &policy_approvals::SOURCE,
+    &missing_owners::CONTROLS,
+    &missing_owners::RISKS,
+    &connector_attention::SOURCE,
 ];
