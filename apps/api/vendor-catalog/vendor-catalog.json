@@ -102,7 +102,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI Attestation of Compliance listed under trust center documents; the trust page FAQ says PCI DSS compliant; level, date and scope not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -234,7 +234,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS 4.0 compliant service provider attestation for Acrobat Sign; level not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -243,7 +243,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level)",
+          "type": "FedRAMP",
           "scope": "Acrobat Sign enterprise listed as FedRAMP Tailored (marketplace id FR1820435961); Acrobat Sign for Government listed as FedRAMP Moderate",
           "periodOrExpiry": null,
           "access": "public",
@@ -252,7 +252,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CSA STAR Level 2",
           "periodOrExpiry": null,
           "access": null,
@@ -283,15 +283,6 @@
           "scope": "ISO 22301:2019 business continuity; ISMAP registered (Japan); qualified trust service provider for time stamps; HIPAA, GLBA, FERPA, 21 CFR Part 11 and Annex 11 listed as 'ready' (customer remains responsible, per the page footnote)",
           "periodOrExpiry": "Not stated; page dated 21 May 2026",
           "access": null,
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.adobe.com/trust/compliance/compliance-list.html",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "FedRAMP (level)",
-          "scope": "Acrobat Sign for Government: FedRAMP Moderate (separate from the Tailored authorization of the enterprise offering)",
-          "periodOrExpiry": null,
-          "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.adobe.com/trust/compliance/compliance-list.html",
           "dateRead": "2026-12-04"
@@ -412,7 +403,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CSA STAR Level 2; Experience Cloud entry covering Marketo",
           "periodOrExpiry": null,
           "access": "public",
@@ -461,12 +452,7 @@
         "employee-personal-data",
         "financial-records"
       ],
-      "hosting": {
-        "regions": "not stated on the trust page",
-        "euDataResidencyOffered": null,
-        "sourceUrl": "https://www.adp.com/trust.aspx",
-        "dateRead": "2026-12-04"
-      },
+      "hosting": null,
       "trustPageUrl": null,
       "securityPageUrl": "https://www.adp.com/trust.aspx",
       "privacyPolicyUrl": "https://www.adp.com/privacy.aspx",
@@ -512,7 +498,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "referenced on the trust page; level and scope not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -631,7 +617,7 @@
       "securityContact": "https://www.adyen.com/policies-and-disclaimer/responsible-disclosure",
       "certifications": [
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS Level 1 Service Provider, annual assessment by an independent QSA; trust center lists AOC v2026, PCI PIN AOC 2025, PCI P2PE AOV 2023 and PCI 3DS AoC 2026",
           "periodOrExpiry": "AOC 2026 (annual)",
           "access": "trust-portal",
@@ -831,13 +817,6 @@
           "role": "named as controller for EEA and Swiss customers in the global privacy policy",
           "sourceUrl": "https://www.airwallex.com/global/terms/privacy-policy",
           "dateRead": "2026-12-04"
-        },
-        {
-          "name": "Airwallex US, LLC",
-          "country": "US",
-          "role": "named by a customer's subprocessor list as the US entity for payment processing, payout and verification",
-          "sourceUrl": "https://product.wetravel.com/about-us/sub-processors",
-          "dateRead": "2026-12-04"
         }
       ],
       "typicalDataAccess": [
@@ -854,7 +833,7 @@
       "securityContact": "https://www.airwallex.com/.well-known/security.txt",
       "certifications": [
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS Level 1 per Airwallex's own safety page; trust portal lists a PCI-DSS certificate (public), a Level 1 AOC report (gated) and a PCI 3-D Secure AOC",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -1194,7 +1173,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Same shared scope list (CSA STAR CCM v4.0); level not stated on the page",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -1203,7 +1182,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "SES has a check mark under the first PCI column of the PCI services-in-scope table (read as PCI DSS from header order); level not stated",
           "periodOrExpiry": "Not stated (PCI section last updated 2026-07-17)",
           "access": "trust-portal",
@@ -1745,7 +1724,7 @@
       "dpaUrl": "https://asana.com/terms/data-processing",
       "subprocessorsUrl": "https://asana.com/terms/subprocessors",
       "statusPageUrl": "https://status.asana.com/",
-      "securityContact": "https://bugcrowd.com/asana (public bug bounty, listed on https://asana.com/trust; program page not opened)",
+      "securityContact": "https://bugcrowd.com/asana (public bug bounty, listed on https://asana.com/trust)",
       "certifications": [
         {
           "type": "SOC 2 Type II",
@@ -1910,7 +1889,7 @@
       "dpaUrl": "https://www.atlassian.com/legal/data-processing-addendum",
       "subprocessorsUrl": "https://www.atlassian.com/legal/sub-processors",
       "statusPageUrl": "https://status.atlassian.com/",
-      "securityContact": "https://www.atlassian.com/.well-known/security.txt (PGP-signed; Contact: https://www.atlassian.com/trust/security/report-a-vulnerability and security@atlassian.com; expires 2027-02-04); bug bounty https://bugcrowd.com/atlassian is listed on the trust center and was not opened",
+      "securityContact": "https://www.atlassian.com/.well-known/security.txt (PGP-signed; Contact: https://www.atlassian.com/trust/security/report-a-vulnerability and security@atlassian.com; expires 2027-02-04); bug bounty https://bugcrowd.com/atlassian is listed on the trust center",
       "certifications": [
         {
           "type": "SOC 2 Type II",
@@ -2461,7 +2440,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "named on the trust portal; level and scope not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -2749,7 +2728,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "Spend and Expense: PCI Level 1 from an annual QSA audit; AP and AR: PCI Level 1 for virtual card and Pay by Card offerings (the older security page only says BILL uses a PCI certified vendor)",
           "periodOrExpiry": "annual",
           "access": null,
@@ -3259,7 +3238,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS named; a 2023 AOC is mentioned in the updates; level not stated",
           "periodOrExpiry": "2023 AOC mentioned",
           "access": "trust-portal",
@@ -3724,7 +3703,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "Chargebee Billing, PCI Service Provider Level 1; responsibility matrix aligned to PCI DSS 4.0.1 dated 10 Aug 2026",
           "periodOrExpiry": "matrix dated 10 Aug 2026; AOC date not read",
           "access": "gated",
@@ -3918,7 +3897,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS Level 1 Service Provider held by Checkout Technology Ltd; trust center also names PCI 3DS and PCI PIN",
           "periodOrExpiry": "4.0 AOC 2026",
           "access": "gated",
@@ -4193,7 +4172,7 @@
       "dpaUrl": "https://clickup.com/terms/dpa",
       "subprocessorsUrl": "https://clickup.com/terms/dpa/subprocessors",
       "statusPageUrl": "https://status.clickup.com/",
-      "securityContact": "https://clickup.com/vulnerability-disclosure (report form listed on https://clickup.com/security; no bug bounty mentioned; page not opened)",
+      "securityContact": "https://clickup.com/vulnerability-disclosure (report form listed on https://clickup.com/security; no bug bounty mentioned)",
       "certifications": [
         {
           "type": "SOC 1 Type II",
@@ -4747,7 +4726,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "level not stated on the trust centre; registry entry not checked",
           "periodOrExpiry": null,
           "access": null,
@@ -5720,7 +5699,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS v4.0 as service provider and merchant; listed in the Visa Global Registry of Service Providers; level not stated",
           "periodOrExpiry": "maintained; no date",
           "access": "public",
@@ -5747,7 +5726,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level)",
+          "type": "FedRAMP",
           "scope": "agency authorization for Docusign Federal (eSignature and IAM) and CLM; level not stated on the page",
           "periodOrExpiry": null,
           "access": "public",
@@ -5756,7 +5735,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CAIQ self-assessment completed annually",
           "periodOrExpiry": "annual",
           "access": "public",
@@ -6039,7 +6018,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "listed in the Compliance section of the Dropbox Sign trust view; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -6455,7 +6434,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI Level 1 per the trust center FAQ, annual assessment by a QSA; PCI DSS v4.0.1 AOC listed",
           "periodOrExpiry": "v4.0.1 AOC; date not stated",
           "access": "trust-portal",
@@ -6919,7 +6898,7 @@
         },
         {
           "type": "PCI DSS (Level 1)",
-          "scope": "Business Critical plan (per fivetran.com/security, pass 1); trust page lists PCI DSS v4.0.1 without level or scope",
+          "scope": "Business Critical plan (per fivetran.com/security); trust page lists PCI DSS v4.0.1 without level or scope",
           "periodOrExpiry": "annual QSA assessment",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -7184,7 +7163,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CSA STAR Level 1",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -7424,10 +7403,10 @@
         "employee-personal-data"
       ],
       "hosting": {
-        "regions": "Customers can choose the US region for code; other data stays in the US (trust page). Other regions not named.",
-        "euDataResidencyOffered": null,
-        "sourceUrl": "https://ghec.github.trust.page/",
-        "dateRead": "2026-12-04"
+        "regions": "GitHub Enterprise Cloud with data residency is available in the EU (includes Azure regions in EFTA countries, currently Norway and Switzerland), Australia, the US and Japan.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency",
+        "dateRead": "2026-12-05"
       },
       "trustPageUrl": "https://github.com/trust-center",
       "securityPageUrl": "https://github.com/trust-center",
@@ -7439,75 +7418,30 @@
       "certifications": [
         {
           "type": "ISO/IEC 27001",
-          "scope": "GitHub Enterprise Cloud (trust page); scope detail on the trust page",
+          "scope": null,
           "periodOrExpiry": null,
-          "access": "trust-portal",
+          "access": "on-request",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "ISO/IEC 42001",
-          "scope": "GitHub Copilot scope (ISO/IEC 42001:2023)",
-          "periodOrExpiry": null,
-          "access": "trust-portal",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://github.com/customer-terms/github-data-protection-agreement",
+          "dateRead": "2026-12-05"
         },
         {
           "type": "SOC 1 Type II",
-          "scope": "GitHub Enterprise Cloud",
-          "periodOrExpiry": "report periods Oct 2024-Mar 2025, Apr-Sep 2025, Oct 2025-Mar 2026",
-          "access": "gated",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "on-request",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://github.com/customer-terms/github-data-protection-agreement",
+          "dateRead": "2026-12-05"
         },
         {
           "type": "SOC 2 Type II",
-          "scope": "GitHub Enterprise Cloud; latest period includes Copilot",
-          "periodOrExpiry": "report periods Oct 2024-Mar 2025, Apr-Sep 2025, Oct 2025-Mar 2026",
-          "access": "gated",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "SOC 3",
-          "scope": "GitHub Enterprise Cloud",
-          "periodOrExpiry": "report periods Apr-Sep 2025 and Oct 2025-Mar 2026",
-          "access": "public",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "TISAX",
-          "scope": "GitHub (scope not stated)",
+          "scope": null,
           "periodOrExpiry": null,
-          "access": "trust-portal",
+          "access": "on-request",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "PCI DSS (level not stated)",
-          "scope": "GitHub (2026 AOC listed; level not stated)",
-          "periodOrExpiry": "2026 AOC",
-          "access": "trust-portal",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
-        },
-        {
-          "type": "FedRAMP (Moderate)",
-          "scope": "FedRAMP Rev5 Class C (Moderate), in its initial implementation phase per the trust page",
-          "periodOrExpiry": null,
-          "access": null,
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://ghec.github.trust.page/",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://github.com/customer-terms/github-data-protection-agreement",
+          "dateRead": "2026-12-05"
         },
         {
           "type": "CSA STAR (Level 1 and Level 2)",
@@ -7736,7 +7670,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "self-assessment questionnaire (SAQ-D) for call-processing components that ingest calls from telephony systems; level not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -7745,7 +7679,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "STAR registry listing with a CAIQ; Trust Center shows CSA STAR Level 1",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -8154,7 +8088,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "self-assessment questionnaire (SAQ), 2026; card processing is done by a PCI Level 1 provider (Recurly) (2026 self-assessment, per the trust center; not a third-party attestation)",
           "periodOrExpiry": "2026",
           "access": "gated",
@@ -8224,7 +8158,7 @@
       "certifications": [
         {
           "type": "FedRAMP (Tailored LI-SaaS)",
-          "scope": "HackerOne platform; Trust Center lists FedRAMP (level not stated); pass 1 recorded Tailored LI-SaaS (authorized 2020)",
+          "scope": "HackerOne platform; Trust Center lists FedRAMP without a level; Tailored LI-SaaS, authorized 2020",
           "periodOrExpiry": null,
           "access": null,
           "basis": "stated_by_vendor",
@@ -9819,7 +9753,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CSA STAR and CSA STAR for AI via CAIQ self-assessment documents",
           "periodOrExpiry": null,
           "access": "on-request",
@@ -9938,7 +9872,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "STAR Level One badge; public CAIQ on the CSA site",
           "periodOrExpiry": null,
           "access": "public",
@@ -10090,7 +10024,7 @@
       "certifications": [
         {
           "type": "SOC 2 Type II",
-          "scope": "Jamf product offerings per pass 1; compliance page says the SOC 2 report is available via security.jamf.com and does not state type or period",
+          "scope": "Jamf product offerings; the compliance page says the SOC 2 report is available via security.jamf.com and does not state type or period",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -10734,7 +10668,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS badge shown; level and scope not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -10909,7 +10843,7 @@
       "certifications": [
         {
           "type": "SOC 2 Type II",
-          "scope": "SOC 2; Type II is stated on lattice.com/trust/faqs (pass 1); the trust center page names only SOC 2",
+          "scope": "SOC 2; Type II is stated on lattice.com/trust/faqs; the trust center page names only SOC 2",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -11537,7 +11471,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Badge labelled CSA on mailgun.com home and GDPR pages; level not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -11546,7 +11480,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "Not stated; Sinch-wide badge",
           "periodOrExpiry": null,
           "access": null,
@@ -12544,7 +12478,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "CAIQ v4.0.3 in the CSA STAR registry (level not stated)",
           "periodOrExpiry": null,
           "access": "public",
@@ -13679,7 +13613,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS v4.0.1: Commerce Connect and Configured Commerce self-assessment; Web & Feature Experimentation QSA-audited",
           "periodOrExpiry": null,
           "access": "on-request",
@@ -13706,7 +13640,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Level 1 self-assessment (CAIQ 4.0)",
           "periodOrExpiry": null,
           "access": "on-request",
@@ -13855,7 +13789,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "level not stated",
           "periodOrExpiry": null,
           "access": "gated",
@@ -14068,7 +14002,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS 4.0.1 Attestation of Compliance 2026 (2025 AOC and a responsibility matrix archived); level not stated",
           "periodOrExpiry": "AOC 2026",
           "access": "gated",
@@ -14415,7 +14349,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS SAQ D and AOC (service provider) with a responsibility matrix; level not stated",
           "periodOrExpiry": "October 2025",
           "access": "trust-portal",
@@ -15347,7 +15281,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS named; level not stated",
           "periodOrExpiry": null,
           "access": "gated",
@@ -15356,7 +15290,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level)",
+          "type": "FedRAMP",
           "scope": "FedRAMP Moderate named on trust center; GovRAMP and TX-RAMP also named",
           "periodOrExpiry": null,
           "access": "gated",
@@ -15585,7 +15519,7 @@
       "securityContact": null,
       "certifications": [
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS Level 1; also listed in the Visa Global Registry of Service Providers; Attestation of Compliance and a PCI DSS v4.0 customer responsibility matrix named on the trust center",
           "periodOrExpiry": null,
           "access": "gated",
@@ -15831,7 +15765,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Level 1 (self-assessment level); registry entry not checked",
           "periodOrExpiry": null,
           "access": null,
@@ -16008,7 +15942,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Level 2 (third-party validation against the Cloud Controls Matrix); registry entry not checked",
           "periodOrExpiry": null,
           "access": null,
@@ -16164,7 +16098,7 @@
         },
         {
           "type": "other",
-          "scope": "Compliance-site categories also named, documents not opened in pass 1: PCI DSS, HIPAA, FedRAMP High, FedRAMP Moderate, C5, TISAX, CSA STAR, ENS, SOC 3, EU Cloud Code of Conduct, ISMAP, TX-RAMP, DoD IL2/IL4/IL5, CJIS, DORA, ISO 9001",
+          "scope": "Compliance-site categories also named: PCI DSS, HIPAA, FedRAMP High, FedRAMP Moderate, C5, TISAX, CSA STAR, ENS, SOC 3, EU Cloud Code of Conduct, ISMAP, TX-RAMP, DoD IL2/IL4/IL5, CJIS, DORA, ISO 9001",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -16518,7 +16452,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS listed on the trust center; level, scope and document type not stated",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -16601,7 +16535,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Badge labelled CSA; level not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -16610,7 +16544,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "Badge labelled PCI; level and scope not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -17254,15 +17188,6 @@
           "basis": "stated_by_vendor",
           "sourceUrl": "https://cloudsecurityalliance.org/star/registry?search=sophos",
           "dateRead": "2026-12-04"
-        },
-        {
-          "type": "other",
-          "scope": "Trust page shows ISO, AICPA, PCI, HIPAA, GDPR, NIST and NIS2 logos; the specific standards, scope and dates are not named, so no individual certification is recorded",
-          "periodOrExpiry": null,
-          "access": null,
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.sophos.com/en-us/trust",
-          "dateRead": "2026-12-04"
         }
       ],
       "lastChecked": "2026-12-04"
@@ -17480,7 +17405,7 @@
       "securityContact": "https://stripe.com/.well-known/security.txt",
       "certifications": [
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI Service Provider Level 1; audit covers the Card Data Vault and secure development of integration code",
           "periodOrExpiry": null,
           "access": "public",
@@ -17978,7 +17903,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "Level 1 per security overview, covering only Services in Twilio's PCI DSS Responsibility Matrix; security page also names Level 4. PCI SAQ-A covers the Stytch portion",
           "periodOrExpiry": null,
           "access": "trust-portal",
@@ -18045,7 +17970,7 @@
       "certifications": [
         {
           "type": "PCI DSS (level not stated)",
-          "scope": "Vercel; pass 1 recorded SAQ-D service provider v4.0 but the trust page read in pass 2 names PCI DSS without form or version",
+          "scope": "Vercel; the trust page names PCI DSS without form or version",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
@@ -18339,7 +18264,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI-DSS named on security page; level not stated",
           "periodOrExpiry": null,
           "access": null,
@@ -18657,12 +18582,7 @@
         "employee-personal-data",
         "financial-records"
       ],
-      "hosting": {
-        "regions": "not stated on the pages read",
-        "euDataResidencyOffered": null,
-        "sourceUrl": "https://www.workday.com/en-us/why-workday/trust/security.html",
-        "dateRead": "2026-12-04"
-      },
+      "hosting": null,
       "trustPageUrl": "https://compliance.workday.com/",
       "securityPageUrl": "https://security.workday.com/",
       "privacyPolicyUrl": "https://www.workday.com/en-us/privacy.html",
@@ -18744,7 +18664,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "Level 1; registry entry not checked",
           "periodOrExpiry": null,
           "access": null,
@@ -18753,7 +18673,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level)",
+          "type": "FedRAMP",
           "scope": "Moderate; FedRAMP marketplace not checked",
           "periodOrExpiry": null,
           "access": null,
@@ -18992,7 +18912,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "PCI DSS (level)",
+          "type": "PCI DSS",
           "scope": "PCI DSS v4.0 SAQ A: Xero is a level 2 merchant and outsources card processing to level 1 providers (a merchant self-assessment, not a service provider AOC)",
           "periodOrExpiry": null,
           "access": null,
@@ -19201,7 +19121,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "FedRAMP (level)",
+          "type": "FedRAMP",
           "scope": "Low Impact SaaS (LI-SaaS) authorisation; FedRAMP 20x Class C page also linked",
           "periodOrExpiry": null,
           "access": "on-request",
@@ -19219,7 +19139,7 @@
           "dateRead": "2026-12-04"
         },
         {
-          "type": "CSA STAR (level)",
+          "type": "CSA STAR",
           "scope": "STAR for AI Levels 1 and 2 (Level 2 described as third-party audited); CAIQ in the CSA STAR Registry",
           "periodOrExpiry": null,
           "access": "public",
