@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { viewPaths, viewSearchForLocation } from "../routes/paths";
+import { hrefForViewSearch, viewPaths, viewSearchForLocation } from "../routes/paths";
 import { isRoleRestricted, parseView, roleStartView } from "./selectors";
+
+/** A sign-in on the Overview opens the role's start screen; a sign-in on any other view keeps the address asked for. */
+function signInOpensStart(requested: string): boolean {
+  return parseView(requested) === "overview";
+}
+
+/** Where a sign-in that loads the page again (the example role chooser) goes: the same rule as a sign-in in place. */
+export function signInHref(admitted: WorkspaceAccess, requested: string): string {
+  return signInOpensStart(requested) ? viewPaths[roleStartView(admitted)] : hrefForViewSearch(requested);
+}
 
 /**
  * Where a person lands when the first session read shows who they are: their role's start screen
@@ -42,7 +52,7 @@ export function useSignInLanding({
     pendingRef.current = false;
     const requested = searchRef.current;
     const landing = afterSignIn
-      ? parseView(requested) === "overview"
+      ? signInOpensStart(requested)
       : requested === "" && isRoleRestricted(admitted, "overview");
     const start = roleStartView(admitted);
     if (!landing || start === "overview") return false;
