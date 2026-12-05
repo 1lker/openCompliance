@@ -82,7 +82,7 @@ export default function ConnectorPeek({ connector, hasFrameworks, onClose }: {
   const setup = providerDisplay[connector.provider].setup;
   const { health, detail } = CONNECTOR_STATES[connector.state];
   return (
-    <InfoDrawer title={label} subtitle="Connector" isOpen onClose={onClose}
+    <InfoDrawer title={label} mark={{ kind: "connector", id: connector.provider }} subtitle="Connector" isOpen onClose={onClose}
       footer={<Button label={setup.label} variant="primary" href={setup.href} />}>
       <VStack gap={5}>
         <MetadataList label={{ position: "top" }}>
