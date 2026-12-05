@@ -836,6 +836,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/app-manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGitHubAppManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/app-manifest/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["convertGitHubAppManifest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/capture": {
         parameters: {
             query?: never;
@@ -926,6 +958,38 @@ export interface paths {
         get: operations["history"];
         put?: never;
         post: operations["configure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGitHubSettingsTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/tests/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runGitHubSettingsTests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4454,6 +4518,12 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        ConvertGitHubAppManifestRequest: {
+            /** @description The `code` GitHub returned to the manifest's redirect URL. */
+            code: string;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";
         /** @description How far complete collection trails the database clock. */
@@ -4672,6 +4742,16 @@ export interface components {
             workspaceId: string;
         };
         CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"];
+        CreatedGitHubApp: {
+            /** @description The numeric App ID, as a decimal string, for `OPEN_COMPLIANCE_GITHUB_APP_ID`. */
+            appId: string;
+            htmlUrl: string;
+            name: string;
+            owner: string | null;
+            /** @description The App's private key in PEM. Shown once; Open Compliance does not keep it. */
+            privateKey: string;
+            slug: string;
+        };
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
         /** @enum {string} */
@@ -5578,6 +5658,10 @@ export interface components {
             /** @description The check revision the operator is reading. */
             evidenceRevisionDigest: string;
         };
+        GitHubAppManifest: {
+            /** @description The manifest to post to GitHub, before the screen sets its name and URLs. */
+            manifest: Record<string, never>;
+        };
         GitHubCollectionWindow: {
             collectionRunId: string;
             installationId: string;
@@ -5601,6 +5685,13 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             windows: components["schemas"]["GitHubCollectionWindow"][];
+        };
+        /** @description A permission that the latest results need and the installation has not accepted. */
+        GitHubMissingPermission: {
+            /** @description GitHub's permission key, such as `administration`. */
+            permission: string;
+            /** @description Titles of the rules that need it. */
+            tests: string[];
         };
         GitHubRepositories: components["schemas"]["GitHubRepositoryReport"] & {
             memberId: string;
@@ -5701,6 +5792,41 @@ export interface components {
             recordedAt: string;
             /** Format: date-time */
             until: string;
+        };
+        GitHubSettingsReport: {
+            /** Format: date-time */
+            lastRunAt: string | null;
+            missingPermissions: components["schemas"]["GitHubMissingPermission"][];
+            organization: null | components["schemas"]["GitHubSettingsTarget"];
+            /** @description Every selected repository, with the latest result of each repository rule. */
+            repositories: components["schemas"]["GitHubSettingsTarget"][];
+        };
+        /** @description The latest results on one repository or organization. */
+        GitHubSettingsTarget: {
+            name: string;
+            /** @description GitHub's immutable numeric ID, as a decimal string. */
+            targetId: string;
+            /** @description Results in the screen's order; a rule that has not run yet is left out. */
+            tests: components["schemas"]["GitHubSettingsTestResult"][];
+        };
+        /** @description One rule's latest result on one target. */
+        GitHubSettingsTestResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description GitHub App permissions the installation has not accepted that this result needed. */
+            missingPermissions: string[];
+            outcome: components["schemas"]["CheckStatus"];
+            ruleId: string;
+            title: string;
+        };
+        GitHubSettingsTests: components["schemas"]["GitHubSettingsReport"] & {
+            /** @description The GitHub App installation, as a decimal string, to link to its settings. */
+            installationId: string;
+            memberId: string;
+            workspaceId: string;
         };
         GitHubWindowCandidate: {
             checkId: string;
@@ -7808,6 +7934,10 @@ export interface components {
             displayName: string;
             memberId: string;
             role: components["schemas"]["Role"];
+        };
+        RunGitHubSettingsTestsRequest: {
+            memberId: string;
+            workspaceId: string;
         };
         ScheduleRequest: {
             enabled: boolean;
@@ -13074,6 +13204,122 @@ export interface operations {
             };
         };
     };
+    getGitHubAppManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The GitHub App manifest with the read-only permissions the GitHub tests need and no webhook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAppManifest"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    convertGitHubAppManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertGitHubAppManifestRequest"];
+            };
+        };
+        responses: {
+            /** @description The created App's ID and its private key, shown once and not stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedGitHubApp"];
+                };
+            };
+            /** @description Invalid request or code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     capture: {
         parameters: {
             query?: never;
@@ -13593,6 +13839,140 @@ export interface operations {
             };
             /** @description GitHub scope verification failed */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listGitHubSettingsTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest result of each settings test per selected repository and for the organization, and the permissions to accept in GitHub */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSettingsTests"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Results could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runGitHubSettingsTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunGitHubSettingsTestsRequest"];
+            };
+        };
+        responses: {
+            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSettingsTests"];
+                };
+            };
+            /** @description Invalid run request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GitHub connector is disconnected, or no repository is selected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The results could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

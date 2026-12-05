@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 6,
+  "version": 7,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -212,6 +212,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "github.required-approving-reviews@1",
+        "github.code-owner-review-required@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -530,7 +534,8 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "google-cloud.iam-sa-keys-rotated@1",
-        "slack.all-users-2fa-or-sso@1"
+        "slack.all-users-2fa-or-sso@1",
+        "github.org-2fa-required@1"
       ],
       "mappings": [
         {
@@ -582,6 +587,14 @@
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
       "automatedRule": "github.change-approval@1",
+      "connectorTests": [
+        "github.production-branch-protected@1",
+        "github.required-approving-reviews@1",
+        "github.stale-approvals-dismissed@1",
+        "github.force-push-and-deletion-blocked@1",
+        "github.required-status-checks@1",
+        "github.code-owner-review-required@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -839,7 +852,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
       "connectorTests": [
-        "azure-defender-plans-enabled@1"
+        "azure-defender-plans-enabled@1",
+        "github.dependabot-alerts-enabled@1"
       ],
       "mappings": [
         {
@@ -1053,7 +1067,8 @@
       "reviewInterval": "yearly",
       "connectorTests": [
         "google-cloud.bucket-not-public@1",
-        "azure-storage-no-public-blob-access@1"
+        "azure-storage-no-public-blob-access@1",
+        "github.secret-scanning-enabled@1"
       ],
       "mappings": [
         {

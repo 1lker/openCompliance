@@ -9,6 +9,7 @@ pub mod github_routes;
 pub mod github_schedule;
 pub mod github_schedule_store;
 pub mod github_store;
+pub mod github_tests;
 pub mod github_window_store;
 pub mod portable_bundle;
 

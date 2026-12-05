@@ -14,6 +14,7 @@ use crate::{
     connector_contract::{RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
+    github_tests,
     google_cloud::rules as gcp,
     slack_connector::rules as slack,
 };
@@ -228,6 +229,15 @@ pub const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[8],
     azure::CATALOG[9],
     azure::CATALOG[10],
+    github_tests::rules::CATALOG[0],
+    github_tests::rules::CATALOG[1],
+    github_tests::rules::CATALOG[2],
+    github_tests::rules::CATALOG[3],
+    github_tests::rules::CATALOG[4],
+    github_tests::rules::CATALOG[5],
+    github_tests::rules::CATALOG[6],
+    github_tests::rules::CATALOG[7],
+    github_tests::rules::CATALOG[8],
 ];
 
 /// Rules whose recorded checks can be replayed offline.

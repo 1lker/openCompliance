@@ -29,6 +29,7 @@ use crate::{
     github_schedule_store::{
         self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
     },
+    github_tests,
     github_transport::{
         RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
     },
@@ -392,6 +393,24 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
             finished.push((run.complete, run.reason));
         }
     }
+
+    // The settings tests run once per job for every selected repository; a source that
+    // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
+    // write holds the current policy lock and the job's claim, as every other write of the run.
+    let results = github_tests::run::collect(connection, &repositories).await;
+    let mut tx = state.pool.begin().await?;
+    if !oidc_store::require_current_policy(&mut tx, generation).await?
+        || !schedules::lock_claim(&mut tx, &job).await?
+    {
+        return Ok(false);
+    }
+    if github_tests::run::record(&mut tx, &job.workspace, &results)
+        .await
+        .is_err()
+    {
+        tracing::warn!("Could not record the GitHub settings tests");
+    }
+    tx.commit().await?;
 
     let mut tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut tx, generation).await?

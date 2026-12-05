@@ -46,7 +46,7 @@ The API is a Cargo workspace (`Cargo.toml` at the root lists `apps/api` and `app
 | `open-compliance-google-workspace` | `apps/api/crates/google-workspace` | `google_workspace`, named `open_compliance_google_workspace::…`. |
 | `open-compliance-migrations` | `apps/api/crates/migrations` | `MIGRATOR`, the one `sqlx::migrate!` of the migrations in `apps/api/migrations`, which stay there. |
 | `open-compliance-connectors` | `apps/api/crates/connectors` | `connector_contract`, `checks`, `collection_catch_up`, `connector_inventory`: the platform every connector uses. Uses `core` and the two client crates. |
-| `open-compliance-github` | `apps/api/crates/github` | `github_routes`, `github_repositories`, `github_schedule`, `github_schedule_store`, `github_store`, `github_window_store`, `github_inventory`, `github_remediation`, `github_remediation_store`, `portable_bundle`. |
+| `open-compliance-github` | `apps/api/crates/github` | `github_routes`, `github_repositories`, `github_schedule`, `github_schedule_store`, `github_store`, `github_window_store`, `github_inventory`, `github_remediation`, `github_remediation_store`, `github_tests`, `portable_bundle`. |
 | `open-compliance-google` | `apps/api/crates/google` | `google_routes`, `google_schedule`. |
 | `open-compliance-azure` | `apps/api/crates/azure` | `azure`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |
 | `open-compliance-google-cloud` | `apps/api/crates/google-cloud` | `google_cloud`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |

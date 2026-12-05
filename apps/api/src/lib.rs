@@ -74,6 +74,13 @@ mod github_schedule {
     #[cfg(test)]
     mod catch_up_tests;
 }
+/// `open_compliance_github::github_tests`, with the settings tests that hand the router a GitHub
+/// connection and read the test catalogue.
+mod github_tests {
+    pub(crate) use open_compliance_github::github_tests::*;
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
 
 /// `open_compliance_google::google_routes`, with the Google Workspace tests that drive the router
 /// with a connector configuration of their own or call handlers through the router's helper.
@@ -450,6 +457,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         github_repositories::routes::list,
         github_repositories::routes::verify,
         github_repositories::routes::decisions,
+        github_tests::routes::list,
+        github_tests::routes::run_now,
+        github_tests::manifest::read,
+        github_tests::manifest::convert,
         github_schedule::history,
         github_schedule::configure,
         github_remediation::history,
@@ -1318,6 +1329,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/connectors/github/repositories/decisions",
             route_guard::post(OPERATOR, github_repositories::routes::decisions)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/connectors/github/tests",
+            route_guard::get(OPERATOR, github_tests::routes::list),
+        )
+        .route(
+            "/connectors/github/tests/run",
+            route_guard::post(OPERATOR, github_tests::routes::run_now)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/app-manifest",
+            route_guard::get(OPERATOR, github_tests::manifest::read),
+        )
+        .route(
+            "/connectors/github/app-manifest/conversions",
+            route_guard::post(OPERATOR, github_tests::manifest::convert)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/github/capture",

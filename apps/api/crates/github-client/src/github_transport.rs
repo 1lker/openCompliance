@@ -13,7 +13,10 @@ use crate::{
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake_listing;
+mod settings;
 mod window;
+
+pub use settings::{Answer, Installation};
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
