@@ -3,7 +3,7 @@ import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { routeChecks } from "./support/checkRoutes";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { reportOf, routeRepositories } from "./support/githubRepositories";
-import { expectMarked, setAppearance, type Appearance } from "./support/marks";
+import { expectLevelWithFirstLine, expectMarked, setAppearance, type Appearance } from "./support/marks";
 import {
   approvalControl, custom, mockControlMappings, mockPacks, mockRequirements, mockSession, mockStarterLibrary, operator, soc2,
 } from "./support/marksViews";
@@ -27,6 +27,7 @@ for (const mode of modes) {
       await mockConnectorCoverage(page);
       await visit(page, mode, "/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32");
       await expectMarked(page.getByRole("heading", { level: 2, name: "ISO/IEC 27001" }), "monogram", "lg");
+      await expectLevelWithFirstLine(page.getByRole("heading", { level: 2, name: "ISO/IEC 27001" }));
 
       const tests = page.getByRole("region", { name: "Automated tests" });
       await expect(tests.getByText("Change approval", { exact: false })).toBeVisible();
@@ -38,6 +39,7 @@ for (const mode of modes) {
       await visit(page, mode, "/connector-coverage");
       const frameworks = page.getByRole("region", { name: "Frameworks" });
       await expectMarked(frameworks.getByRole("link", { name: "SOC 2 Security (Common Criteria)" }), "monogram");
+      await expectLevelWithFirstLine(frameworks.getByRole("link", { name: "SOC 2 Security (Common Criteria)" }));
       await expectMarked(frameworks.getByRole("link", { name: "ISO/IEC 27001" }), "monogram");
       await expectMarked(frameworks.getByRole("link", { name: "GDPR" }), "monogram");
       const connectors = page.getByRole("table", { name: "Connectors" });
@@ -46,6 +48,7 @@ for (const mode of modes) {
 
       await page.goto("/connector-coverage?connector=github");
       await expectMarked(page.getByRole("dialog", { name: "GitHub" }).getByRole("heading", { name: "GitHub" }).locator(".oc-mark-name"), "file", "lg");
+      await expectLevelWithFirstLine(page.getByRole("dialog", { name: "GitHub" }).getByRole("heading", { name: "GitHub" }).locator(".oc-mark-name"));
       await page.goto("/connector-coverage?connector=google_workspace");
       await expectMarked(page.getByRole("dialog", { name: "Google Workspace" }).getByRole("heading", { name: "Google Workspace" }).locator(".oc-mark-name"), "tile", "lg");
     });
@@ -71,6 +74,7 @@ for (const mode of modes) {
       }));
       await visit(page, mode, "/github");
       await expectMarked(page.getByRole("heading", { level: 1, name: "GitHub connection" }), "file", "lg");
+      await expectLevelWithFirstLine(page.getByRole("heading", { level: 1, name: "GitHub connection" }));
 
       const others = [
         ["/google-workspace", "Google Workspace"], ["/google-cloud", "Google Cloud"], ["/slack", "Slack"],
@@ -79,6 +83,7 @@ for (const mode of modes) {
       for (const [path, title] of others) {
         await page.goto(path);
         await expectMarked(page.getByRole("heading", { level: 1, name: title }), "tile", "lg");
+        await expectLevelWithFirstLine(page.getByRole("heading", { level: 1, name: title }));
       }
     });
 
