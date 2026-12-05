@@ -8,11 +8,13 @@ import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { RecentChecks } from "../WorkspaceOverview";
 import HomeCounts from "./HomeCounts";
+import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 
 /**
  * The operator's Home (DESIGN pattern 4): what needs them, most urgent first, then coverage as counts
- * with their totals, then the recent record.
+ * with their totals, then the recent record. The parts that read on their own share one banner under the
+ * page header, which names the ones that could not be read.
  */
 export default function OperatorHome({
   access,
@@ -30,7 +32,9 @@ export default function OperatorHome({
   const [submissions, setSubmissions] = useState(0);
   const submitted = useCallback(() => setSubmissions((count) => count + 1), []);
   return (
+    <HomeReads>
     <VStack gap={6} className="operator-overview-root">
+      <HomeReadsBanner />
       {!isDemoWorkspace && (
         <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
       )}
@@ -51,5 +55,6 @@ export default function OperatorHome({
       )}
       <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
     </VStack>
+    </HomeReads>
   );
 }

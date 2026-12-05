@@ -10,7 +10,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { DateText } from "../ui/DateText";
+import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { FORMER_OPERATOR_LABEL } from "../ui/Person";
@@ -135,12 +135,23 @@ export default function OverdueEvidenceRequests({
     (move.next ? requestLinks.current.get(move.next) ?? document.getElementById(HEADING_ID) : document.getElementById(HEADING_ID))?.focus();
   }, [scope, shown]);
 
+  // A failed read is the page's one banner; Retry reads again what failed: the next page, the first page behind the list on screen, or the list.
+  const failedRead = status === "error";
+  const retryRead = useCallback(
+    () => load(failed === "next page" ? shown : undefined, undefined, failed === "refresh" && Boolean(shown)),
+    [failed, load, shown],
+  );
+  useHomeRead("overdue", { failed: failedRead, hasResult: Boolean(shown), retry: retryRead });
+
   return (
     <Region
       title="Overdue evidence requests"
       headingId={HEADING_ID}
       isFocusTarget
-      meta={shown && <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>}
+      meta={shown && metaLine([
+        <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>,
+        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+      ])}
       actions={
         <>
           <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
@@ -165,26 +176,7 @@ export default function OverdueEvidenceRequests({
       {status === "unavailable" && (
         <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
       )}
-      {status === "error" && (failed === "refresh" && shown && loadedAt ? (
-        <Banner
-          role="status"
-          status="warning"
-          title="Overdue evidence requests could not be refreshed"
-          description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-          endContent={
-            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(undefined, undefined, true)} />
-          }
-        />
-      ) : (
-        <Banner
-          role="alert"
-          status="error"
-          title={failed === "next page" ? "Could not load more overdue requests." : "Could not load overdue evidence requests."}
-          endContent={
-            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(failed === "next page" ? shown : undefined)} />
-          }
-        />
-      ))}
+      {failedRead && !shown && <Text type="body" color="secondary">Not available</Text>}
       {shown &&
         (shown.requests.length ? (
           <Panel layout="flush" className="overview-panel-list">
