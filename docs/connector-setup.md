@@ -365,9 +365,10 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_OKTA_CLIENT_ID` | The service app's client ID. |
 | `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). |
 | `OPEN_COMPLIANCE_OKTA_KEY_ID` | Optional: the key's KID, which Okta needs when the app has more than one key. |
-| `OPEN_COMPLIANCE_OKTA_INTERVAL_HOURS` | Optional: hours between scheduled runs, 1 to 168. It defaults to 24: the check runs daily, and on demand with **Run now**. |
 
-The Connectors screen lists Okta with its org, connection health, last run, next run and the private key file as its secret reference.
+The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
+
+The Connectors screen lists Okta with its org, connection health, last run, next run (only while the schedule is on) and the private key file as its secret reference.
 
 ### Rotate the key
 
