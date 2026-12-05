@@ -96,6 +96,12 @@ pub async fn collect(
     Ok(result)
 }
 
+/// The check and evidence of an already read snapshot of the tenant.
+pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence) {
+    let now = Utc::now();
+    rules::result(snapshot, config, now, now)
+}
+
 /// The check of a run whose token could not be had: nothing was read, so it is insufficient
 /// evidence and names why.
 pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
@@ -171,7 +177,7 @@ pub async fn record_run(
         return Err(RunError::Closed);
     }
     let summary = if connected {
-        if let Err(error) = store::record(&mut *tx, &config.workspace, check).await {
+        if let Err(error) = store::record(&mut tx, &config.workspace, check).await {
             tracing::warn!(rule = check.collection().rule.id, %error, "Entra check was not stored");
         }
         Summary {
