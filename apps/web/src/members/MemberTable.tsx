@@ -42,6 +42,8 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
           <bdi>{name}</bdi>{isSelf && " · You"}
           {isNarrow && <Text weight="normal"> · {member.role ? memberRoles[member.role] : "No role"}</Text>}
         </Text>
+        {isNarrow && member.role === "operator" && member.presets?.length
+          ? <Text type="supporting">{presetLabels(member.presets)}</Text> : null}
         {member.contactEmail && <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{member.contactEmail}</Text>}
         {showId && <Text type="supporting" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Text>}
         {isNarrow && (

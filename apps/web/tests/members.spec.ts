@@ -158,9 +158,7 @@ test("operators add an operator with the presets they choose", async ({ page }) 
   const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
-  if (page.viewportSize()!.width >= 768) {
-    await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner")).toBeVisible();
-  }
+  await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByText("Control owner")).toBeVisible();
 });
 
 test("operators change an operator's presets from the row menu", async ({ page }) => {
