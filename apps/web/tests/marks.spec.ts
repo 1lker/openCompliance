@@ -255,6 +255,17 @@ for (const mode of ["light", "dark"] as const) {
     expect(colour).toBe(await tokenColor(page, "--color-text-primary"));
     expect(colour).not.toBe(await tokenColor(page, "--color-text-secondary"));
   });
+
+  test(`a text tile stays a tile on the muted fill a selected row takes (${mode})`, async ({ page }) => {
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+      json: { access: operator, packs: [soc2], nextBefore: null },
+    }));
+    await open(page, mode, "/?view=frameworks");
+    const tile = page.getByRole("row").filter({ hasText: soc2.name }).locator(".oc-mark-tile");
+    const fill = await tile.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(fill).not.toBe(await tokenColor(page, "--color-background-muted"));
+    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+  });
 }
 
 // A name beside a mark wraps at its words; one unbroken word wider than the room wraps inside the room it has,

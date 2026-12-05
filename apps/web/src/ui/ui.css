@@ -206,7 +206,7 @@
 }
 
 /*
- * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
+ * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a gray
  * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
  * black and white versions are both in the page and the appearance shows one.
  */
@@ -265,7 +265,7 @@
   justify-content: center;
   padding-inline: var(--spacing-1-5);
   border-radius: var(--radius-inner);
-  background-color: var(--color-background-muted);
+  background-color: var(--color-background-gray);
   white-space: nowrap;
 }
 
