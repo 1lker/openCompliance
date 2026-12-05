@@ -331,6 +331,84 @@ The verifier checks the exact exported bytes, validates the selected scope, then
 
 Any check recorded through the connector contract can be downloaded with a same-origin POST of `{"workspaceId": "<workspace>"}` to `/api/checks/{id}/connector-record`. Operators and reviewers with a grant for the check can download it. The JSON contains the rule identity and version, target, collection run, source coverage, outcome and observations, with an `X-Content-SHA256` integrity pin. Replay it offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`. The verifier confirms that the check ID addresses exactly this record, that the rule version is known, and that partial or unknown coverage does not report a passing outcome.
 
+## Okta setup
+
+The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor other than a password is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
+
+### Create the API service app
+
+A super administrator does these steps once. Okta allows only a super administrator to grant API scopes to an app and to change its keys.
+
+1. In the Okta Admin Console, go to **Applications** > **Create App Integration** and choose **API Services**. Name it, for example, `Open Compliance`.
+2. On the app's **General** tab, set **Client authentication** to **Public key / Private key** and add a key. Either let Okta generate the key pair and download the private key in PEM format, or create your own RSA or P-256 key pair and paste the public key. Note the key's **KID**. If **Require Demonstrating Proof of Possession (DPoP) header in token requests** is selected, clear it: the connector does not send DPoP proofs.
+3. On the **Okta API Scopes** tab, grant exactly these four read-only scopes and nothing broader:
+
+   | Scope | What it lets the check read |
+   | --- | --- |
+   | `okta.users.read` | Each administrator's status, enrolled factors, authenticator enrollments and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
+   | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
+   | `okta.groups.read` | Every group and its members, to find roles held through a group (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
+   | `okta.policies.read` | The Okta Admin Console authentication policy and its rules (`/api/v1/policies?type=ACCESS_POLICY`, `/api/v1/policies/{id}/app`, `/api/v1/policies/{id}/rules`). |
+
+4. On the **Admin roles** tab, assign the app the **Read-only Administrator** role. Okta's role comparison does not list viewing administrators for that role, so also assign a custom admin role with the permission **View roles, resources, and admin assignments** (`okta.iam.read`). A service app is limited to the admin roles assigned to it, whatever its scopes allow.
+
+A run asks Okta for a token with all four scopes. When the app lacks one, Okta refuses the whole request, so the connector asks for each scope on its own, reads every part the granted scopes allow, and names each missing scope on the Okta screen and in the run's receipt. A run that misses a scope never passes.
+
+### Connect the server
+
+Configure shared OIDC sign-in first; the connector refuses to start without it and in public demo mode. Put only the private key in a file readable by the app container's UID 10001 and mount it read-only. The key is read from the file when each run starts, so replacing the file needs no restart. The key, the signed client assertion and the access token stay in memory: they are never stored, returned, logged or written to a receipt.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_OKTA_WORKSPACE` | The workspace that owns the connector. |
+| `OPEN_COMPLIANCE_OKTA_ORG_URL` | The org's address, for example `https://northwind.okta.com`, with no path. |
+| `OPEN_COMPLIANCE_OKTA_CLIENT_ID` | The service app's client ID. |
+| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). |
+| `OPEN_COMPLIANCE_OKTA_KEY_ID` | Optional: the key's KID, which Okta needs when the app has more than one key. |
+| `OPEN_COMPLIANCE_OKTA_INTERVAL_HOURS` | Optional: hours between scheduled runs, 1 to 168. It defaults to 24: the check runs daily, and on demand with **Run now**. |
+
+The Connectors screen lists Okta with its org, connection health, last run, next run and the private key file as its secret reference.
+
+### Rotate the key
+
+1. On the app's **General** tab, add a second key and download its private key (or paste a new public key).
+2. Write the new private key to the server, either over the same file or to a new file named in `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE`, and set `OPEN_COMPLIANCE_OKTA_KEY_ID` to the new KID. A changed setting needs a restart; a replaced file does not.
+3. Choose **Run now** on the Okta screen and confirm the run signed in and connection health is healthy.
+4. Deactivate the old key in Okta, then delete it.
+
+An expired, deactivated or deleted key makes Okta refuse the token request: the run reads nothing, connection health turns failing and the result is insufficient evidence.
+
+### Administrator roster
+
+Each run reads who holds an admin role: users with a role assigned directly (`/api/v1/iam/assignees/users` and each user's roles) and every member of every group that holds a role. Every listing is read until Okta returns no `next` link; a later page that fails is a pagination gap, and the run is insufficient evidence, never a pass on the accounts already read. The administrators found are compared with the roster an operator confirmed on the Okta screen (`POST /api/connectors/okta/roster/{userId}`):
+
+- **Add to roster** puts an administrator in the roster; the check then evaluates the account.
+- **Exclude** accepts an administrator outside the roster, with a reason and an expiry date. The exclusion covers the account until the end of that day, UTC. An excluded account is listed in every receipt with its reason and expiry and is not evaluated; after the expiry it is a difference again.
+- **Remove from roster** takes an account out of the roster, or ends an exclusion.
+
+An administrator outside the roster with no exclusion in force, and a roster account that no longer holds a role, are differences: coverage stays incomplete and the run is insufficient evidence until an operator decides. Every decision is an Activity entry.
+
+### What a run decides
+
+For each active roster account:
+
+- **Enrollment** is met when the account has an active factor whose type is not a password. When the factor list is empty but the account has authenticator enrollments, enrollment is not decided (the factor list shows only factors the user's enrollment policy allows).
+- **Enforcement** is met when every active rule of the Okta Admin Console authentication policy that allows access and admits the account (its people condition names the account or one of its groups, or names nobody) requires two factors (`ASSURANCE` with `2FA`). A rule that admits the account with one factor means not enforced. A rule that uses another verification method, a policy that could not be read, or no rule that admits the account means enforcement is not decided. The receipt names the first rule by priority that admits the account.
+
+The run passes when every active roster account is enrolled and enforced, every listing was read in full, every scope was granted and the roster has no open difference. It fails when any active roster account is not enrolled or not enforced, even if another part was incomplete. Otherwise it is insufficient evidence; an empty roster is insufficient evidence too. Deactivated and suspended roster accounts are listed on their own and left out of the pass condition.
+
+Each run is recorded as an Evidence check through the shared connector contract (rule `okta.admin-mfa`), with health recorded on its own. The check is mapped to the starter controls **Administrator two-step verification** and **Privileged access restricted**.
+
+### Replay a run
+
+Each run keeps a receipt with everything the rule read: the roster and exclusions, the administrators and how each holds a role, each account's status, factors and groups, the Admin Console policy rules, the missing scopes and the errors that stopped a listing. The receipt names its rule version and replays offline to the same outcome. The check itself is exported and verified like any connector check (see [Replay a connector check](#replay-a-connector-check)).
+
+### Check it works
+
+1. With a consenting Okta test org, set up the app as above, start the server and open **Okta**. The screen lists the four scopes.
+2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
+3. Expect a pass only when every roster administrator has a factor other than a password and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+
 ## Google Cloud setup
 
 The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.

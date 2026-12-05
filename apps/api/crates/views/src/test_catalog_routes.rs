@@ -196,6 +196,35 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // Okta reads as configured once a run of this workspace recorded health.
+    let recorded = health::current(tx, workspace, Provider::Okta)
+        .await
+        .map_err(access::unavailable)?;
+    let okta = match connector_inventory::collection_state(
+        tx,
+        workspace,
+        Provider::Okta,
+        recorded != HealthState::NotConfigured,
+    )
+    .await
+    .map_err(access::unavailable)?
+    {
+        CollectionState::Connected => recorded,
+        CollectionState::NotConfigured | CollectionState::Disconnected => {
+            HealthState::NotConfigured
+        }
+    };
+    let okta_interval_hours = if okta != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM okta_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -205,12 +234,14 @@ pub(crate) async fn sources(
             (Provider::EmailDomain, email_domain),
             (Provider::Azure, azure_health),
             (Provider::Aws, aws),
+            (Provider::Okta, okta),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
         azure_interval_hours,
         aws_interval_hours,
+        okta_interval_hours,
     })
 }
 

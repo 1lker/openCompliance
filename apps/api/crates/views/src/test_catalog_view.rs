@@ -41,6 +41,8 @@ pub struct Sources {
     /// The interval of the AWS schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub aws_interval_hours: Option<i32>,
+    /// The interval of the Okta schedule, when the connector is connected and has run.
+    pub okta_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -471,6 +473,7 @@ fn entry(
         Provider::GoogleCloud => sources.google_cloud_interval_hours,
         Provider::Azure => sources.azure_interval_hours,
         Provider::Aws => sources.aws_interval_hours,
+        Provider::Okta => sources.okta_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

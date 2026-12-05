@@ -258,6 +258,16 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM aws_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }
+        Provider::Okta => {
+            "SELECT
+                (SELECT max(finished_at) FROM okta_runs WHERE workspace_id = $1) AS last_attempt_at,
+                (SELECT max(finished_at) FROM okta_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM okta_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM okta_check_schedules WHERE workspace_id = $1)
+                    AS next_run_at"
+        }
     };
     sqlx::query_as::<_, RunTimes>(query)
         .bind(workspace)

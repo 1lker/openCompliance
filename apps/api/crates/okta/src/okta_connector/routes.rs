@@ -1,0 +1,454 @@
+//! Operator routes of the Okta connection: read its state and latest run, run the check now,
+//! and decide who belongs in the administrator roster.
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction, types::Json as Stored};
+use utoipa::ToSchema;
+
+use super::{
+    Config, Failure, Trigger,
+    collect::valid_okta_id,
+    roster::{self, Decision, Entry},
+    rules::{self, Outcome, Receipt},
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    connector_contract::{
+        Provider,
+        health::{self, HealthState},
+    },
+    connector_inventory::{self, CollectionState},
+    limits::FOLLOW_UP_TEXT_LIMIT,
+};
+
+/// What each scope lets the check read, as the connection screen and the setup document list it.
+pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
+    (
+        rules::USERS_SCOPE,
+        "Each administrator's status, enrolled factors, authenticator enrollments and groups.",
+    ),
+    (
+        rules::ROLES_SCOPE,
+        "Who holds an admin role, and the roles each user and group holds.",
+    ),
+    (
+        rules::GROUPS_SCOPE,
+        "Every group and its members, to find roles held through a group.",
+    ),
+    (
+        rules::POLICIES_SCOPE,
+        "The Okta Admin Console authentication policy and its rules.",
+    ),
+];
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = OktaOperatorRequest)]
+pub struct OperatorRequest {
+    workspace_id: String,
+    member_id: String,
+}
+
+/// A roster decision for one account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = OktaRosterChange)]
+pub enum Change {
+    /// Put the account in the roster.
+    Expected,
+    /// Accept the account outside the roster until the expiry, with a reason.
+    Excluded,
+    /// Take the account out of the roster or end its exclusion.
+    Removed,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = OktaRosterRequest)]
+pub struct RosterRequest {
+    workspace_id: String,
+    member_id: String,
+    change: Change,
+    /// Required for an exclusion.
+    #[serde(default)]
+    reason: Option<String>,
+    /// The last day an exclusion covers, today or later. Required for an exclusion.
+    #[serde(default)]
+    expires_on: Option<NaiveDate>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaScope)]
+pub struct Scope {
+    scope: &'static str,
+    purpose: &'static str,
+    /// Whether the latest run's token held the scope; null before the first run.
+    #[schema(required = true)]
+    granted: Option<bool>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaRun)]
+pub struct Run {
+    trigger: Trigger,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    outcome: Outcome,
+    /// Why no token was issued; null when the run signed in.
+    #[schema(required = true)]
+    failure: Option<Failure>,
+    check_id: String,
+    receipt: Receipt,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaConnection)]
+pub struct Connection {
+    access: Member,
+    /// Whether this workspace has an Okta org connected in the deployment settings.
+    configured: bool,
+    /// The org's host, such as `northwind.okta.com`.
+    #[schema(required = true)]
+    org: Option<String>,
+    health: HealthState,
+    /// Hours between scheduled runs.
+    #[schema(required = true)]
+    interval_hours: Option<i32>,
+    #[schema(required = true)]
+    next_run_at: Option<DateTime<Utc>>,
+    /// Whether a run is in progress; its result replaces the latest run when it ends.
+    running: bool,
+    scopes: Vec<Scope>,
+    #[schema(required = true)]
+    latest_run: Option<Run>,
+    roster: Vec<Entry>,
+}
+
+type Okta = Option<Extension<Arc<Config>>>;
+
+/// The configuration of the member's own workspace; any other workspace sees none.
+pub fn configured_for(okta: &Okta, workspace: &str) -> Option<Arc<Config>> {
+    okta.as_ref()
+        .map(|Extension(config)| config.clone())
+        .filter(|config| config.workspace() == workspace)
+}
+
+/// The request names the signed-in member; one naming anyone else is refused.
+fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), ApiFailure> {
+    if member.workspace_id != workspace || member.member_id != member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "permission_denied"));
+    }
+    Ok(())
+}
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
+async fn read_connection(
+    tx: &mut Transaction<'_, Postgres>,
+    config: Option<&Config>,
+    member: Member,
+) -> Result<Connection, sqlx::Error> {
+    let Some(config) = config else {
+        return Ok(Connection {
+            access: member,
+            configured: false,
+            org: None,
+            health: HealthState::NotConfigured,
+            interval_hours: None,
+            next_run_at: None,
+            running: false,
+            scopes: SCOPE_PURPOSES
+                .iter()
+                .map(|(scope, purpose)| Scope {
+                    scope,
+                    purpose,
+                    granted: None,
+                })
+                .collect(),
+            latest_run: None,
+            roster: Vec::new(),
+        });
+    };
+    let workspace = member.workspace_id.clone();
+    let health = match health::current(tx, &workspace, Provider::Okta).await? {
+        HealthState::NotConfigured => HealthState::Configured,
+        recorded => recorded,
+    };
+    let schedule = sqlx::query_as::<_, (DateTime<Utc>, bool)>(
+        "SELECT next_due_at, COALESCE(lease_until > statement_timestamp(), false)
+         FROM okta_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let disconnected = connector_inventory::collection_state(tx, &workspace, Provider::Okta, true)
+        .await?
+        == CollectionState::Disconnected;
+    #[allow(clippy::type_complexity)]
+    let latest = sqlx::query_as::<
+        _,
+        (
+            String,
+            DateTime<Utc>,
+            DateTime<Utc>,
+            Option<String>,
+            String,
+            Stored<Receipt>,
+        ),
+    >(
+        "SELECT trigger, started_at, finished_at, failure, check_id, receipt
+         FROM okta_runs WHERE workspace_id = $1 AND org = $2 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .bind(config.org())
+    .fetch_optional(&mut **tx)
+    .await?;
+    let latest_run = latest.map(
+        |(trigger, started_at, finished_at, failure, check_id, Stored(receipt))| Run {
+            trigger: if trigger == "manual" {
+                Trigger::Manual
+            } else {
+                Trigger::Scheduled
+            },
+            started_at,
+            finished_at,
+            outcome: receipt.assessment.outcome,
+            failure: failure.and_then(|failure| {
+                serde_json::from_value(serde_json::Value::String(failure)).ok()
+            }),
+            check_id,
+            receipt,
+        },
+    );
+    let scopes = SCOPE_PURPOSES
+        .iter()
+        .map(|(scope, purpose)| Scope {
+            scope,
+            purpose,
+            granted: latest_run.as_ref().map(|run| {
+                !run.receipt
+                    .inputs
+                    .missing_scopes
+                    .iter()
+                    .any(|missing| missing == scope)
+            }),
+        })
+        .collect();
+    Ok(Connection {
+        access: member,
+        configured: true,
+        org: Some(config.org().to_owned()),
+        health,
+        interval_hours: Some(config.interval_hours()),
+        next_run_at: schedule.map(|(next, _)| next).filter(|_| !disconnected),
+        running: schedule.is_some_and(|(_, running)| running),
+        scopes,
+        latest_run,
+        roster: roster::entries(tx, &workspace).await?,
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/okta",
+    operation_id = "readOktaConnection",
+    responses(
+        (status = 200, description = "The workspace's Okta connection, the scopes the check uses, the latest run with its receipt, and the administrator roster", body = Connection),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Operator access is required", body = ApiError),
+        (status = 500, description = "The connection could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    okta: Okta,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(&okta, &member.workspace_id);
+    let connection = read_connection(&mut tx, config.as_deref(), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/okta/runs",
+    operation_id = "runOktaCheck",
+    request_body = OperatorRequest,
+    responses(
+        (status = 202, description = "The run started; the connection shows it in progress, and its result replaces the latest run when it ends", body = Connection),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Role, member or request origin was refused", body = ApiError),
+        (status = 404, description = "No Okta org is connected to this workspace", body = ApiError),
+        (status = 409, description = "A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError),
+        (status = 500, description = "The run could not be started", body = ApiError)
+    )
+)]
+pub async fn run_now(
+    State(state): State<AppState>,
+    okta: Okta,
+    headers: HeaderMap,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<Connection>), ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    let deadline = super::deadline();
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta).await?;
+    let claim = super::claim_now(&mut tx, &member.workspace_id, config.interval_hours())
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "okta_run_in_progress"))?;
+    let requested_by = member.member_id.clone();
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        super::run_logged(
+            &pool,
+            &config,
+            &claim,
+            deadline,
+            Trigger::Manual,
+            Some(requested_by.as_str()),
+        )
+        .await;
+    });
+    Ok((StatusCode::ACCEPTED, Json(connection)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/okta/roster/{userId}",
+    operation_id = "decideOktaRoster",
+    params(("userId" = String, Path, description = "The Okta user ID of the account")),
+    request_body = RosterRequest,
+    responses(
+        (status = 200, description = "The decision is recorded; the next run evaluates the roster as it now stands", body = Connection),
+        (status = 400, description = "Invalid user ID, reason or expiry", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Role, member or request origin was refused", body = ApiError),
+        (status = 404, description = "No Okta org is connected to this workspace", body = ApiError),
+        (status = 409, description = "The account has no roster entry to remove", body = ApiError),
+        (status = 500, description = "The decision could not be recorded", body = ApiError)
+    )
+)]
+pub async fn decide(
+    State(state): State<AppState>,
+    okta: Okta,
+    Path(user_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RosterRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    if !valid_okta_id(&user_id) {
+        return Err(invalid());
+    }
+    let reason = payload
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|reason| !reason.is_empty());
+    if reason.is_some_and(|reason| reason.chars().count() > FOLLOW_UP_TEXT_LIMIT) {
+        return Err(invalid());
+    }
+    let workspace = member.workspace_id.clone();
+    match payload.change {
+        Change::Expected => {
+            if payload.expires_on.is_some() {
+                return Err(invalid());
+            }
+            roster::decide(
+                &mut tx,
+                &workspace,
+                &member.member_id,
+                &user_id,
+                Decision::Expected,
+                reason,
+                None,
+            )
+            .await
+            .map_err(access::unavailable)?;
+        }
+        Change::Excluded => {
+            let (Some(reason), Some(expires_on)) = (reason, payload.expires_on) else {
+                return Err(invalid());
+            };
+            let today: NaiveDate =
+                sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(access::unavailable)?;
+            if expires_on < today {
+                return Err(invalid());
+            }
+            roster::decide(
+                &mut tx,
+                &workspace,
+                &member.member_id,
+                &user_id,
+                Decision::Excluded,
+                Some(reason),
+                Some(expires_on),
+            )
+            .await
+            .map_err(access::unavailable)?;
+        }
+        Change::Removed => {
+            if payload.expires_on.is_some() {
+                return Err(invalid());
+            }
+            if !roster::remove(&mut tx, &workspace, &user_id)
+                .await
+                .map_err(access::unavailable)?
+            {
+                return Err(api_error(StatusCode::CONFLICT, "roster_entry_not_found"));
+            }
+        }
+    }
+    access::event(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        roster::CHANGED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}

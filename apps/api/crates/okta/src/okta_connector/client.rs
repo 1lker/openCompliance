@@ -1,0 +1,416 @@
+//! Read-only calls to one Okta org: the token request with a private key JWT client assertion,
+//! and GET listings that follow every `next` link. The private key, the assertion and the access
+//! token stay in memory: they are never stored, returned or logged.
+
+use std::{collections::BTreeSet, fmt};
+
+use chrono::Utc;
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use reqwest::{Client, StatusCode, header, redirect::Policy};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tokio::time::Instant;
+use url::Url;
+
+use super::rules::{SCOPES, SourceError};
+
+const TOKEN_PATH: &str = "/oauth2/v1/token";
+const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+/// Lifetime of a signed client assertion: the one hour Okta's own SDKs give the assertions they
+/// sign. The connector signs a fresh one for each token request.
+const ASSERTION_LIFETIME_SECONDS: i64 = 3600;
+/// The response header that tells when Okta's rate limit window resets, in Unix seconds.
+const RATE_LIMIT_RESET: &str = "x-rate-limit-reset";
+
+/// The service app's private key. Its value never prints.
+pub struct PrivateKey(String);
+
+impl fmt::Debug for PrivateKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("PrivateKey(..)")
+    }
+}
+
+impl PrivateKey {
+    pub fn new(pem: String) -> Self {
+        Self(pem)
+    }
+
+    /// The signing key and its algorithm: RS256 for an RSA key, ES256 for a P-256 key.
+    fn signer(&self) -> Option<(EncodingKey, Algorithm)> {
+        let pem = self.0.trim().as_bytes();
+        EncodingKey::from_rsa_pem(pem)
+            .map(|key| (key, Algorithm::RS256))
+            .or_else(|_| EncodingKey::from_ec_pem(pem).map(|key| (key, Algorithm::ES256)))
+            .ok()
+    }
+}
+
+/// An access token for the granted scopes. Its value never prints.
+pub struct AccessToken {
+    value: header::HeaderValue,
+    pub granted: Vec<String>,
+}
+
+impl fmt::Debug for AccessToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AccessToken")
+            .field("granted", &self.granted)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Serialize)]
+struct AssertionClaims<'a> {
+    aud: &'a str,
+    iss: &'a str,
+    sub: &'a str,
+    jti: String,
+    iat: i64,
+    exp: i64,
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TokenError {
+    error: String,
+}
+
+/// The `next` link of a body that pages through `_links`.
+#[derive(Deserialize)]
+struct BodyLinks {
+    #[serde(rename = "_links", default)]
+    links: Option<Links>,
+}
+
+#[derive(Deserialize)]
+struct Links {
+    next: Option<Href>,
+}
+
+#[derive(Deserialize)]
+struct Href {
+    href: String,
+}
+
+/// A listing whose items sit under `value`, as the `iam` operations return them.
+#[derive(Deserialize)]
+pub(crate) struct ValuePage<T> {
+    #[serde(default = "Vec::new")]
+    pub(crate) value: Vec<T>,
+}
+
+/// One Okta org's Management API.
+pub struct Okta {
+    client: Client,
+    origin: Url,
+}
+
+impl fmt::Debug for Okta {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Okta")
+            .field("origin", &self.origin.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a token request failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenFailure {
+    /// The key could not be read or does not sign.
+    Key,
+    /// Okta refused the client or its assertion, such as an expired or removed key.
+    Refused,
+    /// The app is not granted every requested scope.
+    Scope,
+    Unavailable,
+}
+
+impl Okta {
+    /// The org at `origin`, which must be the org's base URL with no path.
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = Client::builder()
+            .https_only(origin.scheme() == "https")
+            .redirect(Policy::none())
+            .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+            .user_agent("Open Compliance")
+            .build()
+            .map_err(|_| SourceError::Unavailable)?;
+        Ok(Self { client, origin })
+    }
+
+    pub fn origin(&self) -> &Url {
+        &self.origin
+    }
+
+    fn token_url(&self) -> Url {
+        let mut url = self.origin.clone();
+        url.set_path(TOKEN_PATH);
+        url
+    }
+
+    fn assertion(&self, key: &PrivateKey, client_id: &str, key_id: Option<&str>) -> Option<String> {
+        let (encoding, algorithm) = key.signer()?;
+        let mut header = Header::new(algorithm);
+        header.kid = key_id.map(str::to_owned);
+        let now = Utc::now().timestamp();
+        let audience = self.token_url();
+        let claims = AssertionClaims {
+            aud: audience.as_str(),
+            iss: client_id,
+            sub: client_id,
+            jti: crate::access::random_token().ok()?,
+            iat: now,
+            exp: now + ASSERTION_LIFETIME_SECONDS,
+        };
+        jsonwebtoken::encode(&header, &claims, &encoding).ok()
+    }
+
+    async fn request_token(
+        &self,
+        key: &PrivateKey,
+        client_id: &str,
+        key_id: Option<&str>,
+        scopes: &[&str],
+    ) -> Result<AccessToken, TokenFailure> {
+        let assertion = self
+            .assertion(key, client_id, key_id)
+            .ok_or(TokenFailure::Key)?;
+        let scope = scopes.join(" ");
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs([
+                ("grant_type", "client_credentials"),
+                ("scope", scope.as_str()),
+                ("client_assertion_type", ASSERTION_TYPE),
+                ("client_assertion", assertion.as_str()),
+            ])
+            .finish();
+        let response = self
+            .client
+            .post(self.token_url())
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::ACCEPT, "application/json")
+            .body(body)
+            .send()
+            .await
+            .map_err(|_| TokenFailure::Unavailable)?;
+        let status = response.status();
+        if status == StatusCode::BAD_REQUEST {
+            let error = response.json::<TokenError>().await.ok();
+            return Err(match error.as_ref().map(|error| error.error.as_str()) {
+                Some("invalid_scope") => TokenFailure::Scope,
+                _ => TokenFailure::Refused,
+            });
+        }
+        if status.is_client_error() {
+            return Err(TokenFailure::Refused);
+        }
+        if !status.is_success() {
+            return Err(TokenFailure::Unavailable);
+        }
+        let token = response
+            .json::<TokenResponse>()
+            .await
+            .map_err(|_| TokenFailure::Unavailable)?;
+        let mut value = header::HeaderValue::from_str(&format!("Bearer {}", token.access_token))
+            .map_err(|_| TokenFailure::Unavailable)?;
+        value.set_sensitive(true);
+        let granted = match token.scope {
+            Some(scope) => scope.split_whitespace().map(str::to_owned).collect(),
+            None => scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        };
+        Ok(AccessToken { value, granted })
+    }
+
+    /// A token for every scope the app is granted. Okta refuses a request that names a scope
+    /// the app lacks, so on that refusal each scope is asked for alone and the token covers the
+    /// ones granted; the rest are missing.
+    pub async fn token(
+        &self,
+        key: &PrivateKey,
+        client_id: &str,
+        key_id: Option<&str>,
+    ) -> Result<AccessToken, TokenFailure> {
+        match self.request_token(key, client_id, key_id, &SCOPES).await {
+            Err(TokenFailure::Scope) => {}
+            other => return other,
+        }
+        let mut granted = Vec::new();
+        for scope in SCOPES {
+            match self.request_token(key, client_id, key_id, &[scope]).await {
+                Ok(_) => granted.push(scope),
+                Err(TokenFailure::Scope) => {}
+                Err(failure) => return Err(failure),
+            }
+        }
+        if granted.is_empty() {
+            return Err(TokenFailure::Scope);
+        }
+        self.request_token(key, client_id, key_id, &granted).await
+    }
+
+    fn url(&self, path: &str, query: &[(&str, &str)]) -> Url {
+        let mut url = self.origin.clone();
+        url.set_path(path);
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        url
+    }
+
+    /// One GET. A rate limit is waited out until the reset Okta names, while the wait ends before
+    /// `deadline`. `None` when the resource does not exist.
+    async fn get(
+        &self,
+        url: Url,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<Option<(Vec<u8>, Option<Url>)>, SourceError> {
+        loop {
+            let response = tokio::time::timeout_at(
+                deadline,
+                self.client
+                    .get(url.clone())
+                    .header(header::AUTHORIZATION, token.value.clone())
+                    .header(header::ACCEPT, "application/json")
+                    .send(),
+            )
+            .await
+            .map_err(|_| SourceError::Unavailable)?
+            .map_err(|_| SourceError::Unavailable)?;
+            let status = response.status();
+            let next = next_link(response.headers());
+            let reset = response
+                .headers()
+                .get(RATE_LIMIT_RESET)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<i64>().ok());
+            match status {
+                StatusCode::OK => {
+                    let bytes = response
+                        .bytes()
+                        .await
+                        .map_err(|_| SourceError::Unavailable)?;
+                    return Ok(Some((bytes.to_vec(), next)));
+                }
+                StatusCode::NOT_FOUND => return Ok(None),
+                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
+                StatusCode::TOO_MANY_REQUESTS => {
+                    let Some(reset) = reset else {
+                        return Err(SourceError::RateLimited);
+                    };
+                    let wait = std::time::Duration::from_secs(
+                        u64::try_from(reset - Utc::now().timestamp()).unwrap_or_default(),
+                    );
+                    if Instant::now() + wait >= deadline {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                }
+                _ => return Err(SourceError::Unavailable),
+            }
+        }
+    }
+
+    /// One object. `None` when it does not exist.
+    pub(crate) async fn object<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<Option<T>, SourceError> {
+        let Some((bytes, _)) = self.get(self.url(path, &[]), token, deadline).await? else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| SourceError::InvalidResponse)
+    }
+
+    /// Every item of a listing, following each `next` link, from the Link header or the body's
+    /// `_links`, until none is returned. A link to another origin or one already followed is
+    /// refused. A later page that fails is a pagination gap: the items already read are not a
+    /// complete listing.
+    pub(crate) async fn list<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        items: impl Fn(&[u8]) -> Option<Vec<T>>,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> Result<Vec<T>, SourceError> {
+        let mut url = self.url(path, query);
+        let mut seen = BTreeSet::new();
+        let mut all = Vec::new();
+        let mut first = true;
+        loop {
+            let page = self.get(url.clone(), token, deadline).await;
+            let (bytes, header_next) = match page {
+                Ok(Some(page)) => page,
+                Ok(None) if first => return Err(SourceError::Unavailable),
+                Ok(None) => return Err(SourceError::PaginationGap),
+                Err(error) if first => return Err(error),
+                Err(SourceError::Authentication | SourceError::ScopeDenied) => {
+                    return Err(SourceError::PaginationGap);
+                }
+                Err(SourceError::RateLimited) => return Err(SourceError::RateLimited),
+                Err(_) => return Err(SourceError::PaginationGap),
+            };
+            first = false;
+            all.extend(items(&bytes).ok_or(SourceError::InvalidResponse)?);
+            let body_next = serde_json::from_slice::<BodyLinks>(&bytes)
+                .ok()
+                .and_then(|body| body.links)
+                .and_then(|links| links.next)
+                .and_then(|next| Url::parse(&next.href).ok());
+            let Some(next) = header_next.or(body_next) else {
+                return Ok(all);
+            };
+            if next.origin() != self.origin.origin() || !seen.insert(next.to_string()) {
+                return Err(SourceError::InvalidResponse);
+            }
+            url = next;
+        }
+    }
+}
+
+/// Items of a body that is a JSON array.
+pub(crate) fn array<T: DeserializeOwned>(bytes: &[u8]) -> Option<Vec<T>> {
+    serde_json::from_slice(bytes).ok()
+}
+
+/// Items of a body whose list sits under `value`.
+pub(crate) fn value<T: DeserializeOwned>(bytes: &[u8]) -> Option<Vec<T>> {
+    serde_json::from_slice::<ValuePage<T>>(bytes)
+        .ok()
+        .map(|page| page.value)
+}
+
+/// The `rel="next"` target of a Link header.
+fn next_link(headers: &header::HeaderMap) -> Option<Url> {
+    headers
+        .get_all(header::LINK)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .find_map(|link| {
+            let mut parts = link.split(';');
+            let target = parts.next()?.trim();
+            parts
+                .any(|part| {
+                    let part = part.trim();
+                    part == "rel=\"next\"" || part == "rel=next"
+                })
+                .then(|| target.strip_prefix('<')?.strip_suffix('>'))
+                .flatten()
+                .and_then(|target| Url::parse(target).ok())
+        })
+}
