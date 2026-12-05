@@ -23,6 +23,7 @@ use crate::{
     connector_contract::Provider,
     connector_inventory::{self, Bootstrap, SecretReference},
     route_guard_app::serving,
+    test_catalog::tests::{app, get, sign_in},
     test_catalog_routes,
 };
 
@@ -724,4 +725,85 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
         .await,
         2
     );
+}
+
+/// A run of the Okta check against `org` that finished at `finished`, as a run records it.
+async fn okta_run(pool: &PgPool, workspace: &str, org: &str, finished: &str, complete: bool) {
+    sqlx::query(
+        "INSERT INTO okta_runs
+             (workspace_id, org, trigger, started_at, finished_at, outcome, complete, check_id, receipt)
+         VALUES ($1, $2, 'scheduled', $3::text::timestamptz - interval '1 minute',
+                 $3::text::timestamptz, CASE WHEN $4 THEN 'passed' ELSE 'insufficient_evidence' END,
+                 $4, 'okta-check', '{}'::jsonb)",
+    )
+    .bind(workspace)
+    .bind(org)
+    .bind(finished)
+    .bind(complete)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The Okta row the Connectors screen shows an operator of `workspace` when the deployment reads
+/// `org`.
+async fn inventory_okta(pool: &PgPool, workspace: &str, operator: &str, org: &str) -> Value {
+    let config = Config::fixture(
+        workspace,
+        url::Url::parse(&format!("https://{org}")).unwrap(),
+        std::path::PathBuf::from("/run/secrets/okta_service_app_key"),
+    );
+    let deployment = app(pool, None).layer(Extension(config));
+    let (status, inventory) = get(&deployment, "/api/connectors/inventory", operator).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "okta")
+        .cloned()
+        .unwrap()
+}
+
+/// The Connectors screen shows the run times of the org the deployment reads now. When the
+/// deployment moves to another org, a run against the earlier org is not the new org's run, and
+/// the new org's runs are not the earlier org's.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_connectors_screen_shows_only_the_runs_of_the_org_the_deployment_reads() {
+    const OLD_ORG: &str = "northwind-old.okta.example";
+    const NEW_ORG: &str = "northwind.okta.example";
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "priya",
+        Role::Operator,
+    )
+    .await;
+    okta_run(&pool, &workspace, OLD_ORG, "2026-12-01T09:00:00Z", true).await;
+
+    let old = inventory_okta(&pool, &workspace, &operator, OLD_ORG).await;
+    assert_eq!(old["lastAttemptAt"], "2026-12-01T09:00:00Z");
+    assert_eq!(old["lastCompleteRunAt"], "2026-12-01T09:00:00Z");
+    assert_eq!(old["lastRunCoverage"], "complete");
+
+    // The deployment now reads another org that has not run.
+    let new = inventory_okta(&pool, &workspace, &operator, NEW_ORG).await;
+    assert_eq!(new["lastAttemptAt"], Value::Null);
+    assert_eq!(new["lastCompleteRunAt"], Value::Null);
+    assert_eq!(new["lastRunCoverage"], Value::Null);
+
+    // Its first run read only part of the scope: the earlier org's complete run does not stand
+    // in as its last complete run.
+    okta_run(&pool, &workspace, NEW_ORG, "2026-12-02T09:00:00Z", false).await;
+    let new = inventory_okta(&pool, &workspace, &operator, NEW_ORG).await;
+    assert_eq!(new["lastAttemptAt"], "2026-12-02T09:00:00Z");
+    assert_eq!(new["lastCompleteRunAt"], Value::Null);
+    assert_eq!(new["lastRunCoverage"], "incomplete");
+    let old = inventory_okta(&pool, &workspace, &operator, OLD_ORG).await;
+    assert_eq!(old["lastAttemptAt"], "2026-12-01T09:00:00Z");
+    assert_eq!(old["lastRunCoverage"], "complete");
 }
