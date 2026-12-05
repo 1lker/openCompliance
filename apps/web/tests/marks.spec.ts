@@ -7,6 +7,9 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
+import { expectContained, expectMarked, setAppearance, tokenColor, type Appearance } from "./support/marks";
+import { mockPacks, mockRequirements, mockSession as mockViewSession } from "./support/marksViews";
+import { mockTestCatalog } from "./support/testCatalog";
 
 type Pack = components["schemas"]["PackSummary"];
 type Connector = components["schemas"]["ConnectorInventoryItem"];
@@ -17,7 +20,6 @@ const shippedPacksDir = join(webRoot, "../api/framework-packs");
 const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 };
-const appearanceKey = "open-compliance.appearance";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -67,9 +69,8 @@ function wordsSplitAcrossLines(name: Locator) {
   });
 }
 
-async function open(page: Page, mode: "light" | "dark", path: string) {
-  await page.addInitScript(({ key, appearance }) => window.localStorage.setItem(key, JSON.stringify(appearance)),
-    { key: appearanceKey, appearance: { mode, accent: "monochrome" } });
+async function open(page: Page, mode: Appearance, path: string, os: "light" | "dark" = "light") {
+  await setAppearance(page, mode, os);
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.goto(path);
@@ -176,20 +177,32 @@ const githubFiles = {
 } as const;
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-for (const mode of ["light", "dark"] as const) {
-  test(`GitHub's row shows GitHub's own ${mode === "light" ? "black" : "white"} file, drawn as it was made, beside its name (${mode})`, async ({ page }) => {
+/** Every appearance mode against the operating system's scheme, and the file each one draws. */
+const appearances: { mode: Appearance; os: "light" | "dark"; shows: "light" | "dark" }[] = [
+  { mode: "light", os: "light", shows: "light" },
+  { mode: "light", os: "dark", shows: "light" },
+  { mode: "dark", os: "light", shows: "dark" },
+  { mode: "dark", os: "dark", shows: "dark" },
+  { mode: "system", os: "light", shows: "light" },
+  { mode: "system", os: "dark", shows: "dark" },
+];
+
+for (const { mode, os, shows } of appearances) {
+  test(`GitHub's row draws GitHub's own ${shows === "light" ? "black" : "white"} file, as it was made, before its name (${mode} mode, ${os} system)`, async ({ page }) => {
     await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
-    await open(page, mode, "/?view=connectors");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+    await open(page, mode, "/?view=connectors", os);
+    if (mode === "system") await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
+    else await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
 
     const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
-    await expect(mark).toHaveAttribute("data-mark", "file");
-    await expect(mark.getByText("GitHub", { exact: true })).toBeVisible();
+    await expectMarked(mark.getByText("GitHub", { exact: true }), "file");
 
-    // One of the two files is drawn, the one for this appearance, and it decoded as an image.
+    // Both files are in the page; the one for this appearance is drawn and it decoded as an image, the other is hidden.
+    const images = mark.locator("img");
+    await expect(images).toHaveCount(2);
     const image = mark.locator("img:visible");
-    await expect(image).toHaveCount(1);
-    await expect(image).toHaveAttribute("data-appearance", mode);
+    await expect(image).toHaveAttribute("data-appearance", shows);
+    await expect(mark.locator("img:not(:visible)")).toHaveAttribute("data-appearance", shows === "light" ? "dark" : "light");
     const shown = await image.evaluate((element: HTMLImageElement) => ({
       src: element.currentSrc, decoded: element.complete && element.naturalWidth > 0,
       box: element.getBoundingClientRect().toJSON(), filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
@@ -197,7 +210,7 @@ for (const mode of ["light", "dark"] as const) {
     expect(shown.decoded).toBe(true);
 
     // The file in the asset set, and the file the build serves, are the bytes GitHub published.
-    const published = githubFiles[mode];
+    const published = githubFiles[shows];
     const file = readFileSync(join(assetsDir, published.name));
     expect(sha256(file)).toBe(published.sha256);
     const served = await page.request.get(shown.src);
@@ -212,3 +225,74 @@ for (const mode of ["light", "dark"] as const) {
     expect(shown.opacity).toBe("1");
   });
 }
+
+test("at 768 px in dark mode the framework tile and GitHub's white file draw before their names", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [soc2, custom], nextBefore: null },
+  }));
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  await open(page, "dark", "/?view=frameworks");
+  const frameworks = page.getByRole("table");
+  await expectMarked(frameworks.getByText(soc2.name, { exact: true }), "monogram");
+  await expectMarked(frameworks.getByRole("link", { name: custom.name }), "fallback");
+
+  await page.goto("/?view=connectors");
+  const connectors = page.getByRole("table", { name: "Connectors" });
+  await expectMarked(connectors.getByText("GitHub", { exact: true }), "file");
+  await expect(connectors.locator("img:visible")).toHaveAttribute("data-appearance", "dark");
+});
+
+for (const mode of ["light", "dark"] as const) {
+  test(`a text tile reads in the primary text colour, never the secondary one (${mode})`, async ({ page }) => {
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+      json: { access: operator, packs: [soc2], nextBefore: null },
+    }));
+    await open(page, mode, "/?view=frameworks");
+    const tile = page.getByRole("row").filter({ hasText: soc2.name }).locator(".oc-mark-tile");
+    await expect(tile).toHaveText("SOC 2");
+    const colour = await tile.locator("*").first().evaluate((element) => getComputedStyle(element).color);
+    expect(colour).toBe(await tokenColor(page, "--color-text-primary"));
+    expect(colour).not.toBe(await tokenColor(page, "--color-text-secondary"));
+  });
+}
+
+// A name beside a mark wraps at its words; one unbroken word wider than the room wraps inside the room it has,
+// in a fixed-layout table cell (which clips what overflows it) and on a page (which would scroll sideways).
+for (const width of [360, 768]) {
+  test(`an unbroken name wider than its table cell wraps inside the cell, not past it, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1024 });
+    const unbroken = { ...custom, name: "Northwind_Security_Baseline_2026" };
+    const wide = { ...soc2, name: "Cybersecurity2026Framework" };
+    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+      json: { access: operator, packs: [wide, unbroken], nextBefore: null },
+    }));
+    await open(page, "light", "/?view=frameworks");
+    const table = page.getByRole("table");
+    await expectContained(table.getByText(wide.name, { exact: true }));
+    await expectContained(table.getByRole("link", { name: unbroken.name }));
+  });
+}
+
+test("an unbroken rule ID beside a mark wraps inside its cell at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const ruleId = "google_workspace.selected_super_admin_2sv_enforcement";
+  await mockViewSession(page);
+  await mockTestCatalog(page, ruleId);
+  await setAppearance(page, "light");
+  await page.goto("/?view=tests");
+  await expectContained(page.getByText(ruleId, { exact: true }));
+});
+
+test("an unbroken framework name beside a heading's mark wraps inside the page at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const name = "ISO27001_Annex_A_Controls_2022_Baseline_Edition";
+  await mockViewSession(page);
+  await mockPacks(page);
+  await mockRequirements(page, name);
+  await setAppearance(page, "light");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const heading = page.getByRole("heading", { level: 2, name });
+  await expectMarked(heading, "monogram", "lg");
+  await expectContained(heading);
+});
