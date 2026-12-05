@@ -446,7 +446,7 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
     if (refresh === "failing") return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fulfill({
       json: refresh === "listed"
-        ? { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 2, requests: [overdueRequest], nextAfter: "301" }
+        ? { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 2, requests: [overdueRequest], nextAfter: { dueOn: overdueRequest.dueOn, id: overdueRequest.id, controlId: overdueRequest.controlId } }
         : { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [second], nextAfter: null },
     });
   });
@@ -473,7 +473,7 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   // Retry reads the first page again; it neither asks for the page after 301 nor adds to the list it holds.
   const retried = reads.slice(readsBefore);
   expect(retried).toHaveLength(1);
-  expect(retried[0]!.get("after")).toBeNull();
+  expect(retried[0]!.has("afterId")).toBe(false);
 });
 
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
@@ -484,11 +484,11 @@ test("keeps a reviewer's landing as it was, without the operator queue", async (
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });
 
-/** What a visible tab does when it comes back to the foreground: the queue and framework counts read again. */
+/** A tab coming back to the foreground, as the browser announces it: the queue and the framework counts read again. */
 async function returnToTab(page: Page) {
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
 }
 
