@@ -1,0 +1,3052 @@
+{
+ "formatVersion": 1,
+ "version": 1,
+ "name": "Open Compliance starter evidence items",
+ "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
+ "items": [
+  {
+   "id": "program-scope-and-context/scope-statement",
+   "entry": "program-scope-and-context",
+   "name": "Written program scope with boundaries, locations, systems and interfaces",
+   "description": "The scope of the security program, what it includes and excludes, and where it touches outside parties.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "program-scope-and-context/context-issues",
+   "entry": "program-scope-and-context",
+   "name": "Register of internal and external issues that affect the program",
+   "description": "Business, legal, technical and market issues that shape what the program must achieve, with the date reviewed.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "program-scope-and-context/interested-parties",
+   "entry": "program-scope-and-context",
+   "name": "List of interested parties and their security requirements",
+   "description": "Customers, regulators, staff, suppliers and others with a stake, and what each requires of the program.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "program-scope-and-context/service-commitments",
+   "entry": "program-scope-and-context",
+   "name": "Documented service commitments and system requirements the program must meet",
+   "description": "The security promises made to customers in contracts and public terms, and the system requirements that follow from them.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "leadership-oversight/management-review-records",
+   "entry": "leadership-oversight",
+   "name": "Minutes of each management review with the inputs covered and the decisions taken",
+   "description": "Dated record of leadership reviewing security results, risks, audit findings, resources and improvement, with decisions and owners.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "leadership-oversight/oversight-body-records",
+   "entry": "leadership-oversight",
+   "name": "Records of the board or oversight body reviewing security",
+   "description": "Agenda and minutes, or a written charter, showing an oversight body independent of day-to-day management looks at security and risk.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "leadership-oversight/organisation-chart",
+   "entry": "leadership-oversight",
+   "name": "Current organisation chart showing security and privacy reporting lines",
+   "description": "Who reports to whom, including the security lead, privacy lead and system owners, with the date it was last updated.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "leadership-oversight/monitoring-results",
+   "entry": "leadership-oversight",
+   "name": "Results of monitoring and measuring security performance",
+   "description": "Dated metric reports, dashboards or check results for the objectives and controls leadership chose to measure, with the analysis drawn from them.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "leadership-oversight/leadership-commitment",
+   "entry": "leadership-oversight",
+   "name": "Evidence that leadership resources the program and directs staff to follow it",
+   "description": "Approved budget or resource plan for security, and leadership messages that require staff to apply the security rules.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-assessment/risk-method",
+   "entry": "risk-assessment",
+   "name": "Documented risk assessment and treatment method",
+   "description": "How risks are found, rated and treated, the criteria for accepting risk, and who owns each step.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "risk-assessment/risk-register",
+   "entry": "risk-assessment",
+   "name": "Risk register with each risk, its rating, owner and treatment decision",
+   "description": "The current list of identified risks, likelihood and impact, owner, chosen treatment and residual rating, dated per assessment.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "risk-assessment/risk-treatment-plan",
+   "entry": "risk-assessment",
+   "name": "Risk treatment plan with actions, owners and dates",
+   "description": "For each risk not accepted, the controls to add or change, who does it and by when, and progress.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "risk-assessment/statement-of-applicability",
+   "entry": "risk-assessment",
+   "name": "Statement of Applicability",
+   "description": "Each Annex A control with whether it applies, why, and whether it is implemented, approved by the risk owner.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "risk-assessment/risk-acceptance",
+   "entry": "risk-assessment",
+   "name": "Risk owner approval of the treatment plan and of residual risks",
+   "description": "Signed or recorded approval by each risk owner of the plan and of the risk left after treatment.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-assessment/security-objectives",
+   "entry": "risk-assessment",
+   "name": "Information security objectives with plans to achieve them",
+   "description": "Measurable objectives, what will be done, resources, owner, deadline and how results are evaluated.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "risk-assessment/insurance-coverage",
+   "entry": "risk-assessment",
+   "name": "Insurance coverage used to transfer part of the risk",
+   "description": "Cyber or liability policies held, what they cover and their renewal dates.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Finance",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-assessment/fraud-risk-assessment",
+   "entry": "risk-assessment",
+   "name": "Assessment of fraud and misuse risk",
+   "description": "How staff, contractors or outsiders could misuse systems, data or payments, with the controls that answer each case.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Finance",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-assessment/change-impact-assessments",
+   "entry": "risk-assessment",
+   "name": "Risk assessment of significant changes",
+   "description": "When the business, technology, vendors or leadership change significantly, a record of how the change affects risk and controls.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "corrective-action/corrective-action-log",
+   "entry": "corrective-action",
+   "name": "Log of nonconformities and corrective actions",
+   "description": "Each problem found by audit, incident or review, with cause, owner, due date, action taken and date closed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "corrective-action/effectiveness-verification",
+   "entry": "corrective-action",
+   "name": "Evidence each corrective action was checked as effective before closing",
+   "description": "A note, retest or follow-up review showing the fix worked and the problem did not recur.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "corrective-action/deficiency-communication",
+   "entry": "corrective-action",
+   "name": "Record that deficiencies were reported to the people responsible and, when significant, to leadership",
+   "description": "Dated reports or messages that carried findings to owners and senior management.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "corrective-action/improvement-log",
+   "entry": "corrective-action",
+   "name": "Record of improvements made to the program",
+   "description": "Changes made to improve the suitability and effectiveness of the program beyond fixing nonconformities.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "internal-audit/internal-audit-programme",
+   "entry": "internal-audit",
+   "name": "Internal audit programme",
+   "description": "Which parts of the program are audited, when, by whom, with what criteria and method, based on importance and past results.",
+   "type": "document",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "internal-audit/internal-audit-reports",
+   "entry": "internal-audit",
+   "name": "Internal audit reports with findings sent to leadership",
+   "description": "Each audit's scope, criteria, evidence reviewed, findings and who received the report.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "internal-audit/auditor-independence",
+   "entry": "internal-audit",
+   "name": "Record of who audited and why they are independent of the work",
+   "description": "Auditor name, competence and a statement that they did not audit their own work.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "internal-audit/independent-reviews",
+   "entry": "internal-audit",
+   "name": "Independent reviews of the security approach (external assessment, penetration test, certification audit)",
+   "description": "Reports from reviewers outside the team at planned intervals or after significant change.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "internal-audit/compliance-checks",
+   "entry": "internal-audit",
+   "name": "Records of managers checking their areas follow policies and standards",
+   "description": "Periodic self-checks or reviews by managers with results and follow-up.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "internal-audit/audit-test-plan",
+   "entry": "internal-audit",
+   "name": "Agreed plan for audit tests that touch production",
+   "description": "Scope, timing, access level and approval for audit or assessment tests on live systems.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-policy/information-security-policy",
+   "entry": "security-policy",
+   "name": "Approved information security policy",
+   "description": "Top-level policy with objectives or a frame for them, commitment to requirements and to improvement, approved by leadership.",
+   "type": "document",
+   "cadence": "periodic",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "security-policy/topic-policies",
+   "entry": "security-policy",
+   "name": "Approved topic-specific security policies",
+   "description": "The set of topic policies under the top policy (access, cryptography, backup and so on), each with owner and approval.",
+   "type": "document",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-policy/policy-approval-history",
+   "entry": "security-policy",
+   "name": "Version history with approval and review of each policy",
+   "description": "Who approved each version, when, what changed and when it was last reviewed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-policy/policy-acknowledgements",
+   "entry": "security-policy",
+   "name": "Staff acknowledgement that they have read the policies",
+   "description": "Per person, the date they accepted the current policies, at joining and after major changes.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "security-policy/policy-publication",
+   "entry": "security-policy",
+   "name": "Evidence policies are published where staff can find them",
+   "description": "Location (intranet, wiki, handbook) and access settings showing staff can read current policies.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-policy/data-protection-policy",
+   "entry": "security-policy",
+   "name": "Data protection policy",
+   "description": "How the organisation applies the GDPR principles, who is responsible, and how compliance is shown.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the policy is proportionate to the processing (Art. 24(2)); a controller with routine processing usually decides it is"
+  },
+  {
+   "id": "roles-and-responsibilities/roles-matrix",
+   "entry": "roles-and-responsibilities",
+   "name": "Documented security and privacy roles with named owners",
+   "description": "Each responsibility (program owner, risk owner, system owners, privacy lead, incident lead) and who holds it.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "roles-and-responsibilities/job-descriptions",
+   "entry": "roles-and-responsibilities",
+   "name": "Job descriptions that include security duties",
+   "description": "Role descriptions for staff with security-relevant duties, showing those duties.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "roles-and-responsibilities/role-appointments",
+   "entry": "roles-and-responsibilities",
+   "name": "Appointment records for key security and privacy roles",
+   "description": "Letter, email or minute naming the person appointed to each key role and the authority given.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "roles-and-responsibilities/accountability-reviews",
+   "entry": "roles-and-responsibilities",
+   "name": "Performance reviews or objectives that cover security duties",
+   "description": "Evidence that people are held to their security responsibilities through objectives, reviews or incentives.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "separation-of-duties/sod-matrix",
+   "entry": "separation-of-duties",
+   "name": "Matrix of conflicting duties and how each is separated or compensated",
+   "description": "Pairs of duties that must not sit with one person (make and approve code, request and grant access, raise and pay invoices) and the control for each.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "separation-of-duties/sod-enforcement",
+   "entry": "separation-of-duties",
+   "name": "System settings that stop one person both making and approving a change",
+   "description": "Settings such as branch protection with a required reviewer other than the author, or dual approval in payment and access tools.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "separation-of-duties/compensating-reviews",
+   "entry": "separation-of-duties",
+   "name": "After-the-fact reviews where duties cannot be split",
+   "description": "Records of a second person reviewing activity of anyone who holds conflicting duties, with findings.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/code-of-conduct",
+   "entry": "code-of-conduct",
+   "name": "Approved code of conduct",
+   "description": "Expected behaviour, ethics and security duties for everyone who works for the organisation.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/conduct-acknowledgements",
+   "entry": "code-of-conduct",
+   "name": "Signed acceptance of the code of conduct at hire and periodically after",
+   "description": "Per person, the date they accepted the current code, at joining and on the organisation's renewal cycle.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/disciplinary-process",
+   "entry": "code-of-conduct",
+   "name": "Documented disciplinary process for security and conduct breaches",
+   "description": "How breaches are investigated and what consequences follow, communicated to staff.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/disciplinary-records",
+   "entry": "code-of-conduct",
+   "name": "Records of disciplinary action taken for breaches",
+   "description": "Case reference, breach, outcome and date, kept with access limited to HR.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/competence-evidence",
+   "entry": "code-of-conduct",
+   "name": "Evidence that people in security roles have the needed skills",
+   "description": "CVs, certifications, training records or assessments for people in key security roles.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "code-of-conduct/concern-reporting-channel",
+   "entry": "code-of-conduct",
+   "name": "Channel for staff to raise ethics or security concerns, including anonymously",
+   "description": "How staff report suspected misconduct or control failures without fear of retaliation.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "background-checks/screening-procedure",
+   "entry": "background-checks",
+   "name": "Documented screening procedure by role",
+   "description": "Which checks apply to which roles, in proportion to risk and as local law allows, and when they must finish.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "background-checks/screening-results",
+   "entry": "background-checks",
+   "name": "Completed background check result for each new hire, dated before access",
+   "description": "Per new employee or contractor, the check performed, the outcome and the completion date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "background-checks/rescreening",
+   "entry": "background-checks",
+   "name": "Re-screening when someone moves into a higher-risk role",
+   "description": "Record of checks repeated when a role change raises the level of access.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "confidentiality-terms/signed-confidentiality-agreements",
+   "entry": "confidentiality-terms",
+   "name": "Signed confidentiality or non-disclosure agreement for each person",
+   "description": "Per employee and contractor, the signed agreement covering confidentiality during and after the engagement.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "confidentiality-terms/employment-terms",
+   "entry": "confidentiality-terms",
+   "name": "Employment and contractor terms that state security duties",
+   "description": "Contract template or clauses that state the person's and the organisation's security responsibilities, including after leaving.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "confidentiality-terms/agreement-template-review",
+   "entry": "confidentiality-terms",
+   "name": "Review of confidentiality agreement terms",
+   "description": "Dated review that the agreement still reflects what must be protected.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "confidentiality-terms/processing-on-instructions",
+   "entry": "confidentiality-terms",
+   "name": "Staff duty to process personal data only on instructions",
+   "description": "Contract clause, policy or acknowledgement showing staff with access to personal data act only as instructed by the controller.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/training-policy",
+   "entry": "awareness-training",
+   "name": "Security and privacy awareness and training policy",
+   "description": "Who must be trained, on what, when, and how completion is tracked and chased.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/training-material",
+   "entry": "awareness-training",
+   "name": "Training content and the version used",
+   "description": "Copy of the material delivered, with date and topics (security, privacy, incident reporting).",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/competence-records",
+   "entry": "awareness-training",
+   "name": "Competence requirements and evidence for people whose work affects security",
+   "description": "Required skills per role and evidence each person meets them (qualifications, training, experience).",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "required"
+  },
+  {
+   "id": "awareness-training/communication-plan",
+   "entry": "awareness-training",
+   "name": "Plan for internal and external security communication",
+   "description": "What is communicated, when, to whom and by whom.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/document-register",
+   "entry": "awareness-training",
+   "name": "Register of controlled documents with version, owner, access and retention",
+   "description": "How program documents are identified, approved, distributed, protected, retained and disposed of.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/dpo-awareness-activity",
+   "entry": "awareness-training",
+   "name": "Record of the DPO's awareness-raising and training of staff who process personal data",
+   "description": "Sessions, materials and attendance organised or monitored by the data protection officer.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "leavers-and-movers/leaver-mover-list",
+   "entry": "leavers-and-movers",
+   "name": "List of leavers and role changes in the period",
+   "description": "HR record of each departure and transfer with the effective date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "leavers-and-movers/access-removal-evidence",
+   "entry": "leavers-and-movers",
+   "name": "Evidence each leaver's access was removed on time",
+   "description": "Per leaver, timestamps of account disablement in the directory and key systems compared with the leave date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "leavers-and-movers/mover-access-changes",
+   "entry": "leavers-and-movers",
+   "name": "Evidence access was adjusted when someone changed role",
+   "description": "Per transfer, the access removed and added, and who approved the change.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "leavers-and-movers/asset-return-records",
+   "entry": "leavers-and-movers",
+   "name": "Record of equipment and data returned on leaving",
+   "description": "Checklist or signed record listing devices, keys, badges and data returned or wiped.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "leavers-and-movers/continuing-duties-notice",
+   "entry": "leavers-and-movers",
+   "name": "Reminder to leavers of duties that continue after they go",
+   "description": "Exit letter or checklist line reminding the person of confidentiality duties that remain in force.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "access-control-rules/access-control-policy",
+   "entry": "access-control-rules",
+   "name": "Access control policy",
+   "description": "Rules for who may reach which systems and data, based on need to know and least privilege, with the approval path.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "access-control-rules/role-permission-matrix",
+   "entry": "access-control-rules",
+   "name": "Role-to-permission matrix per in-scope system",
+   "description": "For each system, the roles that exist, what each can do and which job functions get them.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-control-rules/access-enforcement-config",
+   "entry": "access-control-rules",
+   "name": "System settings that enforce the access rules",
+   "description": "Exports or screenshots of role assignments, group policies and data store permissions showing least privilege in practice.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-requests/access-request-approvals",
+   "entry": "access-requests",
+   "name": "Approved request for each new account or access grant",
+   "description": "Ticket or form showing who asked, what access, who approved and when, before the access was granted.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-requests/unique-account-list",
+   "entry": "access-requests",
+   "name": "Account list showing each person has their own named account",
+   "description": "Export of accounts per system, with any shared or service accounts listed separately with an owner and reason.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-requests/identity-lifecycle-procedure",
+   "entry": "access-requests",
+   "name": "Procedure for creating, changing and removing identities",
+   "description": "Steps and approvals for joiner, mover and leaver accounts, including non-human accounts.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-requests/service-account-register",
+   "entry": "access-requests",
+   "name": "Register of shared and non-human accounts with owners",
+   "description": "Each service, API or shared account, its purpose, owner and where its secret is kept.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "access-review/access-review-records",
+   "entry": "access-review",
+   "name": "Completed user access review for each in-scope system",
+   "description": "Dated review by the system owner of every account and role, with keep or remove decisions and sign-off.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-review/review-population-source",
+   "entry": "access-review",
+   "name": "System-generated user list used for each review, with source and date",
+   "description": "The extract the reviewer worked from, showing it came from the system and was complete at that date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "access-review/review-removals",
+   "entry": "access-review",
+   "name": "Evidence access flagged in a review was removed",
+   "description": "For each removal decided in the review, the change record or log entry showing it was done.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "privileged-access/privileged-account-list",
+   "entry": "privileged-access",
+   "name": "List of privileged accounts per system with owner and reason",
+   "description": "Every administrator or root-level account, who holds it and why.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "privileged-access/separate-admin-accounts",
+   "entry": "privileged-access",
+   "name": "Evidence admin rights sit on accounts separate from everyday use",
+   "description": "Settings or account lists showing admins use dedicated admin accounts or just-in-time elevation.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "privileged-access/privileged-grant-approvals",
+   "entry": "privileged-access",
+   "name": "Approval for each privileged access grant",
+   "description": "Request and approval for each grant of admin rights, with time limit where used.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "privileged-access/privileged-access-review",
+   "entry": "privileged-access",
+   "name": "Review of privileged access",
+   "description": "Dated review of all admin accounts with removal of what is not needed.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "privileged-access/utility-program-restrictions",
+   "entry": "privileged-access",
+   "name": "List of privileged utility programs and who may use them",
+   "description": "Tools that can override system controls, who is allowed to run them and how use is limited or logged.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "admin-two-step-verification/admin-2sv-check",
+   "entry": "admin-two-step-verification",
+   "name": "Automated result: every identity provider administrator signs in with a second factor",
+   "description": "Rule output listing each admin account and its second-factor enrolment and enforcement, with run time.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Security",
+   "need": "suggested",
+   "rule": "google-workspace.selected-super-admin-2sv@2"
+  },
+  {
+   "id": "admin-two-step-verification/2sv-enforcement-setting",
+   "entry": "admin-two-step-verification",
+   "name": "Identity provider setting that enforces a second factor",
+   "description": "Screenshot or export of the enforcement policy and which groups it covers.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "admin-two-step-verification/2sv-exceptions",
+   "entry": "admin-two-step-verification",
+   "name": "Record of any admin without a second factor, with approval and end date",
+   "description": "Each exception, who approved it, why and when it ends.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "authentication-standard/authentication-standard",
+   "entry": "authentication-standard",
+   "name": "Authentication and password standard",
+   "description": "Required strength, second factor use, storage, sharing ban, issue and reset rules for secrets.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "authentication-standard/authentication-settings",
+   "entry": "authentication-standard",
+   "name": "Password and second-factor settings in each identity source",
+   "description": "Exports or screenshots of length, lockout, second-factor and session rules in the identity provider and other login systems.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "authentication-standard/secret-issue-and-reset-records",
+   "entry": "authentication-standard",
+   "name": "Records of issuing and resetting secrets with identity checks",
+   "description": "How initial credentials and resets are delivered and how the requester is verified.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "authentication-standard/secrets-storage",
+   "entry": "authentication-standard",
+   "name": "Evidence system secrets and shared credentials are kept in a secrets manager",
+   "description": "Inventory or settings of the vault or secrets manager and who can read it.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "source-code-access/repository-access-list",
+   "entry": "source-code-access",
+   "name": "People with read and write access per repository",
+   "description": "Export of organisation members, teams, outside collaborators and their permission level per repository.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "source-code-access/repository-access-review",
+   "entry": "source-code-access",
+   "name": "Review of repository access",
+   "description": "Dated review of who can read and write code, with removals.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "source-code-access/repository-org-settings",
+   "entry": "source-code-access",
+   "name": "Code host settings: private by default, single sign-on and second factor required",
+   "description": "Organisation-level settings that restrict who can join and how they sign in.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "change-approval/change-approval-check",
+   "entry": "change-approval",
+   "name": "Automated result: each change merged to a production branch was approved by someone other than its author",
+   "description": "Rule output per merged change with author, approver and merge time.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested",
+   "rule": "github.change-approval@1"
+  },
+  {
+   "id": "change-approval/change-management-procedure",
+   "entry": "change-approval",
+   "name": "Change management procedure",
+   "description": "How changes are requested, assessed, tested, approved, deployed and rolled back, including emergency changes.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "change-approval/branch-protection-settings",
+   "entry": "change-approval",
+   "name": "Branch protection settings on production branches",
+   "description": "Settings that require review, passing checks and block direct pushes.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "change-approval/emergency-changes",
+   "entry": "change-approval",
+   "name": "Record of emergency changes with approval after the fact",
+   "description": "Each change made outside the normal path, why, and the later review and approval.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "change-approval/deployment-log",
+   "entry": "change-approval",
+   "name": "Deployment history linking each production release to its approved change",
+   "description": "Pipeline or release log with time, version and the change it carried.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/secure-development-policy",
+   "entry": "secure-development",
+   "name": "Secure development policy and life cycle",
+   "description": "Rules for building software securely: requirements, design review, coding, testing, release and the roles involved.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/security-requirements",
+   "entry": "secure-development",
+   "name": "Security and privacy requirements recorded for each significant feature or system",
+   "description": "Requirements set before building (authentication, data handling, logging, privacy defaults) attached to the design or ticket.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/secure-engineering-principles",
+   "entry": "secure-development",
+   "name": "Secure architecture and engineering principles",
+   "description": "Principles engineers apply when designing systems (defence in depth, least privilege, secure defaults).",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "secure-development/design-review-records",
+   "entry": "secure-development",
+   "name": "Security design review records",
+   "description": "Dated reviews of designs for significant changes, with reviewer and outcome.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/secure-coding-standard",
+   "entry": "secure-development",
+   "name": "Secure coding standard",
+   "description": "Coding rules for the languages used, banned functions, dependency rules and how they are checked.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/code-analysis-results",
+   "entry": "secure-development",
+   "name": "Static analysis and dependency check results in the build pipeline",
+   "description": "Per change, the output of code scanning and dependency checks.",
+   "type": "automated",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "secure-development/privacy-by-design-records",
+   "entry": "secure-development",
+   "name": "Record of data protection by design choices for systems that process personal data",
+   "description": "Minimisation, pseudonymisation, retention and default settings chosen for each such system, and why.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/release-security-tests",
+   "entry": "security-testing",
+   "name": "Security test results for each release",
+   "description": "Results of security checks run before release (code scanning, dependency, dynamic tests) with pass or fail.",
+   "type": "automated",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/blocking-failed-checks",
+   "entry": "security-testing",
+   "name": "Evidence failing security checks block release until fixed",
+   "description": "Pipeline settings that make security checks required, and examples of blocked changes.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/acceptance-test-records",
+   "entry": "security-testing",
+   "name": "Acceptance test records for new or changed systems, including security criteria",
+   "description": "Test plan and results showing security criteria were met before go-live.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/test-data-rules",
+   "entry": "security-testing",
+   "name": "Rules for selecting and protecting test data",
+   "description": "When production data may be used in testing, how it is masked and approved, and how it is removed.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/test-data-approvals",
+   "entry": "security-testing",
+   "name": "Approval and deletion record when production data is copied for testing",
+   "description": "Each copy, who approved it, the masking applied and when it was deleted.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "environment-separation/environment-map",
+   "entry": "environment-separation",
+   "name": "Map of development, test and production environments and how they are separated",
+   "description": "Diagram or list of environments, accounts or projects, networks and data stores, with the boundaries between them.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "environment-separation/separation-settings",
+   "entry": "environment-separation",
+   "name": "Account, project or network settings that keep production apart",
+   "description": "Exports showing separate cloud accounts or projects, network rules and credentials per environment.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "environment-separation/production-access-list",
+   "entry": "environment-separation",
+   "name": "Who can reach production compared with development",
+   "description": "List of people with production access and why, separate from developer access.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "environment-separation/production-data-copy-approvals",
+   "entry": "environment-separation",
+   "name": "Approval for any copy of production data into other environments",
+   "description": "Each copy, who approved it, safeguards and removal.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "outsourced-development/outsourced-development-contracts",
+   "entry": "outsourced-development",
+   "name": "Contracts with outside developers that state security requirements",
+   "description": "Security requirements, secure coding, testing, IP ownership, confidentiality and audit rights in each development contract.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "outsourced-development/outsourced-code-review",
+   "entry": "outsourced-development",
+   "name": "Review or testing of externally built code before production",
+   "description": "Code review, security testing and acceptance of deliveries from outside developers.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "outsourced-development/outsourced-developer-review",
+   "entry": "outsourced-development",
+   "name": "Review of each outside developer's performance and security",
+   "description": "Periodic check of the supplier's practices against the contract.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "asset-inventory/asset-inventory",
+   "entry": "asset-inventory",
+   "name": "Inventory of systems, data stores, devices and services with an owner for each",
+   "description": "One list of in-scope assets, each with owner, location or provider, classification and status.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "asset-inventory/asset-management-policy",
+   "entry": "asset-inventory",
+   "name": "Asset management policy",
+   "description": "How assets are identified, owned, classified, handled, returned and disposed of.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "asset-inventory/inventory-review",
+   "entry": "asset-inventory",
+   "name": "Review of the inventory for completeness and owners",
+   "description": "Dated check that the list is complete and current, with changes made.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "asset-inventory/system-diagrams",
+   "entry": "asset-inventory",
+   "name": "Network and data flow diagrams for in-scope systems",
+   "description": "Diagrams showing components, data stores, flows of sensitive data and external connections.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "acceptable-use/acceptable-use-policy",
+   "entry": "acceptable-use",
+   "name": "Acceptable use policy including clear desk and clear screen",
+   "description": "Rules for using company systems, data, devices, email and internet, and for leaving desks and screens clear.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "acceptable-use/acceptable-use-acknowledgements",
+   "entry": "acceptable-use",
+   "name": "Staff acknowledgement of the acceptable use policy",
+   "description": "Per person, the date they accepted the current rules.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "acceptable-use/screen-lock-settings",
+   "entry": "acceptable-use",
+   "name": "Automatic screen lock settings on work devices",
+   "description": "Device policy showing idle lock time and that it is enforced.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "acceptable-use/clear-desk-checks",
+   "entry": "acceptable-use",
+   "name": "Clear desk and screen walk-through results",
+   "description": "Dated office checks with findings and follow-up, where staff work on premises.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "endpoint-management/endpoint-policy",
+   "entry": "endpoint-management",
+   "name": "Endpoint device policy",
+   "description": "Rules for enrolment, encryption, updates, screen lock, lost devices and personal devices used for work.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "endpoint-management/managed-device-list",
+   "entry": "endpoint-management",
+   "name": "List of work devices with owner and management status",
+   "description": "Each laptop and phone used for work, its user, enrolment state and last check-in.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "endpoint-management/disk-encryption-status",
+   "entry": "endpoint-management",
+   "name": "Disk encryption status per device",
+   "description": "Report showing each managed device has full-disk encryption on.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "endpoint-management/os-update-status",
+   "entry": "endpoint-management",
+   "name": "Operating system update status per device",
+   "description": "Report showing devices run supported, patched versions.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "endpoint-management/lost-device-records",
+   "entry": "endpoint-management",
+   "name": "Lost or stolen device reports with lock or wipe action",
+   "description": "Each report, when the device was locked or wiped, and follow-up.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "remote-working/remote-working-policy",
+   "entry": "remote-working",
+   "name": "Remote working policy",
+   "description": "Rules for working away from the office: secure connections, home setup, public places, and carrying equipment and data.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "remote-working/remote-access-settings",
+   "entry": "remote-working",
+   "name": "Settings that secure remote connections",
+   "description": "VPN, zero-trust or conditional access rules for reaching company systems from outside.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "remote-working/off-site-equipment-records",
+   "entry": "remote-working",
+   "name": "Record of equipment used or taken off-site",
+   "description": "Which company equipment is off-site, with whom, and how it is protected.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "malware-protection/anti-malware-coverage",
+   "entry": "malware-protection",
+   "name": "Anti-malware protection status for every device and server",
+   "description": "Report showing protection installed, active and up to date on each endpoint and server.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "malware-protection/malware-detections",
+   "entry": "malware-protection",
+   "name": "Malware detections and how each was handled",
+   "description": "Alert log with action taken and closure.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "malware-protection/email-and-download-filtering",
+   "entry": "malware-protection",
+   "name": "Email and download filtering settings",
+   "description": "Settings that scan attachments and links and block known malicious content.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "malware-protection/malware-reporting-guidance",
+   "entry": "malware-protection",
+   "name": "Staff guidance on spotting and reporting suspicious software or messages",
+   "description": "Instructions and channel for reporting suspected malware or phishing.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "vulnerability-management/vulnerability-policy",
+   "entry": "vulnerability-management",
+   "name": "Vulnerability management policy with fix times by severity",
+   "description": "How vulnerabilities are found, rated, assigned and fixed, and the fix time the organisation sets for each severity.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "vulnerability-management/scan-results",
+   "entry": "vulnerability-management",
+   "name": "Vulnerability scan results for infrastructure, containers and dependencies",
+   "description": "Dated output of each scan with findings by severity.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "vulnerability-management/remediation-tracking",
+   "entry": "vulnerability-management",
+   "name": "Remediation records showing fixes within the set times",
+   "description": "Ticket per finding with severity, owner, found date and fixed date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "vulnerability-management/vulnerability-exceptions",
+   "entry": "vulnerability-management",
+   "name": "Risk-accepted vulnerabilities with approval and expiry",
+   "description": "Each finding not fixed in time, the reason, who accepted the risk and until when.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "vulnerability-management/server-patch-status",
+   "entry": "vulnerability-management",
+   "name": "Patch status of servers and managed services",
+   "description": "Report of operating system and runtime versions against supported, patched levels.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "configuration-management/configuration-baselines",
+   "entry": "configuration-management",
+   "name": "Approved configuration baselines for in-scope systems",
+   "description": "Hardened settings for each system type, who approved them and when.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "configuration-management/configuration-drift",
+   "entry": "configuration-management",
+   "name": "Monitoring results showing drift from the baselines",
+   "description": "Findings where live settings differ from the baseline, with the fix.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "configuration-management/infrastructure-as-code-history",
+   "entry": "configuration-management",
+   "name": "Version history of infrastructure definitions",
+   "description": "Repository history showing configuration changes went through review.",
+   "type": "automated",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "configuration-management/operating-procedures",
+   "entry": "configuration-management",
+   "name": "Documented operating procedures",
+   "description": "Written runbooks for operating in-scope systems (start, stop, backup, recovery, monitoring, handling failures).",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Operations",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "configuration-management/software-installation-restrictions",
+   "entry": "configuration-management",
+   "name": "Restrictions on installing software on production systems",
+   "description": "Settings and procedure that limit who can install software on production and how it is approved.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "information-classification/classification-scheme",
+   "entry": "information-classification",
+   "name": "Information classification scheme and handling rules",
+   "description": "Levels, criteria for each, and how each level is handled, stored, shared and disposed of.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "information-classification/classified-data-stores",
+   "entry": "information-classification",
+   "name": "Data stores recorded with their classification",
+   "description": "Inventory entries showing the classification of each data store or dataset.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "information-classification/labelling-examples",
+   "entry": "information-classification",
+   "name": "Examples of labels applied to documents and systems",
+   "description": "Document headers, file tags or resource tags showing the scheme is used.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "information-classification/special-category-register",
+   "entry": "information-classification",
+   "name": "Register of where special category and criminal offence data are processed",
+   "description": "Each processing of such data, the Art. 9(2) condition or the legal authority for Art. 10 data, and the extra safeguards.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "information-transfer/transfer-policy",
+   "entry": "information-transfer",
+   "name": "Information transfer rules",
+   "description": "Approved channels and protections for sending and receiving information by email, file sharing, media or verbally.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "information-transfer/transfer-agreements",
+   "entry": "information-transfer",
+   "name": "Agreements covering regular information exchange with outside parties",
+   "description": "Contract terms or data sharing agreements stating protections for exchanged data.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "information-transfer/secure-channel-settings",
+   "entry": "information-transfer",
+   "name": "Settings for secure transfer channels",
+   "description": "Email transport encryption, external sharing limits and secure file transfer settings.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "encryption/cryptography-policy",
+   "entry": "encryption",
+   "name": "Cryptography and key management policy",
+   "description": "Where encryption is required, approved algorithms and key lengths, and key generation, storage, rotation and revocation.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "encryption/encryption-at-rest-settings",
+   "entry": "encryption",
+   "name": "Encryption at rest settings for data stores and backups",
+   "description": "Export showing each database, bucket, disk and backup store is encrypted.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "encryption/encryption-in-transit-settings",
+   "entry": "encryption",
+   "name": "Encryption in transit settings and certificate inventory",
+   "description": "TLS policies on public and internal endpoints and the list of certificates with expiry.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "encryption/key-management-records",
+   "entry": "encryption",
+   "name": "Key inventory with rotation and access",
+   "description": "List of encryption keys, owner, rotation setting and who can use or manage them.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "deletion-and-disposal/retention-and-deletion-procedure",
+   "entry": "deletion-and-disposal",
+   "name": "Data retention and deletion procedure",
+   "description": "How long each kind of data is kept and how it is deleted from systems, backups and suppliers.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "deletion-and-disposal/deletion-records",
+   "entry": "deletion-and-disposal",
+   "name": "Records of data deleted at end of retention",
+   "description": "Job logs or tickets showing scheduled deletions ran.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "deletion-and-disposal/erasure-request-execution",
+   "entry": "deletion-and-disposal",
+   "name": "Evidence each erasure request was carried out everywhere the data lived",
+   "description": "Per request, systems and processors checked and the deletion done, or the exception that applied.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "deletion-and-disposal/media-disposal-records",
+   "entry": "deletion-and-disposal",
+   "name": "Certificates or logs of wiping or destroying media and equipment",
+   "description": "Per item, the method used, date, and who did it or the disposal vendor's certificate.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "deletion-and-disposal/removable-media-rules",
+   "entry": "deletion-and-disposal",
+   "name": "Rules and register for removable storage media",
+   "description": "Whether removable media is allowed, how it is encrypted, tracked and disposed of.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "data-leakage-prevention/masking-rules",
+   "entry": "data-leakage-prevention",
+   "name": "Rules for masking or pseudonymising data",
+   "description": "Which fields are masked or pseudonymised in which places (logs, analytics, support tools, test).",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "data-leakage-prevention/masking-in-practice",
+   "entry": "data-leakage-prevention",
+   "name": "Evidence masking is applied",
+   "description": "Screens, log samples or configuration showing masked values where rules require them.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "data-leakage-prevention/leakage-prevention-settings",
+   "entry": "data-leakage-prevention",
+   "name": "Data leakage prevention settings for email, storage and devices",
+   "description": "Rules that detect or block sensitive data leaving by email, sharing links, uploads or removable media.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "data-leakage-prevention/leakage-alerts",
+   "entry": "data-leakage-prevention",
+   "name": "Leakage alerts and their handling",
+   "description": "Alert log with triage outcome and action taken.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "backups/backup-policy",
+   "entry": "backups",
+   "name": "Backup policy",
+   "description": "What is backed up, how often, how long it is kept, where, how it is protected and how restores are tested.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "backups/backup-settings",
+   "entry": "backups",
+   "name": "Backup schedule and retention settings per data store",
+   "description": "Export showing each production data store has backups on the agreed schedule and retention.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "backups/backup-job-logs",
+   "entry": "backups",
+   "name": "Backup job results with follow-up of failures",
+   "description": "Success and failure log of backup runs and what was done about failures.",
+   "type": "recurring",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "backups/restore-tests",
+   "entry": "backups",
+   "name": "Restore test records",
+   "description": "Dated test restoring data from backup, what was restored, time taken and result.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "backups/backup-protection",
+   "entry": "backups",
+   "name": "Backup encryption and access restriction",
+   "description": "Settings showing backups are encrypted and only a few people can delete or restore them.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "capacity-and-redundancy/capacity-monitoring",
+   "entry": "capacity-and-redundancy",
+   "name": "Capacity monitoring and alerts",
+   "description": "Dashboards and alert rules for compute, storage, database and network headroom.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "capacity-and-redundancy/capacity-reviews",
+   "entry": "capacity-and-redundancy",
+   "name": "Capacity reviews and plans",
+   "description": "Dated review of usage against forecast demand with decisions taken.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "capacity-and-redundancy/redundancy-design",
+   "entry": "capacity-and-redundancy",
+   "name": "Redundancy design for critical services",
+   "description": "Architecture showing how critical services survive the loss of a component, zone or provider.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "capacity-and-redundancy/availability-results",
+   "entry": "capacity-and-redundancy",
+   "name": "Availability targets and actual availability",
+   "description": "Service targets and measured uptime, with incidents that affected them.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/logging-standard",
+   "entry": "logging-and-monitoring",
+   "name": "Logging and monitoring standard",
+   "description": "Which events are logged on which systems, retention, protection, review and alerting.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/audit-log-settings",
+   "entry": "logging-and-monitoring",
+   "name": "Audit logging enabled on in-scope systems with retention",
+   "description": "Settings showing audit logs are on for cloud, identity, code and production systems, and kept for the set period.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/log-protection",
+   "entry": "logging-and-monitoring",
+   "name": "Protection of logs against change and deletion",
+   "description": "Access restrictions and immutability or write-once settings on log storage.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/alert-rules",
+   "entry": "logging-and-monitoring",
+   "name": "List of monitored events and alert rules",
+   "description": "What triggers an alert, who receives it and how fast they respond.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/alert-triage-records",
+   "entry": "logging-and-monitoring",
+   "name": "Records of alert review and follow-up",
+   "description": "Per alert or review session, who looked, the outcome and any escalation.",
+   "type": "recurring",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring/clock-synchronisation",
+   "entry": "logging-and-monitoring",
+   "name": "Clock synchronisation settings",
+   "description": "Evidence systems take time from approved sources.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "network-security/network-diagram",
+   "entry": "network-security",
+   "name": "Network diagram with segments and boundary controls",
+   "description": "Segments, trust zones, entry points and the filtering between them.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "network-security/firewall-rules",
+   "entry": "network-security",
+   "name": "Firewall and security group rules",
+   "description": "Export of rules at each boundary, showing only needed traffic is allowed.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "network-security/firewall-rule-review",
+   "entry": "network-security",
+   "name": "Review of firewall and security group rules",
+   "description": "Dated review removing rules no longer needed.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "network-security/network-service-agreements",
+   "entry": "network-security",
+   "name": "Security features and service levels in network service agreements",
+   "description": "Terms with connectivity, DNS, CDN or other network providers covering security and service levels.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "network-security/web-filtering-settings",
+   "entry": "network-security",
+   "name": "Web filtering settings",
+   "description": "Settings that block known harmful websites on work devices or networks.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "cloud-services/cloud-service-requirements",
+   "entry": "cloud-services",
+   "name": "Security requirements for buying, using, managing and leaving cloud services",
+   "description": "Criteria a cloud service must meet, configuration duties, and how exit and data return work.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "cloud-services/cloud-service-register",
+   "entry": "cloud-services",
+   "name": "Register of cloud services in use",
+   "description": "Each cloud or SaaS service, owner, data it holds, tier and assurance on file.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "cloud-services/shared-responsibility-map",
+   "entry": "cloud-services",
+   "name": "Shared responsibility map per critical cloud provider",
+   "description": "Which security duties sit with the provider and which with the organisation.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "cloud-services/cloud-exit-plan",
+   "entry": "cloud-services",
+   "name": "Exit plan for critical cloud services",
+   "description": "How data is retrieved and the service replaced if the provider is left.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supplier-security-policy",
+   "entry": "supplier-security",
+   "name": "Supplier security policy",
+   "description": "How suppliers are tiered, assessed, contracted, monitored and offboarded.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/vendor-register",
+   "entry": "supplier-security",
+   "name": "Register of suppliers with tier, data access and owner",
+   "description": "Every supplier that handles data or affects production, its risk tier, contract dates and review status.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supplier-due-diligence",
+   "entry": "supplier-security",
+   "name": "Security and privacy assessment of each supplier before engagement",
+   "description": "Questionnaire, assurance report review or other check done before signing, with the decision.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supplier-agreements",
+   "entry": "supplier-security",
+   "name": "Supplier contracts with security terms",
+   "description": "Security, confidentiality, incident notice, audit and sub-supplier terms in each relevant contract.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supply-chain-requirements",
+   "entry": "supplier-security",
+   "name": "Requirements passed down the ICT supply chain",
+   "description": "Terms that make suppliers apply security requirements to their own suppliers and components.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supplier-change-assessments",
+   "entry": "supplier-security",
+   "name": "Assessment of significant supplier changes",
+   "description": "Record of reviewing changes in a supplier's service, ownership or sub-suppliers for risk.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/incident-response-plan",
+   "entry": "incident-response",
+   "name": "Incident response plan",
+   "description": "How security events are reported, triaged, escalated, contained, communicated and closed, with roles and contacts.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/incident-register",
+   "entry": "incident-response",
+   "name": "Register of security events and incidents",
+   "description": "Each event or incident with time reported, classification, actions, people involved and closure.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/event-triage-decisions",
+   "entry": "incident-response",
+   "name": "Triage decisions on reported events",
+   "description": "For each reported event, whether it was judged an incident and why.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/event-reporting-channel",
+   "entry": "incident-response",
+   "name": "Channel for staff to report security events, and evidence staff know it",
+   "description": "The reporting address or tool and where staff are told about it (training, handbook).",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/incident-contacts",
+   "entry": "incident-response",
+   "name": "Incident roles and contact list",
+   "description": "On-call roles, escalation contacts, legal, privacy and external contacts used in a response.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-response/incident-exercises",
+   "entry": "incident-response",
+   "name": "Incident response exercise records",
+   "description": "Tabletop or live exercise with scenario, participants, findings and follow-up.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-review/post-incident-reviews",
+   "entry": "incident-review",
+   "name": "Post-incident review for each significant incident",
+   "description": "What happened, cause, impact, what worked, and changes to make.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-review/incident-follow-up-actions",
+   "entry": "incident-review",
+   "name": "Actions from incident reviews tracked to closure",
+   "description": "Each improvement, owner, due date and closing evidence.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-review/evidence-handling",
+   "entry": "incident-review",
+   "name": "Procedure and records for collecting and preserving incident evidence",
+   "description": "How evidence is identified, collected, stored and handed over, and the chain of custody for each case.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "incident-review/recovery-records",
+   "entry": "incident-review",
+   "name": "Records of restoring systems and data after incidents",
+   "description": "Steps taken to recover, when service returned and checks that it was clean.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity/business-continuity-plan",
+   "entry": "business-continuity",
+   "name": "Business continuity and disaster recovery plan",
+   "description": "How critical services keep running or are restored, who decides, and how security is kept during disruption.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity/business-continuity-policy",
+   "entry": "business-continuity",
+   "name": "Business continuity and disaster recovery policy",
+   "description": "Commitment, scope, roles and the rules the continuity plans must follow.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity/business-impact-analysis",
+   "entry": "business-continuity",
+   "name": "Business impact analysis with recovery targets",
+   "description": "Critical services, impact of their loss over time, and the recovery time and data loss targets set.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Operations",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity/security-during-disruption",
+   "entry": "business-continuity",
+   "name": "Plan for keeping security controls in place during disruption",
+   "description": "Which controls continue, which alternatives apply, and how they are restored.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "legal-requirements/legal-requirements-register",
+   "entry": "legal-requirements",
+   "name": "Register of laws, regulations and contract terms that apply, with an owner each",
+   "description": "Each requirement, where it applies, how the organisation meets it and who owns it, kept up to date.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
+   "id": "legal-requirements/customer-contract-commitments",
+   "entry": "legal-requirements",
+   "name": "Tracked security commitments from customer contracts",
+   "description": "Security and privacy obligations agreed with customers and how each is met.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "legal-requirements/licence-compliance",
+   "entry": "legal-requirements",
+   "name": "Software licence inventory and compliance checks",
+   "description": "Licences held against software and seats in use, with a dated check.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "legal-requirements/national-restrictions",
+   "entry": "legal-requirements",
+   "name": "National laws that restrict data subject rights or processing, as relied on",
+   "description": "Any Union or Member State law used to limit rights, with the scope and safeguards it sets.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "records-protection/retention-schedule",
+   "entry": "records-protection",
+   "name": "Retention schedule for business records and personal data",
+   "description": "Each record type, how long it is kept, why, where it lives and how it is disposed of.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "records-protection/records-protection-settings",
+   "entry": "records-protection",
+   "name": "Settings that protect records from loss, change and unauthorised access",
+   "description": "Versioning, retention locks, backup and access limits on record stores.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "records-protection/end-of-retention-disposal",
+   "entry": "records-protection",
+   "name": "Records of disposal when a retention period ends",
+   "description": "Log or ticket showing records past their period were deleted or anonymised.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "external-contacts/authority-contacts",
+   "entry": "external-contacts",
+   "name": "Contacts with authorities and who reports to whom",
+   "description": "Supervisory authority, law enforcement, regulators and who in the organisation contacts each and when.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "external-contacts/specialist-group-memberships",
+   "entry": "external-contacts",
+   "name": "Memberships of security interest groups and forums",
+   "description": "Groups, mailing lists or associations the team belongs to and who participates.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "external-contacts/authority-correspondence",
+   "entry": "external-contacts",
+   "name": "Record of requests from and cooperation with supervisory authorities",
+   "description": "Each request or inquiry from a regulator, the response and dates.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "threat-intelligence/threat-sources",
+   "entry": "threat-intelligence",
+   "name": "List of threat information sources",
+   "description": "Feeds, advisories and groups used, and who reads them.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "threat-intelligence/threat-reviews",
+   "entry": "threat-intelligence",
+   "name": "Threat intelligence summaries and actions taken",
+   "description": "Dated notes of relevant threats found and what was changed in response.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "threat-intelligence/threat-to-risk-link",
+   "entry": "threat-intelligence",
+   "name": "Evidence threat information fed risk assessment and detection",
+   "description": "Risk register entries or detection rules that cite the threat information behind them.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-in-projects/project-security-assessment",
+   "entry": "security-in-projects",
+   "name": "Security and privacy assessment at the start of each project",
+   "description": "Checklist or assessment completed before work starts, with risks and requirements found.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-in-projects/project-method",
+   "entry": "security-in-projects",
+   "name": "Project method that includes security steps",
+   "description": "Where security and privacy checks sit in the project method and who signs them off.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "security-in-projects/dpia-screening",
+   "entry": "security-in-projects",
+   "name": "Screening of each new project for the need of a data protection impact assessment",
+   "description": "Short record of whether the project processes personal data, whether a DPIA is needed and why.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/site-perimeters",
+   "entry": "physical-access",
+   "name": "List of sites with their perimeters and security zones",
+   "description": "Each office or equipment site, its boundary, zones and the protection at each entry.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/entry-logs",
+   "entry": "physical-access",
+   "name": "Entry and visitor logs",
+   "description": "Badge system logs and visitor sign-in records for controlled sites.",
+   "type": "record",
+   "cadence": "continuous",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/physical-access-review",
+   "entry": "physical-access",
+   "name": "Review of who holds physical access",
+   "description": "Dated review of badge holders and keys with removals.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/premises-monitoring",
+   "entry": "physical-access",
+   "name": "Premises monitoring records",
+   "description": "Alarm, guard or CCTV coverage and how alerts are handled.",
+   "type": "record",
+   "cadence": "continuous",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/secure-area-rules",
+   "entry": "physical-access",
+   "name": "Rules for working in secure areas",
+   "description": "Who may enter secure areas, supervision, and limits on recording devices.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "equipment-protection/environmental-protections",
+   "entry": "equipment-protection",
+   "name": "Protection of equipment against fire, water, heat and other environmental threats",
+   "description": "Measures in place at sites holding equipment and their inspection records.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "equipment-protection/utility-protections",
+   "entry": "equipment-protection",
+   "name": "Power and utility protections with test records",
+   "description": "UPS, generator or redundant supply and their tests, where on-premises equipment exists.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "equipment-protection/cabling-protection",
+   "entry": "equipment-protection",
+   "name": "Protection of power and network cabling",
+   "description": "How cabling is routed and protected from damage or interception.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "equipment-protection/maintenance-log",
+   "entry": "equipment-protection",
+   "name": "Equipment maintenance log",
+   "description": "Maintenance performed, by whom and when, including supervision of outside technicians.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "customer-communication/security-reporting-channel",
+   "entry": "customer-communication",
+   "name": "Public channel for customers and others to report security concerns",
+   "description": "Security page, contact address or security.txt, and how reports are handled.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "customer-communication/customer-security-commitments",
+   "entry": "customer-communication",
+   "name": "Security commitments communicated to customers",
+   "description": "Contract terms, terms of service, trust page or security documentation that state what the organisation commits to.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "customer-communication/customer-change-notices",
+   "entry": "customer-communication",
+   "name": "Notices to customers of changes that affect them",
+   "description": "Messages about changes in commitments, sub-processors, significant incidents or system changes.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "customer-communication/system-description",
+   "entry": "customer-communication",
+   "name": "System description provided to customers",
+   "description": "Description of the system, its boundaries, commitments and controls, as used in the SOC 2 report.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "processing-records/records-of-processing-controller",
+   "entry": "processing-records",
+   "name": "Record of processing activities (as controller)",
+   "description": "Per activity: controller contact, purposes, categories of people and data, recipients, transfers and safeguards, retention and a security outline.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "Art. 30(5): not required for organisations with fewer than 250 persons unless the processing is likely to result in a risk, is not occasional, or includes special-category or criminal data"
+  },
+  {
+   "id": "processing-records/records-of-processing-processor",
+   "entry": "processing-records",
+   "name": "Record of processing carried out for each controller (as processor)",
+   "description": "Per controller served: names and contacts, categories of processing, transfers and safeguards, security outline.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "Art. 30(5): not required for organisations with fewer than 250 persons unless the processing is likely to result in a risk, is not occasional, or includes special-category or criminal data"
+  },
+  {
+   "id": "processing-records/record-exemption-assessment",
+   "entry": "processing-records",
+   "name": "Assessment of whether the small-organisation exemption applies",
+   "description": "If the organisation has fewer than 250 staff and does not keep a full record, why the exemption's conditions are met.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "processing-records/record-review",
+   "entry": "processing-records",
+   "name": "Review of the record of processing for completeness",
+   "description": "Dated check against systems, suppliers and new projects, with changes made.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/lawful-basis-register",
+   "entry": "lawful-basis",
+   "name": "Lawful basis recorded for each processing purpose",
+   "description": "Per purpose, the Art. 6(1) basis relied on and, for special category data, the Art. 9(2) condition.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/legitimate-interest-assessments",
+   "entry": "lawful-basis",
+   "name": "Assessments for processing based on legitimate interests",
+   "description": "The interest pursued, why processing is necessary, and the balance against the person's rights.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/compatibility-assessments",
+   "entry": "lawful-basis",
+   "name": "Assessments for using data for a new purpose",
+   "description": "Where data is reused for another purpose without consent or a law, the compatibility factors weighed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/consent-records",
+   "entry": "lawful-basis",
+   "name": "Records showing each consent given",
+   "description": "Who consented, when, to what wording, how, and whether they have withdrawn.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "consent is the lawful basis for some processing"
+  },
+  {
+   "id": "lawful-basis/consent-withdrawal-handling",
+   "entry": "lawful-basis",
+   "name": "Withdrawal mechanism and log of withdrawals",
+   "description": "How people withdraw consent and evidence processing stopped afterwards.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/child-consent-measures",
+   "entry": "lawful-basis",
+   "name": "Age checks and parental authorisation for online services offered to children",
+   "description": "How age is checked and parental consent obtained where the national age threshold applies.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "lawful-basis/special-category-conditions",
+   "entry": "lawful-basis",
+   "name": "Condition relied on for special category and criminal offence data",
+   "description": "Per processing, the Art. 9(2) condition and, for criminal offence data, the legal authority under Art. 10.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-notices/privacy-notices",
+   "entry": "privacy-notices",
+   "name": "Privacy notices for each group of people whose data is processed",
+   "description": "Notices for customers, users, staff, candidates and others with the information the articles list.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "privacy-notices/indirect-collection-notices",
+   "entry": "privacy-notices",
+   "name": "Information given to people whose data came from other sources",
+   "description": "How and when people are told, including the source of the data, or the exception relied on.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "privacy-notices/notice-version-history",
+   "entry": "privacy-notices",
+   "name": "Version history and publication dates of notices",
+   "description": "Each version, what changed and when it was published or sent.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-notices/collection-point-evidence",
+   "entry": "privacy-notices",
+   "name": "Evidence notices are shown where data is collected",
+   "description": "Screenshots of forms, sign-up flows and apps showing the notice link or text at collection.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/dsr-procedure",
+   "entry": "data-subject-requests",
+   "name": "Data subject request procedure",
+   "description": "How requests are received, verified, logged, answered within the time limit and escalated.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/dsr-log",
+   "entry": "data-subject-requests",
+   "name": "Log of data subject requests with dates and outcomes",
+   "description": "Each request: type, date received, identity check, date answered, outcome and any extension or refusal.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/identity-verification",
+   "entry": "data-subject-requests",
+   "name": "Identity checks on requesters",
+   "description": "What extra information was asked for where identity was in doubt, and cases where the person could not be identified.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/extension-and-refusal-notices",
+   "entry": "data-subject-requests",
+   "name": "Copies of extension and refusal notices sent to requesters",
+   "description": "Notice of extension with reasons, or refusal with reasons and the right to complain and seek a remedy.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "data-subject-requests/access-responses",
+   "entry": "data-subject-requests",
+   "name": "Copy of each access response",
+   "description": "Copy of the data supplied and the information Art. 15(1) lists.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/recipient-notifications",
+   "entry": "data-subject-requests",
+   "name": "Notices to recipients after rectification, erasure or restriction",
+   "description": "Each recipient told of the change, or why it was impossible or disproportionate, and the list given to the person on request.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "data-subject-requests/restriction-and-objection-handling",
+   "entry": "data-subject-requests",
+   "name": "Evidence restricted or objected-to data is marked and not processed",
+   "description": "How restriction is flagged in systems and objections (including to direct marketing) are applied.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "data-subject-requests/portability-export",
+   "entry": "data-subject-requests",
+   "name": "Data export format used for portability requests",
+   "description": "The structured, machine-readable format provided and a sample export.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "automated-decisions/automated-decision-inventory",
+   "entry": "automated-decisions",
+   "name": "List of decisions made solely by automated means with legal or similar effect",
+   "description": "Each such decision, the exception relied on (contract, law, explicit consent) and the safeguards.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "automated-decisions/human-review-mechanism",
+   "entry": "automated-decisions",
+   "name": "Way for people to obtain human review, give their view and contest a decision",
+   "description": "The channel and process, and where people are told about it.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "automated-decisions/human-review-requests",
+   "entry": "automated-decisions",
+   "name": "Records of human review requests and outcomes",
+   "description": "Each request, who reviewed and the result.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-by-design/minimisation-reviews",
+   "entry": "privacy-by-design",
+   "name": "Review of personal data collected per system against its purpose",
+   "description": "Fields collected, why each is needed, and fields removed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-by-design/privacy-default-settings",
+   "entry": "privacy-by-design",
+   "name": "Evidence default settings are the most privacy-protective",
+   "description": "Screens or configuration showing optional processing off and data not public by default.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-by-design/retention-enforcement",
+   "entry": "privacy-by-design",
+   "name": "Automated deletion or anonymisation applying retention periods",
+   "description": "Jobs or lifecycle rules that remove personal data when its retention period ends.",
+   "type": "automated",
+   "cadence": "continuous",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-by-design/accuracy-measures",
+   "entry": "privacy-by-design",
+   "name": "How personal data is kept accurate",
+   "description": "Self-service correction, validation and update routines.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "impact-assessments/dpia-procedure",
+   "entry": "impact-assessments",
+   "name": "DPIA procedure",
+   "description": "When an assessment is needed, the method, who takes part (including the DPO) and who signs off.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "impact-assessments/dpia-screening",
+   "entry": "impact-assessments",
+   "name": "Screening record for each new or changed processing",
+   "description": "Whether a DPIA is needed and why.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "impact-assessments/dpia-reports",
+   "entry": "impact-assessments",
+   "name": "Data protection impact assessment for each high-risk processing",
+   "description": "Description and purposes, necessity and proportionality, risks to people and the measures to address them.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the processing is likely to result in a high risk (Art. 35(1), (3) and the authority's list under 35(4))"
+  },
+  {
+   "id": "impact-assessments/dpia-reviews",
+   "entry": "impact-assessments",
+   "name": "Review of DPIAs when risk changes",
+   "description": "Dated check that processing still matches the assessment.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "impact-assessments/prior-consultation-file",
+   "entry": "impact-assessments",
+   "name": "Prior consultation file sent to the authority and its advice",
+   "description": "Where residual risk stays high: responsibilities, purposes and means, safeguards, DPO contact, the DPIA and the authority's reply.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "processing-arrangements/data-processing-agreements",
+   "entry": "processing-arrangements",
+   "name": "Signed data processing agreement for each processor",
+   "description": "Written contract with each processor covering the subject, duration, nature, purpose, data types, data subjects and the processor duties the article lists.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organisation uses processors or acts as one"
+  },
+  {
+   "id": "processing-arrangements/subprocessor-authorisations",
+   "entry": "processing-arrangements",
+   "name": "Record of sub-processor authorisations and change notices",
+   "description": "Prior written authorisation given (specific or general), the list of sub-processors, notices of changes and any objections.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organisation acts as a processor and uses subprocessors"
+  },
+  {
+   "id": "processing-arrangements/processing-instructions",
+   "entry": "processing-arrangements",
+   "name": "Documented instructions to each processor",
+   "description": "What the processor may do with the data, including any international transfer, as instructed by the controller.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organisation uses processors or acts as one"
+  },
+  {
+   "id": "processing-arrangements/customer-dpas-as-processor",
+   "entry": "processing-arrangements",
+   "name": "Where the organisation acts as processor: customer agreements and their instructions",
+   "description": "Signed customer data processing terms and the process for following and flagging unlawful instructions.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organisation uses processors or acts as one"
+  },
+  {
+   "id": "processing-arrangements/joint-controller-arrangements",
+   "entry": "processing-arrangements",
+   "name": "Arrangement with each joint controller",
+   "description": "Who does what under the GDPR, especially for data subject rights and information duties, and any contact point.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "two or more controllers jointly decide purposes and means"
+  },
+  {
+   "id": "processing-arrangements/joint-controller-summary",
+   "entry": "processing-arrangements",
+   "name": "Summary of the joint controller arrangement made available to data subjects",
+   "description": "Published or on-request summary of the essence of the arrangement.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "processing-arrangements/eu-representative-designation",
+   "entry": "processing-arrangements",
+   "name": "Written designation of an EU representative, where one is required",
+   "description": "Signed mandate for the representative and where its details are published.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "the organisation is not established in the EU but Art. 3(2) applies"
+  },
+  {
+   "id": "data-protection-officer/dpo-need-assessment",
+   "entry": "data-protection-officer",
+   "name": "Assessment of whether a DPO must be designated",
+   "description": "Which Art. 37(1) cases apply or not, and the conclusion.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-protection-officer/dpo-contact-publication",
+   "entry": "data-protection-officer",
+   "name": "Published DPO contact details and notice to the authority",
+   "description": "Where the contact details are published and the notification sent to the supervisory authority.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "one of the Art. 37(1) cases applies or member state law requires a DPO (Art. 37(4))"
+  },
+  {
+   "id": "data-protection-officer/dpo-designation",
+   "entry": "data-protection-officer",
+   "name": "Designation of the DPO with role, resources and reporting line",
+   "description": "Appointment record showing professional qualities, staff or contract basis, reporting to top management and resources given.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Management",
+   "need": "required",
+   "requiredWhen": "one of the Art. 37(1) cases applies or member state law requires a DPO (Art. 37(4))"
+  },
+  {
+   "id": "data-protection-officer/dpo-conflict-check",
+   "entry": "data-protection-officer",
+   "name": "Check that the DPO's other duties do not conflict",
+   "description": "List of the DPO's other tasks and why none conflicts.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-protection-officer/dpo-activity-records",
+   "entry": "data-protection-officer",
+   "name": "DPO reports and records of advice given",
+   "description": "Reports to top management, advice on DPIAs and compliance monitoring results.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "breach-notification/breach-procedure",
+   "entry": "breach-notification",
+   "name": "Personal data breach procedure",
+   "description": "How a breach is recognised, assessed for risk to people, recorded and notified to the authority and to people when required.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "breach-notification/breach-register",
+   "entry": "breach-notification",
+   "name": "Register of every personal data breach, notified or not",
+   "description": "Facts of each breach, its effects and the remedial action taken, plus the reasoning where it was not notified.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "breach-notification/authority-notifications",
+   "entry": "breach-notification",
+   "name": "Copy of each notification to the supervisory authority",
+   "description": "What was sent, when the organisation became aware, when it notified, and the reasons for any delay beyond 72 hours.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "breach-notification/breach-risk-assessments",
+   "entry": "breach-notification",
+   "name": "Risk assessment and notification decision for each breach",
+   "description": "Likely consequences for people, whether the risk triggers notice to the authority and to individuals, and who decided.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "breach-notification/data-subject-breach-communications",
+   "entry": "breach-notification",
+   "name": "Copies of breach communications to affected people",
+   "description": "Plain-language message sent to people when the risk is high, or the public notice used instead.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "breach-notification/processor-breach-alerts",
+   "entry": "breach-notification",
+   "name": "Breach alerts received from processors",
+   "description": "Each alert from a processor, when it arrived and how it was handled.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "international-transfers/transfer-register",
+   "entry": "international-transfers",
+   "name": "Register of transfers outside the EEA with the basis for each",
+   "description": "Destination, recipient, data, and the basis: adequacy decision, Art. 46 safeguard, binding corporate rules or Art. 49 derogation.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "personal data is transferred outside the EEA"
+  },
+  {
+   "id": "international-transfers/transfer-safeguard-documents",
+   "entry": "international-transfers",
+   "name": "Signed safeguard for each transfer without adequacy",
+   "description": "Standard contractual clauses or another Art. 46(2) instrument, with the module and annexes completed.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "international-transfers/adequacy-reliance",
+   "entry": "international-transfers",
+   "name": "Adequacy decision relied on per destination",
+   "description": "The decision and its scope (for example certification under a framework) for each destination relying on adequacy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "international-transfers/transfer-impact-assessments",
+   "entry": "international-transfers",
+   "name": "Transfer impact assessments",
+   "description": "Assessment of whether the chosen safeguard works in practice in the destination country.",
+   "type": "document",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "international-transfers/binding-corporate-rules",
+   "entry": "international-transfers",
+   "name": "Approved binding corporate rules, where used",
+   "description": "The approved rules and the approval decision.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "international-transfers/derogation-records",
+   "entry": "international-transfers",
+   "name": "Assessment and records for transfers made on a derogation",
+   "description": "Which Art. 49(1) derogation applies; for compelling-interest transfers, the assessment, safeguards, notice to the authority and to the person.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "international-transfers/foreign-authority-requests",
+   "entry": "international-transfers",
+   "name": "Log of requests from non-EU courts or authorities for personal data",
+   "description": "Each request, the legal basis checked and the response.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-accountability/accountability-map",
+   "entry": "privacy-accountability",
+   "name": "Map of how each data protection principle is met, with links to evidence",
+   "description": "For each principle (lawfulness, purpose, minimisation, accuracy, storage, security), the measures and where the evidence sits.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-accountability/privacy-program-review",
+   "entry": "privacy-accountability",
+   "name": "Review and update of data protection measures",
+   "description": "Dated review of the privacy program with changes made.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-accountability/privacy-reporting",
+   "entry": "privacy-accountability",
+   "name": "Privacy metrics and reports to management",
+   "description": "Request volumes and timeliness, breaches, DPIAs, training completion, reported to leadership.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-accountability/code-of-conduct-adherence",
+   "entry": "privacy-accountability",
+   "name": "Adherence to an approved code of conduct, where used",
+   "description": "Membership and monitoring body confirmation.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "privacy-accountability/gdpr-certifications",
+   "entry": "privacy-accountability",
+   "name": "Certificates under approved GDPR certification mechanisms, where held",
+   "description": "Certificate, scope and expiry.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  }
+ ]
+}

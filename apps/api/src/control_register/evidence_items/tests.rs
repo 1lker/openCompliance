@@ -1,0 +1,724 @@
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use chrono::{Months, Utc};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+use super::shipped;
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    control_register::tests::{ORIGIN, call, sign_in},
+    evidence_store::EvidenceStore,
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const SOC2: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+const ACCESS_REVIEW: &str = "access-review";
+const BACKGROUND_CHECKS: &str = "background-checks";
+
+struct Fixture {
+    _root: TempDir,
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    operator: String,
+}
+
+async fn fixture() -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(EvidenceStore::open(root.path().to_path_buf()).unwrap()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let (status, body) = call(
+        &app,
+        &format!("{SOC2}/activation"),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"activate-soc2","active":true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    Fixture {
+        _root: root,
+        pool,
+        app,
+        workspace,
+        operator,
+    }
+}
+
+impl Fixture {
+    fn adoption(&self, request: &str, entries: &[&str]) -> Value {
+        json!({
+            "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+            "libraryVersion": crate::control_register::starter_controls::library::require_valid().unwrap().version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": entries, "shownEntryIds": entries, "ownerMemberId": "operator"
+        })
+    }
+
+    /// Adopts the entries and returns the created control ID per entry.
+    async fn adopt(&self, request: &str, entries: &[&str]) -> Vec<(String, String)> {
+        let (status, body) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(self.adoption(request, entries)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["adoption"]["created"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|created| {
+                (
+                    created["entryId"].as_str().unwrap().to_owned(),
+                    created["controlId"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    async fn items(&self, control: &str) -> Vec<Value> {
+        let (status, body) = call(
+            &self.app,
+            &format!("/api/controls/{control}/evidence-items"),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["items"].as_array().unwrap().clone()
+    }
+
+    async fn item(&self, control: &str, library_item: &str) -> Value {
+        self.items(control)
+            .await
+            .into_iter()
+            .find(|item| item["libraryItemId"] == library_item)
+            .unwrap()
+    }
+
+    async fn item_count(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM control_evidence_items WHERE workspace_id = $1")
+            .bind(&self.workspace)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Uploads a document and returns its ID.
+    async fn upload(&self, name: &str) -> String {
+        let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
+        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/api/documents?workspaceId={}&memberId=operator&requestId=upload-{name}&title={name}\
+                     &classification=confidential&ownerMemberId=operator&fileName={name}.pdf&sha256={digest}",
+                    self.workspace
+                ))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &self.operator)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .body(Body::from(bytes))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["document"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn link(
+        &self,
+        control: &str,
+        item: &str,
+        request: &str,
+        document: &str,
+        evidence_on: chrono::NaiveDate,
+    ) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("/api/controls/{control}/evidence-items/{item}/documents"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+                "documentId": document, "version": 1, "evidenceOn": evidence_on,
+            })),
+        )
+        .await
+    }
+
+    async fn revise(
+        &self,
+        control: &str,
+        item: &Value,
+        request: &str,
+        change: Value,
+    ) -> (StatusCode, Value) {
+        let mut body = json!({
+            "workspaceId": self.workspace, "memberId": "operator", "requestId": request,
+            "expectedRevision": item["revision"], "status": item["status"],
+            "notApplicableReason": item["notApplicableReason"],
+            "name": item["name"], "description": item["description"], "type": item["type"],
+            "cadence": item["cadence"], "interval": item["interval"],
+            "providingRole": item["providingRole"], "need": item["need"],
+            "requiredWhen": item["requiredWhen"], "rule": item["rule"],
+        });
+        for (key, value) in change.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        call(
+            &self.app,
+            &format!(
+                "/api/controls/{control}/evidence-items/{}/revisions",
+                item["id"].as_str().unwrap()
+            ),
+            Some(&self.operator),
+            Some(body),
+        )
+        .await
+    }
+}
+
+fn today() -> chrono::NaiveDate {
+    Utc::now().date_naive()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adopting_an_entry_attaches_its_named_items_once_and_lists_every_one_missing() {
+    let f = fixture().await;
+    let set = shipped::require_valid().unwrap();
+    let created = f
+        .adopt("adopt-items", &[ACCESS_REVIEW, BACKGROUND_CHECKS])
+        .await;
+    assert_eq!(created.len(), 2);
+    for (entry, control) in &created {
+        let expected: Vec<_> = set.of_entry(entry).collect();
+        let items = f.items(control).await;
+        assert!(!expected.is_empty());
+        assert_eq!(items.len(), expected.len(), "{entry}");
+        for (item, shipped) in items.iter().zip(&expected) {
+            let definition = serde_json::to_value(shipped.definition()).unwrap();
+            assert_eq!(item["libraryItemId"], shipped.id.as_str());
+            for field in ["name", "type", "cadence", "providingRole", "need"] {
+                assert_eq!(item[field], definition[field], "{field}");
+                assert!(!item[field].as_str().unwrap().is_empty());
+            }
+            // A control with no evidence shows every item, required ones included, as missing.
+            assert_eq!(item["state"], "missing");
+            assert_eq!(item["status"], "active");
+            assert_eq!(item["documentCount"], 0);
+        }
+    }
+    let attached = f.item_count().await;
+
+    // The same request again records nothing new, and the entry cannot be adopted twice.
+    let (status, body) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(f.adoption("adopt-items", &[ACCESS_REVIEW, BACKGROUND_CHECKS])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(f.adoption("adopt-again", &[ACCESS_REVIEW])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(f.item_count().await, attached);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_linked_document_makes_an_item_current_and_one_older_than_the_interval_leaves_it_stale() {
+    let f = fixture().await;
+    let control = f.adopt("adopt-review", &[ACCESS_REVIEW]).await[0].1.clone();
+    let records = f
+        .item(&control, "access-review/access-review-records")
+        .await;
+    let population = f
+        .item(&control, "access-review/review-population-source")
+        .await;
+    let document = f.upload("q3-access-review").await;
+
+    // The team sets the collection interval; the shipped item leaves it open.
+    assert_eq!(records["cadence"], "periodic");
+    assert_eq!(records["interval"], Value::Null);
+    let (status, revised) = f
+        .revise(
+            &control,
+            &records,
+            "quarterly",
+            json!({"interval":"quarterly"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(revised["item"]["revision"], 2);
+    assert_eq!(revised["item"]["state"], "missing");
+
+    let (status, linked) = f
+        .link(
+            &control,
+            records["id"].as_str().unwrap(),
+            "link-current",
+            &document,
+            today(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["item"]["state"], "current");
+    assert_eq!(linked["item"]["documentCount"], 1);
+    assert_eq!(
+        linked["item"]["latestDocument"]["documentId"],
+        document.as_str()
+    );
+    let due = today().checked_add_months(Months::new(3)).unwrap();
+    assert_eq!(linked["item"]["dueOn"], json!(due));
+    // The link is a pin of the exact version on the control.
+    let (status, pins) = call(
+        &f.app,
+        &format!("/api/controls/{control}/document-pins"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pins}");
+    assert_eq!(pins["pins"].as_array().unwrap().len(), 1);
+    // The same request again changes nothing.
+    let (status, replay) = f
+        .link(
+            &control,
+            records["id"].as_str().unwrap(),
+            "link-current",
+            &document,
+            today(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["item"]["documentCount"], 1);
+
+    // A document dated before the interval window leaves the item stale.
+    let (status, revised) = f
+        .revise(
+            &control,
+            &population,
+            "population-yearly",
+            json!({"cadence":"periodic","interval":"yearly"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    let old = today().checked_sub_months(Months::new(13)).unwrap();
+    let (status, linked) = f
+        .link(
+            &control,
+            population["id"].as_str().unwrap(),
+            "link-old",
+            &document,
+            old,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["item"]["state"], "stale");
+
+    // An item without an interval is current once any evidence is linked.
+    let removals = f.item(&control, "access-review/review-removals").await;
+    assert_eq!(removals["cadence"], "when_it_happens");
+    let (status, linked) = f
+        .link(
+            &control,
+            removals["id"].as_str().unwrap(),
+            "link-removal",
+            &document,
+            old,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["item"]["state"], "current");
+
+    // A document of another workspace, or a version that does not exist, answers as missing.
+    let (status, _) = f
+        .link(
+            &control,
+            removals["id"].as_str().unwrap(),
+            "link-none",
+            "999999999",
+            today(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn not_applicable_needs_a_reason_keeps_who_and_when_and_is_never_current() {
+    let f = fixture().await;
+    let control = f.adopt("adopt-checks", &[BACKGROUND_CHECKS]).await[0]
+        .1
+        .clone();
+    let rescreening = f.item(&control, "background-checks/rescreening").await;
+
+    let (status, _) = f
+        .revise(
+            &control,
+            &rescreening,
+            "na-no-reason",
+            json!({"status":"not_applicable"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = f
+        .revise(
+            &control,
+            &rescreening,
+            "na-blank",
+            json!({"status":"not_applicable","notApplicableReason":"  "}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = f
+        .revise(
+            &control,
+            &rescreening,
+            "reason-active",
+            json!({"notApplicableReason":"No role changes"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, marked) = f
+        .revise(
+            &control,
+            &rescreening,
+            "na",
+            json!({"status":"not_applicable","notApplicableReason":"Every role has the same access level"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{marked}");
+    let marked = &marked["item"];
+    assert_eq!(marked["state"], "not_applicable");
+    assert_eq!(
+        marked["notApplicableReason"],
+        "Every role has the same access level"
+    );
+    assert_eq!(marked["revisedBy"]["id"], "operator");
+    assert!(marked["revisedAt"].is_string());
+
+    // Evidence linked to a not applicable item never makes it current.
+    let document = f.upload("screening-letter").await;
+    let (status, linked) = f
+        .link(
+            &control,
+            marked["id"].as_str().unwrap(),
+            "link-na",
+            &document,
+            today(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["item"]["state"], "not_applicable");
+
+    // A stale revision is refused; history keeps every revision.
+    let (status, _) = f
+        .revise(
+            &control,
+            &rescreening,
+            "stale-edit",
+            json!({"name":"Re-screening record"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, history) = call(
+        &f.app,
+        &format!(
+            "/api/controls/{control}/evidence-items/{}/revisions",
+            marked["id"].as_str().unwrap()
+        ),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let revisions = history["revisions"].as_array().unwrap();
+    assert_eq!(revisions.len(), 2);
+    assert_eq!(revisions[0]["status"], "not_applicable");
+    assert_eq!(revisions[1]["status"], "active");
+
+    // Retiring takes the item off the control's list but keeps its history.
+    let (status, retired) = f
+        .revise(
+            &control,
+            marked,
+            "retire",
+            json!({"status":"retired","notApplicableReason":null}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+    assert!(
+        f.items(&control)
+            .await
+            .iter()
+            .all(|item| item["id"] != marked["id"])
+    );
+    let (status, _) = f
+        .link(
+            &control,
+            marked["id"].as_str().unwrap(),
+            "link-retired",
+            &document,
+            today(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Operators add their own items; a replay returns the same item and a reused request ID
+    // with other content is refused.
+    let own = json!({
+        "workspaceId": f.workspace, "memberId": "operator", "requestId": "own-item",
+        "name": "Signed screening consent", "description": "The candidate's signed consent to the check.",
+        "type": "record", "cadence": "when_it_happens", "interval": null, "providingRole": "HR",
+        "need": "suggested", "requiredWhen": null, "rule": null,
+    });
+    let path = format!("/api/controls/{control}/evidence-items");
+    let (status, added) = call(&f.app, &path, Some(&f.operator), Some(own.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["item"]["libraryItemId"], Value::Null);
+    assert_eq!(added["item"]["state"], "missing");
+    let (status, again) = call(&f.app, &path, Some(&f.operator), Some(own.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["item"]["id"], added["item"]["id"]);
+    let mut changed = own.clone();
+    changed["name"] = "Another item".into();
+    let (status, _) = call(&f.app, &path, Some(&f.operator), Some(changed)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let mut interval_without_period = own;
+    interval_without_period["requestId"] = "own-interval".into();
+    interval_without_period["interval"] = "yearly".into();
+    let (status, _) = call(
+        &f.app,
+        &path,
+        Some(&f.operator),
+        Some(interval_without_period),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_operators_of_the_workspace_reach_evidence_items() {
+    let f = fixture().await;
+    let control = f.adopt("adopt-roles", &[BACKGROUND_CHECKS]).await[0]
+        .1
+        .clone();
+    let item = f
+        .item(&control, "background-checks/screening-results")
+        .await;
+    let item_id = item["id"].as_str().unwrap();
+    let document = f.upload("screening").await;
+    let list = format!("/api/controls/{control}/evidence-items");
+    let revise = format!("{list}/{item_id}/revisions");
+    let link = format!("{list}/{item_id}/documents");
+    let write = |member: &str, request: &str| {
+        json!({
+            "workspaceId": f.workspace, "memberId": member, "requestId": request,
+            "expectedRevision": 1, "status": "active", "name": "Screening result",
+            "description": "The outcome of the check.", "type": "record", "cadence": "when_it_happens",
+            "providingRole": "HR", "need": "suggested", "documentId": document, "version": 1,
+            "evidenceOn": today(),
+        })
+    };
+    for (member, role) in [
+        ("reviewer", Role::Reviewer),
+        ("tester", Role::Tester),
+        ("participant", Role::Participant),
+    ] {
+        let cookie = sign_in(&f.pool, &f.app, &f.workspace, member, role).await;
+        for (path, body) in [
+            (list.clone(), None),
+            (list.clone(), Some(write(member, "denied-add"))),
+            (revise.clone(), None),
+            (revise.clone(), Some(write(member, "denied-revise"))),
+            (link.clone(), Some(write(member, "denied-link"))),
+        ] {
+            let (status, refused) = call(&f.app, &path, Some(&cookie), body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{member} {path} {refused}");
+        }
+    }
+    let unchanged = f
+        .item(&control, "background-checks/screening-results")
+        .await;
+    assert_eq!(unchanged["revision"], 1);
+    assert_eq!(unchanged["documentCount"], 0);
+
+    // Another workspace's control and item read exactly like missing ones.
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(
+        &f.pool,
+        &f.app,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let (missing_status, missing) = call(
+        &f.app,
+        "/api/controls/999999999/evidence-items",
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    let (status, body) = call(&f.app, &list, Some(&foreign), None).await;
+    assert_eq!((status, &body), (missing_status, &missing));
+    let (status, body) = call(&f.app, &revise, Some(&foreign), None).await;
+    assert_eq!((status, &body), (missing_status, &missing));
+    let mut foreign_write = write("operator", "foreign-revise");
+    foreign_write["workspaceId"] = foreign_workspace.clone().into();
+    let (status, body) = call(&f.app, &revise, Some(&foreign), Some(foreign_write.clone())).await;
+    assert_eq!((status, &body), (missing_status, &missing));
+    foreign_write["requestId"] = "foreign-link".into();
+    let (status, body) = call(&f.app, &link, Some(&foreign), Some(foreign_write)).await;
+    assert_eq!((status, &body), (missing_status, &missing));
+    let unchanged = f
+        .item(&control, "background-checks/screening-results")
+        .await;
+    assert_eq!(unchanged["revision"], 1);
+    assert_eq!(unchanged["documentCount"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_control_adopted_before_its_items_shipped_is_offered_them_and_never_changed_silently() {
+    let f = fixture().await;
+    let control = f.adopt("adopt-earlier", &[ACCESS_REVIEW]).await[0]
+        .1
+        .clone();
+    // A control adopted before the item set shipped holds no items.
+    for table in ["control_evidence_item_revisions", "control_evidence_items"] {
+        let column = if table == "control_evidence_items" {
+            "control_id"
+        } else {
+            "item_id"
+        };
+        let filter = if column == "control_id" {
+            "control_id = $2::bigint".to_owned()
+        } else {
+            "item_id IN (SELECT id FROM control_evidence_items WHERE workspace_id = $1 AND control_id = $2::bigint)".to_owned()
+        };
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE workspace_id = $1 AND {filter}"
+        ))
+        .bind(&f.workspace)
+        .bind(&control)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    assert!(f.items(&control).await.is_empty());
+
+    let path = format!("/api/controls/{control}/evidence-items/library-changes");
+    let (status, offered) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{offered}");
+    let set = shipped::require_valid().unwrap();
+    let expected: Vec<&str> = set
+        .of_entry(ACCESS_REVIEW)
+        .map(|item| item.id.as_str())
+        .collect();
+    let offered: Vec<&str> = offered["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .inspect(|change| assert_eq!(change["change"], "added"))
+        .map(|change| change["libraryItemId"].as_str().unwrap())
+        .collect();
+    assert_eq!(offered, expected);
+    // Reading the offer changes nothing.
+    assert!(f.items(&control).await.is_empty());
+
+    let apply = |request: &str, items: &[&str]| {
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": request,
+            "version": set.version, "libraryItemIds": items,
+        })
+    };
+    let (status, _) = call(
+        &f.app,
+        &path,
+        Some(&f.operator),
+        Some(apply("take-none", &["access-review/no-such-item"])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, applied) = call(
+        &f.app,
+        &path,
+        Some(&f.operator),
+        Some(apply("take-one", &[expected[0]])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{applied}");
+    assert_eq!(
+        applied["changes"].as_array().unwrap().len(),
+        expected.len() - 1
+    );
+    let items = f.items(&control).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["libraryItemId"], expected[0]);
+    assert_eq!(items[0]["state"], "missing");
+    let mut stale = apply("take-stale", &[expected[1]]);
+    stale["version"] = (set.version + 1).into();
+    let (status, _) = call(&f.app, &path, Some(&f.operator), Some(stale)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A control adopted with the current set is offered nothing.
+    let fresh = f.adopt("adopt-current", &[BACKGROUND_CHECKS]).await[0]
+        .1
+        .clone();
+    let (status, none) = call(
+        &f.app,
+        &format!("/api/controls/{fresh}/evidence-items/library-changes"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{none}");
+    assert!(none["changes"].as_array().unwrap().is_empty());
+}
