@@ -305,7 +305,7 @@ test("a changed review recovers from a newer revision and refuses an unchanged d
   await form.getByRole("button", { name: "Load latest revision" }).click();
   await expect(form.getByLabel("Title")).toHaveValue(newer.title);
   await form.getByRole("button", { name: "Save revision" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await expect(form).toBeVisible();
   expect(posted.map((body) => body.expectedRevision)).toEqual([2, 3]);
 });
@@ -326,7 +326,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews.getByRole("alert")).toBeVisible({ timeout: 20_000 });
   fail = false;
-  await reviews.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+  await reviews.getByRole("button", { name: "Retry" }).click();
   await expect(reviews.getByRole("alert")).toHaveCount(0);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(1);
 
@@ -334,7 +334,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
   await reviews.getByRole("button", { name: "Load older reviews" }).click();
   await expect(reviews.getByRole("alert")).toBeVisible();
   fail = false;
-  await reviews.getByRole("alert").getByRole("button", { name: "Retry" }).click();
+  await reviews.getByRole("button", { name: "Retry" }).click();
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
   await expect(reviews.getByRole("alert")).toHaveCount(0);
 
@@ -345,7 +345,8 @@ test("a review that cannot load says so and retries, and focus returns to the bu
 });
 
 test("the interval drawer keeps the next review within the date range", async ({ page }) => {
-  await mockControl(page, () => reviewsPage([earlier]));
+  // The interval fitted the range when it was set; a month later it reaches past December 9999.
+  await mockControl(page, () => reviewsPage([earlier], { ...overdue, intervalMonths: INTERVAL_MAX + 1 }));
   const sent: unknown[] = [];
   await page.route("**/api/controls/12/review-interval", (route) => {
     sent.push(route.request().postDataJSON());
@@ -357,15 +358,20 @@ test("the interval drawer keeps the next review within the date range", async ({
   await reviews.getByRole("button", { name: "Set interval" }).click();
   const drawer = page.getByRole("dialog", { name: "Set review interval" });
   const months = drawer.getByRole("spinbutton", { name: /Review every/ });
-  await months.fill(String(INTERVAL_MAX + 1));
-  await expect(drawer.getByRole("button", { name: "Save interval" })).toHaveAttribute("aria-disabled", "true");
-  await drawer.getByRole("button", { name: "Save interval" }).click({ force: true });
+  const save = drawer.getByRole("button", { name: "Save interval" });
+  await expect(months).toHaveAttribute("aria-valuemax", String(INTERVAL_MAX));
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await save.click({ force: true });
   expect(sent).toHaveLength(0);
 
+  // A longer interval typed in the field comes back to the longest the range allows.
+  await months.fill(String(INTERVAL_MAX + 100));
+  await months.press("Tab");
+  await expect(months).toHaveAttribute("aria-valuenow", String(INTERVAL_MAX));
+
   // The server holds the same bound: a refusal shows in the drawer, which stays open.
-  await months.fill(String(INTERVAL_MAX));
-  await drawer.getByRole("button", { name: "Save interval" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await save.click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(sent).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: INTERVAL_MAX }]);
 });
 
