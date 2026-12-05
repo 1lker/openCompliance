@@ -1,19 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { FORMER_OPERATOR_LABEL } from "../ui/Person";
 import { CalendarDate } from "../WorkspaceOverview";
 import {
@@ -24,6 +23,8 @@ import {
   type OverdueScope,
 } from "./transport";
 
+const HEADING_ID = "overdue-evidence-heading";
+
 function requestKey(item: OverdueRequest) {
   return `${item.controlId}:${item.id}`;
 }
@@ -31,17 +32,14 @@ function requestKey(item: OverdueRequest) {
 export default function OverdueEvidenceRequests({
   access,
   onAccessChange,
-  onSnapshot,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onSnapshot?: (snapshot: OverdueSnapshot) => void;
 }) {
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const pending = useRef<AbortController | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const loadMore = useRef<HTMLButtonElement>(null);
   const requestLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
   const pendingFocus = useRef<{ scope: OverdueScope; trigger: HTMLButtonElement; next?: string } | undefined>(
@@ -118,66 +116,22 @@ export default function OverdueEvidenceRequests({
     pendingFocus.current = undefined;
     if (!move || move.scope !== scope || shown?.nextAfter !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
-    (move.next ? requestLinks.current.get(move.next) ?? heading.current : heading.current)?.focus();
+    (move.next ? requestLinks.current.get(move.next) ?? document.getElementById(HEADING_ID) : document.getElementById(HEADING_ID))?.focus();
   }, [scope, shown]);
 
-  useEffect(() => {
-    if (!onSnapshot) return;
-    if (status === "unavailable") {
-      onSnapshot({ phase: "unavailable" });
-      return;
-    }
-    if (status === "error" && !shown) {
-      onSnapshot({ phase: "error" });
-      return;
-    }
-    if (shown) {
-      const first = shown.requests[0];
-      onSnapshot({
-        phase: "ready",
-        scope: shown.scope,
-        totalOverdue: shown.totalOverdue,
-        firstRequestHref: first ? evidenceRequestHref(first.controlId, first.id) : undefined,
-      });
-      return;
-    }
-    onSnapshot({ phase: "loading" });
-  }, [onSnapshot, shown, status]);
-
   return (
-    <VStack
-      as="section"
-      aria-labelledby="overdue-evidence-heading"
-      gap={2}
-      className="overview-workflow-section"
+    <Region
+      title="Overdue evidence requests"
+      headingId={HEADING_ID}
+      isFocusTarget
+      meta={shown && <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>}
+      actions={
+        <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
+          <SegmentedControlItem value="mine" label="Assigned to me" />
+          <SegmentedControlItem value="all" label="All overdue" />
+        </SegmentedControl>
+      }
     >
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-        <Heading level={2} id="overdue-evidence-heading" ref={heading} tabIndex={-1}>
-          Overdue evidence requests
-        </Heading>
-        <HStack gap={1.5} wrap="wrap" vAlign="center">
-          <Button
-            label="Assigned to me"
-            size="sm"
-            aria-pressed={scope === "mine"}
-            variant={scope === "mine" ? "secondary" : "ghost"}
-            onClick={() => setScope("mine")}
-          />
-          <Button
-            label="All overdue"
-            size="sm"
-            aria-pressed={scope === "all"}
-            variant={scope === "all" ? "secondary" : "ghost"}
-            onClick={() => setScope("all")}
-          />
-        </HStack>
-      </HStack>
-
-      {shown && (
-        <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-          {shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)
-        </Text>
-      )}
       {status === "loading" && !shown && <Spinner label="Loading overdue evidence requests" />}
       {status === "unavailable" && (
         <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
@@ -249,6 +203,6 @@ export default function OverdueEvidenceRequests({
           />
         </VStack>
       )}
-    </VStack>
+    </Region>
   );
 }
