@@ -6723,10 +6723,13 @@ export interface components {
          *     from the matrix, so the web app hides what the member may not do without a list of its own.
          */
         Member: {
-            /** @description What the presets grant, each capability at its widest reach. Empty for an external member. */
+            /**
+             * @description What the presets grant, each capability at its widest reach. Left out for an external
+             *     member.
+             */
             capabilities?: components["schemas"]["Grant"][];
             memberId: string;
-            /** @description Empty for an external member. */
+            /** @description Left out for an external member, who holds none. */
             presets?: components["schemas"]["Preset"][];
             role: components["schemas"]["Role"];
             workspaceId: string;

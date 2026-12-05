@@ -33899,7 +33899,7 @@
             "items": {
               "$ref": "#/components/schemas/Grant"
             },
-            "description": "What the presets grant, each capability at its widest reach. Empty for an external member."
+            "description": "What the presets grant, each capability at its widest reach. Left out for an external\nmember."
           },
           "memberId": {
             "type": "string"
@@ -33909,7 +33909,7 @@
             "items": {
               "$ref": "#/components/schemas/Preset"
             },
-            "description": "Empty for an external member."
+            "description": "Left out for an external member, who holds none."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
