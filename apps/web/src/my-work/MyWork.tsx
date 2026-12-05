@@ -186,7 +186,7 @@ function ActionButton({ item, access, width, onOpen, id, describedBy }: {
       label={actionLabel(item)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
-      variant="ghost"
+      variant="secondary"
       size="sm"
       width={width}
       className="my-work-action"
