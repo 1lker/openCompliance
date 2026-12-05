@@ -265,6 +265,50 @@ test("reports malformed rows by line and imports nothing", async ({ page }) => {
   await page.screenshot({ path: test.info().outputPath("import-problems.png"), fullPage: true });
 });
 
+test("a refused pack file names each problem's requirement and field, and imports nothing", async ({ page }) => {
+  await mockSession(page);
+  const imports: string[] = [];
+  const previews: unknown[] = [];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/imports/preview", (route) => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({ json: {
+      access: operator,
+      problems: [
+        { code: "unknown_field", line: null, identifier: null, field: "baselineSummary" },
+        { code: "unknown_field", line: 2, identifier: "AC-2", field: "note" },
+        { code: "invalid_title", line: 3, identifier: "AC-2(1)", field: "title" },
+      ],
+      framework: null, edition: null, name: null, requirements: [], unchanged: false,
+    } });
+  });
+  await page.route("**/api/framework-packs/imports", (route) => {
+    imports.push(route.request().url());
+    return route.fulfill({ status: 500, json: { error: "unexpected" } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  const file = JSON.stringify({ formatVersion: 2, framework: "nist-sp-800-53", requirements: [] });
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "nist-sp-800-53.json", mimeType: "application/json", buffer: Buffer.from(file),
+  });
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  const problems = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(problems).toHaveCount(3);
+  await expect(problems.nth(0)).toContainText("baselineSummary");
+  await expect(problems.nth(1)).toContainText("AC-2");
+  await expect(problems.nth(1)).toContainText("note");
+  await expect(problems.nth(2)).toContainText("AC-2(1)");
+  await expect(problems.nth(2)).toContainText("title");
+  expect(previews).toEqual([expect.objectContaining({ format: "json", content: file })]);
+  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+  expect(imports).toEqual([]);
+});
+
 test("shows the unavailable state when the workspace refuses framework packs", async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));

@@ -16,13 +16,22 @@ import {
 export const problemText: Record<PackProblem["code"], string> = {
   malformed_file: "The file is not valid JSON in the pack format",
   unsupported_format_version: "Unsupported format version",
+  unknown_field: "The pack format has no field by this name",
+  field_not_in_format_version: "This field needs a later format version",
+  missing_field: "A required field is missing",
+  invalid_field: "This field's value is not in the expected form",
+  unknown_policy_need: "Unknown policy need",
+  duplicate_policy: "A policy or its starter control is listed twice",
+  unknown_starter_control: "Unknown starter control",
+  unknown_policy_requirement: "The policy names a requirement the pack does not have",
+  policy_names_section: "The policy names a section, not a requirement",
   invalid_framework: "Framework identifier must use lowercase letters, digits and . _ -",
   invalid_edition: "Edition must use lowercase letters, digits and . _ -",
   invalid_name: "Framework name is missing or too long",
   invalid_note: "Source and licence notes are required",
   unknown_legacy_framework: "Unknown citation framework",
   no_requirements: "The pack has no requirements",
-  invalid_identifier: "Identifier must use letters, digits and . _ -",
+  invalid_identifier: "Identifier must use letters, digits, spaces and . _ - ( ) &",
   duplicate_identifier: "Duplicate identifier",
   empty_title: "Title is empty",
   invalid_title: "Title is too long",
@@ -104,6 +113,13 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
+  // A JSON pack's problems count requirements; only an unreadable file points at a line.
+  function problemPlace(problem: PackProblem) {
+    const position = !problem.line ? ""
+      : format === "json" && problem.code !== "malformed_file" ? `Requirement ${problem.line}` : `Line ${problem.line}`;
+    return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean).join(" · ");
+  }
+
   const missing = !file ? "Choose a file to check." : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
     ? "Fill in the framework details." : "";
   const valid = preview && preview.problems.length === 0;
@@ -137,8 +153,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
         <Banner status="error" role="alert" title={`${preview.problems.length} problems found. Nothing was imported.`} collapsible={false}>
           <List aria-label="Problems" hasDividers>
             {preview.problems.map((problem, index) => (
-              <ListItem key={index} label={problemText[problem.code]}
-                description={[problem.line ? `Line ${problem.line}` : "", problem.identifier ?? ""].filter(Boolean).join(" · ")} />
+              <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem)} />
             ))}
           </List>
         </Banner>
