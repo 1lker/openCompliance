@@ -1248,6 +1248,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             email_domain_interval_hours: None,
             azure_interval_hours: None,
             aws_interval_hours: None,
+            entra_interval_hours: None,
         },
         &rules,
         shipped_library(),

@@ -20,6 +20,7 @@ use open_compliance_controls::{check_review, control_register, framework_packs, 
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, config, oidc_provider, page_cursor, people,
 };
+use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes};
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;

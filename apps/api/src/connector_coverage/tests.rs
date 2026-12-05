@@ -311,7 +311,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Slack,
             Provider::EmailDomain,
             Provider::Azure,
-            Provider::Aws
+            Provider::Aws,
+            Provider::Entra
         ]
     );
     let google_only = assembled(
@@ -645,7 +646,8 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "slack",
             "email_domain",
             "azure",
-            "aws"
+            "aws",
+            "entra"
         ]
     );
     for provider in providers {

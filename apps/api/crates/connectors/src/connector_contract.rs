@@ -30,6 +30,7 @@ pub enum Provider {
     EmailDomain,
     Azure,
     Aws,
+    Entra,
 }
 
 impl Provider {
@@ -42,6 +43,7 @@ impl Provider {
             Self::EmailDomain => "email_domain",
             Self::Azure => "azure",
             Self::Aws => "aws",
+            Self::Entra => "entra",
         }
     }
 
