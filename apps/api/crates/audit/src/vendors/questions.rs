@@ -1044,6 +1044,39 @@ mod tests {
         }
     }
 
+    /// Refused as a value that does not fit its operator. The rule on a field's known values
+    /// would also refuse a blank value, so the problem is named to tell the two rules apart.
+    #[track_caller]
+    fn assert_condition_value_refused(operator: &str, value: Value) {
+        let problems = problems_with_condition(
+            json!({"field": "dataShared", "operator": operator, "value": value, "note": "n"}),
+        );
+        assert_refused_by(
+            &problems,
+            &[
+                &first_question_named(),
+                "condition value does not match operator",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_condition_with_an_empty_in_list_stops_startup() {
+        assert_condition_value_refused("in", json!([]));
+    }
+
+    #[test]
+    fn a_condition_with_a_blank_single_value_stops_startup() {
+        assert_condition_value_refused("eq", json!(""));
+        assert_condition_value_refused("eq", json!(" "));
+    }
+
+    #[test]
+    fn a_condition_with_a_blank_value_in_its_in_list_stops_startup() {
+        assert_condition_value_refused("in", json!([" "]));
+        assert_condition_value_refused("in", json!(["personal", ""]));
+    }
+
     #[test]
     fn a_tier_answers_condition_on_an_unknown_question_or_option_stops_startup() {
         for (field, value) in [
