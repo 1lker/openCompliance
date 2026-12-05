@@ -535,10 +535,12 @@ mod tests {
     }
 
     fn set(target: &mut Value, path: &str, value: Value) {
-        let slot = path.split('/').fold(target, |node, key| match key.parse::<usize>() {
-            Ok(index) if node.is_array() => &mut node[index],
-            _ => &mut node[key],
-        });
+        let slot = path
+            .split('/')
+            .fold(target, |node, key| match key.parse::<usize>() {
+                Ok(index) if node.is_array() => &mut node[index],
+                _ => &mut node[key],
+            });
         *slot = value;
     }
 

@@ -31,7 +31,11 @@ async fn list_route_returns_every_shipped_vendor_without_workspace_answers() {
     let Ok(shipped) = crate::vendors::catalog::shipped() else {
         panic!("the shipped catalog loads");
     };
-    assert_eq!(body["vendors"], json!(shipped.vendors), "every shipped vendor, as shipped");
+    assert_eq!(
+        body["vendors"],
+        json!(shipped.vendors),
+        "every shipped vendor, as shipped"
+    );
     let vendors = body["vendors"].as_array().expect("vendors array");
 
     for vendor in vendors {
