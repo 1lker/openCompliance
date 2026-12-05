@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
 import {
@@ -31,6 +32,13 @@ async function signedInWithShared(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
 }
 
+/** An external tester: the workspace's own session replies, and the list of findings assigned to nobody yet. */
+async function signedInAsTester(page: Page) {
+  const tester = { workspaceId: operator.workspaceId, memberId: "lena-fischer", role: "tester" } satisfies WorkspaceAccess;
+  await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
+  await page.route(/\/api\/external-findings(?:\?|$)/, (route) => route.fulfill({ json: { access: tester, findings: [], nextAfter: null } }));
+}
+
 /**
  * The operator's views and the state each one is measured in (DESIGN.md 4.6): the one primary action its header shows,
  * and the secondary actions beside it. A view whose rows carry their own action has none. Every view reads valid data
@@ -46,6 +54,7 @@ const operatorViews: ViewCase[] = [
   { name: "Policies", path: viewPaths.policies, primary: "New policy", described: true },
   { name: "Audit engagements", path: viewPaths.engagements, primary: "Create engagement" },
   { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
+  { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
   {
     name: "Frameworks", path: viewPaths.frameworks, primary: "Add starter controls",
