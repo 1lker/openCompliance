@@ -231,6 +231,7 @@ export function EvidenceRemediationWorkflow({
               />
 
               <RemediationProofPanel
+                viewer={access}
                 failureCheckId={check.id}
                 failureRunId={failureRunId}
                 observedAt={observedAt}
@@ -249,6 +250,7 @@ export function EvidenceRemediationWorkflow({
               />
 
               <RemediationTimeline
+                viewer={access}
                 failureCheckId={check.id}
                 failureRunId={failureRunId}
                 observedAt={observedAt}

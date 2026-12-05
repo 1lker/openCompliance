@@ -11,9 +11,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import type { MemberViewer } from "../people/useMemberPeople";
 import { formatDateTime } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { TabularTimestamp } from "./RemediationPrimitives";
+import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type {
   EligibleProofCandidate,
   RemediationTask,
@@ -22,6 +23,7 @@ import type {
 } from "./types";
 
 export interface RemediationProofPanelProps {
+  viewer: MemberViewer;
   failureCheckId: string;
   failureRunId: string | null;
   observedAt: string;
@@ -41,6 +43,7 @@ export interface RemediationProofPanelProps {
 }
 
 export function RemediationProofPanel({
+  viewer,
   failureCheckId,
   failureRunId,
   observedAt,
@@ -181,7 +184,7 @@ export function RemediationProofPanel({
                 </MetadataListItem>
                 <MetadataListItem label="Verified by">
                   <HStack as="span" gap={2} wrap="wrap" vAlign="center">
-                    <Code className="remediation-code-wrap">{attachedProof.verifiedBy}</Code>
+                    <RemediationPerson person={attachedProof.verifiedByPerson} viewer={viewer} />
                     <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
                       <CheckTimestamp value={attachedProof.verifiedAt} />
                     </Text>
