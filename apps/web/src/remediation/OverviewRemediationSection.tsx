@@ -182,36 +182,24 @@ export function OverviewRemediationSection({
 
                 return (
                   <VStack key={task.id} gap={3} className="remediation-card">
-                    <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
-                      <VStack gap={1}>
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
-                            {failedCheck?.title ?? "Failed check"}
-                          </Link>
-                          <CheckResultBadge result="failed" />
-                          <RemediationStatusText status={isVerified ? "verified" : "open"} />
-                        </HStack>
-                        <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Text type="supporting" color="secondary">Task {task.id}</Text>
-                          {task.historyTruncated && (
-                            <>
-                              <Text type="supporting" color="secondary" aria-hidden>·</Text>
-                              <Text type="supporting" color="secondary">Latest 30 history entries</Text>
-                            </>
-                          )}
-                        </HStack>
-                      </VStack>
-                      {!isVerified && (
-                        <Button
-                          label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
-                          variant="ghost"
-                          size="sm"
-                          className="remediation-action-button"
-                          isDisabled={busyAction !== undefined || reloading}
-                          onClick={() => toggleVerifyTask(task.id)}
-                        />
-                      )}
-                    </HStack>
+                    <VStack gap={1}>
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
+                          {failedCheck?.title ?? "Failed check"}
+                        </Link>
+                        <CheckResultBadge result="failed" />
+                        <RemediationStatusText status={isVerified ? "verified" : "open"} />
+                      </HStack>
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Text type="supporting" color="secondary">Task {task.id}</Text>
+                        {task.historyTruncated && (
+                          <>
+                            <Text type="supporting" color="secondary" aria-hidden>·</Text>
+                            <Text type="supporting" color="secondary">Latest 30 history entries</Text>
+                          </>
+                        )}
+                      </HStack>
+                    </VStack>
 
                     <MetadataList label={{ position: "top" }} orientation="horizontal">
                       <MetadataListItem label="Observed">
@@ -243,6 +231,19 @@ export function OverviewRemediationSection({
                         </Text>
                       </MetadataListItem>
                     </MetadataList>
+
+                    {!isVerified && (
+                      <HStack justify="end">
+                        <Button
+                          label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
+                          variant="ghost"
+                          size="sm"
+                          className="remediation-action-button"
+                          isDisabled={busyAction !== undefined || reloading}
+                          onClick={() => toggleVerifyTask(task.id)}
+                        />
+                      </HStack>
+                    )}
 
                     {verifyingThis &&
                       !isVerified &&
