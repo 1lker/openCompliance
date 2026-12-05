@@ -344,6 +344,24 @@ test("a task closed by someone else while its assignee records the fix can still
   await expect(drawer).toHaveCount(0);
 });
 
+test("a control owner does an external finding's task in place, since they cannot open findings", async ({ page }) => {
+  const item = {
+    kind: "remediation_task", primaryAction: "open_check", id: "52", parentId: null, revision: null, checkId: null,
+    evidenceRevisionDigest: null, title: "Rotate the exposed deploy key", detail: null, dueOn: null, waitingSince: null, count: 1,
+  };
+  await signedInAs(page, controlOwner);
+  await queueOf(page, controlOwner, item);
+  await page.route(/\/api\/remediations\/52(?:\?|$)/, (route) => route.fulfill({ json: {
+    id: "52", title: item.title, sourceKind: "external_finding", status: "open", dueOn: null, fixDocument: null, checkDetail: null,
+  } }));
+
+  await page.goto("/my-work");
+  await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
+});
+
 test("a contributor who signs in with a code at the start page lands on their work", async ({ page }) => {
   let signedIn = false;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

@@ -139,12 +139,13 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
 export type OpenItem = (item: WorkItem) => void;
 
 /**
- * A remediation task whose check or vendor the member cannot open is done in a drawer over the queue: it shows the check and
- * takes the fix, so the row never leads to a view that would refuse them.
+ * A remediation task whose check, vendor or finding the member cannot open is done in a drawer over the queue: it shows the
+ * check and takes the fix, so the row never leads to a view that would refuse them. A task with neither a check nor a vendor
+ * is an external finding's.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
   return item.kind === "remediation_task" && !isGroupedRow(item)
-    && lacksViewCapability(access, item.checkId || !item.parentId ? "evidence" : "vendors");
+    && lacksViewCapability(access, item.checkId ? "evidence" : item.parentId ? "vendors" : "findings");
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
