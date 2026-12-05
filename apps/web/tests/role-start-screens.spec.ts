@@ -236,6 +236,17 @@ test.describe("empty start screens", () => {
       await expect(page).toHaveURL(roleLists[access.role]);
     });
   }
+
+  test("an operator with no checks yet gets a next step on Overview", async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overviewFor(operator), total: 0, passed: 0 } }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    const next = page.getByRole("main").locator('a[href="/connectors"]');
+    await expect(next).toHaveCount(1);
+    await next.click();
+    await expect(page).toHaveURL("/connectors");
+  });
 });
 
 test.describe("sign-in explains how access is obtained", () => {

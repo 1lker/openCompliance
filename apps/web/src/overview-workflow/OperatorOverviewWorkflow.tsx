@@ -16,6 +16,7 @@ import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvide
 import WorkspaceOverview from "../WorkspaceOverview";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
+import { views } from "../workspace-nav";
 import {
   deriveOperatorWorkflowStages,
   type CoverageSnapshot,
@@ -148,8 +149,9 @@ export default function OperatorOverviewWorkflow({
       ) : (
         <EmptyState
           title="No checks yet"
-          description="Recorded check results will appear here."
+          description="Recorded check results will appear here once a connector collects them."
           headingLevel={2}
+          actions={!isDemoWorkspace && <Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
         />
       )}
 
