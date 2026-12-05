@@ -122,6 +122,7 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
   const state: MockState = { libraryReads: 0, historyReads: 0 };
   const current = new Map<string, EvidenceItem>();
   const history = new Map<string, Revision[]>([[notApplicable.id, [...itemHistory]]]);
+  const added: EvidenceItem[] = [];
   let gone = false;
   const answerFailure = async (route: Route, write: Write, index: number) => {
     const failure = options.fail?.(write, index);
@@ -185,9 +186,23 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     }
     return route.fulfill({ status: 201, json: { access: operator, item: next } });
   });
-  await page.route("**/api/controls/12/evidence-items", (route) => gone ? notFound(route) : route.fulfill({
-    json: { access: operator, items: options.items ?? evidenceItems, nextAfter: null },
-  }));
+  await page.route("**/api/controls/12/evidence-items", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const write = { path: "items", body };
+      writes.push(write);
+      if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
+      if (await answerFailure(route, write, writes.length - 1)) return;
+      const item = {
+        ...evidenceItems[3], ...definitionFields(body), id: String(40 + added.length), libraryItemId: null, revision: 1,
+        status: "active", state: "missing", notApplicableReason: null, documentCount: 0, latestDocument: null,
+      } as EvidenceItem;
+      added.push(item);
+      return route.fulfill({ status: 201, json: { access: operator, item } });
+    }
+    if (gone) return notFound(route);
+    return route.fulfill({ json: { access: operator, items: [...(options.items ?? evidenceItems), ...added], nextAfter: null } });
+  });
   await page.route("**/api/documents", (route) => route.fulfill({
     json: { access: operator, documents: [{ id: "9", title: "Q3 removals log" }], total: 1, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },

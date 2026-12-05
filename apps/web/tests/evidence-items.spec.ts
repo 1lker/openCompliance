@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
-import { evidenceItems, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
+import { control, evidenceItems, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
 
 test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
   await mockEvidenceItems(page);
@@ -165,7 +165,8 @@ test("a not found answer on a link while the control itself is gone still withdr
   const section = await openControl(page);
   const link = await openLinkDrawer(page, section, requiredItem.name);
   await link.getByRole("button", { name: "Link version" }).click();
-  await expect(page.getByText("Controls unavailable")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
 });
 
 test("the items chosen in the starter library drawer survive a refetch while it is open", async ({ page }) => {
@@ -239,6 +240,7 @@ test("a retirement that fails is reported inside the confirmation, which stays o
   await confirm.getByRole("button", { name: "Retire" }).click();
   await expect(confirm.getByText(/The item changed since you opened it/)).toBeVisible();
   await expect(confirm).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText(/The item changed since you opened it/)).toHaveCount(0);
 });
 
 test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", async ({ page }) => {
@@ -297,8 +299,9 @@ test("applying a library update says it updated the items, with the interval the
   await expect(drawer.getByText(/adding it takes the new text/)).toHaveCount(0);
   await drawer.getByRole("button", { name: "Apply chosen items" }).click();
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByText("Evidence item updated")).toBeVisible();
-  await expect(page.getByText("Evidence item added")).toHaveCount(0);
+  const toasts = page.getByLabel("Notifications");
+  await expect(toasts.getByText("Evidence item updated")).toBeVisible();
+  await expect(toasts.getByText("Evidence item added")).toHaveCount(0);
 });
 
 const malformedItems: [string, (item: Record<string, unknown>) => Record<string, unknown>][] = [
