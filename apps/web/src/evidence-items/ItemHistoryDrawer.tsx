@@ -54,11 +54,8 @@ function Revisions({ access, controlId, item, onAccessError }: {
               )}
               description={(
                 <VStack gap={1}>
-                  <HStack gap={1.5} vAlign="center" wrap="wrap">
-                    <HStack gap={1.5} vAlign="center">
-                      <Person person={revision.revisedBy} />
-                      <Text type="supporting" aria-hidden>·</Text>
-                    </HStack>
+                  <HStack gap={3} vAlign="center" wrap="wrap">
+                    <Person person={revision.revisedBy} />
                     <Text type="supporting">
                       <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
                     </Text>
