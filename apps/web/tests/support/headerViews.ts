@@ -250,6 +250,8 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/program\/applicability-statements(?:\?|$)/, { statements: [], nextBefore: null }],
     [/\/api\/program\/policies(?:\?|$)/, { policies: [], nextBefore: null }],
     [/\/api\/program\/policies\/required(?:\?|$)/, { required: [], notAdopted: [], nextAfter: null }],
+    [/\/api\/program\/policies\/templates(?:\?|$)/, { sourceNote: "", licenceNote: "", templates: [] }],
+    [/\/api\/starter-controls(?:\?|$)/, { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
     [/\/api\/external-findings(?:\?|$)/, { findings: [], nextAfter: null }],
     [/\/api\/audit-engagements(?:\?|$)/, { engagements: [], nextAfter: null }],
     [/\/api\/members(?:\?|$)/, { signInMethod: "accessCode", members: [], nextAfter: null }],
