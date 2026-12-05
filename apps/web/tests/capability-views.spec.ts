@@ -320,6 +320,30 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
 });
 
+test("a task closed by someone else while its assignee records the fix can still be closed", async ({ page }) => {
+  const { item, assigned } = checkTask("43");
+  let closed = false;
+  await signedInAs(page, contributor);
+  await queueOf(page, contributor, item);
+  await page.route(/\/api\/remediations\/43(?:\?|$)/, (route) => route.fulfill({ json: closed
+    ? { ...assigned, status: "verified", fixDocument: { id: "90", version: 1, title: "Settings export" } }
+    : assigned }));
+  await page.route(/\/api\/remediations\/43\/documents\?/, (route) => {
+    closed = true;
+    return route.fulfill({ status: 409, json: { error: "remediation_conflict" } });
+  });
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await chooseFixDocument(drawer);
+  await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
+  const close = drawer.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeEnabled();
+  await close.click();
+  await expect(drawer).toHaveCount(0);
+});
+
 test("a contributor who signs in with a code at the start page lands on their work", async ({ page }) => {
   let signedIn = false;
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

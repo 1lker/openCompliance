@@ -108,8 +108,11 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       if (current.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessError(failure);
       else if (failure instanceof ApiError && failure.status === 404) setLoaded({ kind: "unavailable" });
-      else if (failure instanceof ApiError && failure.status === 409) load();
-      else setError("Could not record the fix. Try again.");
+      else if (failure instanceof ApiError && failure.status === 409) {
+        // Reloading aborts this submission, so it is done before the task is read again.
+        setBusy(false);
+        load();
+      } else setError("Could not record the fix. Try again.");
     }).finally(() => {
       if (!current.signal.aborted) setBusy(false);
     });
