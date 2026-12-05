@@ -3377,7 +3377,7 @@
         "employee-personal-data"
       ],
       "hosting": null,
-      "trustPageUrl": "https://public-profile.whistic.com/761120cf-454b-4c02-9483-f079882608a0",
+      "trustPageUrl": null,
       "securityPageUrl": "https://calendly.com/security",
       "privacyPolicyUrl": "https://calendly.com/legal/privacy-notice",
       "dpaUrl": "https://calendly.com/legal/data-processing-addendum",
@@ -3387,21 +3387,21 @@
       "certifications": [
         {
           "type": "SOC 2 Type II",
-          "scope": "Calendly",
+          "scope": null,
           "periodOrExpiry": null,
-          "access": "on-request",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://public-profile.whistic.com/761120cf-454b-4c02-9483-f079882608a0",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://calendly.com/security",
+          "dateRead": "2026-12-05"
         },
         {
           "type": "SOC 3",
-          "scope": "Calendly; file named SOC3 final report 2025",
+          "scope": null,
           "periodOrExpiry": null,
-          "access": "public",
+          "access": null,
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://public-profile.whistic.com/761120cf-454b-4c02-9483-f079882608a0",
-          "dateRead": "2026-12-04"
+          "sourceUrl": "https://calendly.com/security",
+          "dateRead": "2026-12-05"
         },
         {
           "type": "ISO/IEC 27001",
@@ -4421,7 +4421,7 @@
         "sourceUrl": "https://docs.confluent.io/cloud/current/clusters/regions.html",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": "https://confluent.safebase.us/",
+      "trustPageUrl": null,
       "securityPageUrl": "https://www.confluent.io/trust-and-security/",
       "privacyPolicyUrl": "https://www.confluent.io/legal/confluent-privacy-notice/",
       "dpaUrl": "https://assets.confluent.io/m/78afbc1f72e9145b/original/Confluent-Data-Processing-Addendum-October-2025-LEGAL.pdf",
@@ -4736,7 +4736,7 @@
         "sourceUrl": "https://docs.customer.io/accounts-and-workspaces/data-centers/",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": "https://app.conveyor.com/profile/customer-io",
+      "trustPageUrl": null,
       "securityPageUrl": "https://customer.io/security",
       "privacyPolicyUrl": null,
       "dpaUrl": null,
