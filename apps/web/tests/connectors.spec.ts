@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { NOT_ENABLED } from "../src/connectors/providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "../src/connectors/providerDisplay";
 import type { components } from "../src/generated/schema";
+import { viewForPath } from "../src/routes/paths";
+import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
@@ -460,6 +462,84 @@ test("reviewers have no connectors view", async ({ page }) => {
 const connectorRow = (page: Page, name: string) =>
   page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
 const statusOf = (page: Page, name: string) => connectorRow(page, name).locator("[data-status-form]").first();
+
+/** An internal member who holds these presets, as the session serves them. */
+const holder = (
+  presets: NonNullable<WorkspaceAccess["presets"]>,
+  capabilities: NonNullable<WorkspaceAccess["capabilities"]>,
+): WorkspaceAccess => ({ ...operator, presets, capabilities });
+const administrator = holder(["administrator"], [{ capability: "workspace_administration", reach: "workspace" }]);
+const withoutAdministration: [who: string, access: WorkspaceAccess][] = [
+  ["A compliance manager", holder(["compliance_manager"], [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ])],
+  ["A control owner", holder(["control_owner"], [{ capability: "contribution", reach: "own_controls" }])],
+  ["A contributor", holder(["contributor"], [{ capability: "contribution", reach: "assigned_work" }])],
+];
+
+test("every connector page a row links to needs the capability that Connectors needs", () => {
+  const needed = viewRequirements.connectors?.requires;
+  expect(needed).toBeDefined();
+  for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
+    const { href } = providerDisplay[provider].setup;
+    const view = viewForPath(href);
+    expect(view, href).toBeDefined();
+    expect(viewRequirements[view!]?.requires, `${provider}: ${href}`).toBe(needed);
+  }
+  expect(viewRequirements["connector-coverage"]?.requires).toBe(needed);
+});
+
+test("an Administrator, who holds only workspace administration, reads every connector and opens the page each row links to", async ({ page }) => {
+  await mockSession(page, administrator);
+  await routeOwnReads(page, {
+    googleCloud: { ...googleCloudOn, access: administrator },
+    slack: slackConnected,
+    emailDomains: { ...listedEmailDomains(true), access: administrator },
+  });
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google] } }));
+  await page.goto("/connectors");
+  await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
+  // Every read was answered, so no row says it could not be read.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains"]) {
+    await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "on");
+  }
+  const rail = await openNavigation(page);
+  await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
+  await expect(rail.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+
+  const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
+  await expect(links).toHaveCount(contractProviders.length);
+  const hrefs = await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? ""));
+  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  for (const href of hrefs) {
+    await page.goto(href);
+    await expect(page, href).toHaveURL(href);
+    await expect(page.getByRole("heading", { level: 1 }), href).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" }), href).toHaveCount(0);
+  }
+});
+
+for (const [who, access] of withoutAdministration) {
+  test(`${who} is offered no Connectors, and none of its connectors is read for them`, async ({ page }) => {
+    await mockSession(page, access);
+    const reads: string[] = [];
+    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath]) {
+      await page.route(path, (route) => {
+        reads.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+      });
+    }
+    await page.goto("/connectors");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
+    const rail = await openNavigation(page);
+    await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
+    expect(reads).toEqual([]);
+  });
+}
 
 /** The Secret reference cell of a connector's row; the table has the column from 640 px. */
 async function secretCell(page: Page, name: string) {
