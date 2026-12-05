@@ -41,7 +41,8 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
 
   return (
     <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`}
-      submitLabel="Record review" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}>
+      submitLabel="Record review" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}
+      isDirty={decision !== undefined || reason !== "" || effectiveFrom !== undefined || nextReviewOn !== undefined || singleOperator}>
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
         status={errors.decision ? { type: "error", message: errors.decision } : undefined}
         onChange={(value) => setDecision(value as PolicyReview["decision"])}>
@@ -72,7 +73,7 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
 export function PolicyPublishConfirmation({ revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
   return (
     <FormDrawer title="Schedule revision" subtitle={`Puts revision ${revision.revision} in force`}
-      submitLabel="Put in force" isSubmitting={busy} error={error} onSubmit={onPublish} onClose={onCancel}>
+      submitLabel="Put in force" isSubmitting={busy} isDirty={false} error={error} onSubmit={onPublish} onClose={onCancel}>
       <Text as="p">
         Revision {revision.revision} takes effect today (UTC) and replaces the revision in force.
       </Text>

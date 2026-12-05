@@ -441,3 +441,25 @@ test("accepts a .csv file that the browser reports as an Excel type and declares
   expect(api.uploads[0]!.contentType).toBe("text/csv");
   expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
 });
+
+test("a list that finds storage not set up while the upload form asks to discard leaves the page usable", async ({ page }) => {
+  await sessions(page, operator);
+  let release = () => {};
+  const listed = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(documentsPath, async (route) => {
+    await listed;
+    await route.fulfill({ json: { access: operator, limits: null, documents: [], total: 0, nextBefore: null } });
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({ name: "summary.txt", mimeType: "text/plain", buffer: Buffer.from("summary") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+  release();
+  // The page says storage is not set up, closes the form, and the question goes with it.
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Open Setup check" }).click();
+  await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
+});

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -478,4 +479,56 @@ test("buttons and tabs on the register and in its drawers use Astryx's largest e
   const picker = page.getByRole("dialog", { name: "Choose report" });
   await expect(picker).toBeVisible();
   await expectLargeElements(picker, ["Close", "Cancel", "Use this version"]);
+});
+
+async function openPayroll(page: Page) {
+  await routeSession(page, operator);
+  await routeDocuments(page);
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
+  await page.route("**/api/vendors/9", (route) => route.fulfill({ json: detail(operator, payroll) }));
+  await page.goto("/?view=vendors&vendor=9");
+  await expect(page.getByRole("heading", { name: "Ledger Payroll", level: 1 })).toBeVisible();
+}
+
+test("closing a review whose decision was changed asks first, and an untouched review closes at once", async ({ page }) => {
+  await openPayroll(page);
+  const open = async () => {
+    await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Record review", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    (drawer) => drawer.getByRole("radio", { name: "End the relationship", exact: true }).check(),
+    (drawer) => expect(drawer.getByRole("radio", { name: "End the relationship", exact: true })).toBeChecked());
+});
+
+test("closing an offboarding whose data disposition was changed asks first, and an untouched one closes at once", async ({ page }) => {
+  await openPayroll(page);
+  const open = async () => {
+    await page.getByRole("button", { name: "More actions for Ledger Payroll" }).click();
+    await page.getByRole("menuitem", { name: "Offboard" }).click();
+    const drawer = page.getByRole("dialog", { name: "Offboard vendor", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    (drawer) => drawer.getByRole("radio", { name: "Data returned", exact: true }).check(),
+    (drawer) => expect(drawer.getByRole("radio", { name: "Data returned", exact: true })).toBeChecked());
+});
+
+test("a vendor reference typed and cleared again is not a change", async ({ page }) => {
+  await openPayroll(page);
+  await page.getByRole("button", { name: "More actions for Ledger Payroll" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit vendor", exact: true });
+  await expect(drawer).toBeVisible();
+  const contract = drawer.getByRole("textbox", { name: /^Contract reference/ });
+  await contract.fill("MSA-2026");
+  await contract.fill("");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("alertdialog", { name: "Discard changes?" })).toHaveCount(0);
 });

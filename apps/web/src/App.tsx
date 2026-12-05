@@ -13,6 +13,8 @@ import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
+import { ConnectorRefusedBanner } from "./connector-return/ConnectorRefusedBanner";
+import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
@@ -90,6 +92,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
@@ -140,24 +143,26 @@ function WorkspaceApp({
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
+    const connectorDenied = view === "google-workspace" || view === "slack";
+    const toAssignedPolicies = (
+      <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>Go to assigned policies</Link>
+    );
     return (
       <ParticipantShell access={access} appearanceMenu={appearanceMenu} roleSwitchMenu={roleSwitch("topbar")}
-        view={view === "my-work" ? "my-work" : "assigned-policies"}
+        view={connectorDenied ? view : view === "my-work" ? "my-work" : "assigned-policies"}
         description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {view === "google-workspace" ? (
-          <EmptyState
-            title="View unavailable"
-            description="This view is not available for your current workspace role."
-            headingLevel={2}
-            actions={
-              <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
-                Go to assigned policies
-              </Link>
-            }
-          />
+        {connectorDenied ? (
+          refusedConnector ? <ConnectorRefusedBanner returned={refusedConnector} back={toAssignedPolicies} /> : (
+            <EmptyState
+              title="View unavailable"
+              description="This view is not available for your current workspace role."
+              headingLevel={2}
+              actions={toAssignedPolicies}
+            />
+          )
         ) : roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
           : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view={view} />
@@ -172,9 +177,7 @@ function WorkspaceApp({
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   let vendorHeader = false;
-  if (view === "roadmap") {
-    content = <WorkspaceRouteOutlet view="roadmap" />;
-  } else if (needsTesterHomeRedirect) {
+  if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
     content = <WorkspacePending view={view} />;
@@ -214,7 +217,7 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} />;
+    content = <ViewUnavailable access={access} refused={refusedConnector} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation

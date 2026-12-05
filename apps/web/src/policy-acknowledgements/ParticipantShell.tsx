@@ -13,11 +13,14 @@ import { views } from "../workspace-nav";
 
 const participantViews = ["my-work", "assigned-policies"] as const;
 
+/** A participant's own two views, or a connector screen they were turned away from: it heads the page and marks neither of theirs. */
+type ParticipantShellView = (typeof participantViews)[number] | "slack" | "google-workspace";
+
 export default function ParticipantShell({
   access, appearanceMenu, signOutControl, roleSwitchMenu, view, description, onNavigate, children,
 }: {
   access: WorkspaceAccess; appearanceMenu: ReactNode; signOutControl: ReactNode; roleSwitchMenu?: ReactNode;
-  view: (typeof participantViews)[number]; description?: string; onNavigate: (event: MouseEvent) => void;
+  view: ParticipantShellView; description?: string; onNavigate: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
   const { isExampleWorkspace, displayName } = useExampleIdentity(access);

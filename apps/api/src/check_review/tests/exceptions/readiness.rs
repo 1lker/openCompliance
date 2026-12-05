@@ -238,11 +238,21 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .await
     .unwrap();
     assert_eq!(at_boundary, "expired");
+    let undecided_at_boundary: String = sqlx::query_scalar(&format!(
+        "SELECT ({state_expression})::text
+         FROM (SELECT statement_timestamp() AS expires_at) p,
+              (SELECT NULL::check_exception_decision AS decision) d"
+    ))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(undecided_at_boundary, "lapsed");
 
     let baseline = state_snapshot(&pool, &workspace).await;
     let (status, first) = call(&app, READINESS, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
-    let counts = json!({"pending":31,"approved":1,"rejected":1,"expired":2,"undecidable":0});
+    let counts =
+        json!({"pending":31,"approved":1,"rejected":1,"expired":1,"lapsed":1,"undecidable":0});
     assert_eq!(first["counts"], counts);
     assert_eq!(first["scope"], "open");
     assert_eq!(
@@ -293,7 +303,8 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
         json!({"id":"tester","displayName":"Daniel Moreau","active":true})
     );
     assert_eq!(closed_rows[0]["ownerActive"], false);
-    assert_eq!(closed_rows[1]["state"], "expired");
+    // Nobody decided it before its date, so it was never in force: it lapsed, it did not expire.
+    assert_eq!(closed_rows[1]["state"], "lapsed");
     assert_eq!(closed_rows[1]["recordedDecision"], Value::Null);
     let archived = &closed_rows[2];
     assert_eq!(archived["checkId"], check);
@@ -324,7 +335,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let (_, other) = call(&app, READINESS, &foreign, None).await;
     assert_eq!(
         other["counts"],
-        json!({"pending":1,"approved":0,"rejected":0,"expired":0,"undecidable":0})
+        json!({"pending":1,"approved":0,"rejected":0,"expired":0,"lapsed":0,"undecidable":0})
     );
     assert_eq!(other["exceptions"].as_array().unwrap().len(), 1);
     assert_eq!(other["access"]["workspaceId"], other_workspace);
