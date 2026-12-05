@@ -270,6 +270,52 @@ test("an account whose only factor is SMS or a voice call is enrolled and says s
   await expect(row(page, "marcus.lee@northwind.example")).not.toContainText("web");
 });
 
+test("an administrator Okta enrolled through authenticators its factor list does not show is never called password only", async ({ page }) => {
+  await mockSession(page, operator);
+  // Identity Engine: an active phone beside a security key enrolls an account whose factor list is empty, or lists only email.
+  const strong = account({
+    userId: MARCUS, login: "marcus.lee@northwind.example",
+    roles: [{ roleType: "ORG_ADMIN", label: "Organization Administrator", groupId: null }], factorTypes: [],
+    enrollment: "enrolled", enforcement: "enforced", appliedRuleId: "ruladmins", appliedRuleName: "Administrators", outcome: "passed",
+  });
+  const withEmail = account({
+    userId: LENA, login: "lena.novak@northwind.example",
+    roles: [{ roleType: "USER_ADMIN", label: "Group Administrator", groupId: null }], factorTypes: ["email"],
+    enrollment: "enrolled", enforcement: "enforced", appliedRuleId: "ruladmins", appliedRuleName: "Administrators", outcome: "passed",
+  });
+  const passwordOnly = account({
+    userId: AIKO, login: "aiko.tanaka@northwind.example",
+    roles: [{ roleType: "APP_ADMIN", label: "Application Administrator", groupId: null }],
+    enrollment: "not_enrolled", enforcement: "enforced", appliedRuleId: "ruladmins", appliedRuleName: "Administrators", outcome: "failed",
+  });
+  const decided = run();
+  decided.receipt.assessment = { ...decided.receipt.assessment, accounts: [strong, withEmail, passwordOnly], differences: [] };
+  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: decided }) }));
+  await page.goto("/okta");
+  for (const login of ["marcus.lee@northwind.example", "lena.novak@northwind.example"]) {
+    await expect(row(page, login)).toContainText("Enrolled");
+    await expect(row(page, login)).toContainText("authenticator");
+    await expect(row(page, login)).not.toContainText("Password only");
+  }
+  // Email is not what enrolled the account, so the cell does not offer it as the reason.
+  await expect(row(page, "lena.novak@northwind.example")).not.toContainText("Email");
+  // Only an account that is not enrolled is password only.
+  await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("Not enrolled");
+  await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("Password only");
+});
+
+test("every column of the administrators table, its actions menu included, is within reach", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.goto("/okta");
+  const table = page.getByRole("table", { name: "Okta administrators" });
+  await expect(table).toBeVisible();
+  for (const header of await table.getByRole("columnheader").all()) {
+    await expect(header).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("button", { name: "Roster actions for priya.shah@northwind.example" })).toBeInViewport({ ratio: 1 });
+});
+
 test("an administrator's cell says each fact once, and the roster decision shows only when it differs from the run", async ({ page }) => {
   await mockSession(page, operator);
   const lenaExclusion = { userId: LENA, reason: "Covers support until the new hire starts", expiresOn: "2026-12-31" };
