@@ -235,7 +235,13 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(
         first["access"],
-        json!({"workspaceId":workspace,"memberId":"owner","role":"operator"})
+        serde_json::to_value(crate::access::Member::new(
+            &workspace,
+            "owner",
+            Role::Operator,
+            &crate::capabilities::UNCHANGED_INTERNAL_MEMBER
+        ))
+        .unwrap()
     );
     let first_events = first["events"].as_array().unwrap();
     assert_eq!(first_events.len(), 30);

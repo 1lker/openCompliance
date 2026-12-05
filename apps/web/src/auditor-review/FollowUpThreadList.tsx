@@ -27,6 +27,7 @@ function FollowUpCard({
   observations,
   historicalReceipt,
   role,
+  responds,
   busy,
   inspectedDigest,
   onInspectSnapshot,
@@ -39,6 +40,8 @@ function FollowUpCard({
   observations: Observation[];
   historicalReceipt?: ReviewedEvidenceReceipt;
   role: WorkspaceAccess["role"];
+  /** An operator may answer the follow-up: program management. */
+  responds: boolean;
   busy: boolean;
   inspectedDigest?: string;
   onInspectSnapshot: (digest: string, trigger: HTMLButtonElement | null) => void;
@@ -163,7 +166,7 @@ function FollowUpCard({
           </div>
         )}
 
-        {isActionable && role === "operator" && !replyOpen && (
+        {isActionable && role === "operator" && responds && !replyOpen && (
           <HStack gap={2} wrap="wrap" className="auditor-action-bar">
             <Button
               ref={replyTriggerRef}
@@ -179,7 +182,7 @@ function FollowUpCard({
           </HStack>
         )}
 
-        {isActionable && role === "operator" && replyOpen && (
+        {isActionable && role === "operator" && responds && replyOpen && (
           <form className="auditor-form-surface" onSubmit={(event) => void submitReply(event)}>
             <VStack gap={3}>
               <TextArea
@@ -292,6 +295,7 @@ export function FollowUpThreadList({
   observations,
   loadedReceipts,
   role,
+  responds,
   busy,
   inspectedDigest,
   onInspectSnapshot,
@@ -304,6 +308,7 @@ export function FollowUpThreadList({
   observations: Observation[];
   loadedReceipts: Record<string, ReviewedEvidenceReceipt>;
   role: WorkspaceAccess["role"];
+  responds: boolean;
   busy: boolean;
   inspectedDigest?: string;
   onInspectSnapshot: (digest: string, trigger: HTMLButtonElement | null) => void;
@@ -333,6 +338,7 @@ export function FollowUpThreadList({
           observations={observations}
           historicalReceipt={loadedReceipts[followUp.evidenceRevisionDigest]}
           role={role}
+          responds={responds}
           busy={busy}
           inspectedDigest={inspectedDigest}
           onInspectSnapshot={onInspectSnapshot}

@@ -30,6 +30,7 @@ import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
+import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets } from "./workspace-session/capabilities";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -107,12 +108,12 @@ function WorkspaceApp({
   const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
-    view === "setup-check" && access?.role === "operator" ? access : undefined,
+    view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
   const notifications = useNotifications(
-    view === "notifications" && access?.role === "operator" ? access : undefined,
+    view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -219,10 +220,11 @@ function WorkspaceApp({
           emailDomainsHeaderAction
         ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
           awsHeaderAction
-        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
+        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
+          && !lacksViewCapability(access, "overview") ? (
           <Link href={views.overview.href} hasUnderline>Program overview</Link>
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
-          && !roleRestricted && !verifyingNavigation ? (
+          && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
             onClick={() => setControlCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
@@ -234,7 +236,7 @@ function WorkspaceApp({
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
+        ) : evidenceDocuments && access?.role === "operator" && !roleRestricted && !hideProtectedContent ? (
           <UploadDocumentAction />
         ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
@@ -244,7 +246,7 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+        ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
           ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
           : undefined}
       >

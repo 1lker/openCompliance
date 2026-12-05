@@ -4,6 +4,7 @@ use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::{Member, Role},
     check_review::exceptions::EXCEPTION_STATE,
+    route_guard::Admits,
 };
 
 /// Exception proposals waiting for an independent decision from a reviewer who may open the
@@ -13,7 +14,7 @@ use crate::{
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExceptionDecision,
     action: WorkAction::DecideException,
-    roles: &[Role::Reviewer],
+    asks: Admits::external(&[Role::Reviewer]),
     grouped: false,
     items,
 };

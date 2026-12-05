@@ -4,6 +4,7 @@ use sqlx::PgConnection;
 use super::types::{MemberError, MemberRow, NewMember, SignInSetup};
 use crate::{
     access::{self, Role},
+    capabilities::Preset,
     oidc_store,
 };
 
@@ -22,13 +23,16 @@ struct Event<'a> {
     check: Option<&'a str>,
     previous_role: Option<Role>,
     role: Option<Role>,
+    previous_presets: Option<&'a [Preset]>,
+    presets: Option<&'a [Preset]>,
 }
 
 async fn record(connection: &mut PgConnection, event: Event<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO access_events
-             (workspace_id, member_id, kind, check_id, actor_member_id, previous_role, role)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             (workspace_id, member_id, kind, check_id, actor_member_id, previous_role, role,
+              previous_presets, presets)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(event.workspace)
     .bind(event.member)
@@ -37,6 +41,8 @@ async fn record(connection: &mut PgConnection, event: Event<'_>) -> Result<(), s
     .bind(event.actor)
     .bind(event.previous_role)
     .bind(event.role)
+    .bind(event.previous_presets)
+    .bind(event.presets)
     .execute(connection)
     .await?;
     Ok(())
@@ -57,9 +63,27 @@ pub(crate) async fn locked_role(
     .ok_or(MemberError::NotFound)
 }
 
-/// Refuses a change that would leave the workspace without an operator. Call after
-/// `lock_workspace` in the same transaction.
-async fn keep_an_operator(
+/// The role and presets of a member, holding the membership row until the transaction ends.
+async fn locked_membership(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(Role, Vec<Preset>), MemberError> {
+    sqlx::query_as(
+        "SELECT role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await?
+    .ok_or(MemberError::NotFound)
+}
+
+/// Refuses a change that would leave the workspace without an administrator: an internal
+/// member who holds the Administrator preset. Call after `lock_workspace` in the same
+/// transaction.
+async fn keep_an_administrator(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -68,6 +92,7 @@ async fn keep_an_operator(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members
              WHERE workspace_id = $1 AND role = 'operator' AND member_id <> $2
+               AND 'administrator' = ANY(presets)
          )",
     )
     .bind(workspace)
@@ -79,6 +104,10 @@ async fn keep_an_operator(
     } else {
         Err(MemberError::LastOperator)
     }
+}
+
+fn administers(role: Role, presets: &[Preset]) -> bool {
+    role == Role::Operator && presets.contains(&Preset::Administrator)
 }
 
 /// Replaces any pending sign-in code of an existing member with a new one-time code.
@@ -120,6 +149,8 @@ pub async fn issue_code(
             check,
             previous_role: None,
             role: None,
+            previous_presets: None,
+            presets: None,
         },
     )
     .await?;
@@ -187,6 +218,8 @@ pub async fn link_identity(
             check,
             previous_role: None,
             role: None,
+            previous_presets: None,
+            presets: None,
         },
     )
     .await
@@ -232,18 +265,18 @@ pub async fn add(
 ) -> Result<Option<IssuedCode>, MemberError> {
     let workspace = input.workspace_id.as_str();
     let member = input.member_id.as_str();
-    let inserted = sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
-         ON CONFLICT DO NOTHING",
+    let presets: Vec<Preset> = sqlx::query_scalar(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT DO NOTHING RETURNING presets",
     )
     .bind(workspace)
     .bind(member)
     .bind(input.role)
-    .execute(&mut *connection)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(MemberError::MemberExists);
-    }
+    .bind(&input.presets)
+    .fetch_optional(&mut *connection)
+    .await?
+    .ok_or(MemberError::MemberExists)?;
     save_profile(
         connection,
         workspace,
@@ -263,6 +296,8 @@ pub async fn add(
             check: None,
             previous_role: None,
             role: Some(input.role),
+            previous_presets: None,
+            presets: Some(&presets),
         },
     )
     .await?;
@@ -286,29 +321,41 @@ pub async fn add(
     }
 }
 
-/// Changes a role in place. Sessions end so the member signs in again under the new role,
-/// and grants that only the previous role could hold end with it.
+/// Changes a role, or an internal member's presets, in place. Sessions end so the member signs
+/// in again under the new role, and grants that only the previous role could hold end with it.
+/// Empty `presets` keep an internal member's presets, and give a member who becomes internal
+/// those of an internal member added without presets.
 pub async fn change_role(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
     role: Role,
+    presets: &[Preset],
     actor: &str,
 ) -> Result<(), MemberError> {
-    let previous = locked_role(connection, workspace, member).await?;
-    if previous == role {
+    let (previous, previous_presets) = locked_membership(connection, workspace, member).await?;
+    let kept = if presets.is_empty() && previous == role {
+        previous_presets.as_slice()
+    } else {
+        presets
+    };
+    if previous == role && kept == previous_presets.as_slice() {
         return Err(MemberError::RoleUnchanged);
     }
-    if previous == Role::Operator {
-        keep_an_operator(connection, workspace, member).await?;
+    if administers(previous, &previous_presets)
+        && !(role == Role::Operator && (kept.is_empty() || kept.contains(&Preset::Administrator)))
+    {
+        keep_an_administrator(connection, workspace, member).await?;
     }
-    sqlx::query(
-        "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND member_id = $2",
+    let presets: Vec<Preset> = sqlx::query_scalar(
+        "UPDATE workspace_members SET role = $3, presets = $4
+         WHERE workspace_id = $1 AND member_id = $2 RETURNING presets",
     )
     .bind(workspace)
     .bind(member)
     .bind(role)
-    .execute(&mut *connection)
+    .bind(kept)
+    .fetch_one(&mut *connection)
     .await?;
     sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace)
@@ -344,6 +391,8 @@ pub async fn change_role(
             check: None,
             previous_role: Some(previous),
             role: Some(role),
+            previous_presets: Some(&previous_presets),
+            presets: Some(&presets),
         },
     )
     .await
@@ -359,8 +408,9 @@ pub async fn deactivate(
     member: &str,
     actor: &str,
 ) -> Result<(), MemberError> {
-    if locked_role(connection, workspace, member).await? == Role::Operator {
-        keep_an_operator(connection, workspace, member).await?;
+    let (role, presets) = locked_membership(connection, workspace, member).await?;
+    if administers(role, &presets) {
+        keep_an_administrator(connection, workspace, member).await?;
     }
     end_access(connection, workspace, member, Some(actor)).await?;
     Ok(())
@@ -406,6 +456,8 @@ pub async fn end_access(
             check: None,
             previous_role: None,
             role: None,
+            previous_presets: None,
+            presets: None,
         },
     )
     .await?;
@@ -421,11 +473,12 @@ pub(crate) async fn page(
     limit: i64,
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT member_id, display_name, contact_email, role,
+        "SELECT member_id, display_name, contact_email, role, presets,
                 deactivated_at, identity_linked, code_expires_at, last_signed_in_at
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
                     p.display_name, p.contact_email, m.role,
+                    COALESCE(m.presets, '{}') AS presets,
                     CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
                     EXISTS (
                         SELECT 1 FROM oidc_identities i

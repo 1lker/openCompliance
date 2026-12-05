@@ -9,9 +9,9 @@ import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { memberRoles, type MemberRow, type SignInMethod } from "./transport";
+import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
-export type MemberAction = "role" | "code" | "deactivate";
+export type MemberAction = "role" | "presets" | "code" | "deactivate";
 
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
@@ -55,7 +55,7 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       <VStack gap={0.5} style={{ minWidth: 0 }}>
         <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>
           <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
-          {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{member.role ? memberRoles[member.role] : "No role"}</Text>}
+          {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
         </Text>
         {(member.contactEmail || showId) && (
           <Text type="supporting" className="oc-facts-line">
@@ -73,6 +73,12 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       </VStack>
     </HStack>
   );
+}
+
+/** The role on a narrow row's first line: an operator's presets name what they do. */
+function narrowRole(member: MemberRow) {
+  if (!member.role) return "No role";
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
 }
 
 /** Active is on; an ended membership is a plain word. */
@@ -137,6 +143,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
         alignment="end"
         items={[
           { label: "Change role", onClick: () => onAction(member, "role") },
+          ...(member.role === "operator" ? [{ label: "Change presets", onClick: () => onAction(member, "presets") }] : []),
           ...(method === "accessCode"
             ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
             : []),
@@ -153,8 +160,13 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     {
       key: "role",
       header: "Role",
-      width: pixel(96),
-      renderCell: (member) => <Text>{member.role ? memberRoles[member.role] : "None"}</Text>,
+      width: proportional(1),
+      renderCell: (member) => (
+        <VStack gap={0}>
+          <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
+          {member.role === "operator" && member.presets?.length ? <Text type="supporting">{presetLabels(member.presets)}</Text> : null}
+        </VStack>
+      ),
     },
     {
       key: "status",

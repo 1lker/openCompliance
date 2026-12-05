@@ -16,6 +16,7 @@ import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
@@ -82,14 +83,16 @@ function CheckCounts({ overview }: { overview: Overview }) {
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
-function NoChecks() {
+function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState
       isCompact
       headingLevel={3}
       title="No checks recorded yet"
       description="Checks appear here once a connected source records them."
-      actions={<Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
+      actions={isRoleRestricted(access, "github")
+        ? undefined
+        : <Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
     />
   );
 }
@@ -144,10 +147,14 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
 
 /**
  * The framework counts' read. Only a refused session asks the workspace to check it again; a scope that offers no
- * packs, or an answer that is not a list of packs, takes these counts away and leaves the rest of Home alone.
+ * packs, or an answer that is not a list of packs, takes these counts away and leaves the rest of Home alone. A
+ * member whose capabilities do not reach the packs never reads them, so the refusal cannot end their session.
  */
 function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const packs = useQuery({ ...packsQuery(access), enabled: access.workspaceId !== "demo" });
+  const packs = useQuery({
+    ...packsQuery(access),
+    enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts"),
+  });
   const refused = packs.error instanceof ApiError && (packs.error.status === 401 || packs.error.status === 403)
     ? packs.error
     : undefined;
@@ -182,8 +189,9 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       ])}
     >
       <VStack gap={2}>
-        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks />}
-        {!withdrawn && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
+        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks access={access} />}
+        {reachesSection(access, "frameworkCounts") && !withdrawn
+          && <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} />}
       </VStack>
     </Region>
   );

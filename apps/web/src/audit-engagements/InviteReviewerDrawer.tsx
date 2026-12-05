@@ -87,7 +87,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
         generated.current = { name: trimmedName, id: createRequestId(trimmedName || "reviewer") };
       }
       const generatedId = generated.current.id;
-      const result = validateDraft({ memberId: generatedId, displayName, contactEmail, role: "reviewer", oidcSubject }, method);
+      const result = validateDraft({ memberId: generatedId, displayName, contactEmail, role: "reviewer", presets: [], oidcSubject }, method);
       if (result.errors) {
         setErrors({ displayName: result.errors.displayName, contactEmail: result.errors.contactEmail, oidcSubject: result.errors.oidcSubject });
         window.requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());

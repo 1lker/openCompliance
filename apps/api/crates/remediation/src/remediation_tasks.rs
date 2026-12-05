@@ -4,7 +4,8 @@
 //! operator's decision with a note (vendor findings).
 
 use axum::{
-    Json,
+    Extension, Json,
+    body::Body,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -21,14 +22,18 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{TEXT_MAX, invalid as invalid_request, positive_id, text},
-    github_routes, valid_id,
+    evidence_documents::{
+        self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck, TITLE_LIMIT,
+        settings::DocumentLimits,
+    },
+    github_routes, people, valid_id,
 };
 
 pub mod constants;
 pub mod control_reviews;
 pub mod store;
 
-pub use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};
+pub use store::{DueDateDefaults, REMEDIATION_OWNERS, RemediationTask, Severity, SourceKind};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -84,6 +89,19 @@ pub struct RecordRemediationFix {
     document_version: i32,
 }
 
+/// The query of a fix document upload, as for any document upload.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixDocumentFile {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    title: String,
+    classification: Classification,
+    file_name: String,
+    sha256: String,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloseRemediationTask {
@@ -128,9 +146,15 @@ pub async fn list(
     };
     let member = access::current_member(&state, &headers).await?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let (tasks, next_before) = store::list(&mut tx, &member.workspace_id, before, filter)
-        .await
-        .map_err(store_error)?;
+    let (tasks, next_before) = store::list(
+        &mut tx,
+        &member.workspace_id,
+        member.contribution_scope(),
+        before,
+        filter,
+    )
+    .await
+    .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(RemediationTaskPage {
         workspace_id: member.workspace_id,
@@ -237,7 +261,7 @@ pub async fn due_dates(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
-        (status = 404, description = "Task or document version unavailable in this workspace", body = ApiError),
+        (status = 404, description = "Task or document version unavailable in this workspace, or the task is assigned to another member", body = ApiError),
         (status = 409, description = "The source closes only by a later complete passing run, or the task closed with other evidence", body = ApiError),
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
@@ -261,6 +285,129 @@ pub async fn fix(
         .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(task))
+}
+
+#[utoipa::path(
+    get, path = "/api/remediations/{id}", operation_id = "readRemediationTask",
+    params(("id" = String, Path, description = "Remediation task ID")),
+    responses(
+        (status = 200, description = "The task, with the result and observations of the check it names", body = RemediationTask),
+        (status = 400, description = "Invalid task ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
+        (status = 500, description = "Task unavailable", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<RemediationTask>, ApiFailure> {
+    let id = positive_id(&id)?;
+    let member = access::current_member(&state, &headers).await?;
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let task = store::read(&mut tx, &member, id)
+        .await
+        .map_err(store_error)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(task))
+}
+
+#[utoipa::path(
+    post, path = "/api/remediations/{id}/documents", operation_id = "uploadRemediationFixDocument",
+    params(
+        ("id" = String, Path, description = "Remediation task ID"),
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this upload"),
+        ("title" = String, Query, description = "Document title"),
+        ("classification" = Classification, Query, description = "Document classification"),
+        ("fileName" = String, Query, description = "Original file name"),
+        ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
+    ),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.", content_type = "application/octet-stream"),
+    responses(
+        (status = 200, description = "Original upload for the exact request", body = DocumentUpload),
+        (status = 201, description = "Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it", body = DocumentUpload),
+        (status = 400, description = "Invalid metadata, file name or empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
+        (status = 409, description = "The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload", body = ApiError),
+        (status = 413, description = "File exceeds the configured size limit", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 500, description = "Document could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn upload(
+    State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<FixDocumentFile>, QueryRejection>,
+    body: Body,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    let id = positive_id(&id)?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _, _) = upload_scope(&state, &headers, id, input.as_ref()).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid_request)?;
+    evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits);
+    let received = evidence_documents::receive(
+        &limits,
+        &headers,
+        &input.file_name,
+        Some(&input.sha256),
+        body,
+    )
+    .await?;
+    let (tx, member, owner) = upload_scope(&state, &headers, id, Some(&input)).await?;
+    let title = text(&input.title, TITLE_LIMIT)?;
+    let role = member.role;
+    let key = format!("remediation-task-{id}-{}", input.request_id);
+    let (status, Json(mut upload)) = evidence_documents::create_document(
+        &state,
+        tx,
+        member,
+        NewDocumentFields {
+            title: &title,
+            classification: input.classification,
+            owner_member_id: &owner,
+            request_id: &key,
+            evidence_request: None,
+        },
+        received,
+        OwnerCheck::FromRecord,
+    )
+    .await?;
+    people::as_seen_by(role, [&mut upload]);
+    Ok((status, Json(upload)))
+}
+
+/// The member bound to a fix document upload for task `id`, and who will own the document.
+async fn upload_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: i64,
+    input: Option<&FixDocumentFile>,
+) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
+    let (mut tx, member) = access::guard(state, headers).await?;
+    let input = input.ok_or_else(invalid_request)?;
+    evidence_documents::bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let owner = store::fix_document_owner(&mut tx, &member, id)
+        .await
+        .map_err(store_error)?;
+    Ok((tx, member, owner))
 }
 
 #[utoipa::path(
@@ -323,7 +470,10 @@ fn valid_check(value: &str) -> bool {
 
 fn store_error(error: store::Error) -> ApiFailure {
     match error {
-        store::Error::NotFound => api_error(StatusCode::NOT_FOUND, "not_found"),
+        // Another member's task reads as not found, as another member's evidence request does.
+        store::Error::NotFound | store::Error::NotAssigned => {
+            api_error(StatusCode::NOT_FOUND, "not_found")
+        }
         store::Error::InvalidOwner => {
             api_error(StatusCode::BAD_REQUEST, "invalid_remediation_owner")
         }

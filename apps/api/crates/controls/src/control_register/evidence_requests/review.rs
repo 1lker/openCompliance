@@ -348,8 +348,8 @@ async fn another_reviewer(
 ) -> Result<bool, ApiFailure> {
     sqlx::query_scalar::<_, bool>(&format!(
         "SELECT EXISTS (SELECT 1 FROM workspace_members other
-                        WHERE other.workspace_id=$1 AND other.member_id<>$2 AND other.role IN ({}))",
-        roles::role_list(roles::REVIEWING_ROLES)
+                        WHERE other.workspace_id=$1 AND other.member_id<>$2 AND {})",
+        roles::REVIEWERS.member_sql("other")
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)

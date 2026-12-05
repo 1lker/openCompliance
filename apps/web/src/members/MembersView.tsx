@@ -9,11 +9,12 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
+import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
-import { memberRoles, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
+import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
 import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
 import "./members.css";
 
@@ -22,6 +23,7 @@ const NARROW_QUERY = "(width < 48rem)";
 
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole } }
+  | { kind: "presets"; member: MemberRow }
   | { kind: "deactivate"; member: MemberRow; error?: string }
   | { kind: "code"; member: MemberRow; code: OneTimeCode; returnTo: FocusTarget };
 
@@ -88,6 +90,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     setError("");
     if (action !== "code") toast.clearFailures();
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role } });
+    else if (action === "presets") setTask({ kind: "presets", member });
     else if (action === "deactivate") setTask({ kind: "deactivate", member });
     else if (action === "code") void reissue(member);
   }
@@ -122,6 +125,17 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       return;
     }
     toast.done(`${memberInSentence(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.`);
+    closeTask({ kind: "menu", memberId: member.memberId });
+    if (member.memberId === access.memberId) onAccessChange();
+  }
+
+  async function changePresets(member: MemberRow, presets: MemberPreset[]) {
+    const result = await vm.changeRole(member.memberId, "operator", presets);
+    if (isFailure(result)) {
+      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
+      return;
+    }
+    toast.done(`${memberInSentence(member)} now holds ${presetLabels(presets)}.`);
     closeTask({ kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
@@ -195,6 +209,11 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         <ChangeRoleDialog member={task.member} busy={vm.busy} error={roleError}
           onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
           onSubmit={(role) => void changeRole(task.member, role)} />
+      )}
+      {task?.kind === "presets" && (
+        <ChangePresetsDialog member={task.member} busy={vm.busy} error={roleError}
+          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
+          onSubmit={(presets) => void changePresets(task.member, presets)} />
       )}
       {task?.kind === "deactivate" && (
         <AlertDialog isOpen

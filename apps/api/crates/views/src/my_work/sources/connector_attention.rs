@@ -1,12 +1,12 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::access::Role;
+use crate::route_guard::ADMINISTER;
 
 /// Connections whose latest recorded health is degraded or revoked, waiting since that health was
 /// recorded. Every operator is asked. A connection that was never set up is not work.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ConnectorAttention,
     action: WorkAction::OpenConnection,
-    roles: &[Role::Operator],
+    asks: ADMINISTER,
     grouped: false,
     items,
 };

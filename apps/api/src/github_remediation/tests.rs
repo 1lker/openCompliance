@@ -274,6 +274,25 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
             "failureRunId": "1", "failureCheckId": failure, "ownerMemberId": owner,
         })
     };
+    // An owner whose presets could not fix the task is refused, as for every remediation task.
+    crate::members::codes::issue_code(&pool, &workspace, "ada", Role::Operator, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE workspace_members SET presets = '{administrator}'
+         WHERE workspace_id = $1 AND member_id = 'ada'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        call(&app, HISTORY, cookie, Some(assign("alice", "ada"))).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_remediation_owner"})
+        )
+    );
     let (first, repeated) = tokio::join!(
         call(&app, HISTORY, cookie, Some(assign("alice", "alice"))),
         call(&app, HISTORY, cookie, Some(assign("alice", "alice"))),

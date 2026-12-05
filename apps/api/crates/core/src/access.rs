@@ -12,7 +12,9 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error, oidc_store,
+    ApiError, ApiFailure, AppState, api_error,
+    capabilities::{self, Capability, Grant, Preset, Reach},
+    oidc_store,
     route_guard::{self, Admission},
 };
 use ended::{AccessEndedRefusal, SessionRefusal};
@@ -156,20 +158,126 @@ pub enum Role {
     Participant,
 }
 
-#[derive(Serialize, sqlx::FromRow, ToSchema)]
-#[serde(rename_all = "camelCase")]
+/// A member of a workspace. An internal member (role `operator`) holds one or more presets of the
+/// permission matrix; an external member holds none.
+#[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Member {
     pub workspace_id: String,
     pub member_id: String,
     pub role: Role,
+    pub presets: Vec<Preset>,
 }
 
-/// What a member's role lets them see once a route has admitted them. Handlers ask these
-/// instead of comparing roles.
+/// The member as the API answers with it: the presets with the capabilities they grant, read
+/// from the matrix, so the web app hides what the member may not do without a list of its own.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Member)]
+struct MemberView<'a> {
+    workspace_id: &'a str,
+    member_id: &'a str,
+    role: Role,
+    /// Left out for an external member, who holds none.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    presets: &'a [Preset],
+    /// What the presets grant, each capability at its widest reach. Left out for an external
+    /// member.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    capabilities: Vec<Grant>,
+}
+
 impl Member {
-    /// Reads every record of the workspace, not only those shared with them.
+    pub fn new(workspace_id: &str, member_id: &str, role: Role, presets: &[Preset]) -> Self {
+        Self {
+            workspace_id: workspace_id.to_owned(),
+            member_id: member_id.to_owned(),
+            role,
+            presets: if role == Role::Operator {
+                presets.to_vec()
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
+    fn view(&self) -> MemberView<'_> {
+        MemberView {
+            workspace_id: &self.workspace_id,
+            member_id: &self.member_id,
+            role: self.role,
+            presets: &self.presets,
+            capabilities: self.capabilities(),
+        }
+    }
+}
+
+impl Serialize for Member {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.view().serialize(serializer)
+    }
+}
+
+impl utoipa::PartialSchema for Member {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        <MemberView<'static> as utoipa::PartialSchema>::schema()
+    }
+}
+
+impl ToSchema for Member {
+    fn name() -> std::borrow::Cow<'static, str> {
+        <MemberView<'static> as ToSchema>::name()
+    }
+
+    fn schemas(
+        schemas: &mut Vec<(
+            String,
+            utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>,
+        )>,
+    ) {
+        <MemberView<'static> as ToSchema>::schemas(schemas);
+    }
+}
+
+/// What a member may do once a route has admitted them, read from the permission matrix.
+/// Handlers ask these instead of comparing roles or presets.
+impl Member {
+    /// An internal member who reads every record of the workspace, not only those shared with
+    /// or assigned to them: one whose contribution reaches past their assigned work, or who
+    /// manages the program.
     pub fn is_operator(&self) -> bool {
         self.role == Role::Operator
+            && (self.reach(Capability::ProgramManagement).is_some()
+                || self
+                    .reach(Capability::Contribution)
+                    .is_some_and(|reach| reach >= Reach::OwnControls))
+    }
+
+    /// How far the member's presets reach with `capability`; `None` for an external member.
+    pub fn reach(&self, capability: Capability) -> Option<Reach> {
+        if self.role == Role::Operator {
+            capabilities::reach(&self.presets, capability)
+        } else {
+            None
+        }
+    }
+
+    /// Every capability the member holds, at its widest reach.
+    pub fn capabilities(&self) -> Vec<Grant> {
+        if self.role == Role::Operator {
+            capabilities::held(&self.presets)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The member's own ID when their contribution reaches only their assigned work, or only
+    /// the controls they own: the narrow scope of a contribution route. `None` when it reaches
+    /// the whole workspace.
+    pub fn contribution_scope(&self) -> Option<&str> {
+        (self.reach(Capability::Contribution) != Some(Reach::Workspace))
+            .then_some(self.member_id.as_str())
     }
 
     /// Reads only what an audit engagement or a grant shares with them.
@@ -185,12 +293,6 @@ impl Member {
         } else {
             Err(route_guard::wrong_role())
         }
-    }
-
-    /// Whether data kept per role, such as the kinds of work a queue lists, applies to the
-    /// member. Admission to a route comes from its declaration, never from this.
-    pub fn role_in(&self, roles: &[Role]) -> bool {
-        roles.contains(&self.role)
     }
 
     /// The member's own ID when they read only what is shared with them as a reviewer.
@@ -283,7 +385,7 @@ async fn session_holder(
         return Ok(None);
     }
     sqlx::query_as(
-        "SELECT m.workspace_id, m.member_id, m.role
+        "SELECT m.workspace_id, m.member_id, m.role, m.presets
          FROM sessions s
          JOIN workspace_members m USING (workspace_id, member_id)
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
@@ -339,7 +441,7 @@ fn admitted(member: &Member, admission: Admission) -> Result<(), ApiFailure> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
-    if !admission.roles.contains(&member.role) {
+    if !admission.admits.admits(member) {
         return Err(route_guard::wrong_role());
     }
     Ok(())
@@ -495,6 +597,32 @@ pub async fn require_workspace_role(
     .map_err(unavailable)?
     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
     Ok(())
+}
+
+/// Refuses as not found unless `member_id` is a member of `workspace` whom `admits` admits by
+/// their role and presets, and holds their row against a concurrent change until the
+/// transaction ends: for naming the owner or assignee of a record, who must be able to act on it.
+pub async fn require_admitted_member(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    admits: &route_guard::Admits,
+) -> Result<(), ApiFailure> {
+    let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
+        "SELECT role, presets FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    if admits.admits(&Member::new(workspace, member_id, role, &presets)) {
+        Ok(())
+    } else {
+        Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+    }
 }
 
 pub async fn event(

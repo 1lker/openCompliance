@@ -258,6 +258,7 @@ pub async fn attach(
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
+    super::revisions::require_own_control(&mut tx, &member, id).await?;
 
     if let Some(link) = existing_link(&mut tx, &member, id, &input).await? {
         tx.commit().await.map_err(access::unavailable)?;
