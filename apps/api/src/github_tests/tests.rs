@@ -454,6 +454,11 @@ struct GitHub {
     rules: Vec<Value>,
     codeowners_at: Option<&'static str>,
     dependabot_alerts: bool,
+    /// The repository's own `security_and_analysis` block.
+    security_and_analysis: Value,
+    /// The code security configuration attached to the repository, or `None` for GitHub's
+    /// 204 when none is.
+    configuration: Option<Value>,
 }
 
 #[derive(Clone)]
@@ -480,6 +485,10 @@ impl Synthetic {
             ],
             codeowners_at: Some("docs/CODEOWNERS"),
             dependabot_alerts: true,
+            security_and_analysis: json!({
+                "secret_scanning": {"status": "enabled"},
+                "secret_scanning_push_protection": {"status": "enabled"}
+            }),
             ..GitHub::default()
         })))
     }
@@ -505,6 +514,10 @@ impl Synthetic {
             .route(
                 "/repos/{owner}/{name}/vulnerability-alerts",
                 get(vulnerability_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/code-security-configuration",
+                get(code_security_configuration),
             )
             .route("/orgs/{org}", get(organization))
             .route("/graphql", post(graphql))
@@ -561,18 +574,27 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let security_and_analysis = source.with(|github| github.security_and_analysis.clone());
     Json(json!({
         "id": REPOSITORY,
         "name": "payments-api",
         "full_name": "northwind/payments-api",
         "owner": {"login": "northwind"},
         "default_branch": "main",
-        "security_and_analysis": {
-            "secret_scanning": {"status": "enabled"},
-            "secret_scanning_push_protection": {"status": "enabled"}
-        }
+        "security_and_analysis": security_and_analysis
     }))
     .into_response()
+}
+
+async fn code_security_configuration(State(source): State<Synthetic>) -> Response {
+    let path = "/repos/northwind/payments-api/code-security-configuration".to_owned();
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    match source.with(|github| github.configuration.clone()) {
+        Some(configuration) => Json(configuration).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }
 
 async fn protection(State(source): State<Synthetic>) -> Response {
@@ -876,6 +898,100 @@ async fn refused_rate_limited_and_unprotected_answers_keep_their_meaning() {
         repository,
         Err(Gap::because(CoverageReason::MissingPermission))
     );
+}
+
+/// The secret scanning statuses read for a repository that shows `shown` in its own
+/// `security_and_analysis` block and has `configuration` attached, and the rule's outcome.
+async fn secret_scanning_read(
+    source: &Synthetic,
+    shown: Value,
+    configuration: Option<Value>,
+) -> ((Option<String>, Option<String>), Outcome) {
+    source.with(|github| {
+        github.security_and_analysis = shown;
+        github.configuration = configuration;
+    });
+    let (_, repository, _) = read(source).await;
+    let facts = repository.unwrap();
+    let outcome = evaluate::secret_scanning(&facts).outcome;
+    (facts.secret_scanning.unwrap(), outcome)
+}
+
+fn attached(status: &str, scanning: &str, push: &str) -> Option<Value> {
+    Some(json!({
+        "status": status,
+        "configuration": {
+            "id": 7, "name": "Northwind default", "enforcement": "enforced",
+            "secret_scanning": scanning, "secret_scanning_push_protection": push
+        }
+    }))
+}
+
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn secret_scanning_takes_a_code_security_configuration_only_where_github_applied_it() {
+    use Outcome::*;
+    let source = Synthetic::new(&ALL);
+    let enabled = Some("enabled".to_owned());
+    let disabled = Some("disabled".to_owned());
+    // The repository shows no status, and the configuration was not applied to it: GitHub could
+    // not attach it (for example without a Secret Protection licence), or is still applying it.
+    for status in ["failed", "attaching", "updating", "detached", "removed"] {
+        let read =
+            secret_scanning_read(&source, json!(null), attached(status, "enabled", "enabled"))
+                .await;
+        assert_eq!(read, ((None, None), InsufficientEvidence), "{status}");
+    }
+    // An applied configuration fills both statuses.
+    for status in ["attached", "enforced", "enterprise_enforced"] {
+        let read =
+            secret_scanning_read(&source, json!(null), attached(status, "enabled", "enabled"))
+                .await;
+        assert_eq!(
+            read,
+            ((enabled.clone(), enabled.clone()), Passed),
+            "{status}"
+        );
+    }
+    let enforced_off = secret_scanning_read(
+        &source,
+        json!(null),
+        attached("enforced", "disabled", "enabled"),
+    )
+    .await;
+    assert_eq!(enforced_off, ((disabled.clone(), enabled.clone()), Failed));
+    // A configuration that leaves the settings as they are decides nothing.
+    let not_set = secret_scanning_read(
+        &source,
+        json!(null),
+        attached("attached", "not_set", "not_set"),
+    )
+    .await;
+    assert_eq!(not_set.1, InsufficientEvidence);
+    // The repository shows one status and the configuration disagrees: the repository's own
+    // status wins, and the configuration fills only the one it did not show.
+    let repository_on = secret_scanning_read(
+        &source,
+        json!({"secret_scanning": {"status": "enabled"}}),
+        attached("attached", "disabled", "enabled"),
+    )
+    .await;
+    assert_eq!(repository_on, ((enabled.clone(), enabled.clone()), Passed));
+    let repository_off = secret_scanning_read(
+        &source,
+        json!({"secret_scanning_push_protection": {"status": "disabled"}}),
+        attached("enforced", "enabled", "enabled"),
+    )
+    .await;
+    assert_eq!(repository_off, ((enabled.clone(), disabled), Failed));
+    // One status shown and no configuration attached: insufficient, never a pass.
+    let partial = secret_scanning_read(
+        &source,
+        json!({"secret_scanning": {"status": "enabled"}}),
+        None,
+    )
+    .await;
+    assert_eq!(partial, ((enabled, None), InsufficientEvidence));
 }
 
 #[tokio::test]

@@ -217,7 +217,7 @@ pub const CATALOG: [CatalogRule; 9] = [
         how_to_fix: "Turn on secret scanning and push protection in the repository's Code security settings, or in a code security configuration applied to it.",
         versions: &[RuleVersion {
             version: SECRET_SCANNING.version,
-            checks: "The secret scanning and push protection statuses of the repository, read from the repository and, where GitHub hides them there, from the code security configuration attached to it.",
+            checks: "The secret scanning and push protection statuses of the repository, read from the repository and, where GitHub hides them there, from the code security configuration GitHub has applied to it.",
             passes_when: "Both secret scanning and push protection are enabled.",
             fails_when: "Secret scanning or push protection is disabled.",
             insufficient_when: "Neither source returns the statuses, for example because the GitHub App has not been granted Administration (read) or the feature is not available on the plan.",

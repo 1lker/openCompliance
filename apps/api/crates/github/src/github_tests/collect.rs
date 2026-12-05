@@ -25,6 +25,12 @@ const CODEOWNERS_PATHS: [&[&str]; 3] = [
     &["docs", "CODEOWNERS"],
 ];
 
+/// The attachment statuses of a code security configuration whose settings are in effect on the
+/// repository. Every other status (`attaching`, `updating`, `failed`, `detached`, `removed`,
+/// `removed_by_enterprise`) leaves the repository's own statuses as the only evidence:
+/// https://docs.github.com/en/rest/code-security/configurations#get-the-code-security-configuration-associated-with-a-repository
+const APPLIED_CONFIGURATION: [&str; 3] = ["attached", "enforced", "enterprise_enforced"];
+
 pub fn gap(error: SourceError) -> Gap {
     Gap::because(reason(Some(error)))
 }
@@ -50,6 +56,27 @@ fn status(value: &Value, pointer: &str) -> Option<String> {
         .pointer(pointer)
         .and_then(Value::as_str)
         .map(str::to_owned)
+}
+
+/// Fills the secret scanning statuses the repository did not show from its code security
+/// configuration, only when GitHub has applied that configuration to the repository. A status
+/// the repository shows itself always wins.
+fn with_configuration(
+    shown: (Option<String>, Option<String>),
+    answer: &Value,
+) -> (Option<String>, Option<String>) {
+    let applied = answer
+        .get("status")
+        .and_then(Value::as_str)
+        .is_some_and(|attachment| APPLIED_CONFIGURATION.contains(&attachment));
+    if !applied {
+        return shown;
+    }
+    let (scanning, push) = shown;
+    (
+        scanning.or_else(|| status(answer, "/configuration/secret_scanning")),
+        push.or_else(|| status(answer, "/configuration/secret_scanning_push_protection")),
+    )
 }
 
 /// Reads one selected repository. `Err` when the repository itself could not be read.
@@ -164,10 +191,7 @@ pub async fn repository(
         (_, Ok(())) => {
             let path = [&base[..], &["code-security-configuration"]].concat();
             match transport.read_setting(&token, &path, &[]).await {
-                Ok(Answer::Body(body)) => Ok((
-                    status(&body, "/configuration/secret_scanning"),
-                    status(&body, "/configuration/secret_scanning_push_protection"),
-                )),
+                Ok(Answer::Body(body)) => Ok(with_configuration(shown, &body)),
                 Ok(_) => Ok(shown),
                 Err(error) => Err(gap(error)),
             }
