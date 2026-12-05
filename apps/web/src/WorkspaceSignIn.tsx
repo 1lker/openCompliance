@@ -52,7 +52,8 @@ export default function WorkspaceSignIn({
 }) {
   const accessEnded = useAccessEndedNotice();
   // A connector sign-in that came back after the session ended says so before the person signs in, and
-  // not again once they have: the reason leaves the address with the sign-in.
+  // not again once they have: the reason leaves the address with the sign-in. The page carries one warning
+  // (DESIGN.md 4.5), and ended audit access is the one that matters: connecting again is no next step for it.
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const sessionEnded = returnedSessionEnded(view, search);
   const signedIn = () => {
@@ -68,8 +69,9 @@ export default function WorkspaceSignIn({
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
-          {accessEnded && <AccessEndedBanner accessEnded={accessEnded.accessEnded} />}
-          {sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
+          {accessEnded
+            ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
+            : sessionEnded && <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />}
           <ExampleRoleChooser />
           <EvidenceSignIn onSuccess={signedIn} showHeading={false} />
         </VStack>

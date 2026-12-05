@@ -5,7 +5,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
-import { roleNotAllowedDescription, type ConnectorReturn } from "../connector-return/connectorReturn";
+import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
+import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -26,16 +27,18 @@ export class ViewRestrictedError extends Error {
  */
 export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; refused?: ConnectorReturn }) {
   const tester = access.role === "tester";
+  const back = (
+    <Link href={tester ? views.findings.href : views.overview.href} hasUnderline>
+      {tester ? "Go to external findings" : "Back to overview"}
+    </Link>
+  );
+  if (refused) return <ConnectorRefusedBanner returned={refused} back={back} />;
   return (
     <EmptyState
       title="View unavailable"
-      description={refused ? roleNotAllowedDescription(refused) : "This view is not available for your current workspace role."}
+      description="This view is not available for your current workspace role."
       headingLevel={2}
-      actions={
-        <Link href={tester ? views.findings.href : views.overview.href} hasUnderline>
-          {tester ? "Go to external findings" : "Back to overview"}
-        </Link>
-      }
+      actions={back}
     />
   );
 }
