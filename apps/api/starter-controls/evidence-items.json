@@ -2394,7 +2394,7 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "Art. 30(5): not required for organisations with fewer than 250 persons unless the processing is likely to result in a risk, is not occasional, or includes special-category or criminal data"
+   "requiredWhen": "the organisation has 250 or more persons, or its processing is likely to result in a risk, is not occasional, or includes special-category or criminal data (Art. 30(5))"
   },
   {
    "id": "processing-records/records-of-processing-processor",
@@ -2405,7 +2405,7 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "Art. 30(5): not required for organisations with fewer than 250 persons unless the processing is likely to result in a risk, is not occasional, or includes special-category or criminal data"
+   "requiredWhen": "the organisation has 250 or more persons, or its processing is likely to result in a risk, is not occasional, or includes special-category or criminal data (Art. 30(5))"
   },
   {
    "id": "processing-records/record-exemption-assessment",
