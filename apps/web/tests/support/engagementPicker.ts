@@ -81,6 +81,8 @@ export async function chooseEvidenceSource(page: Page, source: string, scope: Pa
  * (DESIGN.md pattern 9). This opens the count so the items can be read; it does nothing when the line shows them.
  */
 export async function showTrayItems(scope: Page | Locator) {
+  // The tray folds as soon as something is chosen that does not fit its line, so look once an item is in it.
+  await expect(trayCount(scope)).not.toHaveText(/^0 of /);
   const count = scope.getByLabel("Selected items", { exact: true }).getByRole("button", { name: /^\d+ of \d+ selected$/ });
   if ((await count.count()) > 0 && (await count.getAttribute("aria-expanded")) === "false") await count.click();
 }

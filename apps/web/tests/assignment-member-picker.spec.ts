@@ -331,7 +331,6 @@ test("discards cached records and clears selections on 401, 403, and access mism
     }
     return route.fulfill({
       json: {
-        access: operatorAccess,
         ...memberPage(operatorAccess, role === "tester" ? [["alpha-tester", "Tessa Tester"]] : [["alpha-operator", "Oscar Operator"]]),
       } satisfies MemberPage,
     });
@@ -377,7 +376,6 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
     const role = new URL(route.request().url()).searchParams.get("role");
     return route.fulfill({
       json: {
-        access: operatorAccess,
         ...(role === "tester"
           ? memberPage(operatorAccess, [
             ["alpha-tester", "Tessa Tester"],

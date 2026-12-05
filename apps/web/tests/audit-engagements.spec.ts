@@ -324,6 +324,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await drawer.getByLabel("Evidence revision digest").fill(digestB);
   await page.getByRole("button", { name: "Add exact selection" }).click();
   await expect(trayCount(page)).toHaveText("3 of 50 selected");
+  await showTrayItems(page);
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
   await expect(trayCount(page)).toHaveText("2 of 50 selected");
 

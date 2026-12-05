@@ -283,8 +283,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
   // Editing inputs rotates requestId.
   await page.getByLabel(/Title/i).fill(createdFinding.title);
   await chosenPerson(page, "Tester").click();
-  await page.keyboard.type("tester-1");
-  await page.getByRole("option", { name: /^tester-1\b/ }).click();
+  await page.keyboard.type("Tessa");
+  await page.getByRole("option", { name: /^Tessa One/ }).click();
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
 
   // Form must retire immediately on 201 BEFORE GET refresh settles!
