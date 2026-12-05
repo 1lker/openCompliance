@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { AwsConnection, AwsTest, AwsVerification } from "../src/aws-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
@@ -155,7 +156,7 @@ test("Run now while another run holds the account says so and reads the connecti
   await page.goto("/aws");
   await expect(page.getByRole("list", { name: "AWS tests" })).toBeVisible();
   await page.getByRole("button", { name: "Run now" }).click();
-  await expect(page.getByText("A run is already in progress")).toBeVisible();
+  await expect(notifications(page).getByText("A run is already in progress")).toBeVisible();
   await expect.poll(() => reads).toBe(2);
   await expect(page.getByText("aws_run_in_progress")).toHaveCount(0);
 });
