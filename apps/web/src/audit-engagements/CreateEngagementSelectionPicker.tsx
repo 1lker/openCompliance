@@ -4,6 +4,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -48,6 +49,14 @@ const RESULT_FILTER: { value: CheckSummary["status"]; label: string }[] = [
   { value: "insufficient_evidence", label: "Insufficient evidence" },
   { value: "passed", label: "Passed" },
   { value: "not_applicable", label: "Not applicable" },
+];
+
+/** The evidence sources, one at a time: four names side by side do not fit a narrow drawer, and a segmented control never moves between pickers (DESIGN.md 1.7). */
+const SOURCE_OPTIONS = [
+  { value: "checks", label: "Checks" },
+  { value: "findings", label: "External reports" },
+  { value: "manual-evidence", label: "Manual evidence" },
+  { value: "manual", label: "Manual input" },
 ];
 
 function isResult(value: string): value is CheckSummary["status"] {
@@ -239,25 +248,19 @@ export function CreateEngagementSelectionPicker({
 
   return (
     <VStack gap={3} aria-labelledby="selection-picker-heading">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={3} id="selection-picker-heading">
-          Pin evidence selections
-        </Heading>
-        <SegmentedControl
-          label="Evidence source"
-          value={pickerSource}
-          onChange={(value) => {
-            if (value === "checks" || value === "findings" || value === "manual" || value === "manual-evidence") {
-              setPickerSource(value);
-            }
-          }}
-        >
-          <SegmentedControlItem value="checks" label="Checks" />
-          <SegmentedControlItem value="findings" label="External reports" />
-          <SegmentedControlItem value="manual-evidence" label="Manual evidence" />
-          <SegmentedControlItem value="manual" label="Manual input" />
-        </SegmentedControl>
-      </HStack>
+      <Heading level={3} id="selection-picker-heading">
+        Pin evidence selections
+      </Heading>
+      <Selector
+        label="Evidence source"
+        value={pickerSource}
+        options={SOURCE_OPTIONS}
+        onChange={(value) => {
+          if (value === "checks" || value === "findings" || value === "manual" || value === "manual-evidence") {
+            setPickerSource(value);
+          }
+        }}
+      />
 
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
