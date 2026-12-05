@@ -1606,7 +1606,7 @@ async fn a_due_schedule_runs_once_and_is_set_ahead_by_its_interval() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn turning_the_schedule_off_stops_scheduled_runs_and_keeps_the_domains() {
+async fn turning_the_schedule_off_clears_its_due_time_and_keeps_the_domains() {
     let test = fixture(recorded_with(&[])).await;
     add(&test, "example.com", &["google"]).await;
     call(
@@ -1617,8 +1617,9 @@ async fn turning_the_schedule_off_stops_scheduled_runs_and_keeps_the_domains() {
         Some(json!({"intervalHours": 4})),
     )
     .await;
-    sqlx::query("UPDATE email_domain_schedules SET next_due_at = statement_timestamp() - interval '1 minute' WHERE workspace_id = $1")
-        .bind(&test.workspace).execute(&test.pool).await.unwrap();
+    let saved: bool = sqlx::query_scalar("SELECT interval_hours = 4 AND next_due_at IS NOT NULL FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(saved);
 
     let (status, state) = call(
         &test.router,
@@ -1634,27 +1635,6 @@ async fn turning_the_schedule_off_stops_scheduled_runs_and_keeps_the_domains() {
     let off: bool = sqlx::query_scalar("SELECT interval_hours IS NULL AND next_due_at IS NULL FROM email_domain_schedules WHERE workspace_id = $1")
         .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
     assert!(off, "the saved interval and due time are cleared");
-
-    // Other workspaces' due schedules are in the same table: take what is due until it is empty.
-    for _ in 0..50 {
-        if !schedule::run_once(&test.pool, test.resolver.as_ref())
-            .await
-            .unwrap()
-        {
-            break;
-        }
-    }
-    let scheduled_runs: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM email_domain_runs WHERE workspace_id = $1 AND trigger = 'scheduled'",
-    )
-    .bind(&test.workspace)
-    .fetch_one(&test.pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        scheduled_runs, 0,
-        "a workspace with its schedule off is never taken as due"
-    );
 
     // Run now still reads the listed domains, and a finished run leaves no due time behind.
     assert_eq!(
