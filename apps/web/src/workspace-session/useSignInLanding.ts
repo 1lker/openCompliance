@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hrefForViewSearch, viewPaths, viewSearchForLocation } from "../routes/paths";
+import { startHref } from "../workspace-nav";
 import { isRoleRestricted, parseView, roleStartView } from "./selectors";
 
 /** A sign-in on the Overview opens the role's start screen; a sign-in on any other view keeps the address asked for. */
@@ -10,7 +11,7 @@ function signInOpensStart(requested: string): boolean {
 
 /** Where a sign-in that loads the page again (the example role chooser) goes: the same rule as a sign-in in place. */
 export function signInHref(admitted: WorkspaceAccess, requested: string): string {
-  return signInOpensStart(requested) ? viewPaths[roleStartView(admitted)] : hrefForViewSearch(requested);
+  return signInOpensStart(requested) ? startHref(admitted) : hrefForViewSearch(requested);
 }
 
 /**

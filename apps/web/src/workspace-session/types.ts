@@ -62,6 +62,9 @@ export type VerifiedReview404 = ConfirmedReview404 & {
   checkId: string;
 };
 
+/** The view the server refused for the confirmed session: the navigation and the session scope it was refused under. */
+export type ViewRefusal = { navRevision: number; sessionKey: string };
+
 export type PendingSessionDenial = {
   seq: number;
   apply: () => void;

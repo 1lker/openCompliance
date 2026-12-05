@@ -2,12 +2,23 @@ import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 
+/** The answers that usually pass on their own: the API restarting behind a proxy, or a gateway timing out. */
+const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
+
+/** A read that never reached the server (`fetch` rejects with a `TypeError`), or one a gateway could not answer. */
+export function isTransientFailure(error: unknown): boolean {
+  return error instanceof TypeError || (error instanceof ApiError && TRANSIENT_STATUSES.has(error.status));
+}
+
 /**
- * The workspace's one QueryClient. A failed read is never repeated on its own: the screen shows its failure
- * banner as soon as the read fails, and its Retry reads again (DESIGN.md 4.5). Library defaults apply otherwise.
+ * The workspace's one QueryClient. A read that failed on the way (a network error, or 502, 503 or 504) is read
+ * once more, after the library's default delay; any other failure, a 4xx or a 500, shows the screen's failure
+ * banner at once, and its Retry reads again (DESIGN.md 4.5). Writes are never repeated on their own.
  */
 export function createWorkspaceQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return new QueryClient({
+    defaultOptions: { queries: { retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error) } },
+  });
 }
 
 /**
@@ -21,8 +32,8 @@ export function sessionScopeKey(access: WorkspaceAccess) {
 }
 
 /**
- * Sends a 401 from any query or mutation through the session-expiry path, and drops
- * cached data whenever the signed-in workspace, member, role or presets change.
+ * Sends a 401 from any query or mutation through the session-expiry path and a 403 through the session's one
+ * refusal path, and drops cached data whenever the signed-in workspace, member, role or presets change.
  */
 export function useQuerySessionScope(sessionKey: string | undefined, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
@@ -41,7 +52,7 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
 
   useEffect(() => {
     const expire = (error: unknown) => {
-      if (error instanceof ApiError && error.status === 401) onAccessChangeRef.current(error);
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChangeRef.current(error);
     };
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
       if (event.type === "updated" && event.action.type === "error") expire(event.action.error);
