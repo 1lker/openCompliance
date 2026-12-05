@@ -398,7 +398,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(save).toBeDisabled();
   await form.getByRole("button", { name: "Load latest revision", exact: true }).click();
   await expect(field).toHaveValue(revisionThree.title);
-  await expect(form.getByRole("combobox", { name: /^Risk owner/ })).not.toContainText(revisionTwo.ownerMemberId);
+  await expect(chosenPerson(form, "Risk owner")).not.toHaveText(revisionTwo.ownerMemberId);
   await save.click();
   await expect(fieldError(form, "Choose an active operator")).toBeVisible();
   expect(writes).toHaveLength(1);
