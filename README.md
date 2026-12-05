@@ -271,6 +271,18 @@ pnpm --dir apps/web build
 python3 scripts/test-oidc.py
 ```
 
+## API tokens
+
+A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. The token's value is shown once, when it is created, and cannot be shown again; the server keeps only its public start and a keyed SHA-256 digest of its secret part. Send it as a bearer token:
+
+```sh
+curl -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" http://127.0.0.1:3000/api/v1/status
+```
+
+The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's checks passed, failed or lack evidence, and when the latest was checked. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
+
+Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number greater than zero, the default no greater than the maximum; an invalid value stops the server at startup.
+
 ## Connector credentials
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.

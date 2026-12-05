@@ -1,0 +1,482 @@
+//! API token administration: a member with workspace administration creates, lists and revokes the
+//! workspace's API tokens. A new token's value is in the response that created it and nowhere
+//! else: not in a later response, a log or an Activity event.
+
+use axum::{
+    Extension, Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    api_tokens::{self, Scope, Settings},
+    assignment_members::PAGE_SIZE,
+    members::types::{DISPLAY_NAME_MAX_CHARS, bounded_text},
+    people::{PersonRef, person_json},
+    valid_id,
+};
+
+/// Whether a token still works, as the server's clock decides it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum TokenState {
+    Active,
+    Expired,
+    Revoked,
+}
+
+/// A token as the register shows it. Its value is never part of it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiTokenRow {
+    id: String,
+    name: String,
+    /// What the token may do, least first.
+    scopes: Vec<Scope>,
+    /// The start of the token's value, which may be shown: `oct_` and its public part.
+    hint: String,
+    state: TokenState,
+    created_by: PersonRef,
+    created_at: DateTime<Utc>,
+    /// When the token stops working: the start of its expiry date, UTC.
+    expires_at: DateTime<Utc>,
+    /// The latest request the token proved itself on while it was current; null before the first.
+    #[schema(required = true)]
+    last_used_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    revoked_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    revoked_by: Option<PersonRef>,
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredRow {
+    id: String,
+    name: String,
+    scopes: Vec<String>,
+    public_id: String,
+    state: TokenState,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    created_at: DateTime<Utc>,
+    expires_at: DateTime<Utc>,
+    last_used_at: Option<DateTime<Utc>>,
+    revoked_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    revoked_by: Option<PersonRef>,
+}
+
+impl From<StoredRow> for ApiTokenRow {
+    fn from(row: StoredRow) -> Self {
+        let mut scopes: Vec<Scope> = row.scopes.iter().filter_map(|s| Scope::parse(s)).collect();
+        scopes.sort();
+        Self {
+            id: row.id,
+            name: row.name,
+            scopes,
+            hint: api_tokens::hint(&row.public_id),
+            state: row.state,
+            created_by: row.created_by,
+            created_at: row.created_at,
+            expires_at: row.expires_at,
+            last_used_at: row.last_used_at,
+            revoked_at: row.revoked_at,
+            revoked_by: row.revoked_by,
+        }
+    }
+}
+
+/// The expiry dates the create form offers and allows, from the deployment's settings and the
+/// database's UTC date.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpiryChoice {
+    /// The expiry the form starts with.
+    default_expires_on: NaiveDate,
+    /// The earliest expiry a new token may have: tomorrow, UTC.
+    earliest_expires_on: NaiveDate,
+    /// The latest expiry a new token may have.
+    latest_expires_on: NaiveDate,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiTokenRegister {
+    access: Member,
+    /// Newest first, active, expired and revoked alike.
+    tokens: Vec<ApiTokenRow>,
+    #[schema(required = true)]
+    next_after: Option<String>,
+    expiry: ExpiryChoice,
+    /// How many requests one token may make in a minute before it is refused with 429.
+    requests_per_minute: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterQuery {
+    after: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateApiToken {
+    request_id: String,
+    /// What the token is for, as people will recognise it in Activity.
+    name: String,
+    /// At least one.
+    scopes: Vec<Scope>,
+    /// The UTC date the token stops working, from its start: after today, and no later than the
+    /// deployment allows.
+    expires_on: NaiveDate,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedApiToken {
+    access: Member,
+    token: ApiTokenRow,
+    /// The token's value, present once. Repeating the request ID with the same request replaces it
+    /// with a new value while the token has never been used and is not revoked; after that, it is
+    /// null and the value cannot be shown again.
+    #[schema(required = true)]
+    value: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokedApiToken {
+    access: Member,
+    token: ApiTokenRow,
+}
+
+fn row_statement(filter: &str) -> String {
+    format!(
+        "SELECT t.id::text AS id, t.name, t.scopes, t.public_id,
+                CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked'
+                     WHEN t.expires_at <= statement_timestamp() THEN 'expired'
+                     ELSE 'active' END AS state,
+                {created_by} AS created_by, t.created_at, t.expires_at, t.last_used_at,
+                t.revoked_at, {revoked_by} AS revoked_by
+         FROM api_tokens t
+         WHERE t.workspace_id = $1 {filter}",
+        created_by = person_json("t.workspace_id", "t.created_by_member_id"),
+        revoked_by = person_json("t.workspace_id", "t.revoked_by_member_id"),
+    )
+}
+
+async fn row(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Option<ApiTokenRow>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, StoredRow>(&row_statement("AND t.id = $2"))
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(connection)
+        .await?
+        .map(ApiTokenRow::from))
+}
+
+async fn expiry_choice(
+    connection: &mut PgConnection,
+    settings: Settings,
+) -> Result<ExpiryChoice, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT today + $1 AS default_expires_on, today + 1 AS earliest_expires_on,
+                today + $2 AS latest_expires_on
+         FROM (SELECT (now() AT TIME ZONE 'UTC')::date AS today) clock",
+    )
+    .bind(settings.default_days)
+    .bind(settings.max_days)
+    .fetch_one(connection)
+    .await
+}
+
+fn settings(extension: Option<Extension<Settings>>) -> Settings {
+    extension.map(|Extension(settings)| settings).unwrap_or_default()
+}
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+/// A token ID from the path; anything else reads as a token that does not exist.
+fn token_id(value: &str) -> Result<i64, ApiFailure> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == value)
+        .ok_or_else(not_found)
+}
+
+#[utoipa::path(
+    get, path = "/api/api-tokens", operation_id = "listApiTokens",
+    params(("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 of the workspace's API tokens, newest first, without their values, and the expiry dates a new token may have", body = ApiTokenRegister),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
+        (status = 500, description = "API tokens could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    extension: Option<Extension<Settings>>,
+    query: Result<Query<RegisterQuery>, QueryRejection>,
+) -> Result<Json<ApiTokenRegister>, ApiFailure> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| access::invalid())?;
+    let after = query
+        .after
+        .as_deref()
+        .map(|after| token_id(after).map_err(|_| access::invalid()))
+        .transpose()?;
+    let settings = settings(extension);
+    let mut tokens: Vec<ApiTokenRow> = sqlx::query_as::<_, StoredRow>(&row_statement(
+        "AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT $3",
+    ))
+    .bind(&actor.workspace_id)
+    .bind(after)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .into_iter()
+    .map(ApiTokenRow::from)
+    .collect();
+    let next_after = if tokens.len() > PAGE_SIZE {
+        tokens.truncate(PAGE_SIZE);
+        tokens.last().map(|token| token.id.clone())
+    } else {
+        None
+    };
+    let expiry = expiry_choice(&mut tx, settings)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(ApiTokenRegister {
+        access: actor,
+        tokens,
+        next_after,
+        expiry,
+        requests_per_minute: settings.requests_per_minute,
+    }))
+}
+
+/// A create request that passed validation: the name trimmed and the scopes once each, least
+/// first.
+struct ValidCreate {
+    request_id: String,
+    name: String,
+    scopes: Vec<Scope>,
+    expires_on: NaiveDate,
+}
+
+impl CreateApiToken {
+    fn validate(self) -> Result<ValidCreate, ApiFailure> {
+        if !valid_id(&self.request_id) {
+            return Err(access::invalid());
+        }
+        let name = bounded_text(&self.name, DISPLAY_NAME_MAX_CHARS).ok_or_else(access::invalid)?;
+        let mut scopes = self.scopes;
+        scopes.sort();
+        scopes.dedup();
+        if scopes.is_empty() {
+            return Err(access::invalid());
+        }
+        Ok(ValidCreate {
+            request_id: self.request_id,
+            name,
+            scopes,
+            expires_on: self.expires_on,
+        })
+    }
+}
+
+fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
+    scopes.iter().map(|scope| scope.as_str()).collect()
+}
+
+#[utoipa::path(
+    post, path = "/api/api-tokens", operation_id = "createApiToken",
+    request_body = CreateApiToken,
+    responses(
+        (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedApiToken),
+        (status = 400, description = "Invalid name, scopes, request ID or expiry: the expiry must be after today", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
+        (status = 409, description = "The request ID was used for a different request", body = ApiError),
+        (status = 422, description = "The expiry is later than the deployment allows", body = ApiError),
+        (status = 500, description = "The token could not be created", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    extension: Option<Extension<Settings>>,
+    payload: Result<Json<CreateApiToken>, JsonRejection>,
+) -> Result<Json<CreatedApiToken>, ApiFailure> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| access::invalid())?;
+    let input = input.validate()?;
+    let expiry = expiry_choice(&mut tx, settings(extension))
+        .await
+        .map_err(access::unavailable)?;
+    if input.expires_on < expiry.earliest_expires_on {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_expiry"));
+    }
+    if input.expires_on > expiry.latest_expires_on {
+        return Err(api_error(StatusCode::UNPROCESSABLE_ENTITY, "expiry_too_late"));
+    }
+    let scopes = scope_names(&input.scopes);
+    let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
+        "SELECT id,
+                name = $4 AND scopes = $5::text[]
+                    AND expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC',
+                last_used_at IS NULL AND revoked_at IS NULL
+         FROM api_tokens
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3
+         FOR UPDATE",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .bind(&input.name)
+    .bind(&scopes)
+    .bind(input.expires_on)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let (id, value) = match earlier {
+        Some((_, false, _)) => {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        Some((id, true, true)) => {
+            let minted = api_tokens::mint()?;
+            sqlx::query(
+                "UPDATE api_tokens SET public_id = $3, secret_digest = $4
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&actor.workspace_id)
+            .bind(id)
+            .bind(&minted.public_id)
+            .bind(&minted.secret_digest)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            (id, Some(minted.value))
+        }
+        Some((id, true, false)) => (id, None),
+        None => {
+            let minted = api_tokens::mint()?;
+            let id = sqlx::query_scalar::<_, i64>(
+                "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                         created_by_member_id, expires_at, request_id)
+                 VALUES ($1, $2, $3, $4, $5::text[], $6, ($7::date)::timestamp AT TIME ZONE 'UTC', $8)
+                 RETURNING id",
+            )
+            .bind(&actor.workspace_id)
+            .bind(&minted.public_id)
+            .bind(&minted.secret_digest)
+            .bind(&input.name)
+            .bind(&scopes)
+            .bind(&actor.member_id)
+            .bind(input.expires_on)
+            .bind(&input.request_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            record(&mut tx, &actor, id, "api_token_created")
+                .await
+                .map_err(access::unavailable)?;
+            (id, Some(minted.value))
+        }
+    };
+    let token = row(&mut tx, &actor.workspace_id, id)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(CreatedApiToken {
+        access: actor,
+        token,
+        value,
+    }))
+}
+
+/// Records an administrator's action on a token in Activity.
+async fn record(
+    connection: &mut PgConnection,
+    actor: &Member,
+    token: i64,
+    kind: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&actor.member_id)
+    .bind(kind)
+    .bind(token)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+#[utoipa::path(
+    post, path = "/api/api-tokens/{token_id}/revoke", operation_id = "revokeApiToken",
+    params(("token_id" = String, Path, description = "API token ID within the session workspace")),
+    responses(
+        (status = 200, description = "The token is revoked: every later request with it is refused with 401. Recorded in Activity. Revoking a revoked token changes nothing", body = RevokedApiToken),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "No such token in the workspace", body = ApiError),
+        (status = 500, description = "The token could not be revoked", body = ApiError)
+    )
+)]
+pub async fn revoke(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<RevokedApiToken>, ApiFailure> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let id = token_id(&id)?;
+    let revoked = sqlx::query_scalar::<_, i64>(
+        "UPDATE api_tokens SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
+         WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL
+         RETURNING id",
+    )
+    .bind(&actor.workspace_id)
+    .bind(id)
+    .bind(&actor.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if revoked.is_some() {
+        record(&mut tx, &actor, id, "api_token_revoked")
+            .await
+            .map_err(access::unavailable)?;
+    }
+    let token = row(&mut tx, &actor.workspace_id, id)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(RevokedApiToken {
+        access: actor,
+        token,
+    }))
+}
