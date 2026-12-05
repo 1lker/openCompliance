@@ -333,7 +333,7 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 ## Okta setup
 
-The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor other than a password is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
+The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a strong factor is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
 ### Create the API service app
 
@@ -380,10 +380,10 @@ An expired, deactivated or deleted key makes Okta refuse the token request: the 
 
 ### Administrator roster
 
-Each run reads who holds an admin role: users with a role assigned directly (`/api/v1/iam/assignees/users` and each user's roles) and every member of every group that holds a role. Every listing is read until Okta returns no `next` link; a later page that fails is a pagination gap, and the run is insufficient evidence, never a pass on the accounts already read. The administrators found are compared with the roster an operator confirmed on the Okta screen (`POST /api/connectors/okta/roster/{userId}`):
+Each run reads who holds an admin role: users with a role assigned directly (`/api/v1/iam/assignees/users` and each user's roles) and every member of every group that holds a role. Every listing is read until Okta returns no `next` link, whether the link comes in the `Link` header (absolute or relative to the page) or in the body's `_links`. A later page that fails and a `next` link that cannot be read are a pagination gap, and a link to another host or back to a page already read is refused as an invalid answer; either way the run is insufficient evidence, never a pass on the accounts already read. When Okta answers that the rate limit is reached, the connector waits until the window in `x-rate-limit-reset` has passed and asks again, as long as that is before the run's time is up; a reset it cannot read, one in the past or one past the end of the run stops the listing as rate limited, which is insufficient evidence too. The administrators found are compared with the roster an operator confirmed on the Okta screen (`POST /api/connectors/okta/roster/{userId}`):
 
 - **Add to roster** puts an administrator in the roster; the check then evaluates the account.
-- **Exclude** accepts an administrator outside the roster, with a reason and an expiry date. The exclusion covers the account until the end of that day, UTC. An excluded account is listed in every receipt with its reason and expiry and is not evaluated; after the expiry it is a difference again.
+- **Exclude** accepts an administrator outside the roster, with a reason and an expiry date. The exclusion covers the account until the end of that day, UTC. Every exclusion in force is listed in every receipt with its reason and expiry, even when the role listings did not finish, and the account is not evaluated; after the expiry it is a difference again.
 - **Remove from roster** takes an account out of the roster, or ends an exclusion.
 
 An administrator outside the roster with no exclusion in force, and a roster account that no longer holds a role, are differences: coverage stays incomplete and the run is insufficient evidence until an operator decides. Every decision is an Activity entry.
@@ -392,8 +392,8 @@ An administrator outside the roster with no exclusion in force, and a roster acc
 
 For each active roster account:
 
-- **Enrollment** is met when the account has an active factor whose type is not a password. When the factor list is empty but the account has authenticator enrollments, enrollment is not decided (the factor list shows only factors the user's enrollment policy allows).
-- **Enforcement** is met when every active rule of the Okta Admin Console authentication policy that allows access and admits the account (its people condition names the account or one of its groups, or names nobody) requires two factors (`ASSURANCE` with `2FA`). A rule that admits the account with one factor means not enforced. A rule that uses another verification method, a policy that could not be read, or no rule that admits the account means enforcement is not decided. The receipt names the first rule by priority that admits the account.
+- **Enrollment** is met when the account has an active strong factor: Okta Verify push (`push`) or FastPass (`signed_nonce`), a software or hardware one-time password (`token:software:totp`, `token:hotp`, `token:hardware`, `token`), or a security key or biometric authenticator (`webauthn`, `u2f`), or a Duo factor (`web`). A security question, email, SMS or voice call, or a password does not count. When no factor counts, the connector also reads the account's authenticator enrollments, because the factor list shows only factors the user's enrollment policy allows: an active enrollment of another kind than password, security question, email or phone leaves enrollment not decided; otherwise the account is not enrolled.
+- **Enforcement** is met when every active rule of the Okta Admin Console authentication policy that allows access and admits the account (its people condition names the account or one of its groups, or names nobody) requires two factors (`ASSURANCE` with `2FA`). A rule that admits the account with one factor means not enforced. A rule that uses another verification method, a policy that could not be read, or no rule that admits the account means enforcement is not decided. The receipt and the account's observation name the rule that decided: the first rule by priority that allows one factor, otherwise the first that uses another method, otherwise the first rule that admits the account.
 
 The run passes when every active roster account is enrolled and enforced, every listing was read in full, every scope was granted and the roster has no open difference. It fails when any active roster account is not enrolled or not enforced, even if another part was incomplete. Otherwise it is insufficient evidence; an empty roster is insufficient evidence too. Deactivated and suspended roster accounts are listed on their own and left out of the pass condition.
 
@@ -407,7 +407,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 1. With a consenting Okta test org, set up the app as above, start the server and open **Okta**. The screen lists the four scopes.
 2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
-3. Expect a pass only when every roster administrator has a factor other than a password and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+3. Expect a pass only when every roster administrator has a strong factor and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
 ## Google Cloud setup
 
