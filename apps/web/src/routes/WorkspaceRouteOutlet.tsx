@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
+import { viewLabel, views } from "../workspace-nav";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { viewForPath } from "./paths";
@@ -19,7 +19,10 @@ export class ViewRestrictedError extends Error {
   }
 }
 
-/** The shared denied state for a view the current role may not open: it names the role's start screen and links to it. */
+/**
+ * The shared denied state for a view the current role may not open: it names the role's start screen as that screen's
+ * title reads and links to it. A member who is not an operator is told who can change their role.
+ */
 export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
   const start = roleStartView(access);
   return (
@@ -29,8 +32,9 @@ export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
       title={<Heading level={2}>View unavailable</Heading>}
       description={(
         <>
-          Your role in this workspace does not include this view. An operator of this workspace can change your role.{" "}
-          <Link href={views[start].href} hasUnderline>Go to {views[start].label}</Link>
+          Your role in this workspace does not include this view.
+          {access.role !== "operator" && " An operator of this workspace can change your role."}{" "}
+          <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>
         </>
       )}
     />
