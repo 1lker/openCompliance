@@ -23,10 +23,11 @@ pub mod import;
 pub mod library;
 pub mod updates;
 
-/// Startup checks for starter controls: the shipped library must be valid, and the import size
-/// setting, when present, must be usable.
+/// Startup checks for starter controls: the shipped library and evidence item set must be valid,
+/// and the import size setting, when present, must be usable.
 pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     library::require_valid()?;
+    super::evidence_items::shipped::require_valid()?;
     import::configure()
 }
 
@@ -136,14 +137,17 @@ fn request_digest(value: &impl Serialize) -> String {
         .collect()
 }
 
-/// Records a new control at revision 1 with its activity event.
+/// Records a new control at revision 1 with its activity event. The control reviews itself every
+/// `interval`, the review interval its starter entry or imported row declares.
 async fn create_control(
     connection: &mut PgConnection,
     member: &Member,
     definition: &ControlDefinition,
     request_id: &str,
+    interval: library::ReviewInterval,
 ) -> Result<i64, ApiFailure> {
-    let id = insert_control(connection, member, definition, request_id)
+    let months = i32::try_from(interval.months()).map_err(|_| super::invalid())?;
+    let id = insert_control(connection, member, definition, request_id, Some(months))
         .await?
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
     record_activity(connection, member, id, 1, ControlActivity::Created).await?;

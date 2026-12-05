@@ -1,7 +1,6 @@
 .members-table-frame {
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
 }
 
 .members-table-frame button[data-member-actions] {

@@ -79,6 +79,12 @@ export const LIFECYCLES = {
     inconclusive: attention("Inconclusive"),
     resolved: done("Resolved"),
   },
+  control_review: {
+    confirmed_unchanged: done("Confirmed unchanged"),
+    changed: done("Changed"),
+    not_applicable: plain("Not applicable any more"),
+    needs_work: attention("Needs work"),
+  },
   remediation: {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),
@@ -91,6 +97,7 @@ export const LIFECYCLES = {
     approved: done("Approved"),
     rejected: plain("Rejected"),
     expired: attention("Expired"),
+    lapsed: plain("Not decided in time"),
     undecidable: plain("Can no longer be decided"),
   },
   follow_up: {
@@ -113,12 +120,6 @@ export const LIFECYCLES = {
     retrying: progress("Retrying"),
     suppressed: plain("Not sent"),
     failed: failure("Delivery failed"),
-  },
-  roadmap: {
-    planned: plain("Planned"),
-    in_progress: progress("In progress"),
-    in_review: progress("In review"),
-    done: done("Done"),
   },
   repository: {
     selected: on("Selected"),
