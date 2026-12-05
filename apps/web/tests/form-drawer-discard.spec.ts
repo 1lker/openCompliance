@@ -77,6 +77,8 @@ type Kind = {
   /** Mocks the screen and opens its page. */
   setup: (page: Page) => Promise<void>;
   opener: (page: Page) => Locator;
+  /** Runs before each click on the opener, for an opener that sits in a menu. */
+  reveal?: (page: Page) => Promise<void>;
   drawer: string;
   field: (drawer: Locator) => Locator;
   /** What is typed into the field; it differs from whatever the field opened with. */
@@ -144,7 +146,8 @@ const kinds: Kind[] = [
       await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) => route.fulfill({ json: emailDomains }));
       await page.goto("/email-domains");
     },
-    opener: (page) => page.getByRole("button", { name: "Edit schedule", exact: true }),
+    reveal: (page) => page.getByRole("button", { name: "Schedule actions" }).click(),
+    opener: (page) => page.getByRole("menuitem", { name: "Edit schedule", exact: true }),
     drawer: "Edit schedule",
     field: (drawer) => drawer.getByRole("textbox", { name: "Interval (hours)" }),
     value: "48",
@@ -219,6 +222,7 @@ for (const kind of kinds) {
   test(`${kind.name}: closing with typed input asks first, and a drawer with nothing typed closes at once`, async ({ page }) => {
     await kind.setup(page);
     const open = async () => {
+      await kind.reveal?.(page);
       await kind.opener(page).click();
       const drawer = page.getByRole("dialog", { name: kind.drawer, exact: true });
       await expect(drawer).toBeVisible();

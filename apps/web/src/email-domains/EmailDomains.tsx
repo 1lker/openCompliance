@@ -124,6 +124,15 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     toast.done(schedule ? "Schedule saved." : "Schedule enabled.");
   }
 
+  async function disableSchedule() {
+    const outcome = await vm.clearSchedule();
+    if (isFailure(outcome)) {
+      if (outcome.message) toast.failed("The schedule could not be turned off. Try again.", { retry: () => void disableSchedule() });
+      return;
+    }
+    toast.done("Schedule turned off.");
+  }
+
   async function remove(name: string) {
     const outcome = await vm.remove(name);
     if (isFailure(outcome)) {
@@ -180,8 +189,12 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
           description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry." />
       )}
       <Region title="Schedule"
-        actions={<Button label={schedule ? "Edit schedule" : "Enable schedule"} variant="secondary"
-          onClick={() => openDrawer("schedule")} />}
+        actions={schedule ? (
+          <MoreMenu label="Schedule actions" alignment="end" items={[
+            { label: "Edit schedule", onClick: () => openDrawer("schedule") },
+            { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+          ]} />
+        ) : <Button label="Enable schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
         description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
         <Panel>
           <VStack gap={1}>

@@ -66,6 +66,8 @@ async function serve(page: Page, initial: State, writes: Array<{ method: string;
         ...state,
         schedule: { intervalHours: (request.postDataJSON() as { intervalHours: number }).intervalHours, nextRunAt: "2026-12-05T10:00:00Z" },
       };
+    } else if (url.endsWith("/schedule")) {
+      state = { ...state, schedule: null };
     } else {
       state = empty;
     }
@@ -137,7 +139,8 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   await open(page, listed, writes);
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
-  await page.getByRole("button", { name: "Edit schedule" }).click();
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const drawer = page.getByRole("dialog", { name: "Edit schedule" });
   await drawer.getByLabel("Interval (hours)").fill("0");
   await expect(drawer.getByRole("button", { name: "Save schedule" })).toBeDisabled();
@@ -157,7 +160,7 @@ test("starts no schedule until the operator enables it, and offers 24 hours", as
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, { ...listed, schedule: null, lastRun: null }, writes);
   await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
   await page.getByRole("button", { name: "Enable schedule" }).click();
   const drawer = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
@@ -165,6 +168,42 @@ test("starts no schedule until the operator enables it, and offers 24 hours", as
   await drawer.getByRole("button", { name: "Enable schedule" }).click();
   await expect(page.getByText("Every 24 hours.")).toBeVisible();
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
+});
+
+test("turns the schedule off, keeps the domains for Run now, and turns it on again", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, listed, writes);
+  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  expect(writes).toEqual([{ method: "DELETE", path: "/api/email-domains/schedule", body: null }]);
+  await page.getByRole("button", { name: "Enable schedule" }).click();
+  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
+  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
+    "DELETE /api/email-domains/schedule", "PUT /api/email-domains/schedule",
+  ]);
+});
+
+test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
+  let failing = true;
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  failing = false;
+  await retry.click();
+  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
 });
 
 test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@matrix" }, async ({ page }) => {
