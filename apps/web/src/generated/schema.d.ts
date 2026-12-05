@@ -2660,6 +2660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramPolicyTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}": {
         parameters: {
             query?: never;
@@ -7975,6 +7991,29 @@ export interface components {
             access: components["schemas"]["Member"];
             policy: components["schemas"]["PolicySummary"];
         };
+        /** @description One editable plain-text starter policy template. */
+        PolicyTemplate: {
+            content: string;
+            frameworkMappings: components["schemas"]["TemplateFrameworkMapping"][];
+            /** @description Stable slug; matches shipped required policy slugs where applicable. */
+            id: string;
+            inShippedRequiredPolicies: boolean;
+            ownerRole: string;
+            placeholders: string[];
+            purpose: string;
+            scope: string;
+            sectionOutline: string[];
+            shippedPrimaryStarterControl: string | null;
+            sources: components["schemas"]["TemplateSource"][];
+            starterControls: string[];
+            title: string;
+        };
+        PolicyTemplateCatalog: {
+            access: components["schemas"]["Member"];
+            licenceNote: string;
+            sourceNote: string;
+            templates: components["schemas"]["PolicyTemplate"][];
+        };
         PolicyTextChange: {
             kind: components["schemas"]["PolicyTextChangeKind"];
             /** @description Consecutive lines with the same kind, joined with line breaks. */
@@ -9444,6 +9483,28 @@ export interface components {
             owner: null | components["schemas"]["PersonRef"];
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
+        };
+        /** @description Framework requirement identifiers and need level for one shipped pack edition. */
+        TemplateFrameworkMapping: {
+            basis: string;
+            edition: string;
+            framework: string;
+            inShippedPack: boolean;
+            need: components["schemas"]["TemplateNeed"];
+            requirements: string[];
+        };
+        /**
+         * @description Why a framework pack relates to a policy template.
+         * @enum {string}
+         */
+        TemplateNeed: "required" | "required_when_applicable" | "expected_by_auditors" | "required_when_proportionate" | "supporting_operational";
+        /** @description Primary source cited by a policy template. */
+        TemplateSource: {
+            dateRead: string;
+            licence: string;
+            publisher: string;
+            title: string;
+            url: string;
         };
         TestCadence: {
             /** Format: int32 */
@@ -23732,6 +23793,53 @@ export interface operations {
                 };
             };
             /** @description Policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramPolicyTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Editable plain-text starter policy templates shipped with this release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplateCatalog"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read starter policy templates; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter policy templates could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
