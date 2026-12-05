@@ -9,7 +9,7 @@ import { Fragment, useEffect } from "react";
 import { ApiError, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { packKey } from "../framework-packs/transport";
-import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
