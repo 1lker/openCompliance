@@ -34,9 +34,15 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("POST /api/starter-controls/adoptions")).toBe(ADOPT_STARTER_CONTROLS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
-    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
+    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents", "reviews",
   ]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(CHANGE_CONTROL_REQUIRES);
+  }
+  expect(contractRequirement("PUT /api/controls/{id}/review-interval")).toBe(CHANGE_CONTROL_REQUIRES);
+  // A review's remediation item is opened, reassigned and closed by program management.
+  expect(contractRequirement("POST /api/remediations/{id}/close")).toBe(sectionRequirements.assignRemediation.requires);
+  for (const route of ["PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.entra?.requires);
   }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
@@ -63,6 +69,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "controls")).toBe(false);
   expect(lacksViewCapability(controlOwner, "members")).toBe(true);
   expect(lacksViewCapability(controlOwner, "connectors")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);
@@ -122,6 +129,11 @@ test("a control owner changes only their own controls and sees no workspace admi
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: controlOwner, controls: [ownControl, otherControl], nextBefore: null } }));
+  const schedule = { intervalMonths: null, dueOn: "2027-02-12", state: null, revision: 1, intervalMonthsMax: 1200 };
+  for (const id of [ownControl.id, otherControl.id]) {
+    await page.route(`**/api/controls/${id}/reviews`, (route) =>
+      route.fulfill({ json: { access: controlOwner, schedule, reviews: [], nextBefore: null } }));
+  }
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("button", { name: otherControl.title })).toBeVisible();
@@ -131,10 +143,16 @@ test("a control owner changes only their own controls and sees no workspace admi
   const other = page.getByRole("region", { name: otherControl.title, exact: true });
   await expect(other.getByRole("button", { name: "View revision history", exact: true })).toBeVisible();
   await expect(other.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
+  // They read its reviews, and record none and set no interval.
+  await expect(other.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "More review actions", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: ownControl.title }).click();
   const own = page.getByRole("region", { name: ownControl.title, exact: true });
   await expect(own.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
+  await expect(own.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  await expect(own.getByRole("button", { name: "More review actions", exact: true })).toBeVisible();
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
@@ -449,6 +467,20 @@ for (const { access, refused, read } of [
     expect(called).toEqual([]);
   });
 }
+
+test("Home names no GitHub connection to a control owner, who cannot open it", async ({ page }) => {
+  await signedInAs(page, controlOwner);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(controlOwner) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: controlOwner, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 0,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "No checks recorded yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  expect(called).toEqual([]);
+});
 
 /** GitHub connected, its schedule on, and a run that stopped at the source's window, as Home reads them. */
 async function githubConnected(page: Page, access: WorkspaceAccess) {
