@@ -30,8 +30,9 @@ fn insufficient_evidence() -> String {
 /// Checks of the workspace with the result `status` that are the latest run of their subject (a
 /// connector check's provider, rule and target; a check without a connector record stands alone),
 /// waiting since the day they were checked. Every operator is asked. A check an open remediation
-/// task follows is the task owner's work, and a check with an approved exception is accepted, or
-/// once that exception expires, its owner's work.
+/// task follows is the task owner's work, a check with an exception waiting for its decision is the
+/// reviewer's, and a check with an approved exception is accepted, or once that exception expires,
+/// its owner's work.
 fn items(status: &str) -> String {
     format!(
         "SELECT recorded.id AS id,NULL::text AS parent_id,NULL::int AS revision,recorded.id AS check_id,
@@ -53,11 +54,12 @@ fn items(status: &str) -> String {
            )
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals proposal
-               JOIN check_exception_decisions decision
+               LEFT JOIN check_exception_decisions decision
                  ON (decision.workspace_id,decision.check_id,decision.exception_id)
                     =(proposal.workspace_id,proposal.check_id,proposal.id)
                WHERE (proposal.workspace_id,proposal.check_id)=(recorded.workspace_id,recorded.id)
-                 AND decision.decision='approved'
+                 AND (decision.decision='approved'
+                      OR (decision.decision IS NULL AND proposal.expires_at > statement_timestamp()))
            )"
     )
 }

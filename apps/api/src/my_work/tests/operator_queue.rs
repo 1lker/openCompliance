@@ -34,23 +34,6 @@ async fn check(pool: &PgPool, workspace: &str, id: &str, status: &str, checked_a
     .unwrap();
 }
 
-fn control_ids(body: &Value) -> Vec<String> {
-    let mut ids: Vec<String> = body["controls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|control| control["id"].as_str().unwrap().to_owned())
-        .collect();
-    ids.sort();
-    ids
-}
-
-fn sorted(ids: &[i64]) -> Vec<String> {
-    let mut ids: Vec<String> = ids.iter().map(i64::to_string).collect();
-    ids.sort();
-    ids
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failing_check_is_every_operators_work_until_someone_follows_it() {
@@ -130,6 +113,38 @@ async fn a_failing_check_is_every_operators_work_until_someone_follows_it() {
     assert_eq!(
         body["groups"]["noDate"]["items"][0]["title"],
         "Dependency review required"
+    );
+
+    // An exception waiting for its decision follows a failure as well. One that was never decided
+    // and is past its expiry follows nothing, so its failure is everyone's work again.
+    seed::exception(
+        &pool,
+        &workspace,
+        "Backup encryption",
+        8,
+        "marcus-lee",
+        "1 day",
+        "5 days",
+    )
+    .await;
+    seed::exception(
+        &pool,
+        &workspace,
+        "Log retention",
+        9,
+        "marcus-lee",
+        "9 days",
+        "-1 day",
+    )
+    .await;
+    let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(
+        rows(&body, "waiting"),
+        [
+            row("failed_check", "Log retention", 1),
+            row("failed_check", "Branch protection on main", 1),
+            row("insufficient_evidence", "Signed commits required", 1),
+        ]
     );
 }
 
