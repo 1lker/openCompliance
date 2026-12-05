@@ -22715,7 +22715,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (a reviewer lands on their engagements), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
             303: {
                 headers: {
                     [name: string]: unknown;

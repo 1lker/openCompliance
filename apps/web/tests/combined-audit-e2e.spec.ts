@@ -116,9 +116,13 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     const findingId = new URL(opPage.url()).searchParams.get("finding") ?? "";
     expect(findingId).toBeTruthy();
 
-    // 2. External Tester signs in at `/`, normalizes to `/?view=findings`, records Original report + Retest
+    // 2. External Tester signs in at `/`, lands on My work, opens External findings, records Original report + Retest
     await signInUi(testerPage, "/", "alpha", "alpha-tester", "tester");
-    await expect(testerPage).toHaveURL(/\/external-findings/);
+    await expect(testerPage).toHaveURL("/my-work");
+    await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+    const testerNav = await openNavigation(testerPage);
+    await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
+    await expect(testerPage).toHaveURL("/external-findings");
     await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
     await testerPage.getByRole("button", { name: new RegExp(findingTitle) }).click();

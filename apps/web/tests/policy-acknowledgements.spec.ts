@@ -95,6 +95,10 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   } finally {
     admission.release();
   }
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  expect(forbidden).toEqual([]);
+  await page.goto(assignedView);
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${assignedView.replace("?", "\\?")}$`));
   await expect(page.getByRole("link", { name: /Overview|Evidence|Audit engagements|Policies/ })).toHaveCount(0);
@@ -438,13 +442,14 @@ test("an authoritative participant session retires a later in-flight legacy view
     await navigation.getByRole("link", { name: "Evidence", exact: true }).click();
     await checks;
     sessionGate.release();
-    await expect(page.getByRole("heading", { name: "No assigned policies" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Evidence", level: 1 })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
   } finally {
     sessionGate.release();
     evidenceGate.release();
     if (checksRequests) await evidenceFinished.promise;
   }
-  await expect(page.getByRole("heading", { name: "Assigned policies", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
+  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
   expect(checksRequests).toBe(1);
 });
