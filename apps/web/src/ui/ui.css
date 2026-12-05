@@ -37,7 +37,13 @@
   flex: 1 1 auto;
 }
 
-@media (width >= 1024px) {
+/* Stacked, the actions a screen puts in the header fill the row, as the header's own primary action does. */
+.oc-page-header-action-area > *,
+.oc-page-header-action-area > * > :is(button, a[href]) {
+  flex: 1 1 auto;
+}
+
+@media (width >= 64rem) {
   .oc-page-header {
     flex-direction: row;
     align-items: flex-start;
@@ -57,7 +63,9 @@
     flex: none;
   }
 
-  .oc-page-header-primary > * {
+  .oc-page-header-primary > *,
+  .oc-page-header-action-area > *,
+  .oc-page-header-action-area > * > :is(button, a[href]) {
     flex: none;
   }
 }
