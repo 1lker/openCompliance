@@ -16,20 +16,11 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
 }
 
 /**
- * Opens the upload drawer; from outside the documents view it first opens that view. It is not drawn
- * once the documents view has found that storage is not set up: the view says so in its place.
+ * Opens the upload drawer: the documents view's primary action (DESIGN.md 4.6). The checks section has no upload
+ * action. It is not drawn once the documents view has found that storage is not set up: the view says so in its place.
  */
-export function UploadDocumentAction({ onOpenDocuments }: { onOpenDocuments?: () => void }) {
+export function UploadDocumentAction() {
   const storageSetUp = useDocumentStorageSetUp();
   if (storageSetUp === false) return null;
-  return (
-    <Button
-      label="Upload document"
-      variant="primary"
-      onClick={() => {
-        requestDocumentUpload();
-        onOpenDocuments?.();
-      }}
-    />
-  );
+  return <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />;
 }

@@ -322,6 +322,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "AWS licenses its logos only to customers (Powered by AWS) and partners; a third-party tool may name AWS in plain text only.",
     checkedOn: "2026-12-04",
   },
+  entra: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "microsoft-entra-id",
+    researchDecision: "name-only",
+    owner: "Microsoft Corporation",
+    sourceUrl: "not_found (no downloadable logo files on the guidelines page)",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft logos and product icons (Azure, Microsoft 365, Entra, Intune, Defender, Azure DevOps) need an express licence.",
+    checkedOn: "2026-12-04",
+  },
 };
 
 const github = connectorMarks.github;

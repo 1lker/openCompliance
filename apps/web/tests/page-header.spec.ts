@@ -1,0 +1,304 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import { viewPaths } from "../src/routes/paths";
+import { connector, routeInventory } from "./support/connectorInventory";
+import {
+  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
+} from "./support/headerViews";
+
+/** DESIGN.md 4.8: the header actions share the title's row from this width. */
+const HEADER_ROW_MIN_WIDTH = 1024;
+
+/** DESIGN.md 4.4: one touch-target rule on this spacing token. */
+const TOUCH_TARGET_TOKEN = "--spacing-11";
+
+type ViewCase = {
+  name: string;
+  path: string;
+  /** The page title, where the view's name is not the title. */
+  title?: string;
+  /** The one primary action the view's header shows (DESIGN.md 4.6), or none. */
+  primary?: string;
+  /** Every action the header shows, the primary first; absent when the view's header has none. */
+  actions?: string[];
+  /** The view has its own one-line description, and it sits under the title. */
+  described?: boolean;
+  /** The data this state of the view reads, over the workspace every view shares. */
+  mock?: (page: Page) => Promise<unknown>;
+};
+
+async function signedInWithShared(page: Page) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+}
+
+/** An external tester: the workspace's own session replies, and the list of findings assigned to nobody yet. */
+async function signedInAsTester(page: Page) {
+  const tester = { workspaceId: operator.workspaceId, memberId: "lena-fischer", role: "tester" } satisfies WorkspaceAccess;
+  await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
+  await page.route(/\/api\/external-findings(?:\?|$)/, (route) => route.fulfill({ json: { access: tester, findings: [], nextAfter: null } }));
+}
+
+/**
+ * The operator's views and the state each one is measured in (DESIGN.md 4.6): the one primary action its header shows,
+ * and the secondary actions beside it. A view whose rows carry their own action has none. Every view reads valid data
+ * and draws its loaded body: a register with no records, a connection that is set up or not.
+ */
+const operatorViews: ViewCase[] = [
+  { name: "Home", path: viewPaths.overview, title: "Home" },
+  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
+  { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
+  { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },
+  { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry", described: true },
+  { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement", described: true },
+  { name: "Policies", path: viewPaths.policies, primary: "New policy", described: true },
+  { name: "Audit engagements", path: viewPaths.engagements, primary: "Create engagement", described: true },
+  { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
+  { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
+  { name: "Members", path: viewPaths.members, primary: "Add member", described: true },
+  {
+    name: "Frameworks", path: viewPaths.frameworks, primary: "Add starter controls",
+    actions: ["Import custom pack", "Add starter controls"], described: true,
+  },
+  { name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true },
+  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
+  { name: "Activity", path: viewPaths.activity, described: true },
+  { name: "Tests", path: viewPaths.tests, described: true },
+  // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
+  // Documents section's.
+  { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [], described: true },
+  {
+    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"], described: true,
+    mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
+  },
+  {
+    name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
+    actions: ["Download evidence", "Download verification bundle"], described: true,
+    mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
+  },
+  {
+    name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
+    primary: "Upload document",
+  },
+  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
+  {
+    name: "AWS, connected", path: viewPaths.aws, title: "AWS account", actions: ["Run now"],
+    mock: (page) => page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected })),
+  },
+  {
+    name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud", actions: ["Run now"], described: true,
+    mock: (page) => page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.connected })),
+  },
+  {
+    name: "Slack, not connected", path: viewPaths.slack, title: "Slack", primary: "Connect Slack",
+  },
+  {
+    name: "Slack, connected", path: viewPaths.slack, title: "Slack", actions: ["Run now"],
+    mock: (page) => page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.connected })),
+  },
+  {
+    name: "Azure, connected", path: viewPaths.azure, title: "Azure connection", actions: ["Run again"],
+    mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.connected })),
+  },
+  {
+    name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure connection", actions: ["Run now"],
+    mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.neverRun })),
+  },
+  { name: "Email domains, none listed", path: viewPaths["email-domains"], primary: "Add domain" },
+  {
+    name: "Email domains, listed", path: viewPaths["email-domains"], primary: "Add domain", actions: ["Add domain", "Run now"],
+    mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
+  },
+  {
+    name: "Google Workspace, not connected", path: viewPaths["google-workspace"], primary: "Start collection", described: true,
+    mock: signedInWithShared,
+  },
+  {
+    name: "Google Workspace, connected", path: viewPaths["google-workspace"], actions: ["Start collection"], described: true,
+    mock: async (page) => {
+      await signedInWithShared(page);
+      await routeInventory(page, operator, () => [connector("google_workspace")]);
+      await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.connected.status }));
+      await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.connected.latest }));
+    },
+  },
+  { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
+  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
+  { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
+];
+
+function pageHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+}
+
+/** The visible filled buttons: Astryx sets its fill variable only on a primary (or destructive) button. */
+async function filledButtonLabels(scope: Locator) {
+  return scope.locator("button, a").evaluateAll((controls) => controls
+    .filter((control) => control.checkVisibility({ visibilityProperty: true })
+      && getComputedStyle(control).getPropertyValue("--_button-fill").trim() !== ""
+      && getComputedStyle(control.parentElement!).getPropertyValue("--_button-fill").trim() === "")
+    .map((control) => control.textContent?.trim() ?? ""));
+}
+
+async function box(locator: Locator) {
+  const measured = await locator.boundingBox();
+  expect(measured).not.toBeNull();
+  return measured!;
+}
+
+/** The box around the header's visible actions, and the shortest of them. */
+async function actionsBox(header: Locator) {
+  const boxes = await header.locator("button, a[href]").evaluateAll((controls) => controls
+    .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+    .map((control) => control.getBoundingClientRect())
+    .map(({ left, right, top, height }) => ({ left, right, top, height })));
+  expect(boxes.length).toBeGreaterThan(0);
+  return {
+    left: Math.min(...boxes.map((measured) => measured.left)),
+    right: Math.max(...boxes.map((measured) => measured.right)),
+    top: Math.min(...boxes.map((measured) => measured.top)),
+    shortest: Math.min(...boxes.map((measured) => measured.height)),
+  };
+}
+
+/** The labels of the header's visible actions, in order. */
+function actionLabels(header: Locator) {
+  return header.locator("button, a[href]").evaluateAll((controls) => controls
+    .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+    .map((control) => control.textContent?.trim() ?? ""));
+}
+
+/** The title's left edge and the header's right edge: the page margins the view draws. */
+async function pageMargins(page: Page) {
+  const header = pageHeader(page);
+  const headerBox = await box(header);
+  const headingBox = await box(header.getByRole("heading", { level: 1 }));
+  return { left: headingBox.x, right: headerBox.x + headerBox.width };
+}
+
+/** The touch height DESIGN.md 4.4 sets, in pixels. */
+function touchTarget(page: Page) {
+  return page.evaluate((token) => {
+    const probe = document.createElement("div");
+    probe.style.inlineSize = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    document.body.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  }, TOUCH_TARGET_TOKEN);
+}
+
+/** The description under the title, read from the header; empty when the header holds only the title. */
+async function headerDescription(header: Locator) {
+  const text = await header.locator(".oc-page-header-text").innerText();
+  const title = await header.getByRole("heading", { level: 1 }).innerText();
+  return text.replace(title, "").trim();
+}
+
+async function openNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH) {
+    return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  return page.getByRole("dialog", { name: "Navigation", exact: true });
+}
+
+for (const view of operatorViews) {
+  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, async ({ page }) => {
+    const { unanswered } = await mockOperatorWorkspace(page);
+    await view.mock?.(page);
+    const wide = (page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH;
+
+    await page.goto(viewPaths.controls);
+    await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+    const margins = await pageMargins(page);
+
+    await page.goto(view.path);
+    const header = pageHeader(page);
+    const heading = header.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    if (view.title) await expect(heading).toHaveText(view.title);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    // A loading status is announced by its text; the role has no accessible name to filter by.
+    await expect(page.getByRole("status").filter({ hasText: /^Loading (?!the starter set)/ })).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+    expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
+
+    // One primary action, in the header, and no other filled button on the page.
+    if (view.primary) await expect(header.getByRole("button", { name: view.primary, exact: true })).toBeVisible();
+    expect(await filledButtonLabels(page.locator("body")), view.name).toEqual(view.primary ? [view.primary] : []);
+    if (view.actions) expect(await actionLabels(header), `${view.name} header actions`).toEqual(view.actions);
+
+    expect(await pageMargins(page), `${view.name} keeps the page margins`).toEqual(margins);
+    const headingBox = await box(heading);
+
+    if (view.described) {
+      const description = await headerDescription(header);
+      expect(description, `${view.name} puts its description under the title`).not.toBe("");
+      expect(description, `${view.name} ends its description with a full stop, as every other view does`).toMatch(/\.$/);
+      // Without its full stop, so a body line that starts with the same words is a second description.
+      await expect(page.getByText(description.replace(/\.$/, "")), `${view.name} says it once`).toHaveCount(1);
+    }
+
+    if (!view.primary && !view.actions?.length) return;
+    const actions = await actionsBox(header);
+    if (wide) {
+      expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(margins.right, 0);
+      expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
+    } else {
+      expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(margins.left, 0);
+      expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(margins.right, 0);
+      expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
+      expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(await touchTarget(page) - 0.5);
+    }
+  });
+}
+
+test("the Documents section of Evidence does not carry the line that describes the check results", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.evidence);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  const checksLine = await headerDescription(pageHeader(page));
+  expect(checksLine, "the checks section has its line").not.toBe("");
+
+  await page.goto(`${viewPaths.evidence}?section=documents`);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page))).not.toBe(checksLine);
+});
+
+test("an exception's evidence page does not carry the line that describes the list of check results", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.evidence);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page)), "the checks section has its line").not.toBe("");
+
+  const digest = `sha256:${"b".repeat(64)}`;
+  await page.goto(`${viewPaths.evidence}?${new URLSearchParams({ check: "release-approval", revision: digest, exception: "9" })}`);
+  await expect(page.getByRole("heading", { name: "Exception evidence", level: 2 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page))).toBe("");
+});
+
+test("each navigation label is the title of the page it opens", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.overview);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
+    .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
+  expect(links.length).toBeGreaterThan(0);
+  for (const link of links) {
+    await page.goto(link.href);
+    await expect(page.getByRole("heading", { level: 1 }), link.href).toHaveText(link.label);
+  }
+});
+
+test("the header stacks its actions and keeps their touch height from the same width", () => {
+  const css = readFileSync(new URL("../src/ui/ui.css", import.meta.url), "utf8");
+  // The media blocks that style the page header, each with the widths its query names.
+  const blocks = [...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+    .filter(([, , body]) => body!.includes(".oc-page-header"))
+    .map(([, query]) => [...query!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(([, size, unit]) => `${size}${unit}`));
+  expect(blocks.length, "the header has width queries").toBeGreaterThan(1);
+  // DESIGN.md 4.8: queries are written in rem, so text scaling moves both together.
+  expect(blocks.flat(), "both header queries use the same width").toEqual(blocks.flat().map(() => "64rem"));
+});

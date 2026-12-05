@@ -26,6 +26,7 @@ import { isScopeFailure, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
+import { PageHeaderDescription } from "../ui/PageHeader";
 
 type Props = {
   access: WorkspaceAccess;
@@ -179,7 +180,7 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   return (
     <VStack gap={4} className="framework-packs">
-      <Text type="supporting">{frameworksSummary(all)}</Text>
+      <PageHeaderDescription>{frameworksSummary(all)}</PageHeaderDescription>
       <Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>
       {packs.isError && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."

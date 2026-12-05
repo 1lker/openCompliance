@@ -468,7 +468,14 @@ pub async fn adopt(
                 entry.evidence(),
             )?;
             let prefix = format!("adoption:{adoption_id}:{position}");
-            let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;
+            let control_id = create_control(
+                &mut tx,
+                &member,
+                &definition,
+                &prefix,
+                entry.review_interval,
+            )
+            .await?;
             evidence_items::attach_shipped(&mut tx, &member, control_id, &entry.id, &prefix)
                 .await?;
             for pack in &chosen {

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { components } from "../generated/schema";
-import { scopeDatesText } from "../program-scope/ScopeStatus";
+import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
 
 export type AssuranceType = components["schemas"]["AssuranceType"];
 export type FrameworkPackKey = components["schemas"]["FrameworkPackKey"];
@@ -53,7 +53,7 @@ export function useAsOfDate(): string | undefined {
 
 /** Every stretch of days the scope register holds an entry in scope, as text. */
 export function inScopeText(entry: Pick<EngagementScopeEntry, "inScope">): string | undefined {
-  const stretches = entry.inScope ?? [];
+  const stretches = (entry.inScope ?? []).filter((dates) => !neverInScopeRetiredOn(dates.inScopeFrom, dates.retiredOn));
   return stretches.length > 0
     ? stretches.map((dates) => scopeDatesText(dates.inScopeFrom, dates.retiredOn)).join(", ")
     : undefined;

@@ -53,6 +53,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Account and Regions",
     setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
   },
+  entra: {
+    label: "Microsoft Entra ID",
+    resources: "Tenant",
+    setup: { href: workspaceHref("entra"), label: "Open Entra connection", guideAnchor: "microsoft-entra-id-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

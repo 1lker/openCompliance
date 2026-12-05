@@ -16,6 +16,7 @@ import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
+import { PageHeaderActions } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -296,6 +297,10 @@ export default function AzureConnection({ access, onAccessChange }: {
   }
   return (
     <VStack gap={6}>
+      <PageHeaderActions>
+        <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
+          isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
+      </PageHeaderActions>
       {connection.disconnected && (
         <Banner
           status="warning"
@@ -357,10 +362,6 @@ export default function AzureConnection({ access, onAccessChange }: {
         title="Results"
         meta={`${connection.subscriptions.length} ${connection.subscriptions.length === 1 ? "subscription" : "subscriptions"} · ${connection.tests.length} tests`}
         description="Each test's latest result per subscription. A subscription that could not be read leaves its tests at insufficient evidence."
-        actions={
-          <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
-            isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
-        }
       >
         {connection.results.length === 0 ? (
           <EmptyState

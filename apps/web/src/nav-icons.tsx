@@ -130,6 +130,17 @@ export function AwsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A shield around a person: the directory identities the Microsoft Entra connection checks. */
+export function EntraIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M12 3 5 5.8v5.7c0 4.3 2.8 8 7 9.5 4.2-1.5 7-5.2 7-9.5V5.8L12 3Z" />
+      <circle cx="12" cy="10" r="2.2" />
+      <path d="M8.6 16.2c.7-1.6 1.9-2.4 3.4-2.4s2.7.8 3.4 2.4" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (

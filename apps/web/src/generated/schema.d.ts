@@ -884,6 +884,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/entra": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEntraConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/entra/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runEntraTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/entra/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["configureEntraSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -1806,6 +1854,38 @@ export interface paths {
         get: operations["listProwlerControlEvidence"];
         put?: never;
         post: operations["attachProwlerControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/review-interval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setControlReviewInterval"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlReviews"];
+        put?: never;
+        post: operations["recordControlReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3838,7 +3918,10 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request";
         AttentionRow: {
             checkId: string | null;
-            /** @description The control an evidence request asks evidence for. */
+            /**
+             * @description The control an evidence request asks evidence for, or whose review opened a remediation
+             *     task.
+             */
             controlId?: string | null;
             evidenceRevisionDigest: string | null;
             /**
@@ -4625,7 +4708,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -4681,6 +4764,19 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with a review interval, the latest review's day plus the
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review. An
+             *     older revision shows the next review date it recorded.
+             */
+            reviewDueOn?: string | null;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none, and on an older revision.
+             */
+            reviewIntervalMonths?: number | null;
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -4746,6 +4842,109 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        /** @description One recorded review. */
+        ControlReview: {
+            id: string;
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            /** @description The remediation task a "needs work" review opened. */
+            remediationTaskId: string | null;
+            /**
+             * Format: int32
+             * @description The revision the review recorded, for "changed" and "not applicable".
+             */
+            resultRevision: number | null;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: int32
+             * @description The revision that was reviewed.
+             */
+            revision: number;
+        };
+        /** @description The review fields every outcome shares. The review route adds what opens a remediation task. */
+        ControlReviewInput: {
+            definition?: null | components["schemas"]["ControlDefinition"];
+            /**
+             * Format: int32
+             * @description The current revision, the one reviewed.
+             */
+            expectedRevision: number;
+            memberId: string;
+            /**
+             * Format: date
+             * @description For a control without a review interval: the day its next review is due, or null for none.
+             *     A review that leaves the key out keeps the date the control reads. A control with an
+             *     interval sets its next review itself, so a key here is refused.
+             */
+            nextReviewOn?: string | null;
+            /** @description What the reviewer found; for "not applicable", the reason the control no longer applies. */
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            requestId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description What a review found.
+         * @enum {string}
+         */
+        ControlReviewOutcome: "confirmed_unchanged" | "changed" | "not_applicable" | "needs_work";
+        ControlReviewPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            /** @description Up to 30 reviews, newest first. */
+            reviews: components["schemas"]["ControlReview"][];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description The remediation task a "needs work" review opens. */
+        ControlReviewRemediation: {
+            /** @description An operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description How urgent the work is; the task is due on the severity's default date. */
+            severity: components["schemas"]["Severity"];
+        };
+        ControlReviewResponse: {
+            access: components["schemas"]["Member"];
+            review: components["schemas"]["ControlReview"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description A control's review schedule. */
+        ControlReviewSchedule: {
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with an interval, the latest review's day plus the
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review.
+             */
+            dueOn: string | null;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none.
+             */
+            intervalMonths: number | null;
+            /**
+             * Format: int32
+             * @description The longest interval the control may take today: a review recorded today still falls due
+             *     by the last day of the date range.
+             */
+            intervalMonthsMax: number;
+            /**
+             * Format: int32
+             * @description The current revision, which a review confirms or changes.
+             */
+            revision: number;
+            state: null | components["schemas"]["ControlReviewState"];
+        };
+        ControlReviewScheduleResponse: {
+            access: components["schemas"]["Member"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /**
+         * @description How close a control is to its next review.
+         * @enum {string}
+         */
+        ControlReviewState: "due_soon" | "due" | "overdue";
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
             code: string;
@@ -5337,6 +5536,180 @@ export interface components {
          * @enum {string}
          */
         EngagementState: "draft" | "access_scheduled" | "released" | "in_review" | "completed" | "access_ended" | "reviewer_removed";
+        /** @description One selected account and its facts, each with the time it was read. */
+        EntraAccount: {
+            /** Format: date-time */
+            accountObservedAt: string;
+            capability: components["schemas"]["EntraCapability"];
+            displayName: string | null;
+            /** @description Null when the account could not be read. */
+            enabled: boolean | null;
+            enforcedBy: null | components["schemas"]["EntraEnforcementSource"];
+            enforcement: components["schemas"]["EntraEnforcement"];
+            /** Format: date-time */
+            enforcementObservedAt: string;
+            excluded: null | components["schemas"]["EntraExclusion"];
+            methods: string[];
+            objectId: string;
+            outcome: components["schemas"]["EntraAccountOutcome"];
+            /**
+             * @description The Conditional Access policies that decided enforcement: those that require MFA for the
+             *     account, or, when it is not determined, those whose conditions leave it open.
+             */
+            policies: string[];
+            /** @description Registered for MFA, which is weaker than capable; null when not read. */
+            registered: boolean | null;
+            /** Format: date-time */
+            registrationObservedAt: string;
+            roles: components["schemas"]["EntraRoleHolding"][];
+            /** Format: date-time */
+            rolesObservedAt: string;
+            userPrincipalName: string | null;
+        };
+        /** @enum {string} */
+        EntraAccountOutcome: "passed" | "failed" | "insufficient_evidence" | "excluded";
+        /** @enum {string} */
+        EntraCapability: "capable" | "registered_not_capable" | "not_registered" | "not_read";
+        /**
+         * @description The connection as the operator sees it. When the connector is not configured for this
+         *     workspace only `configured: false`, the test and the permissions are returned.
+         */
+        EntraConnection: {
+            access: components["schemas"]["Member"];
+            clientId: string | null;
+            configured: boolean;
+            credentialSource: null | components["schemas"]["EntraCredentialSource"];
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            lastRun: null | components["schemas"]["EntraRun"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** @description Every application permission the rule reads with, the fact it unlocks and its licence. */
+            permissions: components["schemas"]["EntraPermission"][];
+            /**
+             * Format: int32
+             * @description How far registration details can lag behind a change, as Microsoft documents it.
+             */
+            registrationLagHours: number;
+            result: null | components["schemas"]["EntraResult"];
+            schedule: null | components["schemas"]["EntraSchedule"];
+            /** @description How many accounts the server's settings select. */
+            selectedAccounts: number;
+            tenantId: string | null;
+            test: components["schemas"]["EntraTest"];
+        };
+        /** @enum {string} */
+        EntraCredentialSource: "client_secret" | "client_certificate";
+        /** @enum {string} */
+        EntraEnforcement: "enforced" | "not_enforced" | "not_determined";
+        /** @enum {string} */
+        EntraEnforcementSource: "security_defaults" | "conditional_access";
+        /** @description What one run found, stored on the run and shown on the connection screen. */
+        EntraEvidence: {
+            accounts: components["schemas"]["EntraAccount"][];
+            capability: components["schemas"]["EntraPart"];
+            conditionalAccess: components["schemas"]["EntraReadState"];
+            eligibleAssignments: components["schemas"]["EntraReadState"];
+            enforcement: components["schemas"]["EntraPart"];
+            otherHolders: components["schemas"]["EntraRoleHolder"][];
+            registrationDetails: components["schemas"]["EntraReadState"];
+            /** @description Null when security defaults could not be read. */
+            securityDefaults: boolean | null;
+        };
+        /** @enum {string} */
+        EntraExclusion: "disabled" | "no_role";
+        /** @enum {string} */
+        EntraHolderKind: "guest" | "service_principal" | "not_selected";
+        /** @description How many of the evaluated accounts satisfy one part of the rule. */
+        EntraPart: {
+            satisfied: number;
+            total: number;
+        };
+        /**
+         * @description One application permission the rule reads with, the fact it unlocks and the licence that
+         *     fact needs.
+         */
+        EntraPermission: {
+            licence: string | null;
+            permission: string;
+            unlocks: string;
+        };
+        /** @enum {string} */
+        EntraReadState: "read" | "refused" | "unread";
+        /** @description The latest recorded result and the evidence per account it was decided on. */
+        EntraResult: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            evidence: null | components["schemas"]["EntraEvidence"];
+            result: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * @description How a principal holds a directory role.
+         * @enum {string}
+         */
+        EntraRoleHeld: "active" | "eligible" | "group";
+        /** @description A role holder that is not evaluated: guests, service principals and unselected accounts. */
+        EntraRoleHolder: {
+            displayName: string | null;
+            kind: components["schemas"]["EntraHolderKind"];
+            objectId: string;
+            roles: components["schemas"]["EntraRoleHolding"][];
+        };
+        EntraRoleHolding: {
+            held: components["schemas"]["EntraRoleHeld"];
+            role: string;
+            /** @description A role scoped to part of the directory still makes the account an administrator there. */
+            scope: components["schemas"]["EntraRoleScope"];
+        };
+        /**
+         * @description What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets
+         *     a role only where it is assigned to the whole tenant.
+         * @enum {string}
+         */
+        EntraRoleScope: "tenant" | "administrative_unit" | "object" | "other";
+        EntraRun: {
+            /** @description Whether every part of the tenant was read in full. Empty while running. */
+            complete: boolean | null;
+            coverage: null | components["schemas"]["ConnectorCoverage"];
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description True when an operator chose Run now. */
+            requested: boolean;
+            /** @description True while the run is unfinished and its lease has not expired. */
+            running: boolean;
+            signInFailure: null | components["schemas"]["EntraSignInFailure"];
+            /** Format: date-time */
+            startedAt: string;
+        };
+        EntraRunStarted: {
+            access: components["schemas"]["Member"];
+            runId: string;
+        };
+        /** @description The workspace's schedule as an operator saved it. */
+        EntraSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        EntraScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        /**
+         * @description Why a run could not get a token. The run keeps it, so the connection says why it read
+         *     nothing.
+         * @enum {string}
+         */
+        EntraSignInFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
+        EntraTest: {
+            ruleId: string;
+            title: string;
+        };
         /** @description Requirement codes of one framework pack edition. */
         EntryMapping: {
             edition: string;
@@ -7742,6 +8115,9 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordControlReview: components["schemas"]["ControlReviewInput"] & {
+            remediation?: null | components["schemas"]["ControlReviewRemediation"];
+        };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
@@ -8659,6 +9035,15 @@ export interface components {
             /** @description Program scope entries of this workspace. Replaces the current list. */
             scopeEntryIds?: string[];
         };
+        SetControlReviewInterval: {
+            /**
+             * Format: int32
+             * @description Months between reviews; null removes the interval.
+             */
+            intervalMonths: number | null;
+            memberId: string;
+            workspaceId: string;
+        };
         SetEmailDomainSchedule: {
             /** Format: int32 */
             intervalHours: number;
@@ -8825,7 +9210,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
         StartLogin: {
             workspaceId: string;
         };
@@ -9575,7 +9960,10 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
-            /** @description Control that holds an evidence request. */
+            /**
+             * @description Control that holds an evidence request or whose review opened a remediation task; for a
+             *     vendor finding's remediation task, its vendor.
+             */
             parentId: string | null;
             /** @description The action that completes the work, for the row's button. */
             primaryAction: components["schemas"]["WorkAction"];
@@ -13847,6 +14235,178 @@ export interface operations {
             };
         };
     };
+    getEntraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Microsoft Entra ID connection and the latest result with the outcome per selected account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The public demo has no Microsoft Entra ID connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runEntraTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its result appears on the connection when it finishes */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraRunStarted"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress, or the connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configureEntraSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntraScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The schedule was saved; the connection with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntraConnection"];
+                };
+            };
+            /** @description Invalid interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cross-origin request refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is not configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     status: {
         parameters: {
             query?: never;
@@ -15597,7 +16157,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15647,7 +16207,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15697,7 +16257,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15769,7 +16329,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -15850,7 +16410,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure or aws */
+                /** @description github, google_workspace, azure, aws or entra */
                 provider: string;
             };
             cookie?: never;
@@ -18727,6 +19287,239 @@ export interface operations {
                 };
             };
             /** @description Prowler evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setControlReviewInterval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetControlReviewInterval"];
+            };
+        };
+        responses: {
+            /** @description Review interval saved; the schedule after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewScheduleResponse"];
+                };
+            };
+            /** @description Invalid interval, or one that would put the next review after the last day of the date range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review interval could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlReviews: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control's review schedule and up to 30 recorded reviews, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewPage"];
+                };
+            };
+            /** @description Invalid control ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviews could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordControlReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordControlReview"];
+            };
+        };
+        responses: {
+            /** @description Original review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Review recorded, with the revision or remediation task its outcome made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Invalid review, definition or remediation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or the requested operator owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

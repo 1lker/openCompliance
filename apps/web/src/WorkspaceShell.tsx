@@ -1,7 +1,6 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MobileNavToggle } from "@astryxdesign/core/MobileNav";
 import {
@@ -24,9 +23,8 @@ import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { providerOfScreen } from "./connectors/providerDisplay";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import { workspaceHref } from "./routes/paths";
-import { Mark } from "./ui/marks/Mark";
 import type { MarkRef } from "./ui/marks/manifest";
-import { PageHeader } from "./ui/PageHeader";
+import { PageHeaderActions, PageWithHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -40,7 +38,6 @@ import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
 
-const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 const compactNavQuery = "(width < 1024px)";
 
 function useIsCompactNav() {
@@ -57,26 +54,6 @@ function useIsCompactNav() {
   }, []);
 
   return compact;
-}
-
-function WorkspacePageHeader({ title, mark, actions }: { title: string; mark?: MarkRef; actions?: ReactNode }) {
-  return (
-    <HStack
-      as="header"
-      gap={3}
-      wrap="wrap"
-      justify="between"
-      vAlign="center"
-      className="workspace-page-header"
-    >
-      {mark ? <Mark {...mark} size="lg"><Heading level={1}>{title}</Heading></Mark> : <Heading level={1}>{title}</Heading>}
-      {actions && (
-        <HStack gap={2} wrap="wrap" vAlign="center" className="workspace-page-actions">
-          {actions}
-        </HStack>
-      )}
-    </HStack>
-  );
 }
 
 function WorkspaceBrandMark() {
@@ -426,18 +403,7 @@ export default function WorkspaceShell({
     />
   ) : undefined;
 
-  const pageWidthClass = access
-    ? wideViews.has(view)
-      ? "evidence-page evidence-page-wide"
-      : "evidence-page evidence-page-editorial"
-    : "evidence-page";
-
-  const title =
-    view === "github"
-      ? "GitHub connection"
-      : view === "applicability-statements"
-        ? "Statement of Applicability"
-        : viewLabel(view, access);
+  const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
 
   const provider = providerOfScreen(workspaceHref(view));
   const mark: MarkRef | undefined = provider ? { kind: "connector", id: provider } : undefined;
@@ -455,14 +421,12 @@ export default function WorkspaceShell({
       sideNav={signedInSideNav}
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
-      <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        {hasOwnHeader ? null : description ? (
-          <PageHeader title={title} description={description} secondaryActions={actions} />
-        ) : (
-          <WorkspacePageHeader title={title} mark={mark} actions={actions} />
-        )}
-        {!access && <Divider />}
-        {children}
+      <VStack gap={access ? 5 : 6} className="evidence-page">
+        <PageWithHeader header={hasOwnHeader ? undefined : { title, mark, description }}>
+          {actions && <PageHeaderActions>{actions}</PageHeaderActions>}
+          {!access && <Divider />}
+          {children}
+        </PageWithHeader>
       </VStack>
     </AppShell>
   );

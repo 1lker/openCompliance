@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, EntraIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
@@ -22,13 +22,14 @@ export const views = {
   "email-domains": { label: "Email domains", href: workspaceHref("email-domains") },
   azure: { label: "Azure connection", href: workspaceHref("azure") },
   aws: { label: "AWS account", href: workspaceHref("aws") },
+  entra: { label: "Microsoft Entra ID", href: workspaceHref("entra") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
-  "applicability-statements": { label: "Applicability", href: workspaceHref("applicability-statements") },
+  "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
   policies: { label: "Policies", href: workspaceHref("policies") },
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   members: { label: "Members", href: workspaceHref("members") },
@@ -52,6 +53,27 @@ export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): st
 }
 export type View = ViewKey | "github";
 
+/**
+ * DESIGN.md 4.7: the one line a view's header shows under its title. A view that is not listed draws its own line
+ * (My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage, Google Workspace) or has none yet.
+ */
+const viewDescriptions: Partial<Record<View, string>> = {
+  evidence: "Check results from your connected sources, newest first.",
+  controls: "The controls you operate, with their owners, evidence and review dates.",
+  "risk-register": "Risks to the program, with their owners, ratings and treatment.",
+  "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
+  engagements: "Engagements with independent auditors and the evidence shared with them.",
+  members: "People who can sign in to this workspace, and their roles.",
+  connectors: "The sources evidence is collected from, and their health.",
+  "program-scope": "The systems, entities and environments the program covers.",
+  activity: "Who did what in this workspace, newest first.",
+  "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
+};
+
+export function viewDescription(key: View): string | undefined {
+  return viewDescriptions[key];
+}
+
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
 export const viewIcons: Record<View, NavIcon> = {
@@ -65,6 +87,7 @@ export const viewIcons: Record<View, NavIcon> = {
   "email-domains": EmailDomainsIcon,
   azure: AzureIcon,
   aws: AwsIcon,
+  entra: EntraIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
@@ -97,6 +120,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "email-domains",
     "azure",
     "aws",
+    "entra",
     "engagements",
     "findings",
     "controls",
@@ -132,7 +156,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",
