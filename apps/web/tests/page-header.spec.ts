@@ -77,7 +77,7 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
-    primary: "Upload document", described: true,
+    primary: "Upload document",
   },
   { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
   {
@@ -246,6 +246,18 @@ for (const view of operatorViews) {
     }
   });
 }
+
+test("the Documents section of Evidence does not carry the line that describes the check results", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.evidence);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  const checksLine = await headerDescription(pageHeader(page));
+  expect(checksLine, "the checks section has its line").not.toBe("");
+
+  await page.goto(`${viewPaths.evidence}?section=documents`);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page))).not.toBe(checksLine);
+});
 
 test("each navigation label is the title of the page it opens", async ({ page }) => {
   await mockOperatorWorkspace(page);
