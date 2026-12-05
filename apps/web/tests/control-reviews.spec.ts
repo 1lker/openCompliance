@@ -55,6 +55,12 @@ async function mockControl(page: Page, reviews: () => ControlReviewPage) {
     route.request().method() === "GET" ? route.fulfill({ json: reviews() }) : route.fallback());
 }
 
+async function openControl(page: Page) {
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title }).first().click();
+  await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
+}
+
 test("records a review that confirms the control and clears the overdue state", async ({ page }) => {
   let page1: ControlReviewPage = { access: operator, schedule: overdue, reviews: [earlier], nextBefore: null };
   await mockControl(page, () => page1);
@@ -72,8 +78,8 @@ test("records a review that confirms the control and clears the overdue state", 
     return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
   });
 
-  await page.goto("/controls?control=12&revision=2");
-  const reviews = page.getByRole("region", { name: "Reviews" });
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toBeVisible();
   await expect(reviews.getByText("Every year")).toBeVisible();
   await expect(reviews.getByText("Tomás Reyes")).toBeVisible();
@@ -113,8 +119,8 @@ test("a needs-work review names the owner and severity of the fix", async ({ pag
     return route.fulfill({ status: 201, json: { access: operator, review, schedule: overdue } });
   });
 
-  await page.goto("/controls?control=12&revision=2");
-  const reviews = page.getByRole("region", { name: "Reviews" });
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await expect(reviews.getByText("No reviews recorded yet.", { exact: false })).toBeVisible();
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });

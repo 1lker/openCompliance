@@ -122,6 +122,23 @@ async fn my_overdue_controls(app: &Router, cookie: &str) -> Vec<String> {
         .collect()
 }
 
+async fn overview_overdue_reviews(app: &Router, cookie: &str) -> Vec<String> {
+    let (status, body) = call(
+        app,
+        "/api/workspace/readiness/needs-attention",
+        Some(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["groups"]["overdueReviews"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_after() {
@@ -184,7 +201,7 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
     assert_eq!(listed["controls"][0]["reviewDueOn"], "2027-03-01");
     assert_eq!(listed["controls"][0]["reviewIntervalMonths"], 12);
 
-    // Due on the day itself, overdue the day after, in Overview's work queue for the owner.
+    // Due on the day itself; overdue the day after, in the owner's My work and in Overview.
     sqlx::query(
         "UPDATE program_control_reviews
          SET reviewed_at=(((statement_timestamp() AT TIME ZONE 'UTC')::date - interval '12 months')::date
@@ -200,6 +217,11 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
     assert_eq!(page["schedule"]["dueOn"], json!(utc_day(&pool, 0).await));
     assert_eq!(page["schedule"]["state"], "due");
     assert!(!my_overdue_controls(&app, &owner).await.contains(&control));
+    assert!(
+        !overview_overdue_reviews(&app, &owner)
+            .await
+            .contains(&control)
+    );
 
     sqlx::query(
         "UPDATE program_control_reviews SET reviewed_at=reviewed_at - interval '1 day'
@@ -214,6 +236,10 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
     assert_eq!(page["schedule"]["state"], "overdue");
     assert_eq!(
         my_overdue_controls(&app, &owner).await,
+        vec![control.clone()]
+    );
+    assert_eq!(
+        overview_overdue_reviews(&app, &owner).await,
         vec![control.clone()]
     );
 
@@ -233,6 +259,7 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
     .await;
     assert_eq!(status, StatusCode::CREATED);
     assert!(my_overdue_controls(&app, &owner).await.is_empty());
+    assert!(overview_overdue_reviews(&app, &owner).await.is_empty());
 }
 
 #[tokio::test]
