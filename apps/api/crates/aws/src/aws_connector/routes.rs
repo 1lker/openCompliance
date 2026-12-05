@@ -193,11 +193,13 @@ async fn read_connection(
     .await?;
     let running = row.is_some_and(|(_, _, _, running)| running);
     let schedule = row.and_then(|(interval_hours, enabled, next, _)| {
-        interval_hours.zip(next).map(|(interval_hours, next)| Schedule {
-            interval_hours,
-            enabled,
-            next_run_at: enabled.then_some(next),
-        })
+        interval_hours
+            .zip(next)
+            .map(|(interval_hours, next)| Schedule {
+                interval_hours,
+                enabled,
+                next_run_at: enabled.then_some(next),
+            })
     });
     #[allow(clippy::type_complexity)]
     let latest = sqlx::query_as::<

@@ -12,8 +12,8 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
-        CredentialReport,
-        Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
+        CredentialReport, Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail,
+        TrailStatus,
     },
 };
 use crate::connector_contract::{

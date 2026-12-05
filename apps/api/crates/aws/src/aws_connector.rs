@@ -550,7 +550,9 @@ pub(crate) async fn run_logged(
     match run(pool, config, claim, deadline, trigger, member).await {
         Ok(_) | Err(RunError::Disconnected) => {}
         Err(RunError::Superseded) => {
-            tracing::warn!("AWS run outlived its lease and a later run took it; it recorded nothing");
+            tracing::warn!(
+                "AWS run outlived its lease and a later run took it; it recorded nothing"
+            );
         }
         Err(RunError::Store) => tracing::error!("AWS run could not be recorded"),
     }
@@ -702,7 +704,10 @@ const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
 /// Claims the workspace's schedule when a run is due and no run holds the lease: it moves
 /// the next due time one interval on and takes the lease, so another server does not run it
 /// too.
-pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE aws_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
@@ -760,7 +765,10 @@ async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool
 }
 
 /// Ends the run's own lease; a lease a later claim took stays with that run.
-pub(crate) async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+pub(crate) async fn release(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE aws_check_schedules SET lease_until = NULL
          WHERE workspace_id = $1 AND claim_fence = $2",

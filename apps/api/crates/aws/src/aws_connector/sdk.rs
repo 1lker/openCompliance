@@ -13,8 +13,8 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
         ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
-        PasswordPolicy,
-        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
+        PasswordPolicy, PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail,
+        TrailStatus,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -754,7 +754,8 @@ priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
 
     const HEADER: &str =
         "user,arn,password_enabled,mfa_active,access_key_1_active,access_key_2_active\n";
-    const ROOT: &str = "<root_account>,arn:aws:iam::111122223333:root,not_supported,true,false,false\n";
+    const ROOT: &str =
+        "<root_account>,arn:aws:iam::111122223333:root,not_supported,true,false,false\n";
 
     /// IAM user names may contain commas; quoted, the user's row reads in full.
     #[test]

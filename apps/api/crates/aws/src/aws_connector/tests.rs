@@ -15,8 +15,9 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
-        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
+        PasswordPolicy, PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail,
+        TrailStatus,
     },
 };
 use crate::connector_contract::{
@@ -763,7 +764,10 @@ async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
         Outcome::InsufficientEvidence
     );
     assert_eq!(outcome(&fake, rules::ROOT_MFA).await, Outcome::Passed);
-    assert_eq!(outcome(&fake, rules::ROOT_ACCESS_KEYS).await, Outcome::Passed);
+    assert_eq!(
+        outcome(&fake, rules::ROOT_ACCESS_KEYS).await,
+        Outcome::Passed
+    );
 }
 
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
@@ -778,8 +782,18 @@ async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
             continue;
         }
         for fact in &evaluation.facts {
-            assert!(!fact.detail.contains("arn:"), "{}: {}", rule.id, fact.detail);
-            assert!(!fact.detail.contains("detector-"), "{}: {}", rule.id, fact.detail);
+            assert!(
+                !fact.detail.contains("arn:"),
+                "{}: {}",
+                rule.id,
+                fact.detail
+            );
+            assert!(
+                !fact.detail.contains("detector-"),
+                "{}: {}",
+                rule.id,
+                fact.detail
+            );
         }
         if rule.id == rules::CLOUDTRAIL.id {
             assert!(
@@ -869,8 +883,12 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
     .await
     .expect("the run ends by its deadline");
     for (rule, evaluation) in evaluations {
-        let report = [rules::ROOT_MFA.id, rules::ROOT_ACCESS_KEYS.id, rules::PASSWORD_POLICY.id]
-            .contains(&rule.id);
+        let report = [
+            rules::ROOT_MFA.id,
+            rules::ROOT_ACCESS_KEYS.id,
+            rules::PASSWORD_POLICY.id,
+        ]
+        .contains(&rule.id);
         let expected = if report {
             Outcome::InsufficientEvidence
         } else {
@@ -1128,7 +1146,10 @@ mod lease {
         let values = HashMap::from([
             ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
             ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", ACCOUNT.to_owned()),
-            ("OPEN_COMPLIANCE_AWS_REGIONS", "eu-west-1,us-east-1".to_owned()),
+            (
+                "OPEN_COMPLIANCE_AWS_REGIONS",
+                "eu-west-1,us-east-1".to_owned(),
+            ),
         ]);
         Config::from_settings(|key| values.get(key).cloned(), false, true)
             .unwrap()
@@ -1206,7 +1227,10 @@ mod lease {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        open_compliance_migrations::MIGRATOR.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = access::random_token().unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
             .bind(&workspace)
@@ -1247,10 +1271,7 @@ mod lease {
             .unwrap();
         assert!(lease_until(&pool, &workspace).await.is_some());
         assert_eq!(count(&pool, "aws_runs", &workspace).await, 0);
-        assert_eq!(
-            count(&pool, "connector_check_records", &workspace).await,
-            0
-        );
+        assert_eq!(count(&pool, "connector_check_records", &workspace).await, 0);
 
         record_claimed(
             &pool,

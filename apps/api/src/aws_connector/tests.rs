@@ -38,7 +38,10 @@ fn isolated_from_aws() {
         );
     }
     for variable in ["AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE"] {
-        assert!(std::env::var_os(variable).is_none(), "{variable} must be unset");
+        assert!(
+            std::env::var_os(variable).is_none(),
+            "{variable} must be unset"
+        );
     }
     assert_eq!(
         std::env::var("AWS_EC2_METADATA_DISABLED").as_deref(),
@@ -455,7 +458,10 @@ async fn another_workspace_reads_as_not_configured() {
     };
     let (verified, ran) = missing(Some(config.clone())).await;
     let (verified_none, ran_none) = missing(None).await;
-    assert_eq!(verified.as_ref().map(|(status, _)| *status), Some(StatusCode::NOT_FOUND));
+    assert_eq!(
+        verified.as_ref().map(|(status, _)| *status),
+        Some(StatusCode::NOT_FOUND)
+    );
     assert_eq!(verified, verified_none);
     assert_eq!(ran, ran_none);
     assert_eq!(
