@@ -19,6 +19,7 @@ pub(crate) struct Candidate {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     pub(crate) role: Role,
+    pub(crate) presets: Vec<crate::capabilities::Preset>,
 }
 
 /// Active members whose digest for today has not been prepared, once today's digest hour has
@@ -29,7 +30,7 @@ pub(crate) async fn digest_candidates(
     limit: i64,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "SELECT m.workspace_id, m.member_id, m.role
+        "SELECT m.workspace_id, m.member_id, m.role, m.presets
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id <> $1 AND p.deactivated_at IS NULL

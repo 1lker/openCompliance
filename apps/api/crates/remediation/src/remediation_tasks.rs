@@ -127,9 +127,15 @@ pub async fn list(
     };
     let member = access::current_member(&state, &headers).await?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let (tasks, next_before) = store::list(&mut tx, &member.workspace_id, before, filter)
-        .await
-        .map_err(store_error)?;
+    let (tasks, next_before) = store::list(
+        &mut tx,
+        &member.workspace_id,
+        member.contribution_scope(),
+        before,
+        filter,
+    )
+    .await
+    .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(RemediationTaskPage {
         workspace_id: member.workspace_id,
@@ -323,6 +329,7 @@ fn valid_check(value: &str) -> bool {
 fn store_error(error: store::Error) -> ApiFailure {
     match error {
         store::Error::NotFound => api_error(StatusCode::NOT_FOUND, "not_found"),
+        store::Error::NotAssigned => crate::route_guard::wrong_role(),
         store::Error::InvalidOwner => {
             api_error(StatusCode::BAD_REQUEST, "invalid_remediation_owner")
         }

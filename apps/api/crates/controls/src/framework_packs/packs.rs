@@ -364,11 +364,7 @@ pub async fn preview(
     input.binding.authorize(&member)?;
     let preview = match input.source.parse() {
         Err(problems) => ImportPreview {
-            access: Member {
-                workspace_id: member.workspace_id.clone(),
-                member_id: member.member_id.clone(),
-                role: member.role,
-            },
+            access: member.clone(),
             problems,
             framework: None,
             edition: None,
@@ -388,11 +384,7 @@ pub async fn preview(
             .await
             .map_err(access::unavailable)?;
             ImportPreview {
-                access: Member {
-                    workspace_id: member.workspace_id.clone(),
-                    member_id: member.member_id.clone(),
-                    role: member.role,
-                },
+                access: member.clone(),
                 problems: Vec::new(),
                 unchanged: digest.as_deref() == Some(pack.digest.as_str()),
                 requirements: pack

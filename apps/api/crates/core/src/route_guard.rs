@@ -22,8 +22,9 @@ use tower_http::{
 
 use crate::{
     ApiFailure, AppState,
-    access::{self, Role},
+    access::{self, Member, Role},
     api_error,
+    capabilities::{Capability, Reach},
 };
 
 /// The status a signed-in member gets on every route their role may not call.
@@ -33,45 +34,155 @@ pub fn wrong_role() -> ApiFailure {
     api_error(WRONG_ROLE, "role_not_allowed")
 }
 
-pub const OPERATOR: Requirement = Requirement::Members(&[Role::Operator]);
-pub const OPERATOR_OR_REVIEWER: Requirement =
-    Requirement::Members(&[Role::Operator, Role::Reviewer]);
-pub const ANY_MEMBER: Requirement = Requirement::Members(&[
-    Role::Operator,
-    Role::Reviewer,
-    Role::Tester,
-    Role::Participant,
-]);
+/// What a route requires of an internal member. Every route that admits members names one;
+/// the presets that satisfy it come only from the permission matrix in `capabilities`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Internal {
+    /// No internal member: the route serves external roles only.
+    Nobody,
+    /// Every internal member, whatever their presets: their own work list.
+    Anyone,
+    /// An internal member whose presets grant the capability at least this far.
+    Holding(Capability, Reach),
+}
+
+/// Who a route admits: internal members by capability, external members by role.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Admits {
+    pub internal: Internal,
+    /// External roles only; an internal member is admitted by `internal`, never by role.
+    pub external: &'static [Role],
+}
+
+impl Admits {
+    pub const fn holding(capability: Capability, reach: Reach) -> Self {
+        Self {
+            internal: Internal::Holding(capability, reach),
+            external: &[],
+        }
+    }
+
+    pub const fn external(roles: &'static [Role]) -> Self {
+        Self {
+            internal: Internal::Nobody,
+            external: roles,
+        }
+    }
+
+    /// The same, also admitting these external roles.
+    pub const fn or(self, external: &'static [Role]) -> Self {
+        Self {
+            internal: self.internal,
+            external,
+        }
+    }
+
+    pub fn admits(&self, member: &Member) -> bool {
+        if member.role != Role::Operator {
+            return self.external.contains(&member.role);
+        }
+        match self.internal {
+            Internal::Nobody => false,
+            Internal::Anyone => true,
+            Internal::Holding(capability, reach) => {
+                member.reach(capability).is_some_and(|held| held >= reach)
+            }
+        }
+    }
+
+    /// Admits nobody at all: a declaration no test lets through.
+    pub fn is_empty(&self) -> bool {
+        self.internal == Internal::Nobody && self.external.is_empty()
+    }
+}
+
+/// Workspace administration: members, connectors and deployment settings.
+pub const ADMINISTER: Admits =
+    Admits::holding(Capability::WorkspaceAdministration, Reach::Workspace);
+/// Program management: frameworks, scope, controls, risks, policies, vendors and engagements.
+pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
+/// Approval: publishing policies and approving vendors.
+pub const APPROVE: Admits = Admits::holding(Capability::Approval, Reach::Workspace);
+/// Contribution that reads every control and changes the member's own.
+pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach::OwnControls);
+/// Contribution to the work assigned to the member.
+pub const ASSIGNED_WORK: Admits = Admits::holding(Capability::Contribution, Reach::AssignedWork);
+/// Every member, each reading only their own.
+pub const ANY_MEMBER: Admits = Admits {
+    internal: Internal::Anyone,
+    external: &[Role::Reviewer, Role::Tester, Role::Participant],
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Requirement {
     /// Serves callers without a session. The text says why the route needs none.
     Public(&'static str),
-    /// A signed-in member of a private workspace in one of these roles.
-    Members(&'static [Role]),
+    /// A signed-in member of a private workspace whom `Admits` admits.
+    Members(Admits),
     /// `Members`, and in public demo mode anyone, who reads the demo workspace.
-    MembersOrPublicDemo(&'static [Role]),
-    /// `Members`, where the handler records a wrong role's attempt before refusing it with
+    MembersOrPublicDemo(Admits),
+    /// `Members`, where the handler records a refused member's attempt before refusing it with
     /// [`WRONG_ROLE`]; it reads the outcome from `access::guard_recording_refusal`.
-    MembersRecordingRefusals(&'static [Role]),
+    MembersRecordingRefusals(Admits),
 }
 
 impl Requirement {
-    /// The roles admitted, or `None` for a route that needs no session.
-    pub fn roles(self) -> Option<&'static [Role]> {
+    /// Who the route admits, or `None` for a route that needs no session.
+    pub fn admits(self) -> Option<Admits> {
         match self {
             Self::Public(_) => None,
-            Self::Members(roles)
-            | Self::MembersOrPublicDemo(roles)
-            | Self::MembersRecordingRefusals(roles) => Some(roles),
+            Self::Members(admits)
+            | Self::MembersOrPublicDemo(admits)
+            | Self::MembersRecordingRefusals(admits) => Some(admits),
         }
     }
+
+    /// What the contract publishes as the route's required capability.
+    pub fn capability_label(self) -> String {
+        let Some(admits) = self.admits() else {
+            return "public".to_owned();
+        };
+        let internal = match admits.internal {
+            Internal::Nobody => None,
+            Internal::Anyone => Some("any_internal_member".to_owned()),
+            Internal::Holding(capability, reach) => Some(format!(
+                "{}:{}",
+                snake(&format!("{capability:?}")),
+                snake(&format!("{reach:?}"))
+            )),
+        };
+        internal
+            .into_iter()
+            .chain(
+                admits
+                    .external
+                    .iter()
+                    .map(|role| format!("{role:?}").to_lowercase()),
+            )
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }
+}
+
+fn snake(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for (index, character) in name.chars().enumerate() {
+        if character.is_ascii_uppercase() {
+            if index > 0 {
+                out.push('_');
+            }
+            out.push(character.to_ascii_lowercase());
+        } else {
+            out.push(character);
+        }
+    }
+    out
 }
 
 /// The requirement of the route being served, for the guard inside the handler.
 #[derive(Clone, Copy)]
 pub struct Admission {
-    pub roles: &'static [Role],
+    pub admits: Admits,
     /// The method changes state: the guard holds the sign-in policy row in the transaction.
     pub write: bool,
     pub record_refusal: bool,
@@ -91,7 +202,7 @@ pub fn writes(method: &Method) -> bool {
 }
 
 async fn enforce(requirement: Requirement, request: Request, next: Next) -> Response {
-    let Some(roles) = requirement.roles() else {
+    let Some(admits) = requirement.admits() else {
         return next.run(request).await;
     };
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
@@ -102,7 +213,7 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
         return next.run(request).await;
     }
     let admission = Admission {
-        roles,
+        admits,
         write: writes(request.method()),
         record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
     };
@@ -302,10 +413,16 @@ pub fn with_parameters(path: &str, value: &str) -> String {
     replaced
 }
 
-/// Adds to the contract the refusals the guard gives on each declared route: 401 without a
-/// current session and [`WRONG_ROLE`] for a role the route does not admit.
+/// The contract extension naming each operation's required capability.
+pub const CAPABILITY_EXTENSION: &str = "x-required-capability";
+
+/// Adds to the contract, on each declared route, the capability it requires (`public` for a
+/// route that needs no session) and the refusals the guard gives: 401 without a current session
+/// and [`WRONG_ROLE`] for a member the route does not admit.
 pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
-    use utoipa::openapi::{ContentBuilder, Ref, RefOr, ResponseBuilder, path::Operation};
+    use utoipa::openapi::{
+        ContentBuilder, Ref, RefOr, ResponseBuilder, extensions::ExtensionsBuilder, path::Operation,
+    };
     let refusal = |description: &str| {
         RefOr::T(
             ResponseBuilder::new()
@@ -342,9 +459,6 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
         .map(|path| (with_parameters(path, "{}"), path.clone()))
         .collect();
     for route in declared {
-        if route.requirement.roles().is_none() {
-            continue;
-        }
         let Some(item) = documented
             .get(&with_parameters(&format!("/api{}", route.path), "{}"))
             .and_then(|path| contract.paths.paths.get_mut(path))
@@ -358,7 +472,17 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
             Method::DELETE => item.delete.as_mut(),
             _ => None,
         };
-        if let Some(operation) = operation {
+        let Some(operation) = operation else {
+            continue;
+        };
+        let capability = ExtensionsBuilder::new()
+            .add(CAPABILITY_EXTENSION, route.requirement.capability_label())
+            .build();
+        match operation.extensions.as_mut() {
+            Some(extensions) => extensions.merge(capability),
+            None => operation.extensions = Some(capability),
+        }
+        if route.requirement.admits().is_some() {
             add(
                 operation,
                 StatusCode::UNAUTHORIZED,

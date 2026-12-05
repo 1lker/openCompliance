@@ -136,11 +136,12 @@ async fn prepare_page(
         else {
             continue;
         };
-        let member = Member {
-            workspace_id: candidate.workspace_id,
-            member_id: candidate.member_id,
-            role: candidate.role,
-        };
+        let member = Member::new(
+            &candidate.workspace_id,
+            &candidate.member_id,
+            candidate.role,
+            &candidate.presets,
+        );
         let work = my_work::due_work(&mut tx, &member, config.due_soon_days).await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");

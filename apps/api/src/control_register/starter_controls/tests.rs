@@ -623,10 +623,13 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     entry.objective = "Each production change is reviewed by a second person.".into();
     entry.mappings[0].requirements.push("CC7.1".into());
     let v2 = library::validate(v2, crate::framework_packs::catalogue::all()).unwrap();
-    let member = || Member {
-        workspace_id: workspace.clone(),
-        member_id: "operator".into(),
-        role: Role::Operator,
+    let member = || {
+        Member::new(
+            &workspace,
+            "operator",
+            Role::Operator,
+            &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
+        )
     };
     let mut tx = pool.begin().await.unwrap();
     let difference =

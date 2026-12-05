@@ -136,6 +136,7 @@ pub async fn append(
         return Err(invalid());
     }
     require_control(&mut tx, &member, id, true).await?;
+    require_own_control(&mut tx, &member, id).await?;
 
     // Read revisions after acquiring the row lock so a waiting writer sees the committed head.
     let input = &request.input;
@@ -239,6 +240,34 @@ pub(crate) async fn require_control(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
     Ok(())
+}
+
+/// Refuses with `route_guard::WRONG_ROLE` a member whose contribution reaches only the controls
+/// they own, on a control whose current revision names another owner. They read every control;
+/// they change and add evidence only to their own. Call after `require_control` locked the row.
+pub(crate) async fn require_own_control(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), ApiFailure> {
+    let Some(own) = member.contribution_scope() else {
+        return Ok(());
+    };
+    let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
+        "SELECT current.definition->>'ownerMemberId' FROM ({}) current WHERE current.id=$2",
+        super::current_control_definitions()
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .flatten();
+    if owner.as_deref() == Some(own) {
+        Ok(())
+    } else {
+        Err(crate::route_guard::wrong_role())
+    }
 }
 
 async fn by_revision_request(

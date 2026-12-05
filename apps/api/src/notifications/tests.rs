@@ -303,11 +303,12 @@ fn received_by(received: &Arc<Mutex<Vec<String>>>, address: &str) -> Vec<String>
 }
 
 async fn queue_test_to(pool: &PgPool, config: &Config, workspace: &str, member: &str) {
-    let operator = Member {
-        workspace_id: workspace.into(),
-        member_id: member.into(),
-        role: Role::Operator,
-    };
+    let operator = Member::new(
+        workspace,
+        member,
+        Role::Operator,
+        &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
+    );
     let mut tx = pool.begin().await.unwrap();
     worker::queue_test(&mut tx, config, &operator, &unique("test"))
         .await

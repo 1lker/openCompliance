@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod api_core;
+pub mod capabilities;
 pub mod config;
 pub mod evidence_store;
 pub mod limits;

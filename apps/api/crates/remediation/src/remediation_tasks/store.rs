@@ -18,6 +18,8 @@ const PAGE_SIZE: usize = 20;
 
 pub(crate) enum Error {
     NotFound,
+    /// The member's contribution reaches only their own tasks, and another member owns this one.
+    NotAssigned,
     NotEligible,
     InvalidOwner,
     DueDateFixed,
@@ -401,9 +403,11 @@ fn task_select() -> String {
     )
 }
 
+/// A page of the workspace's tasks; with `owner`, only the tasks that member owns.
 pub(crate) async fn list(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
+    owner: Option<&str>,
     before: Option<i64>,
     filter: Filter<'_>,
 ) -> Result<(Vec<RemediationTask>, Option<String>), Error> {
@@ -419,6 +423,7 @@ pub(crate) async fn list(
                 OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, $4)))
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
+           AND ($7::text IS NULL OR task.owner_member_id = $7)
          ORDER BY task.id DESC LIMIT $3",
         task_select()
     ))
@@ -428,6 +433,7 @@ pub(crate) async fn list(
     .bind(check)
     .bind(kind)
     .bind(source)
+    .bind(owner)
     .fetch_all(&mut **tx)
     .await?;
     let next = if tasks.len() > PAGE_SIZE {
@@ -848,9 +854,9 @@ pub(crate) async fn fix(
     document_version: i32,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
-    let (kind, recorded_id, recorded_version) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>)>(
-            "SELECT source_kind, fix_document_id, fix_document_version
+    let (kind, recorded_id, recorded_version, owner) =
+        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, String)>(
+            "SELECT source_kind, fix_document_id, fix_document_version, owner_member_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(workspace)
@@ -858,6 +864,12 @@ pub(crate) async fn fix(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
+    if member
+        .contribution_scope()
+        .is_some_and(|own| own != owner.as_str())
+    {
+        return Err(Error::NotAssigned);
+    }
     if let Some(recorded) = recorded_id.zip(recorded_version) {
         return if recorded == (document_id, document_version) {
             task(tx, workspace, id).await

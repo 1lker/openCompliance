@@ -1059,11 +1059,12 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
 
     // The daily digest is built from the same queue.
     let mut connection = pool.acquire().await.unwrap();
-    let owner = Member {
-        workspace_id: fx.workspace.clone(),
-        member_id: "priya".to_owned(),
-        role: Role::Operator,
-    };
+    let owner = Member::new(
+        &fx.workspace,
+        "priya",
+        Role::Operator,
+        &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
+    );
     let digest = my_work::due_work(&mut connection, &owner, None)
         .await
         .unwrap();

@@ -3,5 +3,7 @@
 pub mod remediation_tasks;
 
 use open_compliance_controls::control_register;
-use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error, people, valid_id};
+use open_compliance_core::{
+    ApiError, ApiFailure, AppState, access, api_error, people, route_guard, valid_id,
+};
 use open_compliance_github::github_routes;
