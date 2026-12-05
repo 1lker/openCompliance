@@ -24,7 +24,12 @@ import { useSessionViewAccess } from "./useSessionViewAccess";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
 /** Connector views a participant may open by address: each answers View unavailable instead of falling back to their own views. */
-export const participantRestrictedViews: ReadonlySet<string> = new Set(["google-workspace", "slack", "aws", "okta"]);
+const participantRestrictedViews = ["google-workspace", "slack", "aws", "okta"] as const;
+export type ParticipantRestrictedView = (typeof participantRestrictedViews)[number];
+
+export function isParticipantRestrictedView(view: string): view is ParticipantRestrictedView {
+  return (participantRestrictedViews as readonly string[]).includes(view);
+}
 
 export function useWorkspaceSession() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -88,7 +93,7 @@ export function useWorkspaceSession() {
     handleUnauthenticatedViewChange,
   );
   const participant = access?.role === "participant";
-  const participantConnectorRestricted = participant && participantRestrictedViews.has(requestedView);
+  const participantConnectorRestricted = participant && isParticipantRestrictedView(requestedView);
   const view = participant && !participantConnectorRestricted
     ? (requestedView === "my-work" ? "my-work" : "assigned-policies")
     : requestedView;

@@ -10,11 +10,12 @@ import ExampleWorkspaceTag from "../example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { PageHeader } from "../ui/PageHeader";
 import { views } from "../workspace-nav";
+import type { ParticipantRestrictedView } from "../workspace-session/useWorkspaceSession";
 
 const participantViews = ["my-work", "assigned-policies"] as const;
 
 /** A participant's own two views, or a connector screen they were turned away from: it heads the page and marks neither of theirs. */
-type ParticipantShellView = (typeof participantViews)[number] | "slack" | "google-workspace";
+type ParticipantShellView = (typeof participantViews)[number] | ParticipantRestrictedView;
 
 export default function ParticipantShell({
   access, appearanceMenu, signOutControl, roleSwitchMenu, view, description, onNavigate, children,

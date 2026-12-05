@@ -35,7 +35,7 @@ import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
-import { participantRestrictedViews } from "./workspace-session/useWorkspaceSession";
+import { isParticipantRestrictedView } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
@@ -146,7 +146,7 @@ function WorkspaceApp({
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
-    const connectorDenied = participantRestrictedViews.has(view);
+    const connectorDenied = isParticipantRestrictedView(view);
     const toAssignedPolicies = (
       <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>Go to assigned policies</Link>
     );
