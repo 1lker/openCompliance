@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { RemediationTask } from "../src/connector-remediation/transport";
 import type { ControlReview, ControlReviewPage, ControlReviewSchedule } from "../src/control-reviews/transport";
@@ -620,15 +620,103 @@ test("a review of a control with an interval does not ask for a next review date
   expect(posted[0]).not.toHaveProperty("nextReviewOn");
 });
 
-for (const status of [401, 403]) {
-  test(`a changed review whose latest revision cannot be loaded (${status}) ends in the access path, not the form`, async ({ page }) => {
+for (const [when, state, dueOn, offered] of [
+  ["is due today", "due", "2026-12-05", ""],
+  ["falls due within the due-soon window but still ahead", "due_soon", "2026-12-09", "9 Dec 2026"],
+] as const) {
+  // A date that has come is not "still ahead": offered again, recording the review would leave it due the same day.
+  test(`a control without an interval that ${when} records ${offered ? "the date it keeps" : "no next review"} unless the reviewer says otherwise`, async ({ page }) => {
+    const schedule: ControlReviewSchedule = { ...unscheduledOverdue, dueOn, state };
+    await mockControl(page, () => reviewsPage([earlier], schedule), { ...unscheduled, reviewDueOn: dueOn });
+    const posted: components["schemas"]["RecordControlReview"][] = [];
+    await page.route("**/api/controls/12/reviews", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+      posted.push(body);
+      const review: ControlReview = {
+        id: "21", revision: 2, outcome: body.outcome, note: body.note, resultRevision: null, remediationTaskId: null,
+        reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+      };
+      return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
+    });
+
+    await openControl(page);
+    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+    await reviews.getByRole("button", { name: "Record review" }).click();
+    const drawer = page.getByRole("dialog", { name: "Record review" });
+    await expect(drawer.getByLabel("Next review")).toHaveValue(offered);
+    await drawer.getByLabel("Note").fill("Releases still need a second approver.");
+    await drawer.getByRole("button", { name: "Record review" }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ nextReviewOn: offered ? dueOn : null });
+  });
+}
+
+for (const [rejected, typed] of [["a date the calendar does not have", "2027-02-30"], ["text that is not a date", "Mar 2027"]] as const) {
+  test(`${rejected} in the next review keeps the review from being recorded`, async ({ page }) => {
+    let schedule: ControlReviewSchedule = { ...unscheduledOverdue, dueOn: "2027-06-01", state: null };
+    await mockControl(page, () => reviewsPage([earlier], schedule), { ...unscheduled, reviewDueOn: "2027-06-01" });
+    const posted: components["schemas"]["RecordControlReview"][] = [];
+    await page.route("**/api/controls/12/reviews", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+      posted.push(body);
+      schedule = { ...unscheduledOverdue, dueOn: body.nextReviewOn ?? null, state: null };
+      const review: ControlReview = {
+        id: "21", revision: 2, outcome: body.outcome, note: body.note, resultRevision: null, remediationTaskId: null,
+        reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+      };
+      return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
+    });
+
+    await openControl(page);
+    const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+    await reviews.getByRole("button", { name: "Record review" }).click();
+    const drawer = page.getByRole("dialog", { name: "Record review" });
+    const next = drawer.getByLabel("Next review");
+    const submit = drawer.getByRole("button", { name: "Record review" });
+    await expect(next).toHaveValue("1 Jun 2027");
+    await drawer.getByLabel("Note").fill("Releases still need a second approver.");
+
+    // The field keeps what was typed and the date behind it is the old one: neither may be recorded as the answer.
+    await next.fill(typed);
+    await next.press("Enter");
+    await expect(next).toHaveAttribute("aria-invalid", "true");
+    await expect(submit).toBeDisabled();
+    expect(posted).toEqual([]);
+
+    // Clearing the text leaves no date, and that is a date the review can record.
+    await next.fill("");
+    await expect(next).not.toHaveAttribute("aria-invalid", "true");
+    await expect(submit).toBeEnabled();
+    await next.fill("2027-03-01");
+    await submit.click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ nextReviewOn: "2027-03-01" });
+  });
+}
+
+/** What the revision history answers once a changed review asks for the latest revision, and where the page ends up. */
+const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: (page: Page) => Locator }[] = [
+  { name: "401", reply: { status: 401, json: { error: "sign_in_required" } },
+    ends: (page) => page.getByRole("heading", { name: "Sign in to view controls" }) },
+  { name: "403", reply: { status: 403, json: { error: "role_not_allowed" } },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "Workspace access unavailable" }) },
+  { name: "404", reply: { status: 404, json: { error: "not_found" } },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
+  { name: "a history that is not valid", reply: { json: { access: operator, revisions: [{ id: "12" }], nextBefore: null } },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable." }) },
+];
+
+for (const { name, reply, ends } of unloadable) {
+  test(`a changed review whose latest revision cannot be loaded (${name}) ends in the access path, not the form`, async ({ page }) => {
     const newer: Control = { ...control, title: "Approve production releases with two people", revision: 3 };
     let reloads = false;
     await mockControl(page, () => reviewsPage([], overdue));
     await page.unroute("**/api/controls/12/revisions*");
     await page.route("**/api/controls/12/revisions*", (route) => {
       if (!reloads) return route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } });
-      return route.fulfill({ status, json: { error: status === 401 ? "sign_in_required" : "role_not_allowed" } });
+      return route.fulfill(reply);
     });
     await page.route("**/api/controls/12/reviews", (route) => {
       if (route.request().method() !== "POST") return route.fallback();
@@ -648,9 +736,8 @@ for (const status of [401, 403]) {
     await form.getByRole("button", { name: "Save revision" }).click();
     await form.getByRole("button", { name: "Load latest revision" }).click();
 
-    // The session or access is gone: the page says so, and the form does not claim a retry will help.
-    if (status === 401) await expect(page.getByRole("heading", { name: "Sign in to view controls" })).toBeVisible();
-    else await expect(page.getByRole("alert").filter({ hasText: "Workspace access unavailable" })).toBeVisible();
+    // The session, the access or the control is gone: the page says so, and the form does not claim a retry will help.
+    await expect(ends(page)).toBeVisible();
     await expect(page.getByText("Could not load the latest revision")).toHaveCount(0);
     await expect(form).toHaveCount(0);
   });
