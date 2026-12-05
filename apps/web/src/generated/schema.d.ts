@@ -8084,13 +8084,16 @@ export interface components {
             packs: components["schemas"]["PackSummary"][];
         };
         /**
-         * @description One validation problem. `line` is the 1-based CSV line when the pack came from CSV,
-         *     otherwise the 1-based requirement position.
+         * @description One validation problem. `line` is the 1-based CSV line when the pack came from CSV, otherwise
+         *     the 1-based position of the requirement, or of the policy in `requiredPolicies`. `identifier`
+         *     is the requirement the problem is about, or the policy when it is about a policy entry itself.
          */
         PackProblem: {
             code: components["schemas"]["ProblemCode"];
-            /** @description The field the problem is in, as the file names it. A field of a `requiredPolicies` entry
-             *     starts with `requiredPolicies.`. */
+            /**
+             * @description The field the problem is in, as the file names it. A field of a `requiredPolicies` entry
+             *     starts with `requiredPolicies.`.
+             */
             field?: string | null;
             identifier: string | null;
             line: number | null;
@@ -8120,6 +8123,8 @@ export interface components {
             recorded: null | components["schemas"]["Recorded"];
             /** Format: int64 */
             requirementCount: number;
+            /** @description The edition as the source names it, when the pack gives it apart from `edition`. */
+            sourceEdition?: string | null;
             sourceNote: string;
         };
         PeriodPreview: {
@@ -9070,6 +9075,8 @@ export interface components {
         Requirement: {
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
+            /** @description What the pack's source says about the requirement, when it says anything. */
+            details?: components["schemas"]["RequirementDetails"];
             identifier: string;
             /** @description Starter controls for this requirement the team chose not to adopt. */
             notAdopted: components["schemas"]["NotAdoptedEntry"][];
@@ -9078,6 +9085,55 @@ export interface components {
             policies: components["schemas"]["PolicyStanding"][];
             state: components["schemas"]["RequirementState"];
             title: string;
+        };
+        /**
+         * @description What a pack's source says about a requirement: from when and to whom it applies, how the
+         *     source classifies it, and the source's own references. Values are kept as the source writes
+         *     them; a list of values in one text stays one text.
+         */
+        RequirementDetails: {
+            /** @description The act that amended the requirement, as the source cites it. */
+            amendedBy?: string | null;
+            /**
+             * Format: date
+             * @description The date the amended text applies from.
+             */
+            amendedFrom?: string | null;
+            /**
+             * Format: date
+             * @description The date the requirement starts to apply.
+             */
+            appliesFrom?: string | null;
+            /**
+             * Format: date
+             * @description The date it starts to apply to the products the source's Annex I lists.
+             */
+            appliesFromAnnexI?: string | null;
+            /** @description The baselines the requirement belongs to; empty when it belongs to none. */
+            baselines?: string[] | null;
+            /** @description The source's criticality level for the requirement. */
+            criticalityLevel?: string | null;
+            /**
+             * Format: date
+             * @description The date it becomes mandatory, where the source gives one apart from `appliesFrom`.
+             */
+            effectiveMandatoryFrom?: string | null;
+            /** @description Which entities the requirement applies to, in the source's terms. */
+            entityScope?: string | null;
+            /** @description The source's name for this kind of item, such as a control or a control enhancement. */
+            kind?: string | null;
+            /** @description The source's level for the requirement. */
+            level?: string | null;
+            /** @description The maturity levels the requirement belongs to. */
+            maturityLevels?: string[] | null;
+            /** @description The source's machine-readable identifier for the requirement. */
+            oscalId?: string | null;
+            /** @description The risk or obligation class the requirement applies to, in the source's terms. */
+            riskClass?: string | null;
+            /** @description Who the requirement applies to, in the source's terms. */
+            role?: string | null;
+            /** @description Whether the source makes the item required or addressable. */
+            specificationType?: string | null;
         };
         /** @description A requirement of a shipped framework pack edition, by code. */
         RequirementRef: {
