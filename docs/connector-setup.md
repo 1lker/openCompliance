@@ -257,14 +257,15 @@ The root user and password policy tests read the IAM credential report. IAM buil
 
 ## Google Workspace setup
 
-The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
+The Google Workspace connector collects Directory 2-Step Verification evidence for the administrator roster an operator confirms, and three tests over the whole tenant: whether every active user is enrolled in 2-Step Verification, whether the number of super admins is in range, and whether 2-Step Verification enforcement is in force for every organizational unit and group that has a policy. After an operator's consent it collects on a schedule without a browser, using a refresh token that Open Compliance keeps encrypted.
 
-1. Select an organization-owned Google Cloud project and enable the Admin SDK API.
+1. Select an organization-owned Google Cloud project and enable the Admin SDK API and the Cloud Identity API.
 2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
-   - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each roster account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `suspended` and `archived` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs.
+   - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It reads every user of the customer for the enrollment and super admin count tests, and the roster accounts for the administrator test.
    - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` reads roles and role assignments, which name super admins and delegated administrators.
    - `https://www.googleapis.com/auth/admin.directory.group.member.readonly` reads the members of groups that hold an administrator role.
-   The consenting account must be a super admin. The Admin SDK Directory API needs no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account.
+   - `https://www.googleapis.com/auth/cloud-identity.policies.readonly` reads the 2-Step Verification enforcement policies through the Cloud Identity Policy API (`policies.list`), which show whether enforcement is in force, or only scheduled to start, for each organizational unit and group. Only a super admin can read policies.
+   The consenting account must be a super admin. The Admin SDK Directory API and the Cloud Identity Policy API need no licence beyond the Google Workspace or Cloud Identity subscription itself. The connector uses no domain-wide delegation and no service account. A connection made before the policy scope was added does not hold it: the Google Workspace screen lists it as a scope the grant lacks, and an operator reconnects to approve it. Until then the enforcement test records insufficient evidence that names the scope, and the other tests run as before.
 3. Create a **Web application** OAuth client. Register the exact public HTTPS origin followed by `/api/connectors/google-workspace/callback` as an authorized redirect URI.
 4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
 5. For scheduled collection, set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (see the README's handoff signing section; the same server secret is used). Without it the screen says up front that scheduled collection is not set up, and each collection needs an operator to approve access in Google.
@@ -302,6 +303,31 @@ Each collection reads every role assignment: super admins and delegated administ
 The roster never changes on its own. An operator accepts each difference or excludes the account from the checked population, with a reason (`POST /api/connectors/google-workspace/roster/{userId}`). An exclusion covers the roles the account held when it was decided: when the account gains another role, or drops out of the roles Google reports and comes back, it is a difference again. An operator returns an excluded account to the roster with the same request (`accept`) and a reason. Accepting a removed administrator keeps it as removed, with the reason. An exclusion request carries the roles the operator was shown; when Google reported other roles since, the server answers 409 and the drawer shows the current roles to review again. Every decision is kept with its reason, who decided and when; the review drawer lists the account's earlier decisions, and Activity names the account, the decision and its reason. Coverage is complete only when the list of differences is empty and every roster account was read; a missing scope or an unread account makes coverage partial, and partial coverage never passes.
 
 The check evaluates enrollment (`isEnrolledIn2Sv`) and enforcement (`isEnforcedIn2Sv`) as separate parts: an account that is enrolled but not enforced fails the enforcement part, and both counts are shown. Suspended and archived roster accounts cannot sign in; they are listed on their own and not evaluated.
+
+### Tests over every user and the enforcement policy
+
+Each collection also lists every user of the customer (500 per page, until Google returns no page token) and every 2-Step Verification enforcement policy, and records three results through the shared check contract. Each result is pinned to its rule version, the customer and the run, and each is mapped to the starter controls that use it. A suspended or archived account cannot sign in and is counted, not judged.
+
+| Test | Passes when | Fails when | Insufficient evidence when |
+| --- | --- | --- | --- |
+| All active users enrolled in 2-Step Verification (`google-workspace.all-users-2sv@1`) | Every active account outside the excluded ones has `isEnrolledIn2Sv` true. | One active account is not enrolled; the result names it, its organizational unit and whether enforcement is on. | The user list could not be read in full or the user scope was not granted, or there is nobody to judge. |
+| Super admin count in range (`google-workspace.super-admin-count@1`) | The number of active super admins, break-glass accounts left out, is at least the minimum and at most the maximum. | The count is below the minimum or above the maximum; the result lists each counted account with its last sign-in. | The user list could not be read in full or the user scope was not granted, or the list is empty. |
+| 2-Step Verification enforcement in force (`google-workspace.2sv-enforced-policy@1`) | Every organizational unit and group with a policy of its own has an enforcement start time that has passed, and every active account reports enforcement on. | A unit or group has no start time or one still in the future, an active account reports enforcement off, or there is no policy and an account shows it. | The policies or the user list could not be read, the policy scope was not granted, Google refused the policy list because the account is not a super admin, or a start time could not be read. A failure found in partial data stays a failure. |
+
+An incomplete listing or a scope Google did not grant is never a pass. The result names the missing scope, with the coverage reason (`missing_permission`, `rate_limit` or `source_unavailable`) recorded on the check. Google's own default policies are counted and not judged. Google applies the policy of a unit to the units below it that set none of their own, so the enforcement test also judges each active account's own `isEnforcedIn2Sv`, which Google derives from every policy that applies to it. The result shows how many accounts of each organizational unit are not covered.
+
+Four optional settings belong to the operator of the deployment; each is read when the server starts and a value that cannot be read stops the start with a message that names the setting. Leave a setting unset to keep its default.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS` | Google Directory user IDs, separated by commas, that the enrollment and enforcement tests do not judge, such as service accounts. The enrollment result lists each as excluded. | none |
+| `OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS` | Google Directory user IDs, separated by commas, of the emergency super admin accounts that the super admin count leaves out. | none |
+| `OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS` | The fewest active super admins that pass. | 2 |
+| `OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS` | The most active super admins that pass. | 8 |
+
+The defaults follow the CISA SCuBA Google Workspace baseline, which asks for two to eight super admin accounts (GWS.COMMONCONTROLS.6.2v1). A user's ID is the `id` field the Directory API returns for it.
+
+A result lists the failing, excluded and counted accounts and the count per organizational unit, not every active user, so an export of a large tenant stays within the 64 KiB limit of a connector record. Download and replay it as described under "Replay a connector check". No response, log or export carries a token.
 
 ### Disconnect and revocation
 
