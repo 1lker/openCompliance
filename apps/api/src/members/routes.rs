@@ -20,9 +20,9 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
-    api_error,
-    approval_example::roster,
-    assignment_members, valid_id,
+    api_error, assignment_members,
+    members::example_roster as roster,
+    valid_id,
 };
 
 #[derive(Deserialize)]

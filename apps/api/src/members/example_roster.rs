@@ -4,10 +4,8 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use crate::{
-    access::{self, AccessPolicy, Role, WORKSPACE},
-    members::{store, types::MemberError},
-};
+use super::{store, types::MemberError};
+use crate::access::{self, AccessPolicy, Role, WORKSPACE};
 
 /// A synthetic member that the example role switch may enter.
 #[derive(Clone, Copy, Serialize, ToSchema)]

@@ -527,7 +527,7 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
     // Only the guard builds the router. The guard, and the example's role switch, whose roster
     // pairs members with roles, also read roles and sessions.
     let router = "route_guard.rs";
-    let access_exempt = ["access.rs", router, "approval_example/roster.rs"];
+    let access_exempt = ["access.rs", router, "members/example_roster.rs"];
     let mut found = Vec::new();
     for file in files {
         let relative = file
