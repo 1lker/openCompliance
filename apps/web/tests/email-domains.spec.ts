@@ -206,6 +206,26 @@ test("keeps the schedule on when turning it off fails, and turns it off on Retry
   await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
 });
 
+test("lists a parked domain whatever the hidden DKIM selectors field holds", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, empty, writes);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  const add = drawer.getByRole("button", { name: "Add domain" });
+  await drawer.getByRole("textbox", { name: "Domain" }).fill("parked.example");
+  await drawer.getByLabel("DKIM selectors").fill("bad selector!");
+  await expect(add).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: "This domain never sends mail" }).check();
+  await expect(drawer.getByLabel("DKIM selectors")).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.getByRole("region", { name: "parked.example" })).toBeVisible();
+  expect(writes).toEqual([{
+    method: "POST", path: "/api/email-domains",
+    body: { name: "parked.example", sendsMail: false, selectors: [] },
+  }]);
+});
+
 test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@matrix" }, async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
