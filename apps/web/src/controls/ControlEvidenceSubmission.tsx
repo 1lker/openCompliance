@@ -28,6 +28,8 @@ import { reachesSection } from "../workspace-session/capabilities";
 
 type Method = "file" | "reference" | "existing";
 
+const OPENING_CLASSIFICATION: Classification = "internal";
+
 type SubmissionProps = {
   access: WorkspaceAccess;
   request: EvidenceRequest;
@@ -74,7 +76,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const [method, setMethod] = useState<Method>("file");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
-  const [classification, setClassification] = useState<Classification>("internal");
+  const [classification, setClassification] = useState<Classification>(OPENING_CLASSIFICATION);
   const [reference, setReference] = useState("");
   const [digest, setDigest] = useState("");
   const [evidenceOn, setEvidenceOn] = useState<ISODateString>();
@@ -83,7 +85,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const [existing, setExisting] = useState<ManualEvidence>();
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   const serverError = useServerError(error, firstProblem(problems));
-  const dirty = Boolean(file || title || reference || digest || evidenceOn || coversFrom || coversTo || existing);
+  const dirty = classification !== OPENING_CLASSIFICATION || Boolean(file || title || reference || digest || evidenceOn || coversFrom || coversTo || existing);
   const returned = request.status === "returned" ? request.review : undefined;
 
   function period() {

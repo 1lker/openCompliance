@@ -82,7 +82,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   if (loaded.kind !== "ready") {
     return (
-      <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} cancelLabel="Close">
+      <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
         {loaded.kind === "loading" && <Spinner label="Loading remediation task" />}
         {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This task is no longer assigned to you." />}
         {loaded.kind === "error" && <Banner status="error" role="alert" title="Could not load the remediation task."
@@ -115,7 +115,8 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
   }
 
   return (
-    <FormDrawer title={task.title} subtitle="Remediation task" onClose={onClose} isSubmitting={busy} isDirty={Boolean(file)}
+    <FormDrawer title={task.title} subtitle="Remediation task" onClose={onClose} isSubmitting={busy}
+      isDirty={file !== null || title !== "" || classification !== "internal"}
       onSubmit={takesFix ? submit : undefined} submitLabel="Record fix" cancelLabel={takesFix ? "Cancel" : "Close"} error={error}
       disabledReason={takesFix && !file ? "Choose the fix document." : takesFix && !name ? "Name the fix document." : undefined}>
       <MetadataList label={{ position: "top" }}>

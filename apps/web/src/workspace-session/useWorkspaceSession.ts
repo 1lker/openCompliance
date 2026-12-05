@@ -86,7 +86,7 @@ export function useWorkspaceSession() {
     handleUnauthenticatedViewChange,
   );
   const participant = access?.role === "participant";
-  const participantConnectorRestricted = participant && (requestedView === "google-workspace" || requestedView === "aws");
+  const participantConnectorRestricted = participant && (requestedView === "google-workspace" || requestedView === "slack" || requestedView === "aws");
   const view = participant && !participantConnectorRestricted
     ? (requestedView === "my-work" ? "my-work" : "assigned-policies")
     : requestedView;

@@ -294,8 +294,58 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
     };
     match access::admit(&state, request.headers(), admission).await {
         Ok(()) => ADMISSION.scope(admission, next.run(request)).await,
-        Err(failure) => failure.into_response(),
+        Err(failure) => {
+            let refusal = Refusal {
+                status: failure.0,
+                error: failure.1.0.error,
+            };
+            let mut response = failure.into_response();
+            response.extensions_mut().insert(refusal);
+            response
+        }
     }
+}
+
+/// Why the guard refused a request: the status and error code of its answer. It rides on the
+/// guard's own response, so a route that answers a browser can tell the guard's refusals from
+/// its handler's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub status: StatusCode,
+    pub error: &'static str,
+}
+
+/// What a person can do about a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// There is no current session: sign in again.
+    SessionEnded,
+    /// The signed-in role may not call the route: ask an operator.
+    RoleNotAllowed,
+    /// The request did not come from this application's own pages: start again from the screen.
+    OriginNotAllowed,
+    /// The guard could not decide, or the route is not served here.
+    Unavailable,
+}
+
+impl Refusal {
+    pub fn cause(self) -> Cause {
+        match (self.status, self.error) {
+            (StatusCode::UNAUTHORIZED, _) => Cause::SessionEnded,
+            (WRONG_ROLE, "role_not_allowed") => Cause::RoleNotAllowed,
+            (StatusCode::FORBIDDEN, "origin_not_allowed") => Cause::OriginNotAllowed,
+            _ => Cause::Unavailable,
+        }
+    }
+}
+
+/// How a route answers the guard's refusals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusalAnswer {
+    /// The status and a JSON body, as every API route does.
+    Json,
+    /// A redirect to the screen the browser came from, for a route a browser submits as a page.
+    Page,
 }
 
 /// One registered method of a route and what it requires.
@@ -304,12 +354,14 @@ pub struct Declared {
     pub method: Method,
     pub path: String,
     pub requirement: Requirement,
+    pub refusal_answer: RefusalAnswer,
 }
 
 /// The methods of one path, each with its requirement.
 pub struct Endpoint {
     router: MethodRouter<AppState>,
     methods: Vec<(Method, Requirement)>,
+    refusal_answer: RefusalAnswer,
 }
 
 fn method<H, T>(method: Method, requirement: Requirement, handler: H) -> Endpoint
@@ -324,6 +376,7 @@ where
             move |request: Request, next: Next| enforce(requirement, request, next),
         )),
         methods: vec![(method, requirement)],
+        refusal_answer: RefusalAnswer::Json,
     }
 }
 
@@ -382,6 +435,23 @@ impl Endpoint {
         self.and(delete(requirement, handler))
     }
 
+    /// Answers the guard's refusals of this path with `present` instead of the JSON body, for a
+    /// route that a browser submits as a page. Who is refused does not change, and a refusal the
+    /// handler gives itself is left as the handler made it.
+    pub fn presenting_refusals(mut self, present: fn(Refusal) -> Response) -> Self {
+        self.refusal_answer = RefusalAnswer::Page;
+        self.router = self.router.layer(middleware::from_fn(
+            move |request: Request, next: Next| async move {
+                let response = next.run(request).await;
+                match response.extensions().get::<Refusal>() {
+                    Some(refusal) => present(*refusal),
+                    None => response,
+                }
+            },
+        ));
+        self
+    }
+
     /// Applies a layer, such as a body limit, to every method of the path. It runs before the
     /// requirement is checked.
     pub fn layer<L>(mut self, layer: L) -> Self
@@ -418,6 +488,7 @@ impl ApiRoutes {
     }
 
     pub fn route(mut self, path: &str, endpoint: Endpoint) -> Self {
+        let refusal_answer = endpoint.refusal_answer;
         self.declared.extend(
             endpoint
                 .methods
@@ -426,6 +497,7 @@ impl ApiRoutes {
                     method,
                     path: path.to_owned(),
                     requirement,
+                    refusal_answer,
                 }),
         );
         self.router = self.router.route(path, endpoint.router);
@@ -493,7 +565,8 @@ pub const CAPABILITY_EXTENSION: &str = "x-required-capability";
 
 /// Adds to the contract, on each declared route, the capability it requires (`public` for a
 /// route that needs no session) and the refusals the guard gives: 401 without a current session
-/// and [`WRONG_ROLE`] for a member the route does not admit.
+/// and [`WRONG_ROLE`] for a member the route does not admit. A route that answers them as a page
+/// describes its answers itself.
 pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
     use utoipa::openapi::{
         ContentBuilder, Ref, RefOr, ResponseBuilder, extensions::ExtensionsBuilder, path::Operation,
@@ -557,7 +630,7 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
             Some(extensions) => extensions.merge(capability),
             None => operation.extensions = Some(capability),
         }
-        if route.requirement.admits().is_some() {
+        if route.requirement.admits().is_some() && route.refusal_answer != RefusalAnswer::Page {
             add(
                 operation,
                 StatusCode::UNAUTHORIZED,
