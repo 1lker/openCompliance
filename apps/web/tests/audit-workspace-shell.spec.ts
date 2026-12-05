@@ -37,17 +37,6 @@ function buildOverview(access: WorkspaceAccess, checks: readonly Check[]): Overv
   };
 }
 
-const roadmapPayload = {
-  milestones: [
-    {
-      id: "m1",
-      title: "Audit workspace",
-      description: "Scoped workspace roles and handoffs.",
-      items: [{ id: "i1", title: "Role views", description: "Separate reviewer and tester scopes.", status: "done" }],
-    },
-  ],
-};
-
 function compose(service: string, command: string[]): string {
   if (!project || !/^[a-zA-Z0-9_-]+$/.test(project)) {
     throw new Error("An isolated Compose project is required");
@@ -125,20 +114,25 @@ async function expectRoleBadgeAndLinks(
 test.describe("Mocked shell & role-scoped navigation", () => {
   test.skip(Boolean(project), "Run without Compose project for mocked shell verification.");
 
-  test("the public rail shows only Overview, Evidence, and Roadmap while protected sign-in supports engagements and findings", async ({ page }) => {
+  test("the public rail shows only Overview and Evidence while protected sign-in supports engagements and findings", async ({ page }) => {
+    // The public view has no session and reads the recorded checks without one; every protected view asks for a sign-in.
+    let publicView = true;
     await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-    await routeChecks(page, (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await routeChecks(page, (route) => publicView
+      ? route.fulfill({ json: { checks: [sampleCheck] } })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/session", (route) => publicView
+      ? route.fulfill({ status: 404, json: { error: "not_found" } })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
-    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
-    await page.goto("/?view=roadmap");
-    await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     const publicNav = await openNavigation(page);
-    for (const label of ["Overview", "Evidence", "Roadmap"]) {
+    for (const label of ["Overview", "Evidence"]) {
       await expect(publicNav.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
+    await expect(publicNav.getByRole("link", { name: "Roadmap", exact: true })).toHaveCount(0);
     await expect(publicNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveCount(0);
     await expect(publicNav.getByRole("link", { name: "External findings", exact: true })).toHaveCount(0);
     await expect(publicNav.getByRole("button", { name: /Appearance/ })).toBeVisible();
@@ -147,6 +141,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
+    publicView = false;
     await page.goto("/?view=engagements");
     await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
     await expectZeroAxeViolations(page);
@@ -173,8 +168,6 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       route.fulfill({ json: { access: activeAccess, engagements: [], nextAfter: null } }));
     await page.route("**/api/external-findings*", (route) =>
       route.fulfill({ json: { findings: [], nextAfter: null } }));
-    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
-    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
@@ -182,8 +175,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       page,
       "alpha",
       "Operator",
-      ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
-      [],
+      ["Home", "Evidence", "Audit engagements", "External findings", "GitHub connection", "Google Workspace"],
+      ["Roadmap"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -296,8 +289,6 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } }));
     await page.route("**/api/external-findings*", (route) =>
       route.fulfill({ json: { findings: [], nextAfter: null } }));
-    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
-    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
@@ -335,10 +326,10 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     }
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
 
-    // Navigate to Roadmap, expire session, and hit Back -> must show sign-in for engagements
-    const navToRoadmap = await openNavigation(page);
-    await navToRoadmap.getByRole("link", { name: "Roadmap", exact: true }).click();
-    await expect(page).toHaveURL("/roadmap");
+    // Navigate to Evidence, expire session, and hit Back -> must show sign-in for engagements
+    const navToEvidence = await openNavigation(page);
+    await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
+    await expect(page).toHaveURL("/evidence");
 
     active = "expired";
     await page.goBack();
@@ -369,8 +360,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         opPage,
         "alpha",
         "Operator",
-        ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
-        [],
+        ["Home", "Evidence", "Audit engagements", "External findings", "GitHub connection", "Google Workspace"],
+        ["Roadmap"],
       );
       await expectZeroAxeViolations(opPage);
       await expectNoHorizontalOverflow(opPage);
@@ -414,8 +405,6 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
 
       expect((await audPage.request.get("/api/external-findings")).status()).toBe(404);
       await audPage.goto("/?view=findings");
-      await expect(audPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-      await audPage.goto("/roadmap");
       await expect(audPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
       await expect(audPage.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
     } finally {

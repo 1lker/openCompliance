@@ -27,7 +27,7 @@ test.describe("Workflow navigation", () => {
       },
       {
         title: "Audits & review",
-        keys: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
+        keys: ["engagements", "findings", "members", "activity", "notifications", "setup-check"],
       },
     ]);
 
@@ -37,7 +37,7 @@ test.describe("Workflow navigation", () => {
     );
     expect(demoOpGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
-      { title: "Audits & review", keys: ["engagements", "findings", "roadmap"] },
+      { title: "Audits & review", keys: ["engagements", "findings"] },
     ]);
 
     const reviewerGroups = resolveWorkflowNavGroups(

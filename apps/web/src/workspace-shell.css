@@ -248,17 +248,6 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-page-header {
-  min-inline-size: 0;
-}
-
-.workspace-page-header > *,
-.workspace-page-actions {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-
 .evidence-export-action {
   align-items: flex-end;
   max-inline-size: 100%;
@@ -276,8 +265,7 @@
 @media (pointer: coarse), (width < 64rem) {
   .workspace-sidebar-link,
   .workspace-rail-utility-button,
-  .workspace-top-actions button,
-  .workspace-page-actions :is(button, a) {
+  .workspace-top-actions button {
     min-block-size: var(--spacing-11);
   }
 
@@ -288,16 +276,19 @@
   }
 }
 
+/* Where the page header stacks its actions, the downloads fill the row as every header action does. */
+@media (width < 64rem) {
+  .evidence-export-action {
+    align-items: stretch;
+  }
+
+  .evidence-export-buttons > button {
+    flex: 1 1 auto;
+  }
+}
+
 @media (width < 48rem) {
   .signed-workspace .evidence-topbar {
     padding-inline: var(--spacing-3);
-  }
-
-  .evidence-export-action {
-    align-items: flex-start;
-  }
-
-  .evidence-export-buttons {
-    justify-content: flex-start;
   }
 }

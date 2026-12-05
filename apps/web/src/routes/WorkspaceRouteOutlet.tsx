@@ -4,6 +4,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
+import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
+import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { roleStartView } from "../workspace-session/selectors";
@@ -22,10 +24,13 @@ export class ViewRestrictedError extends Error {
 /**
  * The shared denied state for a view the current role may not open: it names the role's start screen as that screen's
  * title reads and links to it. A member who is not an operator is told who can change their role. The sentence is
- * running text, so its link keeps the line instead of growing to a touch target.
+ * running text, so its link keeps the line instead of growing to a touch target. A member sent back from a
+ * connector they cannot connect reads which one, and who to ask.
  */
-export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
+export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; refused?: ConnectorReturn }) {
   const start = roleStartView(access);
+  const back = <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
+  if (refused) return <ConnectorRefusedBanner returned={refused} back={back} />;
   return (
     <Banner
       status="warning"
@@ -35,7 +40,7 @@ export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
         <span>
           Your role in this workspace does not include this view.
           {access.role !== "operator" && " An operator of this workspace can change your role."}{" "}
-          <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>
+          {back}
         </span>
       )}
     />

@@ -194,7 +194,7 @@ test("shows each subscription by name with its own results, coverage kept apart 
   await expectAccessible(page);
 });
 
-test("has no primary action and runs again from the results region", async ({ page }) => {
+test("has no primary action and runs again from the page header", async ({ page }) => {
   const { reads, serve } = await openConnection(page, configured);
   let started = 0;
   await page.route("**/api/connectors/azure/runs", (route) => {
@@ -203,14 +203,18 @@ test("has no primary action and runs again from the results region", async ({ pa
     serve({ ...configured, lastRun: { ...configured.lastRun!, finishedAt: null, complete: null, subscriptions: null, requested: true, running: true } });
     return route.fulfill({ status: 202, json: { access: operator, runId: "7" } });
   });
-  // Both actions are secondary: the same fill, and no other labelled button on the screen.
-  const run = page.getByRole("button", { name: "Run again" });
+  // The run reads everything the connection tests, so it is the page's action: in the header, and not in the Results section.
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  const run = header.getByRole("button", { name: "Run again" });
+  await expect(run).toBeVisible();
+  await expect(page.getByRole("region", { name: "Results" }).getByRole("button", { name: /^Run/ })).toHaveCount(0);
+  // Every action is secondary: the same fill, and no other labelled button on the screen.
   const verify = page.getByRole("button", { name: "Verify connection" });
   expect(await fillOf(run)).toBe(await fillOf(verify));
   const labelled = await page.getByRole("main").getByRole("button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim() ?? ""));
   expect(labelled.filter((label) => !label.startsWith("Copy "))).toEqual([
-    "Verify connection", "Edit schedule", "Disable schedule", "Run again",
+    "Run again", "Verify connection", "Edit schedule", "Disable schedule",
   ]);
   for (const name of ["Edit schedule", "Disable schedule"]) {
     expect(await fillOf(page.getByRole("button", { name }))).toBe(await fillOf(verify));

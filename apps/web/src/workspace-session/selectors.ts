@@ -19,7 +19,6 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "members"
     || requestedView === "my-work"
     || requestedView === "activity"
-    || requestedView === "roadmap"
     || requestedView === "github"
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
@@ -87,7 +86,6 @@ export function isRoleRestricted(
 ): boolean {
   if (!access) return false;
   if (view === "my-work") return access.workspaceId === "demo";
-  if (view === "roadmap") return access.role !== "operator";
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";

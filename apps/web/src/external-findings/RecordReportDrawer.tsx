@@ -8,7 +8,7 @@ import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-doc
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
+import { DEFAULT_RETEST_OUTCOME, RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
 export interface RecordReportDrawerProps {
@@ -73,6 +73,8 @@ export function RecordReportDrawer({
         ? `Appends revision ${latestReport.revisionNumber + 1}.`
         : "Records revision 1 with outcome Finding confirmed."}
       onClose={() => onOpenChange(false)} onSubmit={() => void onSubmit()} submitLabel="Record evidence" isSubmitting={busy}
+      isDirty={(isRetest && retestOutcome !== DEFAULT_RETEST_OUTCOME) || assessedOn !== "" || file !== null
+        || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}>
       {isRetest && (
         <RadioList

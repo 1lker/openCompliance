@@ -13,6 +13,7 @@ import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import { createStatement, listStatements, type Statement, type StatementInput } from "./transport";
 import { useActionToast } from "../ui/feedback";
+import { PageHeaderActions } from "../ui/PageHeader";
 
 export default function ApplicabilityStatements({ access, onAccessChange }: {
   access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
@@ -85,13 +86,13 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
   return (
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
       {statements.page && !formOpen && (
-        <VStack hAlign="start">
-          <Button ref={addButton} label="New statement" isDisabled={statements.status === "loading"} onClick={() => {
+        <PageHeaderActions>
+          <Button ref={addButton} label="New statement" variant="primary" isDisabled={statements.status === "loading"} onClick={() => {
             setSelected(undefined);
             setError("");
             setFormOpen(true);
           }} />
-        </VStack>
+        </PageHeaderActions>
       )}
       {formOpen && <StatementForm access={access} busy={busy} error={error} onAccessError={statements.rejectScope}
         save={(input) => void save(input)} cancel={() => setFormOpen(false)} />}

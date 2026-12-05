@@ -84,10 +84,13 @@ test("manages the schedule and pages one UTC run history page at a time", async 
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
-  await expect(panel.getByLabel("Interval (hours)")).toHaveCount(0);
   const opener = panel.getByRole("button", { name: "Enable schedule" });
-  await opener.click();
+  await expect(opener).toBeVisible();
   const enableDrawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(enableDrawer).toBeHidden();
+  await expect(panel.getByLabel("Interval (hours)")).toBeHidden();
+  await opener.click();
+  await expect(enableDrawer).toBeVisible();
   const interval = enableDrawer.getByLabel("Interval (hours)");
   const enable = enableDrawer.getByRole("button", { name: "Enable schedule" });
   await interval.fill("169");
@@ -99,11 +102,13 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
   await panel.getByRole("button", { name: "Edit schedule" }).click();
   const editDrawer = page.getByRole("dialog", { name: "Edit schedule" });
+  await expect(editDrawer).toBeVisible();
   await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("6");
   await editDrawer.getByLabel("Interval (hours)").fill("12");
   await editDrawer.getByRole("button", { name: "Save schedule" }).click();
   await expect(editDrawer).toBeHidden();
   await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await expect(editDrawer).toBeVisible();
   await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("12");
   await editDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(editDrawer).toBeHidden();

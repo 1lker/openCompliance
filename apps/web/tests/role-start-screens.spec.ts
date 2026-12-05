@@ -38,11 +38,11 @@ function overviewFor(access: WorkspaceAccess): Overview {
   };
 }
 
-type Reads = { overview: number; roadmap: number; myWork: number };
+type Reads = { overview: number; myWork: number };
 
 /** Answers every read a role's screens make; `signedIn` decides whether the session exists yet. */
 async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { signedIn?: boolean; oidc?: boolean } = {}) {
-  const reads: Reads = { overview: 0, roadmap: 0, myWork: 0 };
+  const reads: Reads = { overview: 0, myWork: 0 };
   let signedIn = options.signedIn ?? true;
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", async (route) => {
@@ -68,11 +68,6 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { si
   await page.route("**/api/external-findings*", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/policy-acknowledgements*", (route) =>
     route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
-  await page.route("**/roadmap.json", (route) => {
-    reads.roadmap += 1;
-    return route.fulfill({ json: { milestones: [] } });
-  });
-  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
   return reads;
 }
 
@@ -246,19 +241,18 @@ test.describe("one shell for every role", () => {
 
 test.describe("navigation per role", () => {
   for (const access of externalRoles) {
-    test(`a ${access.role} has no Roadmap entry and a direct request for it is denied with a link home`, async ({ page }) => {
-      const reads = await routeWorkspace(page, access);
+    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, async ({ page }) => {
+      await routeWorkspace(page, access);
       await page.goto("/my-work");
       const nav = await openNavigation(page);
       await expect(nav.getByRole("link", { name: "My work", exact: true })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Roadmap", exact: true })).toHaveCount(0);
+      await expect(nav.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
       await closeNavigation(page);
 
-      await page.goto("/roadmap");
+      await page.goto("/controls");
       const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
       await expect(denied).toBeVisible();
       await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
-      expect(reads.roadmap).toBe(0);
       await denied.getByRole("link").click();
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
@@ -274,27 +268,6 @@ test.describe("navigation per role", () => {
       await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
       await expect(page).toHaveURL(path);
     }
-  });
-
-  test("on a phone the denied state's link stays on the line of its sentence", async ({ page }) => {
-    // Below 40rem a control grows to the touch target; a link inside running text keeps its line (DESIGN.md 4.4).
-    await page.setViewportSize({ width: 360, height: 800 });
-    await routeWorkspace(page, reviewer);
-    await page.goto("/roadmap");
-    const link = deniedState(page).getByRole("link");
-    await expect(link).toBeVisible();
-    const { height, lineHeight } = await link.evaluate((element) => ({
-      height: element.getBoundingClientRect().height,
-      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
-    }));
-    expect(height).toBeLessThanOrEqual(lineHeight);
-  });
-
-  test("an operator still reaches Roadmap from the rail", async ({ page }) => {
-    await routeWorkspace(page, operator);
-    await page.goto("/");
-    const nav = await openNavigation(page);
-    await expect(nav.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("href", "/roadmap");
   });
 
   const outsideViews = { operator: "/assigned-policies", reviewer: "/controls", tester: "/evidence", participant: "/controls" } as const;

@@ -3,10 +3,6 @@
   min-inline-size: 0;
 }
 
-.findings-toolbar > * {
-  min-inline-size: 0;
-}
-
 .findings-layout {
   display: grid;
   gap: var(--spacing-6);

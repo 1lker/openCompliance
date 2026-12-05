@@ -1,4 +1,3 @@
-import type { PersonRecord } from "../ui/Person";
 import { RemediationApiError } from "./transport";
 import type {
   EligibleFailureCandidate,
@@ -181,15 +180,6 @@ export function selectAssignableFailures(
   );
 }
 
-/**
- * The person who owns the task. When the owner left the workspace the task no longer names
- * them, so this is the owner of the latest assignment in the retained history (newest first).
- */
-export function taskOwner(task: RemediationTask): PersonRecord | null {
-  if (task.owner) return task.owner;
-  return task.history.find((entry) => entry.kind === "assigned" && entry.owner)?.owner ?? null;
-}
-
 export function buildTimelineFromHistory(
   failureCheckId: string,
   failureRunId: string | null,
@@ -213,15 +203,10 @@ export function buildTimelineFromHistory(
 
   const chronologicalHistory: RemediationHistoryEntry[] = [...task.history].reverse();
   const proof: VerifiedProof | null = task.proof ?? null;
-  let lastAssignedIndex = -1;
-  for (let index = 0; index < chronologicalHistory.length; index += 1) {
-    if (chronologicalHistory[index]?.kind === "assigned") lastAssignedIndex = index;
-  }
 
   chronologicalHistory.forEach((item, index) => {
     if (item.kind === "assigned") {
       const isInitialOpen = !task.historyTruncated && index === 0;
-      const isLatestAssignmentWithRemovedOwner = index === lastAssignedIndex && !task.ownerMemberId;
       entries.push({
         id: `history-${index}-${item.recordedAt}-${item.actorMemberId}`,
         kind: "assigned",
@@ -231,11 +216,7 @@ export function buildTimelineFromHistory(
           : "Remediation owner assigned",
         actor: item.actor,
         owner: item.owner,
-        currentOwnerRemoved: isLatestAssignmentWithRemovedOwner,
         taskId: item.taskId,
-        detail: isLatestAssignmentWithRemovedOwner
-          ? "This operator was subsequently removed from the workspace. Assignment history remains preserved."
-          : undefined,
       });
     } else {
       const matchesAttachedProof = proof && proof.checkId === item.proofCheckId && proof.runId === item.proofRunId;

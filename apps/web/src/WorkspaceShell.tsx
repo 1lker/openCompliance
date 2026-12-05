@@ -1,6 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MobileNavToggle } from "@astryxdesign/core/MobileNav";
 import {
@@ -21,7 +20,7 @@ import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
-import { PageHeader } from "./ui/PageHeader";
+import { PageHeaderActions, PageWithHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -37,7 +36,6 @@ import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
 
-const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 const compactNavQuery = "(width < 1024px)";
 
 function useIsCompactNav() {
@@ -54,28 +52,6 @@ function useIsCompactNav() {
   }, []);
 
   return compact;
-}
-
-function WorkspacePageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
-  return (
-    <HStack
-      as="header"
-      gap={3}
-      wrap="wrap"
-      justify="between"
-      vAlign="center"
-      className="workspace-page-header"
-    >
-      <Heading level={1}>
-        {title}
-      </Heading>
-      {actions && (
-        <HStack gap={2} wrap="wrap" vAlign="center" className="workspace-page-actions">
-          {actions}
-        </HStack>
-      )}
-    </HStack>
-  );
 }
 
 function WorkspaceBrandMark() {
@@ -441,16 +417,7 @@ export default function WorkspaceShell({
       />
     ) : undefined;
 
-  const pageWidthClass = wideViews.has(view)
-    ? "evidence-page evidence-page-wide"
-    : "evidence-page evidence-page-editorial";
-
-  const title =
-    view === "github"
-      ? "GitHub connection"
-      : view === "applicability-statements"
-        ? "Statement of Applicability"
-        : viewLabel(view, access);
+  const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
 
   return (
     <AppShell
@@ -461,13 +428,11 @@ export default function WorkspaceShell({
       sideNav={sideNav}
       topNav={compactTopNav}
     >
-      <VStack gap={5} className={pageWidthClass}>
-        {hasOwnHeader ? null : description ? (
-          <PageHeader title={title} description={description} secondaryActions={actions} />
-        ) : (
-          <WorkspacePageHeader title={title} actions={actions} />
-        )}
-        {children}
+      <VStack gap={5} className="evidence-page">
+        <PageWithHeader header={hasOwnHeader ? undefined : { title, description }}>
+          {actions && <PageHeaderActions>{actions}</PageHeaderActions>}
+          {children}
+        </PageWithHeader>
       </VStack>
     </AppShell>
   );

@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -492,6 +493,7 @@ test("tester records original report then retest with validation, requestId stab
   // Switching findings clears report form cleanly, and 409 original_report_already_recorded refreshes into retest state.
   await page.getByLabel(/Report summary/i).fill("Unsaved draft");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -717,4 +719,39 @@ test("supports narrow-viewport focus flow, 44px touch targets, dark/accent acces
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
   }
+});
+
+/** A tester's findings, each with one recorded report, so each offers a retest. */
+async function openTesterFindings(page: Page) {
+  await setupCommonRoutes(page, testerAccess);
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [sampleFinding1, sampleFinding3], nextAfter: null } });
+    }
+    const finding = [sampleFinding1, sampleFinding3].find((candidate) => pathname === `/api/external-findings/${candidate.id}`);
+    if (!finding) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    const details: FindingDetails = {
+      ...finding, reports: [{ ...reportRev1, findingId: finding.id }], nextBeforeRevision: null, reportFileLimits: null,
+    };
+    return route.fulfill({ json: details });
+  });
+  await page.goto("/?view=findings");
+  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+}
+
+async function openRetest(page: Page) {
+  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record retest", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+test("closing a retest whose outcome was changed asks first, and an untouched retest closes at once", async ({ page }) => {
+  await openTesterFindings(page);
+  const open = () => openRetest(page);
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(page, open,
+    (drawer) => drawer.getByRole("radio", { name: /^Still open/ }).check(),
+    (drawer) => expect(drawer.getByRole("radio", { name: /^Still open/ })).toBeChecked());
 });

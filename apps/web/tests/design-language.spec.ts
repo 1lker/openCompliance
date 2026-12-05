@@ -268,15 +268,73 @@ for (const { label, access, roster } of railWorkspaces) {
   }
 }
 
+/** The key/value lines of one TOML table (`[package]`), without comments and blank lines, or null when the manifest has none. */
+function tomlTable(manifest: string, table: string): string[] | null {
+  const lines = manifest.split(/\r?\n/).map((line) => line.trim());
+  const isHeader = (line: string) => /^\[\[?[^\]]+\]\]?\s*(#.*)?$/.test(line);
+  const start = lines.findIndex((line) => isHeader(line) && withoutComment(line) === `[${table}]`);
+  if (start < 0) return null;
+  const end = lines.findIndex((line, index) => index > start && isHeader(line));
+  return lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .map(withoutComment)
+    .filter((line) => line !== "");
+}
+
+/** One TOML line without its comment: everything from the first `#` outside a quoted string, and the whitespace before it. */
+function withoutComment(line: string): string {
+  let quote: string | null = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quote === '"' && char === "\\") index += 1;
+    else if (quote !== null && char === quote) quote = null;
+    else if (quote === null && (char === '"' || char === "'")) quote = char;
+    else if (quote === null && char === "#") return line.slice(0, index).trimEnd();
+  }
+  return line;
+}
+
+/** The license a manifest's `[package]` declares: its own string, or "workspace" when it inherits the workspace's. */
+function declaredLicense(manifest: string): string | null {
+  for (const line of tomlTable(manifest, "package") ?? []) {
+    if (/^license\.workspace\s*=\s*true$/.test(line) || /^license\s*=\s*\{\s*workspace\s*=\s*true\s*\}$/.test(line)) return "workspace";
+    const own = /^license\s*=\s*"([^"]+)"$/.exec(line);
+    if (own) return own[1] ?? null;
+  }
+  return null;
+}
+
+/** The directories of the Cargo workspace's members, from the `members` list of the root manifest (`dir` and `dir/*`). */
+function workspaceMemberDirectories(root: URL): string[] {
+  const table = tomlTable(readFileSync(new URL("Cargo.toml", root), "utf8"), "workspace") ?? [];
+  const members = [...table.join("\n").matchAll(/^members\s*=\s*\[([^\]]*)\]/gm)]
+    .flatMap((list) => [...(list[1] ?? "").matchAll(/"([^"]+)"/g)].map((entry) => entry[1] ?? ""));
+  return members.flatMap((member) => {
+    expect(member).toMatch(/^[\w./-]+(\/\*)?$/);
+    if (!member.endsWith("/*")) return [member];
+    const parent = member.slice(0, -2);
+    return readdirSync(new URL(`${parent}/`, root), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => `${parent}/${entry.name}`)
+      .sort();
+  });
+}
+
 test("Open Compliance's license matches the one its manifests declare", () => {
   const web = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { license: string };
   expect(web.license).toBe(OPEN_COMPLIANCE_LICENSE.license);
-  // The workspace manifest declares the license once; the router package inherits it.
-  const workspace = readFileSync(new URL("../../../Cargo.toml", import.meta.url), "utf8");
-  const workspacePackage = workspace.split(/^(?=\[)/m).find((section) => section.startsWith("[workspace.package]"));
-  expect(workspacePackage).toContain(`license = "${OPEN_COMPLIANCE_LICENSE.license}"`);
-  const api = readFileSync(new URL("../../api/Cargo.toml", import.meta.url), "utf8");
-  expect(api).toContain("license.workspace = true");
+  // The workspace manifest declares the license once; every workspace member must declare or inherit the same one.
+  const root = new URL("../../../", import.meta.url);
+  const workspace = tomlTable(readFileSync(new URL("Cargo.toml", root), "utf8"), "workspace.package") ?? [];
+  expect(workspace).toContain(`license = "${OPEN_COMPLIANCE_LICENSE.license}"`);
+  const members = workspaceMemberDirectories(root);
+  expect(members).toContain("apps/api");
+  expect(members.length).toBeGreaterThan(1);
+  const declared = members.map((member) => {
+    const license = declaredLicense(readFileSync(new URL(`${member}/Cargo.toml`, root), "utf8"));
+    return [member, license === "workspace" ? OPEN_COMPLIANCE_LICENSE.license : license];
+  });
+  expect(declared).toEqual(members.map((member) => [member, OPEN_COMPLIANCE_LICENSE.license]));
 });
 
 test("the credit matches the license and homepage Astryx declares", () => {

@@ -12,7 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { ScopeRecordTime } from "./ScopeRecords";
-import { ScopeDates, ScopeDay, ScopeLifecycle } from "./ScopeStatus";
+import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates, ScopeDay, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeDetail, type ScopeRevision } from "./transport";
 
 export type DetailState =
@@ -55,6 +55,14 @@ export default function ScopeEntryDetail({ state, headingRef, onBack, onEdit, on
   );
 }
 
+/** The newest period that held a day in scope, or that none did; the periods below list every one. */
+function InScope({ entry, periods }: ScopeDetail) {
+  const [held] = heldPeriods(periods);
+  if (held) return <ScopeDates from={held.inScopeFrom} retiredOn={held.retiredOn} />;
+  const never = neverInScopeRetiredOn(entry.inScopeFrom, entry.retiredOn);
+  return never ? <NeverInScope retiredOn={never} /> : <ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} />;
+}
+
 function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, onEdit, onRetire }: {
   state: Extract<DetailState, { status: "ready" }>;
   headingRef: Ref<HTMLHeadingElement>;
@@ -82,7 +90,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
       <Text as="p">{entry.description}</Text>
       <MetadataList>
         <MetadataListItem label="Type">{scopeKinds[entry.kind]}</MetadataListItem>
-        <MetadataListItem label="In scope"><ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} /></MetadataListItem>
+        <MetadataListItem label="In scope"><InScope entry={entry} periods={periods} /></MetadataListItem>
         <MetadataListItem label="Linked">
           {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} · {entry.linkedRisks}{" "}
           {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
