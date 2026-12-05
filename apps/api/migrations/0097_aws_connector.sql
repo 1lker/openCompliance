@@ -9,16 +9,22 @@ ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_che
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
     CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws'));
 
--- The operator's schedule for the AWS tests of a workspace. A lease keeps two servers from
--- running the same due run; the schedule never turns itself off.
+-- The operator's schedule for the AWS tests of a workspace and the lease of the run in
+-- progress. Run now takes the lease through the same row, so a workspace that never saved a
+-- schedule has a row with the lease only. Every claim raises claim_fence, and only the run
+-- holding the newest claim may record. The schedule never turns itself off.
 CREATE TABLE aws_check_schedules (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    interval_hours integer NOT NULL CHECK (interval_hours BETWEEN 1 AND 168),
-    enabled boolean NOT NULL,
-    next_due_at timestamptz NOT NULL,
+    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
+    enabled boolean NOT NULL DEFAULT false,
+    next_due_at timestamptz,
     lease_until timestamptz,
-    updated_by_member_id text NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT statement_timestamp()
+    claim_fence bigint NOT NULL DEFAULT 0,
+    updated_by_member_id text,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL)
+       AND (interval_hours IS NULL) = (updated_by_member_id IS NULL)),
+    CHECK (interval_hours IS NOT NULL OR NOT enabled)
 );
 
 -- One run of every AWS test against the configured account: the Regions it was asked to

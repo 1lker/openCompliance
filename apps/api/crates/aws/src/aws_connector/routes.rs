@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, RunCheck, RunError, Trigger, rules,
+    Config, Failure, RunCheck, Trigger, rules,
     sdk::{Session, SessionError},
 };
 use crate::{
@@ -26,6 +26,7 @@ use crate::{
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    connector_inventory::{self, CollectionState},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -100,6 +101,8 @@ pub struct Connection {
     health: HealthState,
     #[schema(required = true)]
     schedule: Option<Schedule>,
+    /// Whether a run is in progress; its results replace the latest run when it ends.
+    running: bool,
     #[schema(required = true)]
     latest_run: Option<Run>,
     tests: Vec<Test>,
@@ -163,6 +166,7 @@ async fn read_connection(
             regions: Vec::new(),
             health: HealthState::NotConfigured,
             schedule: None,
+            running: false,
             latest_run: None,
             tests: rules::ALL
                 .iter()
@@ -179,16 +183,21 @@ async fn read_connection(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
-    let schedule = sqlx::query_as::<_, (i32, bool, DateTime<Utc>)>(
-        "SELECT interval_hours, enabled, next_due_at FROM aws_check_schedules WHERE workspace_id = $1",
+    let row = sqlx::query_as::<_, (Option<i32>, bool, Option<DateTime<Utc>>, bool)>(
+        "SELECT interval_hours, enabled, next_due_at,
+                COALESCE(lease_until > statement_timestamp(), false)
+         FROM aws_check_schedules WHERE workspace_id = $1",
     )
     .bind(workspace)
     .fetch_optional(&mut **tx)
-    .await?
-    .map(|(interval_hours, enabled, next)| Schedule {
-        interval_hours,
-        enabled,
-        next_run_at: enabled.then_some(next),
+    .await?;
+    let running = row.is_some_and(|(_, _, _, running)| running);
+    let schedule = row.and_then(|(interval_hours, enabled, next, _)| {
+        interval_hours.zip(next).map(|(interval_hours, next)| Schedule {
+            interval_hours,
+            enabled,
+            next_run_at: enabled.then_some(next),
+        })
     });
     #[allow(clippy::type_complexity)]
     let latest = sqlx::query_as::<
@@ -249,6 +258,7 @@ async fn read_connection(
         regions: config.regions().map(<[String]>::to_vec).unwrap_or_default(),
         health,
         schedule,
+        running,
         latest_run,
         tests: rules::ALL
             .iter()
@@ -418,13 +428,13 @@ pub async fn verify(
     operation_id = "runAwsTests",
     request_body = OperatorRequest,
     responses(
-        (status = 200, description = "Every AWS test ran and recorded a check; the connection with the new run", body = Connection),
+        (status = 202, description = "The run started; the connection shows it in progress, and its checks replace the latest run when it ends", body = Connection),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected in the inventory", body = ApiError),
-        (status = 500, description = "The run could not be recorded", body = ApiError)
+        (status = 409, description = "A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError),
+        (status = 500, description = "The run could not be started", body = ApiError)
     )
 )]
 pub async fn run_now(
@@ -432,36 +442,43 @@ pub async fn run_now(
     aws: Aws,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<(StatusCode, Json<Connection>), ApiFailure> {
     state.access.require_origin(&headers)?;
-    let member = access::current_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(not_found)?;
-    let unrecorded = |error| match error {
-        RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
-        RunError::Store => api_error(StatusCode::INTERNAL_SERVER_ERROR, "aws_run_unrecorded"),
-    };
-    let collected = super::collect_run(&state.pool, &config)
+    let deadline = super::deadline();
+    if connector_inventory::collection_state(&mut tx, &member.workspace_id, Provider::Aws, true)
         .await
-        .map_err(unrecorded)?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    super::store_run(
-        &mut tx,
-        &config,
-        Trigger::Manual,
-        Some(&member.member_id),
-        collected,
-    )
-    .await
-    .map_err(unrecorded)?;
+        .map_err(access::unavailable)?
+        == CollectionState::Disconnected
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    let claim = super::claim_now(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "aws_run_in_progress"))?;
+    let requested_by = member.member_id.clone();
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(connection))
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        super::run_logged(
+            &pool,
+            &config,
+            &claim,
+            deadline,
+            Trigger::Manual,
+            Some(requested_by.as_str()),
+        )
+        .await;
+    });
+    Ok((StatusCode::ACCEPTED, Json(connection)))
 }
 
 #[utoipa::path(

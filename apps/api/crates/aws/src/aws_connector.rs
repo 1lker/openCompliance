@@ -185,7 +185,7 @@ impl Config {
     }
 
     /// [`Self::load`] over any source of settings.
-    fn from_settings(
+    pub fn from_settings(
         read: impl Fn(&str) -> Option<String>,
         public_demo: bool,
         shared_oidc: bool,
@@ -457,6 +457,8 @@ async fn read(config: &Config, deadline: tokio::time::Instant) -> Reading {
 pub(crate) enum RunError {
     /// The connector is disconnected in the inventory, or was disconnected during the run.
     Disconnected,
+    /// A later run took the schedule's claim after this run's lease ended.
+    Superseded,
     /// The run's results could not be stored.
     Store,
 }
@@ -480,23 +482,72 @@ pub(crate) struct Collected {
     reading: Reading,
 }
 
-/// Reads the account and records every test. A disconnected connector reads nothing, and a
-/// disconnect committed during the run stops its results being stored.
+/// When a run that is about to take the lease must stop reading: its budget is the lease.
+/// Taken before the claim, so it never ends after the lease.
+pub(crate) fn deadline() -> tokio::time::Instant {
+    tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+}
+
+/// A run's hold on the workspace's schedule row: only the newest claim may record, so a run
+/// that outlived its lease records nothing once another run has taken it.
+#[derive(Clone, Debug)]
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
+}
+
+/// Reads the account by the deadline and records every test, if the run still holds the
+/// newest claim. A disconnected connector reads nothing, and a disconnect committed during the
+/// run stops its results being stored. However the run ends, it releases only its own lease.
 pub(crate) async fn run(
     pool: &PgPool,
     config: &Config,
+    claim: &Claim,
+    deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
 ) -> Result<i64, RunError> {
-    let collected = collect_run(pool, config).await?;
-    let mut tx = pool.begin().await?;
-    let id = store_run(&mut tx, config, trigger, member, collected).await?;
-    tx.commit().await?;
-    Ok(id)
+    let recorded = match collect_run(pool, config, deadline).await {
+        Ok(collected) => record_claimed(pool, config, claim, trigger, member, collected).await,
+        Err(error) => Err(error),
+    };
+    if recorded.is_err() {
+        let released = match pool.acquire().await {
+            Ok(mut connection) => release(&mut connection, claim).await,
+            Err(error) => Err(error),
+        };
+        if released.is_err() {
+            tracing::error!("AWS run lease could not be released");
+        }
+    }
+    recorded
 }
 
-/// Reads the account with no transaction open, unless the connector is disconnected.
-pub(crate) async fn collect_run(pool: &PgPool, config: &Config) -> Result<Collected, RunError> {
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+pub(crate) async fn run_logged(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    deadline: tokio::time::Instant,
+    trigger: Trigger,
+    member: Option<&str>,
+) {
+    match run(pool, config, claim, deadline, trigger, member).await {
+        Ok(_) | Err(RunError::Disconnected) => {}
+        Err(RunError::Superseded) => {
+            tracing::warn!("AWS run outlived its lease and a later run took it; it recorded nothing");
+        }
+        Err(RunError::Store) => tracing::error!("AWS run could not be recorded"),
+    }
+}
+
+/// Reads the account by the deadline with no transaction open, unless the connector is
+/// disconnected.
+pub(crate) async fn collect_run(
+    pool: &PgPool,
+    config: &Config,
+    deadline: tokio::time::Instant,
+) -> Result<Collected, RunError> {
     let mut connection = pool.acquire().await?;
     if connector_inventory::collection_state(
         &mut connection,
@@ -511,13 +562,32 @@ pub(crate) async fn collect_run(pool: &PgPool, config: &Config) -> Result<Collec
     }
     drop(connection);
     let started_at = Utc::now();
-    let lease = Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap_or_default());
-    let reading = read(config, tokio::time::Instant::now() + lease).await;
+    let reading = read(config, deadline).await;
     Ok(Collected {
         started_at,
         finished_at: Utc::now(),
         reading,
     })
+}
+
+/// Stores a run's checks and ends its lease in one transaction that holds the schedule row,
+/// unless a later claim took the row.
+pub(crate) async fn record_claimed(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    trigger: Trigger,
+    member: Option<&str>,
+    collected: Collected,
+) -> Result<i64, RunError> {
+    let mut tx = pool.begin().await?;
+    if !lock_claim(&mut tx, claim).await? {
+        return Err(RunError::Superseded);
+    }
+    let id = store_run(&mut tx, config, trigger, member, collected).await?;
+    release(&mut tx, claim).await?;
+    tx.commit().await?;
+    Ok(id)
 }
 
 /// Stores a run's checks in the caller's transaction, unless the connector was disconnected
@@ -610,29 +680,80 @@ async fn record(
     Ok(id)
 }
 
-/// Claims the workspace's schedule when a run is due: it moves the next due time one
-/// interval on and holds a lease so another server does not run it too.
-async fn claim_due(pool: &PgPool, workspace: &str) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, String>(
+/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
+const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
+     lease_until = statement_timestamp() + make_interval(secs => $1)";
+
+/// Claims the workspace's schedule when a run is due and no run holds the lease: it moves
+/// the next due time one interval on and takes the lease, so another server does not run it
+/// too.
+pub(crate) async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE aws_check_schedules
-         SET lease_until = statement_timestamp() + make_interval(secs => $2),
-             next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $1 AND enabled AND next_due_at <= statement_timestamp()
+         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING workspace_id",
-    )
-    .bind(workspace)
+         RETURNING claim_fence"
+    ))
     .bind(f64::from(LEASE_SECONDS))
+    .bind(workspace)
     .fetch_optional(pool)
+    .await?
+    .map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    }))
+}
+
+/// Takes the lease for a run the operator asked for, with or without a saved schedule, in
+/// the caller's transaction. None while another run holds it.
+pub(crate) async fn claim_now(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, i64>(&format!(
+        "INSERT INTO aws_check_schedules (workspace_id, lease_until, claim_fence)
+         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
+         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
+         WHERE aws_check_schedules.lease_until IS NULL
+            OR aws_check_schedules.lease_until <= statement_timestamp()
+         RETURNING claim_fence"
+    ))
+    .bind(f64::from(LEASE_SECONDS))
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?
+    .map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    }))
+}
+
+/// Locks the schedule row for the run that holds the newest claim. False when a later claim
+/// took it, so the run must record nothing.
+async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM aws_check_schedules
+         WHERE workspace_id = $1 AND claim_fence = $2
+         FOR UPDATE",
+    )
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .fetch_optional(connection)
     .await?
     .is_some())
 }
 
-async fn release(pool: &PgPool, workspace: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE aws_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
-        .bind(workspace)
-        .execute(pool)
-        .await?;
+/// Ends the run's own lease; a lease a later claim took stays with that run.
+pub(crate) async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE aws_check_schedules SET lease_until = NULL
+         WHERE workspace_id = $1 AND claim_fence = $2",
+    )
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 
@@ -642,19 +763,12 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
+        let deadline = deadline();
         match claim_due(&pool, &config.workspace).await {
-            Ok(true) => {
-                match run(&pool, &config, Trigger::Scheduled, None).await {
-                    Ok(_) | Err(RunError::Disconnected) => {}
-                    Err(RunError::Store) => {
-                        tracing::error!("Scheduled AWS run could not be recorded");
-                    }
-                }
-                if release(&pool, &config.workspace).await.is_err() {
-                    tracing::error!("Scheduled AWS run lease could not be released");
-                }
+            Ok(Some(claim)) => {
+                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
             }
-            Ok(false) => {}
+            Ok(None) => {}
             Err(_) => tracing::error!("AWS schedule could not be read"),
         }
     }

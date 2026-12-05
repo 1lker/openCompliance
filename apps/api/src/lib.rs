@@ -122,6 +122,13 @@ mod slack_connector {
     #[cfg(test)]
     pub(crate) mod tests;
 }
+/// `open_compliance_aws::aws_connector`, with the AWS tests that call handlers through the
+/// router's helper.
+mod aws_connector {
+    pub(crate) use open_compliance_aws::aws_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -301,7 +308,6 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
-use open_compliance_aws::aws_connector;
 use open_compliance_connectors::checks;
 #[cfg(test)]
 use open_compliance_connectors::collection_catch_up;
