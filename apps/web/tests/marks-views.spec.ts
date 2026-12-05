@@ -122,6 +122,46 @@ for (const mode of modes) {
       await expectMarked(rule.getByRole("link", { name: "Change approval" }), "file");
     });
 
+    test("the connector peek marks each framework its tests support and its manual requirements belong to", async ({ page }) => {
+      await mockConnectorCoverage(page);
+      await visit(page, mode, "/connector-coverage?connector=github");
+      const drawer = page.getByRole("dialog", { name: "GitHub" });
+      for (const name of ["SOC 2 Security (Common Criteria)", "ISO/IEC 27001"]) {
+        const lines = drawer.getByText(name, { exact: true });
+        // Once under the test's `Supports`, once under what stays manual without the connector.
+        await expect(lines).toHaveCount(2);
+        for (const line of await lines.all()) await expectMarked(line, "monogram");
+      }
+    });
+
+    test("the tests list marks each framework a test supports, and a test record's mappings mark each requirement's framework", async ({ page }) => {
+      await mockTestCatalog(page);
+      await visit(page, mode, "/?view=tests");
+      if ((page.viewportSize()?.width ?? 0) >= 1024) {
+        const supports = page.getByRole("row").filter({ hasText: "Change approval" }).getByText("SOC 2 Security (Common Criteria)", { exact: true });
+        await expectMarked(supports, "monogram");
+      }
+
+      await page.goto("/?view=tests&rule=github.change-approval");
+      await page.getByRole("tab", { name: "Mappings" }).click();
+      const requirements = page.getByRole("region", { name: "Requirements it can support" });
+      for (const name of ["SOC 2 Security (Common Criteria)", "ISO/IEC 27001"]) {
+        const rows = requirements.getByText(name, { exact: true });
+        await expect(rows.first()).toBeVisible();
+        for (const row of await rows.all()) await expectMarked(row, "monogram");
+      }
+    });
+
+    test("a connector's validation result marks its heading", async ({ page }) => {
+      await routeInventory(page, operator, () => [connector("github"), connector("google_workspace")]);
+      await page.route("**/api/connectors/inventory/github/validate", (route) => route.fulfill({
+        json: { access: operator, connector: connector("github"), resources: [{ resource: "example/dispatch", reachable: true, problem: null, missingPermissions: [] }] },
+      }));
+      await visit(page, mode, "/?view=connectors");
+      await page.getByRole("button", { name: "Validate GitHub" }).click();
+      await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub validation" }), "file", "lg");
+    });
+
     test("the connectors table marks each provider by the owner's decision, or by our tile", async ({ page }) => {
       await routeInventory(page, operator, () => [connector("github"), connector("google_workspace")]);
       await visit(page, mode, "/?view=connectors");

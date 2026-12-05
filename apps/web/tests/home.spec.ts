@@ -265,6 +265,15 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
+for (const mode of ["light", "dark"] as const) {
+  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await setAppearance(page, mode);
+    await page.goto("/");
+    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), "file", "lg");
+  });
+}
+
 test("shows every count with its total, linked to its records", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");

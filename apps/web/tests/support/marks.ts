@@ -70,6 +70,15 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   }
   if (form === "tile") await expect(symbol.locator("svg")).toHaveCount(1);
 
+  // A heading, a paragraph, a button, a label or a span holds phrasing content only, and Astryx wraps a rich label in a span: a mark there
+  // draws spans, never the divs it draws elsewhere.
+  const markup = await mark.evaluate((root) => ({
+    phrasingOnly: root.parentElement?.closest("span, p, h1, h2, h3, h4, h5, h6, button, label") != null,
+    root: root.tagName,
+    name: root.querySelector(":scope > .oc-mark-name")?.tagName,
+  }));
+  if (markup.phrasingOnly) expect(markup).toMatchObject({ root: "SPAN", name: "SPAN" });
+
   // Every box is read in one step, so a drawer still sliding in cannot put them out of line.
   const { symbolBox, imageBox, nameBox, lineBox } = await name.evaluate((element) => {
     const root = element.closest("[data-mark]")!;

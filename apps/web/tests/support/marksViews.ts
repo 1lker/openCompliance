@@ -31,7 +31,7 @@ export const soc2: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "
 const gdpr: Pack = { ...iso, framework: "eu-gdpr", edition: "2016-679", name: "GDPR", requirementCount: 43, active: false, activation: null, recorded: null };
 export const custom: Pack = {
   ...iso, origin: "custom", framework: "northwind-vendor-security", edition: "2026", name: "Northwind vendor security standard",
-  requirementCount: 12,
+  requirementCount: 12, mappedRequirementCount: 4,
 };
 
 /** The packs the workspace lists: three shipped ones, two of them active, and one custom pack. */
