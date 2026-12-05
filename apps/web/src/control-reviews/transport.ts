@@ -25,7 +25,7 @@ function isPositiveInteger(value: unknown): value is number {
 }
 
 function isSchedule(value: unknown): value is ControlReviewSchedule {
-  return isRecord(value) && isControlDate(value.dueOn) && isPositiveInteger(value.revision)
+  return isRecord(value) && (value.dueOn === null || isControlDate(value.dueOn)) && isPositiveInteger(value.revision)
     && (value.intervalMonths === null || isPositiveInteger(value.intervalMonths)) && isPositiveInteger(value.intervalMonthsMax)
     && (value.state === null || value.state === "due_soon" || value.state === "due" || value.state === "overdue");
 }

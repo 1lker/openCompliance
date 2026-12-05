@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -47,6 +48,12 @@ const FAILURES: Record<string, string> = {
   request_id_reused: "This review was already sent with other details. Close the panel and record it again.",
   remediation_conflict: "The remediation item changed since you opened the panel. Close it and try again.",
   review_interval_too_long: "The review interval would put the next review after 31 Dec 9999. Shorten the interval first.",
+  review_interval_set: "The control has a review interval now, which sets its next review. Close the panel and record the review again.",
+};
+
+/** What the interval dialog says, where the interval is the thing to change. */
+const INTERVAL_FAILURES: Record<string, string> = {
+  review_interval_too_long: "That interval would put the next review after 31 Dec 9999. Enter a shorter one.",
 };
 
 const REMEDIATION_COPY: DecisionCopy = {
@@ -56,9 +63,9 @@ const REMEDIATION_COPY: DecisionCopy = {
   closeSubtitle: "No check run can close an item a review opened. Record why it can close.",
 };
 
-function failureMessage(failure: unknown) {
-  return failure instanceof ControlApiError && failure.code && FAILURES[failure.code]
-    ? FAILURES[failure.code]!
+function failureMessage(failure: unknown, messages: Record<string, string> = FAILURES) {
+  return failure instanceof ControlApiError && failure.code && messages[failure.code]
+    ? messages[failure.code]!
     : "Could not save. Try again.";
 }
 
@@ -72,6 +79,21 @@ function intervalText(months: number | null) {
   if (months === null) return "No interval: the next review is the date the control stores.";
   if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
   return months === 1 ? "Every month" : `Every ${months} months`;
+}
+
+/** The remediation item's row while it loads: its state, owner and due date, and its menu, in the row's own places. */
+function RemediationPending() {
+  return (
+    <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
+      <VisuallyHidden role="status">Loading remediation item</VisuallyHidden>
+      <HStack gap={4} vAlign="center" aria-hidden="true">
+        <Skeleton width="var(--spacing-16)" height="var(--spacing-4)" />
+        <Skeleton width="var(--spacing-24)" height="var(--spacing-4)" />
+        <Skeleton width="var(--spacing-24)" height="var(--spacing-4)" />
+      </HStack>
+      <HStack aria-hidden="true"><Skeleton width="var(--spacing-8)" height="var(--spacing-8)" radius={1} /></HStack>
+    </HStack>
+  );
 }
 
 /** The remediation item a "needs work" review opened, with what an operator does to it. */
@@ -90,22 +112,25 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   useEffect(() => {
     if (failure && isAccessFailure(failure)) onAccessError(failure);
   }, [failure, onAccessError]);
-  if (tasks.isError && !tasks.data) {
-    return (
-      <Banner status="error" role="alert" title="Could not load the remediation item."
-        endContent={<Button label="Retry" variant="secondary" onClick={() => void tasks.refetch()} />} />
-    );
-  }
   const item = tasks.data?.[0];
-  if (!item) return null;
+  // A failed load has nothing to show; a failed refresh keeps the row it had.
+  const failed = tasks.isError && !isAccessFailure(failure) && (
+    <Banner status="error" role="alert" title={item ? "Could not refresh the remediation item." : "Could not load the remediation item."}
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void tasks.refetch()} />} />
+  );
+  if (tasks.isPending && !tasks.isError) return <RemediationPending />;
+  if (!item) return failed || null;
   return (
-    <DecisionRemediation label="Remediation item" sourceKind="control_review" sourceId={review.id} item={item}
-      copy={REMEDIATION_COPY} access={access} linked={null}
-      onSaved={(message) => {
-        void queryClient.invalidateQueries({ queryKey: key, exact: true });
-        toast.done(message);
-      }}
-      onAccessChange={(error) => { onAccessError(error); }} />
+    <VStack gap={2}>
+      {failed}
+      <DecisionRemediation label="Remediation item" sourceKind="control_review" sourceId={review.id} item={item}
+        copy={REMEDIATION_COPY} access={access} linked={null}
+        onSaved={(message) => {
+          void queryClient.invalidateQueries({ queryKey: key, exact: true });
+          toast.done(message);
+        }}
+        onAccessChange={(error) => { onAccessError(error); }} />
+    </VStack>
   );
 }
 
@@ -229,7 +254,11 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
       setTask("change");
       return;
     }
-    void save({ outcome: next.outcome, note: next.note, ...(next.remediation ? { remediation: next.remediation } : {}) },
+    void save({
+      outcome: next.outcome, note: next.note,
+      ...(next.remediation ? { remediation: next.remediation } : {}),
+      ...(next.nextReviewOn !== undefined ? { nextReviewOn: next.nextReviewOn } : {}),
+    },
       next.outcome === "needs_work" ? "Review recorded. Remediation item opened." : "Review recorded.");
   }
 
@@ -237,7 +266,10 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
     if (!choice) return undefined;
     try {
       const saved = await record.mutateAsync({
-        review: { outcome: "changed", note: choice.note, definition, requestId: id, expectedRevision: control.revision },
+        review: {
+          outcome: "changed", note: choice.note, definition, requestId: id, expectedRevision: control.revision,
+          ...(choice.nextReviewOn !== undefined ? { nextReviewOn: choice.nextReviewOn } : {}),
+        },
         signal: bounded(signal),
       });
       const { revisions } = await listControlRevisions(access, control.id, null, bounded(signal));
@@ -259,7 +291,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
       toast.done("Review interval saved.");
     } catch (failure) {
       if (isAccessFailure(failure)) onAccessError(failure);
-      else setError(failureMessage(failure));
+      else setError(failureMessage(failure, INTERVAL_FAILURES));
     }
   }
 
@@ -284,7 +316,8 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
         <VStack gap={4}>
           <MetadataList orientation="horizontal" aria-label="Review schedule">
             <MetadataListItem label="Next review">
-              <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"} />
+              <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"}
+                noDateText="No review date" />
             </MetadataListItem>
             <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
           </MetadataList>
@@ -297,7 +330,8 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
               )} />
           )}
           {recorded.length === 0 ? (
-            <Text as="p" color="secondary">No reviews recorded yet. Record one when the owner has checked the control.</Text>
+            <EmptyState isCompact headingLevel={4} title="No reviews recorded yet"
+              description="Record one when the owner has checked the control." />
           ) : (
             <List aria-label="Recorded reviews" hasDividers edge="flush">
               {recorded.map((review) => (
@@ -328,15 +362,23 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
           )}
         </VStack>
       )}
-      {task === "review" && (
-        <RecordReviewDrawer access={access} control={control} busy={busy} error={error} onClose={close}
+      {task === "review" && schedule && (
+        <RecordReviewDrawer access={access} control={control} schedule={schedule} busy={busy} error={error} onClose={close}
           onSubmit={chosen} onAccessChange={(failure) => { onAccessError(failure); }} />
       )}
       {task === "change" && (
         <ControlDefinitionForm key={control.revision} access={access} initial={control}
           onAccessChange={(failure) => { onAccessError(failure); }}
           save={saveChanged} onCancel={close}
-          onLoadLatest={async (signal) => { await onReloadControl(signal); }}
+          onLoadLatest={async (signal) => {
+            try {
+              await onReloadControl(signal);
+            } catch (failure) {
+              // A lost session or access ends the page's view of the control, not just this form.
+              if (!isAccessFailure(failure)) throw failure;
+              onAccessError(failure);
+            }
+          }}
           onSaved={({ control: latest }) => {
             onControlChange(latest);
             close();

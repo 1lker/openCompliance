@@ -11,12 +11,11 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { MemberPerson } from "../people/useMemberPeople";
-import { applicabilityLabel } from "./ControlFields";
+import { applicabilityLabel, NextReview } from "./ControlFields";
 import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvidenceTypeFilter } from "./evidenceType";
 import { parseReviewFilter, reviewStateLabels } from "./reviewFilter";
 import type { Control } from "./transport";
@@ -219,7 +218,7 @@ export default function ControlRegister({
                 key: "nextReview",
                 header: "Next review",
                 width: pixel(132),
-                renderCell: (control) => <DateText value={control.reviewDueOn ?? control.nextReviewOn} />,
+                renderCell: (control) => <NextReview control={control} />,
               },
             ]}
           />

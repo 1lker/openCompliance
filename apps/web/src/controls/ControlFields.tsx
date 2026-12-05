@@ -9,6 +9,15 @@ export function applicabilityLabel(control: Control) {
   return control.applicability === "applicable" ? "Applicable" : "Excluded";
 }
 
+/**
+ * The next review a control reads: the day its schedule gives, none when its latest review left the date empty,
+ * and the date the control stores where the server sends no schedule.
+ */
+export function NextReview({ control }: { control: Control }) {
+  const date = control.reviewDueOn === undefined ? control.nextReviewOn : control.reviewDueOn;
+  return date ? <DateText value={date} /> : <Text as="span" color="secondary">No review date</Text>;
+}
+
 export function ControlFields({ control }: { control: Control }) {
   return (
     <MetadataList label={{ position: "top" }}>
@@ -21,7 +30,7 @@ export function ControlFields({ control }: { control: Control }) {
           <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label="Next review"><DateText value={control.reviewDueOn ?? control.nextReviewOn} /></MetadataListItem>
+      <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
       <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
     </MetadataList>
   );

@@ -1,20 +1,23 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
-import type { Control } from "../controls/transport";
+import { isControlDate, type Control } from "../controls/transport";
+import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
-import { reviewOutcomes, type ControlReviewOutcome } from "./transport";
+import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 
 /** An outcome's name, the same words its status mark shows in the review history. */
 export const OUTCOME_LABEL = Object.fromEntries(
@@ -31,19 +34,32 @@ const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
 const OUTCOMES = reviewOutcomes;
 const NOTE_LIMIT = 2_000;
 
-/** What the review drawer hands back: the outcome, the note and, for "needs work", the remediation item. */
+/**
+ * What the review drawer hands back: the outcome, the note, for "needs work" the remediation item, and for a
+ * control without a review interval the day its next review is due (null for none).
+ */
 export type ReviewChoice = {
   outcome: ControlReviewOutcome;
   note: string;
   remediation?: { ownerMemberId: string; severity: Severity };
+  nextReviewOn?: string | null;
 };
 
-export function RecordReviewDrawer({ access, control, busy, error, onClose, onSubmit, onAccessChange }: {
-  access: WorkspaceAccess; control: Control; busy: boolean; error: string;
+/** The next review date a control without an interval keeps by default: the one still ahead, never an overdue one. */
+function offeredDate(schedule: ControlReviewSchedule): ISODateString | undefined {
+  return schedule.state !== "overdue" && schedule.dueOn !== null && isControlDate(schedule.dueOn)
+    ? schedule.dueOn as ISODateString : undefined;
+}
+
+export function RecordReviewDrawer({ access, control, schedule, busy, error, onClose, onSubmit, onAccessChange }: {
+  access: WorkspaceAccess; control: Control; schedule: ControlReviewSchedule; busy: boolean; error: string;
   onClose: () => void; onSubmit: (choice: ReviewChoice) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [outcome, setOutcome] = useState<ControlReviewOutcome>("confirmed_unchanged");
   const [note, setNote] = useState("");
+  // With an interval the review sets the next one itself; without, the reviewer says when it is due.
+  const asksForDate = schedule.intervalMonths === null;
+  const [nextReview, setNextReview] = useState<ISODateString | undefined>(() => offeredDate(schedule));
   const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
   const [severity, setSeverity] = useState<Severity | null>(null);
   const needsWork = outcome === "needs_work";
@@ -60,13 +76,15 @@ export function RecordReviewDrawer({ access, control, busy, error, onClose, onSu
       outcome,
       note: trimmed,
       ...(needsWork && severity ? { remediation: { ownerMemberId: owner, severity } } : {}),
+      ...(asksForDate ? { nextReviewOn: nextReview ?? null } : {}),
     });
   }
 
   return (
     <FormDrawer title="Record review" subtitle={control.title} onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
-      disabledReason={missing} isDirty={Boolean(note) || outcome !== "confirmed_unchanged"}>
+      disabledReason={missing}
+      isDirty={Boolean(note) || outcome !== "confirmed_unchanged" || nextReview !== offeredDate(schedule)}>
       <RadioList label="Outcome" value={outcome} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
@@ -75,6 +93,10 @@ export function RecordReviewDrawer({ access, control, busy, error, onClose, onSu
       </RadioList>
       <TextArea label={outcome === "not_applicable" ? "Reason" : "Note"} value={note} onChange={setNote} rows={3}
         maxLength={NOTE_LIMIT} isRequired isDisabled={busy} />
+      {asksForDate && (
+        <DateField label="Next review" value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
+          description="The day the next review is due. Leave empty if the control has none." isOptional isDisabled={busy} />
+      )}
       {needsWork && (
         <>
           <AssignmentMemberSelector access={access} role="operator" label="Fix owner" value={owner}
@@ -111,21 +133,33 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, onClo
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(32rem, 100%)">
-      <DialogHeader title="Set review interval" subtitle={control.title}
-        onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
+    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
       <form noValidate onSubmit={submit}>
-        <VStack gap={4} padding={4}>
-          <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-            description="The next review is due this long after the latest one. Leave empty to keep the next review date the control stores."
-            hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
-            status={invalid ? { type: "error", message: invalid } : undefined} />
-          {error && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap" justify="end">
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label="Save interval" variant="primary" isLoading={busy} isDisabled={busy || Boolean(invalid)} />
-          </HStack>
-        </VStack>
+        <Layout
+          header={(
+            <DialogHeader title="Set review interval" subtitle={control.title}
+              onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
+          )}
+          content={(
+            <LayoutContent>
+              <FormLayout>
+                {error && <Banner status="error" role="alert" title={error} />}
+                <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
+                  description="The next review is due this long after the latest one. Leave empty to keep the next review date the control stores."
+                  hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
+                  status={invalid ? { type: "error", message: invalid } : undefined} />
+              </FormLayout>
+            </LayoutContent>
+          )}
+          footer={(
+            <LayoutFooter hasDivider>
+              <HStack gap={2} wrap="wrap" justify="end">
+                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
+                <Button type="submit" label="Save interval" variant="primary" isLoading={busy} isDisabled={busy || Boolean(invalid)} />
+              </HStack>
+            </LayoutFooter>
+          )}
+        />
       </form>
     </Dialog>
   );
