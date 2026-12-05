@@ -3316,6 +3316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVendorCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}": {
         parameters: {
             query?: never;
@@ -4408,6 +4424,67 @@ export interface components {
             checkId: string;
             outcome: components["schemas"]["Outcome"];
         };
+        /** @description One certification or assurance claim stated by the vendor on a public source page. */
+        CatalogCertification: {
+            access: null | components["schemas"]["CertificationAccess"];
+            /** @description Always `stated_by_vendor`; never independently verified. */
+            basis: components["schemas"]["CertificationBasis"];
+            /** Format: date */
+            dateRead: string;
+            periodOrExpiry: string | null;
+            scope: string | null;
+            sourceUrl: string;
+            type: string;
+        };
+        /** @description Vendor-stated hosting and data residency options. */
+        CatalogHosting: {
+            /** Format: date */
+            dateRead: string | null;
+            euDataResidencyOffered: boolean | null;
+            regions: string | null;
+            sourceUrl: string | null;
+        };
+        /**
+         * @description One legal entity listed by a catalog vendor. Vendors with regional contracting entities keep
+         *     the full list rather than picking one country for the operator.
+         */
+        CatalogLegalEntity: {
+            country: string | null;
+            /** Format: date */
+            dateRead: string | null;
+            name: string;
+            role: string | null;
+            sourceUrl: string | null;
+        };
+        /**
+         * @description One starter vendor entry. Contains vendor facts only; workspace fields (`dataShared`,
+         *     `processingRole`, `tierAnswers`, `computedTier`) are never carried in the catalog.
+         */
+        CatalogVendor: {
+            category: components["schemas"]["VendorCategory"];
+            certifications: components["schemas"]["CatalogCertification"][];
+            dpaUrl: string | null;
+            hosting: null | components["schemas"]["CatalogHosting"];
+            id: string;
+            /** Format: date */
+            lastChecked: string;
+            legalEntities: components["schemas"]["CatalogLegalEntity"][];
+            name: string;
+            parent: string | null;
+            privacyPolicyUrl: string | null;
+            securityContact: string | null;
+            securityPageUrl: string | null;
+            service: string;
+            statusPageUrl: string | null;
+            subprocessorsUrl: string | null;
+            trustPageUrl: string | null;
+            /**
+             * @description Descriptive hint of the data the vendor typically handles; never written to a register
+             *     record as `dataShared`.
+             */
+            typicalDataAccess: string[];
+            website: string;
+        };
         CertificateInput: {
             document?: null | components["schemas"]["DocumentVersionRef"];
             /** Format: date */
@@ -4420,6 +4497,17 @@ export interface components {
          * @enum {string}
          */
         CertificateState: "no_certificate" | "valid" | "expiring" | "expired";
+        /**
+         * @description How an operator obtains a vendor's stated certification or report.
+         * @enum {string}
+         */
+        CertificationAccess: "public" | "trust-portal" | "on-request" | "gated";
+        /**
+         * @description Provenance of a catalog certification claim. Catalog entries are always vendor-stated and
+         *     never independently verified.
+         * @enum {string}
+         */
+        CertificationBasis: "stated_by_vendor";
         ChangeRole: {
             memberId: string;
             /**
@@ -9931,6 +10019,19 @@ export interface components {
             /** Format: date */
             tierAssessedOn: string | null;
         };
+        /** @description API response for `GET /api/vendors/catalog`. */
+        VendorCatalogResponse: {
+            access: components["schemas"]["Member"];
+            /** Format: int32 */
+            formatVersion: number;
+            note: string;
+            vendors: components["schemas"]["CatalogVendor"][];
+        };
+        /**
+         * @description The 14 vendor categories used by the shipped starter catalog.
+         * @enum {string}
+         */
+        VendorCategory: "ai-providers" | "analytics-and-product" | "cloud-infrastructure" | "communication-and-email-delivery" | "crm-support-and-marketing" | "data-and-databases" | "developer-and-code" | "e-signature-and-documents" | "identity-and-access" | "monitoring-and-incident" | "payments-and-finance" | "people-hr-and-recruiting" | "productivity-and-collaboration" | "security-and-endpoint";
         VendorCertificate: {
             document: null | components["schemas"]["ExaminedDocument"];
             /** Format: date */
@@ -28191,6 +28292,62 @@ export interface operations {
                 };
             };
             /** @description The vendor could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVendorCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shipped starter vendor catalog; facts and certifications are vendor-stated and never independently verified, and no workspace tiering answers are included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCatalogResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read the starter vendor catalog; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor catalog unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor catalog could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

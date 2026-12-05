@@ -625,6 +625,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         test_catalog_routes::read,
         connector_coverage::routes::read,
         vendors::list,
+        vendors::catalog::list,
         vendors::create,
         vendors::detail,
         vendors::revisions,
@@ -799,6 +800,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     };
     if command.is_none() {
         vendors::tiering::require_valid()?;
+        vendors::catalog::require_valid()?;
         vendors::questions::require_valid()?;
         control_register::policy_templates::require_valid()?;
     }
@@ -2649,6 +2651,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM.or(&[Role::Reviewer])), vendors::list)
                 .post(Members(MANAGE_PROGRAM), vendors::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/catalog",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::catalog::list),
         )
         .route(
             "/vendors/{id}",

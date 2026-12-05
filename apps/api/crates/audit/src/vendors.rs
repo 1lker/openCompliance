@@ -34,6 +34,7 @@ use crate::{
 use reviewer_reads::ReviewerRead;
 
 pub mod attention;
+pub mod catalog;
 pub mod questions;
 mod reviewer_reads;
 pub mod reviews;
