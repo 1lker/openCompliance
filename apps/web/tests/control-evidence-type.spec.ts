@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -558,7 +558,7 @@ async function routeTwoOverdueControls(page: Page) {
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   /** Opens the control's detail and its form, with the objective changed so the form can save. */
-  async function edit(control: Control, change?: (form: typeof form) => Promise<void>) {
+  async function edit(control: Control, change?: (dialog: Locator) => Promise<void>) {
     const detail = page.getByRole("region", { name: control.title, exact: true });
     // A control that left the list keeps its detail open, so it is edited from there.
     if (!(await detail.isVisible())) await table.getByRole("button", { name: control.title }).click();

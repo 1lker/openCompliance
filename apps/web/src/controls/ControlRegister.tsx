@@ -50,7 +50,7 @@ export default function ControlRegister({
   const evidenceType = parseEvidenceTypeFilter(search);
   const reviewFilter = parseReviewFilter(search);
   const filtered = Boolean(evidenceType || reviewFilter);
-  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, staleSince, retryRelist, retry } =
+  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, staleSince, relisting, retryRelist, retry } =
     useControlRegister(access, onAccessChange, evidenceType, reviewFilter);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -139,7 +139,7 @@ export default function ControlRegister({
           role="status"
           title="The list could not be refreshed"
           description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={retryRelist} />}
+          endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
         />
       )}
       {form && (
