@@ -29,10 +29,11 @@ import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
+import { viewHref } from "./workspace-nav";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
-import WorkspaceShell, { views } from "./WorkspaceShell";
+import WorkspaceShell from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 
 const accessGuidance =
@@ -149,7 +150,7 @@ function WorkspaceApp({
             {checkView
               ? "You do not have permission to view these checks."
               : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-            {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            {view !== "overview" && <> <Link href={viewHref("overview", access)} hasUnderline>Back to overview</Link></>}
           </>
         )}
       />
@@ -210,7 +211,7 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
           awsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
-          <Button label="Program overview" href={views.overview.href} variant="secondary" />
+          <Button label="Program overview" href={viewHref("overview", access)} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

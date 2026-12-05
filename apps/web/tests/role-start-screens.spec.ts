@@ -108,7 +108,7 @@ test.describe("each role starts on its own work", () => {
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       expect(reads.overview).toBe(0);
-      expect(reads.myWork).toBeGreaterThan(0);
+      await expect.poll(() => reads.myWork).toBeGreaterThan(0);
     });
 
     test(`a signed-in ${access.role} opening the home path lands on My work`, async ({ page }) => {
@@ -133,6 +133,23 @@ test.describe("each role starts on its own work", () => {
     await page.goto("/audit-engagements");
     await expect(page.getByRole("heading", { level: 1, name: "Audit engagements" })).toBeVisible();
     await expect(page).toHaveURL("/audit-engagements");
+  });
+
+  test("a reviewer still reaches Overview from the rail and from My work", async ({ page }) => {
+    const reads = await routeWorkspace(page, reviewer);
+    await page.goto("/");
+    await expect(page).toHaveURL("/my-work");
+    const navigation = await openNavigation(page);
+    await navigation.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page).toHaveURL("/overview");
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect.poll(() => reads.overview).toBeGreaterThan(0);
+
+    await page.goBack();
+    await expect(page).toHaveURL("/my-work");
+    await page.getByRole("link", { name: "Program overview", exact: true }).click();
+    await expect(page).toHaveURL("/overview");
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   });
 });
 

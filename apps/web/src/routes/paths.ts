@@ -1,6 +1,6 @@
 import type { WorkspaceView } from "../workspace-session/types";
 
-/** The home path shows the overview; a tester landing here is sent to external findings. */
+/** The home path shows the overview to an operator; every other role is sent on to its start screen. */
 export const homePath = "/";
 
 /** URL path of every workspace view. */

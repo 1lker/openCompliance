@@ -48,6 +48,15 @@ export type ViewKey = keyof typeof views;
 export function startHref(access: WorkspaceAccess): string {
   return views[roleStartView(access)].href;
 }
+
+/**
+ * The link to a view for this member. The home path opens the member's start screen, so a role that starts
+ * somewhere else reaches Overview by its own path.
+ */
+export function viewHref(key: ViewKey, access: WorkspaceAccess | undefined): string {
+  if (key === "overview" && access && roleStartView(access) !== "overview") return workspaceHref("overview");
+  return views[key].href;
+}
 export type View = ViewKey | "github";
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
@@ -188,7 +197,7 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
         items.push({
           key: itemKey,
           label: views[itemKey].label,
-          href: views[itemKey].href,
+          href: viewHref(itemKey, access),
           icon: viewIcons[itemKey],
           isSelected: currentView === itemKey,
         });

@@ -432,7 +432,7 @@ test("links operators and auditors to the program overview", async ({ page }) =>
   }));
   await page.goto("/?view=my-work");
   await expect(page.getByRole("link", { name: /FY2026 SOC 2 Type II audit/ })).toHaveAttribute("href", "/audit-engagements?engagement=12");
-  await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/overview");
 });
 
 test("asks a signed-out visitor to sign in and requests no queue", async ({ page }) => {
