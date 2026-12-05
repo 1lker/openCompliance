@@ -230,6 +230,7 @@ for (const view of operatorViews) {
     if (view.described) {
       const description = await headerDescription(header);
       expect(description, `${view.name} puts its description under the title`).not.toBe("");
+      expect(description, `${view.name} ends its description with a full stop, as every other view does`).toMatch(/\.$/);
       await expect(page.getByText(description, { exact: true }), `${view.name} says it once`).toHaveCount(1);
     }
 
