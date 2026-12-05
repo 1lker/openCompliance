@@ -5,6 +5,12 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# The binary only calls `open_compliance_api::run()` and holds no tests; `tests/cli` runs it.
+[[bin]]
+name = "open-compliance-api"
+path = "src/main.rs"
+test = false
+
 [dependencies]
 axum.workspace = true
 base64.workspace = true
