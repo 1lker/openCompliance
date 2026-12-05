@@ -214,11 +214,16 @@
   min-inline-size: 0;
 }
 
-/* The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word would not fit beside it. */
+/*
+ * The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word
+ * would not fit beside it. A table cell lets its text break anywhere, which would let a name shrink to one letter
+ * a line beside the mark, so the name takes the normal word breaking back.
+ */
 .oc-mark-name {
   flex: 1 1 0;
   min-inline-size: min-content;
   overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .oc-mark-tile,
