@@ -208,3 +208,84 @@
     align-items: center;
   }
 }
+
+/*
+ * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
+ * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
+ * black and white versions are both in the page and the appearance shows one.
+ */
+.oc-mark {
+  min-inline-size: 0;
+}
+
+/*
+ * The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word
+ * would not fit beside it. A table cell lets its text break anywhere, which would let a name shrink to one letter
+ * a line beside the mark, so the name takes the normal word breaking back.
+ */
+.oc-mark-name {
+  flex: 1 1 0;
+  min-inline-size: min-content;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.oc-mark-tile,
+.oc-mark-image {
+  box-sizing: border-box;
+  flex: none;
+}
+
+.oc-mark-md {
+  block-size: var(--spacing-5);
+}
+
+.oc-mark-lg {
+  block-size: var(--spacing-6);
+}
+
+.oc-mark-square.oc-mark-md {
+  inline-size: var(--spacing-5);
+}
+
+.oc-mark-square.oc-mark-lg {
+  inline-size: var(--spacing-6);
+}
+
+.oc-mark-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--spacing-1-5);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-background-muted);
+  white-space: nowrap;
+}
+
+.oc-mark-square {
+  padding-inline: 0;
+}
+
+.oc-mark-image {
+  display: block;
+  inline-size: auto;
+}
+
+.oc-mark-image[data-appearance="dark"],
+:root[data-theme="dark"] .oc-mark-image[data-appearance="light"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .oc-mark-image[data-appearance="dark"] {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .oc-mark-image[data-appearance="light"] {
+    display: none;
+  }
+
+  :root:not([data-theme]) .oc-mark-image[data-appearance="dark"] {
+    display: block;
+  }
+}
