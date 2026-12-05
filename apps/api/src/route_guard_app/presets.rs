@@ -441,6 +441,94 @@ async fn every_preset_is_refused_outside_its_capabilities_alike_for_every_worksp
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_administrator_changes_presets_and_the_last_administrator_keeps_administration() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "priya",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let omar = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "omar",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let change = |role: &str, presets: Value, request: &str| {
+        json!({"workspaceId":workspace,"memberId":"priya","requestId":request,
+            "role":role,"presets":presets})
+    };
+
+    // The member holds the new presets and signs in again to use them.
+    let (status, changed) = call(
+        &app,
+        Method::POST,
+        "/api/members/omar/role",
+        &priya,
+        Some(change(
+            "operator",
+            json!(["contributor", "control_owner"]),
+            "omar-presets",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(
+        changed["member"]["presets"],
+        json!(["control_owner", "contributor"])
+    );
+    let (status, _) = call(&app, Method::GET, "/api/session", &omar, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // An external role holds no presets.
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/api/members/omar/role",
+        &priya,
+        Some(change("reviewer", json!(["contributor"]), "omar-reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+
+    // The only administrator cannot give administration up.
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/api/members/priya/role",
+        &priya,
+        Some(change(
+            "operator",
+            json!(["compliance_manager"]),
+            "priya-presets",
+        )),
+    )
+    .await;
+    assert_eq!(
+        (status, refused),
+        (StatusCode::CONFLICT, json!({"error":"last_operator"}))
+    );
+    let presets: Vec<Preset> = sqlx::query_scalar(
+        "SELECT presets FROM workspace_members WHERE workspace_id = $1 AND member_id = 'priya'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(presets, [Preset::Administrator]);
+}
+
 /// The migrations up to and including `version`.
 fn migrator_through(version: i64) -> Migrator {
     let all = &open_compliance_migrations::MIGRATOR;
