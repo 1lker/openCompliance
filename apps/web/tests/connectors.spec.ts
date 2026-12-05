@@ -635,6 +635,41 @@ test("Google Cloud's secret reference names where its credential comes from", as
   for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
 });
 
+test("with no connector enabled in the inventory, a connector read on its own page still shows its secret reference", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  // Google Cloud is set up on this server, or Slack is connected; no connector the inventory reports is enabled.
+  await openInventory(page, [], { googleCloud: googleCloudOn });
+  await expect(await settledSecretCell(page, "Google Cloud")).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+  await openInventory(page, [], { slack: slackConnected });
+  await expect((await secretCell(page, "Slack")).getByRole("link", { name: "On the Slack page" })).toBeVisible();
+});
+
+test("with no connector enabled in the inventory, a read that failed still says Not available for its secret reference", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  await openInventory(page, []);
+  await page.route(slackPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.reload();
+  await expect(await secretCell(page, "Slack")).toHaveText("Not available");
+});
+
+test("with no connector enabled in the inventory, the secret reference waits for a read that has one to show", async ({ page }) => {
+  test.skip(!hasColumns(page, 640), noSecretColumn);
+  await openInventory(page, []);
+  let answer: () => void = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(googleCloudPath, async (route) => {
+    await held;
+    await route.fulfill({ json: googleCloudOn });
+  });
+  await page.reload();
+  // Email domains answered and has no secret reference, and Google Cloud has not answered yet: no column to show.
+  await expect(statusOf(page, "Email domains")).toHaveAttribute("data-status-form", "plain");
+  await expect(connectorRow(page, "Google Cloud")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Connectors" }).getByRole("columnheader", { name: "Secret reference" })).toHaveCount(0);
+  answer();
+  await expect(await settledSecretCell(page, "Google Cloud")).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+});
+
 test("a connector with no credential, or none stored yet, says it has no secret reference", async ({ page }) => {
   test.skip(!hasColumns(page, 640), noSecretColumn);
   // Email domains reads public DNS; Slack is set up on this server but nobody has connected it.

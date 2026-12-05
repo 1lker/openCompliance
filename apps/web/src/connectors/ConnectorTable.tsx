@@ -206,6 +206,17 @@ function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: 
   return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
 }
 
+/**
+ * Whether the row's secret reference cell has something to say besides the empty value: the inventory's reference, what
+ * an own read says of its credential, or that it could not be read. A read still answering does not, so a deployment with
+ * nothing enabled does not show the column until a read answers with something to show.
+ */
+function hasSecretReference(row: ConnectorRow) {
+  if (row.kind === "inventory") return true;
+  if (row.kind === "not_enabled") return false;
+  return row.read.status === "failed" || (row.read.status === "ready" && row.read.connection.credential.kind !== "none");
+}
+
 /** The secret reference: the inventory reports it, and a connector that is not enabled has none. */
 function SecretCell({ row }: { row: ConnectorRow }) {
   if (row.kind === "not_enabled") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
@@ -280,13 +291,14 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   const runs: TableColumn<ConnectorRow> = {
     key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
   };
-  // Only a connector the inventory reports has a secret reference and actions, and only one that is enabled has runs, so a
-  // column whose every cell would be the empty value is left out.
+  // Only a connector the inventory reports has actions, and only one that is enabled has runs, so a column whose every
+  // cell would be the empty value is left out. The secret reference is left out the same way, until some row has one to show.
   const connected = rows.some((row) => row.kind === "inventory");
   const ran = rows.some((row) => row.kind !== "not_enabled");
+  const referenced = rows.some(hasSecretReference);
   const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
-    : layout === "medium" ? [identity, health, ...(connected ? [secret, actions] : [])]
-      : [identity, health, ...(ran ? [runs] : []), ...(connected ? [secret, actions] : [])];
+    : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(connected ? [actions] : [])]
+      : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
   return (
     <VStack isScrollable maxWidth="100%">
       <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"
