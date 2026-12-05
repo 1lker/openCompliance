@@ -75,7 +75,8 @@ struct AttentionRow {
     /// The vendor whose review finding a remediation task was opened from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vendor_id: Option<String>,
-    /// The control an evidence request asks evidence for.
+    /// The control an evidence request asks evidence for, or whose review opened a remediation
+    /// task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     control_id: Option<String>,
     scope_entries: Vec<AttentionScopeEntry>,
@@ -137,7 +138,7 @@ pub struct NeedsAttention {
 /// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
 /// complete passing run of the subject and no recorded closure. The source's title is the task's
 /// human name; the due date is fixed when the task was recorded. A vendor finding's task also
-/// names its vendor.
+/// names its vendor, and a control review's task its control with the control's current revision.
 pub(crate) fn open_remediations() -> String {
     format!(
         "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
@@ -148,7 +149,12 @@ pub(crate) fn open_remediations() -> String {
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
             WHERE (revision.workspace_id,revision.vendor_id)=(vendor_review.workspace_id,vendor_review.vendor_id)
-            ORDER BY revision.revision DESC LIMIT 1) AS vendor_name
+            ORDER BY revision.revision DESC LIMIT 1) AS vendor_name,
+           control_review.control_id::text AS control_id,
+           CASE WHEN control_review.control_id IS NOT NULL THEN
+             (SELECT COALESCE(max(revision.revision),1) FROM program_control_revisions revision
+              WHERE (revision.workspace_id,revision.control_id)=(control_review.workspace_id,control_review.control_id))
+           END AS control_revision
     FROM remediation_tasks task
     LEFT JOIN checks recorded
       ON (recorded.workspace_id,recorded.id)=(task.workspace_id,COALESCE(task.failure_check_id,
@@ -298,7 +304,7 @@ pub async fn list(
                 &format!(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
-                     'vendorId',vendor_id"
+                     'vendorId',vendor_id,'controlId',control_id,'revision',control_revision"
                 )
             ),
             date_overdue("due_on"),
@@ -342,7 +348,8 @@ pub async fn list(
             row(
                 "remediation",
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
-                 'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id"
+                 'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,
+                 'revision',control_revision"
             ),
             row(
                 "evidence_request",
