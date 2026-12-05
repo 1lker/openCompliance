@@ -44,6 +44,8 @@ A row title always opens the **peek** first. The record's weight decides what th
 | `Open full record` | Not shown | Shown in the peek footer; goes to the page |
 | Records | Scope entry, evidence request, document, member, activity event, test run, exception, notification destination | Control, risk, policy, audit engagement, finding, framework, test, applicability statement |
 
+A connector opens in a peek from a list; `Open connection` in the footer goes to its page (pattern 18).
+
 A **page** opens directly, with no peek, in four cases only:
 
 - The user pressed `Open full record` in a heavy record's peek.
@@ -483,16 +485,22 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Home | `<Workspace name>` and the next audit milestone (pattern 4) |
 | My work | Everything assigned to you, most urgent first. |
 | Evidence | Check results from your connected sources, newest first. |
+| Evidence, Documents section | Documents your team stored or referenced as evidence. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
 | Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
+| Assigned policies (participant) | Policies assigned to you to read and acknowledge. |
 | Applicability | Statements of which controls apply, and why the others are excluded. |
 | Audits | Engagements with independent auditors and the evidence shared with them. |
 | Findings | Findings from external testers, with their reports and retests. |
+| Vendors | The vendors you depend on, how critical each one is, and when each review is due. |
 | Tests | What each connected source checks, which version runs and how it has run so far. |
 | Members | People who can sign in to this workspace, and their roles. |
-| Connections | The sources evidence is collected from, and their health. |
+| Connectors | The sources evidence is collected from, and their health. |
+| A connection page (GitHub, Google Workspace, Google Cloud, AWS, Azure, Slack, Okta, Microsoft Entra ID) | What Open Compliance reads from `<name>`, when it runs and how its tests ran. |
+| Connector coverage | What each connector would test and which of your framework requirements that covers. |
+| Email domains | The domains you send mail from, checked for SPF, DKIM and DMARC. |
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
 | Notifications | Email and webhook messages about due, overdue and failed work. |
@@ -938,3 +946,20 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.
 - Reference: `apps/web/src/activity/` (no filters); full pattern: none yet, first built by IAN-80.
+
+### 18. Connection page
+
+Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
+
+- Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Setup check`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
+- Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
+- Sections, each a `Region` whose own action sits at the end of its heading row:
+  - `Tests`: a `Table` with one row per test this connector runs: the test's title (a link to the test's peek), its latest result (`CheckResultBadge`) and when it was checked. Before the first run each row reads `Not run`.
+  - What the connector reads, where there are several (projects, subscriptions, repositories, domains, administrators), under the provider's noun in the plural: a `Table` with one row each, its own latest state, and a row `MoreMenu`. The section's action adds one (`Add domain`).
+  - `Access`, where the connection holds named permissions: each permission and whether the latest run held it.
+- One notice at most: a single `Banner` for the most pressing problem (disconnected, the last run failed, a permission is missing), under the header.
+- No `Card` and no frame inside a frame. 360 px: the facts stack, each table stacks as a register row, and the header actions are full width.
+- States: the page's `Skeleton`; a failed refresh keeps the last result with its load time and `Retry`; denied for roles that cannot open connections.
+- Reference: the Microsoft Entra ID connection (IAN-69) for the facts and the schedule; the whole pattern: none yet.
