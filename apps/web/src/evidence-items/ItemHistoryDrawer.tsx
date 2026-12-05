@@ -28,7 +28,16 @@ function Revisions({ access, controlId, item, onAccessError }: {
   const revisions = [...(list.page?.items ?? [])].sort((left, right) => right.revision - left.revision);
   return (
     <VStack gap={2}>
-      {list.status === "loading" && !list.page && <Skeleton height={96} />}
+      {list.status === "loading" && !list.page && (
+        <VStack gap={3} aria-busy>
+          {[0, 1].map((row) => (
+            <VStack key={row} gap={1.5}>
+              <Skeleton height={20} width="60%" />
+              <Skeleton height={14} width="45%" />
+            </VStack>
+          ))}
+        </VStack>
+      )}
       {list.status === "error" && (
         <Banner status="error" role="alert" title="Could not load the history."
           endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
