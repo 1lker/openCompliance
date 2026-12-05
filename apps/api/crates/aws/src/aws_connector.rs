@@ -69,7 +69,7 @@ impl Default for PasswordStandard {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct Role {
     arn: String,
     external_id: String,
@@ -77,7 +77,7 @@ pub(crate) struct Role {
 
 /// The deployment's AWS settings. Secret material never passes through here: the source
 /// credentials stay with the AWS SDK's default chain.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Config {
     workspace: String,
     account_id: String,
@@ -85,6 +85,21 @@ pub struct Config {
     profile: Option<String>,
     regions: Option<Vec<String>>,
     password: PasswordStandard,
+}
+
+/// Leaves out the role's external ID, so no debug output carries it.
+impl fmt::Debug for Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Config")
+            .field("workspace", &self.workspace)
+            .field("account_id", &self.account_id)
+            .field("role_arn", &self.role.as_ref().map(|role| &role.arn))
+            .field("profile", &self.profile)
+            .field("regions", &self.regions)
+            .field("password", &self.password)
+            .finish_non_exhaustive()
+    }
 }
 
 fn account_id_shape(value: &str) -> bool {

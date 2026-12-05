@@ -904,6 +904,22 @@ mod settings {
         assert_eq!(load(&HashMap::new(), true, false), Ok(false));
     }
 
+    /// Debug output of the settings names the role but never carries its external ID.
+    #[test]
+    fn the_settings_debug_output_leaves_out_the_external_id() {
+        let values = complete();
+        let config = Config::from_settings(
+            |key| values.get(key).map(|value| (*value).to_owned()),
+            false,
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        let shown = format!("{config:?}");
+        assert!(shown.contains("OpenComplianceReadOnly"));
+        assert!(!shown.contains(values["OPEN_COMPLIANCE_AWS_EXTERNAL_ID"]));
+    }
+
     #[test]
     fn a_role_needs_its_external_id_and_must_be_in_the_configured_account() {
         let mut values = complete();
