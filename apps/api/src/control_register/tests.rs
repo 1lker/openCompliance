@@ -91,7 +91,7 @@ pub(crate) async fn call(
         .is_some_and(|value| value == "application/zip");
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     if package {
-        return (status, crate::handoff_package::tests::unpack(&bytes));
+        return (status, crate::handoff_package::test_support::unpack(&bytes));
     }
     (status, serde_json::from_slice(&bytes).unwrap())
 }

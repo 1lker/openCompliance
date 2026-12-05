@@ -237,12 +237,14 @@ mod audit_engagement {
     #[cfg(test)]
     mod tests;
 }
-/// `open_compliance_audit::handoff_package`, with the package tests that hand the router a signing
-/// secret of their own, and the helpers other modules' tests use.
+/// `open_compliance_audit::handoff_package`, with the router with package signing set up that
+/// other modules' route tests use.
 mod handoff_package {
     pub(crate) use open_compliance_audit::handoff_package::*;
     #[cfg(test)]
-    pub(crate) mod tests;
+    mod signed_app;
+    #[cfg(test)]
+    pub(crate) use signed_app::signed_app;
 }
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.

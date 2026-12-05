@@ -34,7 +34,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         .unwrap();
     let ws = access::random_token().unwrap();
     let foreign_ws = access::random_token().unwrap();
-    let app = crate::handoff_package::tests::signed_app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -193,7 +193,7 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
         let response = send(&app, &export, Some(&rev), Some(bind(&ws, "reviewer"))).await;
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
-        crate::handoff_package::tests::unpack(&bytes)
+        crate::handoff_package::test_support::unpack(&bytes)
     };
     let before = get_bytes().await;
     let (_, operator_detail) = call(&app, &root, &op, None).await;

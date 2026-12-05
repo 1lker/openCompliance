@@ -16,7 +16,7 @@ async fn statement_receipt_links_require_both_frozen_membership_and_exact_engage
         .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
-    let app = crate::handoff_package::tests::signed_app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,

@@ -14,7 +14,7 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
         .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let app = crate::handoff_package::tests::signed_app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,

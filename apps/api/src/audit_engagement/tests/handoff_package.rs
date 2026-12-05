@@ -9,8 +9,9 @@ use crate::{
     github_transport::{AppCredentials, GitHubTransport},
     handoff_package::{
         format::HANDOFF_FILE,
+        signed_app,
         signing::{KEY_CREATED, KEY_ROTATED},
-        tests::{files, manifest, signed_app},
+        test_support::{files, manifest},
         verify::verify,
     },
 };

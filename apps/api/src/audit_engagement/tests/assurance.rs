@@ -3,7 +3,8 @@ use std::borrow::Cow;
 use super::*;
 use crate::handoff_package::{
     format::{HANDOFF_FILE, MANIFEST_FILE},
-    tests::{files, signed_app},
+    signed_app,
+    test_support::files,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
