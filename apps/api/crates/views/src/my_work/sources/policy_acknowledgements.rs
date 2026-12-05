@@ -11,6 +11,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyAcknowledgement,
     action: WorkAction::AcknowledgePolicy,
     roles: &[Role::Participant],
+    grouped: false,
     items,
 };
 

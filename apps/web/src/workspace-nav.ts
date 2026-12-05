@@ -44,6 +44,14 @@ export const views = {
 } as const;
 
 export type ViewKey = keyof typeof views;
+
+/** An operator starts on Home at `/`; every other role keeps the overview of recorded checks there. */
+const OPERATOR_HOME_LABEL = "Home";
+
+/** A view's navigation label and page title for the signed-in member. */
+export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): string {
+  return key === "overview" && access?.role === "operator" ? OPERATOR_HOME_LABEL : views[key].label;
+}
 export type View = ViewKey | "github";
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
@@ -185,7 +193,7 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
         if (!allowedViews.has(itemKey)) continue;
         items.push({
           key: itemKey,
-          label: views[itemKey].label,
+          label: viewLabel(itemKey, access),
           href: views[itemKey].href,
           icon: viewIcons[itemKey],
           isSelected: currentView === itemKey,

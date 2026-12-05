@@ -7,9 +7,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import type { RemediationSnapshot } from "../overview-workflow/workflowState";
 import { evidenceHref } from "../WorkspaceOverview";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
@@ -26,14 +24,12 @@ export interface OverviewRemediationSectionProps {
   access: WorkspaceAccess;
   checks: readonly RemediationCheckRef[];
   onAccessChange: (error?: ApiError) => void;
-  onSnapshot?: (snapshot: RemediationSnapshot) => void;
 }
 
 export function OverviewRemediationSection({
   access,
   checks,
   onAccessChange,
-  onSnapshot,
 }: OverviewRemediationSectionProps) {
   const {
     state,
@@ -64,28 +60,6 @@ export function OverviewRemediationSection({
     handleCreateAssignment,
     handleVerifyTask,
   } = useOverviewRemediations({ access, checks, onAccessChange });
-
-  useEffect(() => {
-    if (!onSnapshot) return;
-    if (state.kind === "unavailable" || state.kind === "denied") {
-      onSnapshot({ phase: "unavailable" });
-      return;
-    }
-    if (state.kind === "error") {
-      onSnapshot({ phase: "error" });
-      return;
-    }
-    if (ready) {
-      const openTasks = ready.page.tasks.filter((task) => task.proof == null).length;
-      onSnapshot({
-        phase: "ready",
-        openTasks,
-        totalTasksShown: ready.page.tasks.length,
-      });
-      return;
-    }
-    onSnapshot({ phase: "loading" });
-  }, [onSnapshot, ready, state.kind]);
 
   if (state.kind === "unavailable") return null;
 
