@@ -406,8 +406,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         audPage,
         "alpha",
         "Reviewer",
-        ["Overview", "Evidence", "Audit engagements", "Roadmap"],
-        ["External findings", "GitHub connection", "Google Workspace"],
+        ["My work", "Overview", "Evidence", "Audit engagements"],
+        ["External findings", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);
@@ -415,11 +415,14 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       expect((await audPage.request.get("/api/external-findings")).status()).toBe(404);
       await audPage.goto("/?view=findings");
       await expect(audPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await audPage.goto("/roadmap");
+      await expect(audPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await expect(audPage.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
     } finally {
       await auditorContext.close();
     }
 
-    // 3. External tester lands on `/` -> normalizes to `/?view=findings`, sees only assigned findings
+    // 3. External tester signs in at `/` and lands on My work, then sees only assigned findings
     const testerContext = await browser.newContext({ baseURL });
     try {
       const testerPage = await testerContext.newPage();
@@ -427,15 +430,19 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       await testerPage.goto("/");
       await testerPage.getByLabel("Access code").fill(testerCode);
       await testerPage.getByLabel("Access code").press("Enter");
-      await expect(testerPage).toHaveURL("/external-findings");
-      await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+      await expect(testerPage).toHaveURL("/my-work");
+      await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         testerPage,
         "alpha",
         "Tester",
-        ["External findings", "Roadmap"],
-        ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"],
+        ["My work", "External findings"],
+        ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace", "Roadmap"],
       );
+      const testerNav = await openNavigation(testerPage);
+      await testerNav.getByRole("link", { name: "External findings", exact: true }).click();
+      await expect(testerPage).toHaveURL("/external-findings");
+      await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
       await expectZeroAxeViolations(testerPage);
       await expectNoHorizontalOverflow(testerPage);
 

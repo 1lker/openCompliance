@@ -105,26 +105,38 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
 
 test("enters every example role from the browser and records each switch", async ({ page }) => {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  // Every role has the same shell: the rail, or below 1024 px the drawer, holds its views and the account area.
+  const navigation = async () => {
+    if (!compact) return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
   const switchFromAccountArea = async (role: string) => {
-    if (compact && !page.url().includes("/assigned-policies")) {
-      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    }
-    await page.getByRole("button", { name: "Switch role", exact: true }).click();
+    await (await navigation()).getByRole("button", { name: "Switch role", exact: true }).click();
     await page.getByRole("menuitemradio", { name: new RegExp(`^${role}`) }).click();
+  };
+  // A switch lands on the role's start screen, My work; the role's own list holds its example record.
+  const openRoleList = async (label: string, path: RegExp) => {
+    await expect(page).toHaveURL(/\/my-work$/);
+    await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+    await (await navigation()).getByRole("link", { name: label, exact: true }).click();
+    await expect(page).toHaveURL(path);
   };
 
   await page.goto("/");
   await page.getByRole("region", { name: "Example workspace" })
-    .getByRole("button", { name: "Continue as Reviewer" }).click();
-  await expect(page).toHaveURL(/\/audit-engagements$/);
+    .getByRole("button", { name: /^Reviewer/ }).click();
+  await openRoleList("Audit engagements", /\/audit-engagements$/);
   await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
 
   await switchFromAccountArea("Tester");
-  await expect(page).toHaveURL(/\/external-findings$/);
+  await openRoleList("External findings", /\/external-findings$/);
   await expect(page.getByText("Example penetration test finding (synthetic)").first()).toBeVisible();
 
   await switchFromAccountArea("Participant");
-  await expect(page).toHaveURL(/\/assigned-policies$/);
+  await openRoleList("Assigned policies", /\/assigned-policies$/);
   await expect(page.getByText("Example change approval policy (synthetic)").first()).toBeVisible();
 
   await switchFromAccountArea("Operator");
