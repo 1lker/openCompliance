@@ -254,6 +254,19 @@ pub fn validate(
         if template.content.contains("**") {
             problems.push(format!("{id}: content contains Markdown bold markers"));
         }
+        for (label, value) in [
+            ("title", &template.title),
+            ("purpose", &template.purpose),
+            ("scope", &template.scope),
+            ("ownerRole", &template.owner_role),
+            ("content", &template.content),
+        ] {
+            if value.contains('`') {
+                problems.push(format!(
+                    "{id}: {label} contains a Markdown code mark (backtick)"
+                ));
+            }
+        }
         if template.section_outline.is_empty()
             || template
                 .section_outline
