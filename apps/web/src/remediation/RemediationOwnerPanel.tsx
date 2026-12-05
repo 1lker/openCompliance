@@ -146,35 +146,37 @@ export function RemediationOwnerPanel({
         )}
       </VStack>
 
-      <Dialog
-        isOpen={canChangeOwner && editing}
-        onOpenChange={(open) => { if (!open && !busy) onCancelEdit(); }}
-        purpose="form"
-      >
-        <form aria-label="Remediation ownership" noValidate onSubmit={handleSubmit}>
-          <Layout
-            header={<DialogHeader title={ownerRemoved ? "Assign new owner" : "Reassign owner"} />}
-            content={(
-              <LayoutContent>
-                <VStack gap={3}>
-                  {feedback && (
-                    <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
-                  )}
-                  {ownerSelector}
-                </VStack>
-              </LayoutContent>
-            )}
-            footer={(
-              <LayoutFooter hasDivider>
-                <HStack gap={2} justify="end" wrap="wrap">
-                  <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancelEdit} />
-                  <Button type="submit" variant="primary" label="Save owner" isLoading={busy} isDisabled={!selectedOwner || busy} />
-                </HStack>
-              </LayoutFooter>
-            )}
-          />
-        </form>
-      </Dialog>
+      {canChangeOwner && editing && (
+        <Dialog
+          isOpen
+          onOpenChange={(open) => { if (!open && !busy) onCancelEdit(); }}
+          purpose="form"
+        >
+          <form aria-label="Remediation ownership" noValidate onSubmit={handleSubmit}>
+            <Layout
+              header={<DialogHeader title={ownerRemoved ? "Assign new owner" : "Reassign owner"} />}
+              content={(
+                <LayoutContent>
+                  <VStack gap={3}>
+                    {feedback && (
+                      <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
+                    )}
+                    {ownerSelector}
+                  </VStack>
+                </LayoutContent>
+              )}
+              footer={(
+                <LayoutFooter hasDivider>
+                  <HStack gap={2} justify="end" wrap="wrap">
+                    <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancelEdit} />
+                    <Button type="submit" variant="primary" label="Save owner" isLoading={busy} isDisabled={!selectedOwner || busy} />
+                  </HStack>
+                </LayoutFooter>
+              )}
+            />
+          </form>
+        </Dialog>
+      )}
     </Card>
   );
 }

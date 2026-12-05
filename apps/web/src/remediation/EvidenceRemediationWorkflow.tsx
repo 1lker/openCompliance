@@ -149,7 +149,7 @@ export function EvidenceRemediationWorkflow({
             />
           )}
 
-          {feedback && (
+          {feedback && !(editing && task) && (
             <Banner
               status={feedback.status}
               role="alert"
