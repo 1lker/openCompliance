@@ -9,7 +9,15 @@
       "category": "identity-and-access",
       "service": "Business password and secrets manager.",
       "website": "https://1password.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "AgileBits Inc. (d/b/a 1Password)",
+          "country": "CA",
+          "role": null,
+          "sourceUrl": "https://1password.com/legal/terms-of-service",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "credentials-and-secrets",
         "employee-personal-data"
@@ -414,7 +422,7 @@
         },
         {
           "type": "other",
-          "scope": "HIPAA ready, GLBA ready, FERPA ready (service can help customers meet their obligations; customer stays responsible); TrustArc GDPR validation and APEC PRP processor certification",
+          "scope": "HIPAA ready, GLBA ready, FERPA ready (service can help customers meet their obligations; customer stays responsible); GDPR validation and APEC PRP processor certification",
           "periodOrExpiry": null,
           "access": "public",
           "basis": "stated_by_vendor",
@@ -423,7 +431,7 @@
         },
         {
           "type": "other",
-          "scope": "TrustArc GDPR Privacy Practices Management validation and TrustArc APEC PRP certification (Experience Cloud row)",
+          "scope": "GDPR Privacy Practices Management validation and APEC PRP certification (Experience Cloud row)",
           "periodOrExpiry": null,
           "access": "public",
           "basis": "stated_by_vendor",
@@ -1875,7 +1883,15 @@
       "category": "productivity-and-collaboration",
       "service": "Atlassian Cloud: Jira (work tracking, Jira Service Management) and Confluence (team documentation); this entry also stands for Atlassian-wide terms used by Trello and Loom.",
       "website": "https://www.atlassian.com/",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Atlassian Pty Ltd",
+          "country": "AU",
+          "role": null,
+          "sourceUrl": "https://www.atlassian.com/legal/product-terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-content",
         "employee-personal-data",
@@ -2055,13 +2071,26 @@
       "category": "identity-and-access",
       "service": "Customer identity (CIAM) platform for application sign-in, by Okta.",
       "website": "https://auth0.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Okta, Inc. (Auth0, LLC)",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.okta.com/legal/terms-of-service/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "credentials-and-secrets",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Public Cloud tenants can be created in selectable regions/localities: United States (US, US-3, US-4, US-5), Europe (EU, EU-2), United Kingdom (UK), Canada (CA), Japan (JP), and Australia (AU); Private Cloud also available on Enterprise.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://auth0.com/docs/get-started/auth0-overview/create-tenants",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://security.okta.com/",
       "securityPageUrl": "https://auth0.com/docs/secure/data-privacy-and-compliance",
       "privacyPolicyUrl": "https://www.okta.com/privacy-policy/",
@@ -2810,7 +2839,15 @@
       "category": "developer-and-code",
       "service": "Git code hosting and CI (Bitbucket Pipelines) by Atlassian.",
       "website": "https://bitbucket.org",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Atlassian Pty Ltd",
+          "country": "AU",
+          "role": null,
+          "sourceUrl": "https://www.atlassian.com/legal/product-terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "source-code",
         "credentials-and-secrets",
@@ -3377,7 +3414,7 @@
         "employee-personal-data"
       ],
       "hosting": null,
-      "trustPageUrl": null,
+      "trustPageUrl": "https://calendly.com/security",
       "securityPageUrl": "https://calendly.com/security",
       "privacyPolicyUrl": "https://calendly.com/legal/privacy-notice",
       "dpaUrl": "https://calendly.com/legal/data-processing-addendum",
@@ -4015,7 +4052,7 @@
       "securityPageUrl": "https://circleci.com/security/",
       "privacyPolicyUrl": "https://circleci.com/legal/privacy/",
       "dpaUrl": "https://circleci.com/legal/data-privacy/",
-      "subprocessorsUrl": null,
+      "subprocessorsUrl": "https://circleci.com/legal/subprocessors/",
       "statusPageUrl": "https://status.circleci.com",
       "securityContact": "mailto:security@circleci.com",
       "certifications": [
@@ -4249,7 +4286,15 @@
       "category": "cloud-infrastructure",
       "service": "CDN, DNS, DDoS protection, WAF, Zero Trust and developer platform (Workers, R2).",
       "website": "https://www.cloudflare.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Cloudflare, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.cloudflare.com/terms/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "customer-content",
@@ -4264,7 +4309,7 @@
       "trustPageUrl": "https://www.cloudflare.com/trust-hub/",
       "securityPageUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/",
       "privacyPolicyUrl": "https://www.cloudflare.com/privacypolicy/",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.cloudflare.com/cloudflare-customer-dpa/",
       "subprocessorsUrl": "https://www.cloudflare.com/gdpr/subprocessors/",
       "statusPageUrl": "https://www.cloudflarestatus.com/",
       "securityContact": "https://hackerone.com/cloudflare",
@@ -4335,7 +4380,7 @@
       "trustPageUrl": "https://trustcenter.cohere.com/",
       "securityPageUrl": "https://cohere.com/security",
       "privacyPolicyUrl": "https://cohere.com/privacy",
-      "dpaUrl": null,
+      "dpaUrl": "https://cohere.com/dpa",
       "subprocessorsUrl": "https://trustcenter.cohere.com/subprocessors",
       "statusPageUrl": "https://status.cohere.com/",
       "securityContact": null,
@@ -4543,7 +4588,12 @@
         "telemetry-and-logs",
         "credentials-and-secrets"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "CrowdStrike Falcon supports regional cloud environments (US commercial clouds US-1/US-2, EU cloud EU-1, and US GovCloud) with EU-U.S., UK, and Swiss DPF self-certification and GDPR EU representative (CrowdStrike GmbH, Germany); exact tenant region options are provisioned at onboarding.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://www.crowdstrike.com/en-us/legal/privacy-notice/",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://trust.crowdstrike.com/",
       "securityPageUrl": "https://www.crowdstrike.com/en-us/why-crowdstrike/crowdstrike-compliance-certification/",
       "privacyPolicyUrl": "https://www.crowdstrike.com/en-us/legal/privacy-notice/",
@@ -5187,14 +5237,69 @@
         "sourceUrl": "https://www.getdbt.com/security",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://trust.getdbt.com/",
       "securityPageUrl": "https://www.getdbt.com/security",
       "privacyPolicyUrl": null,
       "dpaUrl": "https://www.getdbt.com/dbt-assets/cloud/dpa",
       "subprocessorsUrl": null,
       "statusPageUrl": "https://status.getdbt.com/",
       "securityContact": "https://www.getdbt.com/security/disclosure",
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": "2022 edition",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27017",
+          "scope": "2015 edition",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27018",
+          "scope": "2025 edition",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27701",
+          "scope": "2019 edition",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 42001",
+          "scope": "2023 edition",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.getdbt.com/security",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -5204,7 +5309,15 @@
       "category": "people-hr-and-recruiting",
       "service": "Global payroll, employer of record, contractor payments and HR platform.",
       "website": "https://www.deel.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Deel, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.deel.com/legal/terms-of-service/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "financial-records"
@@ -6042,7 +6155,12 @@
         "customer-personal-data",
         "customer-content"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Customers choose deployment regions across AWS, Microsoft Azure, and Google Cloud globally (Americas, Europe, Asia-Pacific, Middle East, Africa), with snapshots stored in the selected region by default.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://www.elastic.co/cloud/regions",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://www.elastic.co/trust",
       "securityPageUrl": "https://www.elastic.co/trust",
       "privacyPolicyUrl": "https://www.elastic.co/legal/privacy-statement",
@@ -6415,17 +6533,30 @@
       "category": "cloud-infrastructure",
       "service": "Edge cloud: CDN, edge compute and web application security.",
       "website": "https://www.fastly.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Fastly, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.fastly.com/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "customer-content",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Global edge network; per Fastly Data Processing Terms, Fastly may store and process personal data in the United States or other countries where Fastly or its subprocessors maintain facilities, subject to SCCs.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://www.fastly.com/data-processing",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://www.fastly.com/trust",
       "securityPageUrl": "https://www.fastly.com/compliance",
       "privacyPolicyUrl": "https://www.fastly.com/privacy",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.fastly.com/data-processing",
       "subprocessorsUrl": "https://docs.fastly.com/products/sub-processors",
       "statusPageUrl": "https://www.fastlystatus.com/",
       "securityContact": null,
@@ -6823,16 +6954,29 @@
       "category": "security-and-endpoint",
       "service": "Open-source device management (osquery-based) for macOS, Windows and Linux.",
       "website": "https://fleetdm.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Fleet Device Management Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://fleetdm.com/legal/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Managed Fleet Cloud offers hosting in the United States and the European Union; Fleet can also be self-hosted in a customer's own cloud region, on-premises, or in air-gapped environments.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://fleetdm.com/europe",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://trust.fleetdm.com",
       "securityPageUrl": "https://fleetdm.com/handbook/business-operations/vendor-questionnaires",
       "privacyPolicyUrl": "https://fleetdm.com/legal/privacy",
-      "dpaUrl": null,
+      "dpaUrl": "https://fleetdm.com/legal/dpa",
       "subprocessorsUrl": "https://trust.fleetdm.com/subprocessors",
       "statusPageUrl": "https://status.fleetdm.com/",
       "securityContact": "mailto:trust@fleetdm.com",
@@ -7384,7 +7528,15 @@
       "category": "developer-and-code",
       "service": "DevSecOps platform: source code hosting, CI/CD, security scanning.",
       "website": "https://about.gitlab.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "GitLab Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://handbook.gitlab.com/handbook/legal/data-processing-agreement/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "source-code",
         "credentials-and-secrets",
@@ -7646,7 +7798,7 @@
         "sourceUrl": "https://support.google.com/analytics/answer/6004245",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://business.safety.google/compliance/",
       "securityPageUrl": "https://support.google.com/analytics/answer/6004245",
       "privacyPolicyUrl": "https://policies.google.com/privacy",
       "dpaUrl": "https://business.safety.google/adsprocessorterms/",
@@ -7857,7 +8009,15 @@
       "category": "monitoring-and-incident",
       "service": "Grafana Cloud observability (metrics, logs, traces, dashboards, on-call).",
       "website": "https://grafana.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Grafana Labs Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://grafana.com/legal/msa/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "telemetry-and-logs",
         "customer-personal-data"
@@ -8035,12 +8195,25 @@
       "category": "security-and-endpoint",
       "service": "Bug bounty, vulnerability disclosure and pentest platform.",
       "website": "https://www.hackerone.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "HackerOne Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.hackerone.com/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-content",
         "employee-personal-data"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "HackerOne Privacy Policy states personal data provided from outside the United States is transferred to and processed in the United States, safeguarded by EU-U.S./UK/Swiss DPF self-certification and Standard Contractual Clauses in the DPA.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://www.hackerone.com/policies/privacy",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://trust.hacker.one/",
       "securityPageUrl": "https://www.hackerone.com/trust",
       "privacyPolicyUrl": "https://www.hackerone.com/privacy",
@@ -8137,7 +8310,7 @@
       "securityPageUrl": "https://www.hashicorp.com/trust/compliance",
       "privacyPolicyUrl": "https://www.hashicorp.com/trust/privacy",
       "dpaUrl": "https://eula.hashicorp.com/DataProtectionAddendum-Cloud.pdf",
-      "subprocessorsUrl": null,
+      "subprocessorsUrl": "https://www.hashicorp.com/en/trust/privacy/subprocessors",
       "statusPageUrl": "https://status.hashicorp.com",
       "securityContact": "mailto:security@hashicorp.com",
       "certifications": [
@@ -8360,7 +8533,15 @@
       "category": "cloud-infrastructure",
       "service": "Platform as a service for deploying and running apps (Salesforce).",
       "website": "https://www.heroku.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Salesforce, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://devcenter.heroku.com/articles/gdpr",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "source-code",
@@ -8414,8 +8595,13 @@
         "customer-content",
         "credentials-and-secrets"
       ],
-      "hosting": null,
-      "trustPageUrl": null,
+      "hosting": {
+        "regions": "Customers choose specific server/cloud locations in Germany (Falkenstein, Nuremberg), Finland (Helsinki), United States (Ashburn VA, Hillsboro OR), and Singapore.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://docs.hetzner.com/cloud/general/locations/",
+        "dateRead": "2026-12-05"
+      },
+      "trustPageUrl": "https://www.hetzner.com/unternehmen/zertifizierung/",
       "securityPageUrl": "https://docs.hetzner.com/general/others/technical-and-organizational-measures",
       "privacyPolicyUrl": "https://www.hetzner.com/legal/privacy-policy/",
       "dpaUrl": null,
@@ -9489,7 +9675,12 @@
         "telemetry-and-logs",
         "customer-content"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Core cloud infrastructure is hosted on Google Cloud in European regions per the sub-processors disclosure, while auxiliary support, alerting, and analytics subprocessors operate in the United States and United Kingdom.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://incident.io/legal/sub-processors",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://incident.io/security-report",
       "securityPageUrl": "https://incident.io/security",
       "privacyPolicyUrl": "https://incident.io/legal/privacy",
@@ -9869,7 +10060,15 @@
       "category": "security-and-endpoint",
       "service": "Apple device management and endpoint security.",
       "website": "https://www.jamf.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "JAMF Software, LLC",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.jamf.com/trust-center/legal/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "telemetry-and-logs",
@@ -9971,12 +10170,25 @@
       "category": "developer-and-code",
       "service": "Artifact repository (Artifactory) and software supply chain platform.",
       "website": "https://jfrog.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "JFrog Ltd.",
+          "country": "IL",
+          "role": null,
+          "sourceUrl": "https://jfrog.com/jfrog-data-processing-addendum/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "source-code",
         "credentials-and-secrets"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "JFrog Cloud (SaaS) lets customers select their cloud provider (AWS, GCP, or Microsoft Azure) and deployment region from JFrog's supported cloud regions (published on status.jfrog.io); certain log aggregation and support services operate in the United States and global affiliate locations.",
+        "euDataResidencyOffered": null,
+        "sourceUrl": "https://jfrog.com/trust/privacy/",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://jfrog.com/trust/",
       "securityPageUrl": "https://jfrog.com/trust/",
       "privacyPolicyUrl": "https://jfrog.com/trust/privacy",
@@ -10151,7 +10363,15 @@
       "category": "identity-and-access",
       "service": "Cloud directory, SSO, MFA and device management.",
       "website": "https://jumpcloud.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "JumpCloud Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://jumpcloud.com/legal/daasa",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "credentials-and-secrets",
@@ -10217,7 +10437,15 @@
       "category": "security-and-endpoint",
       "service": "Apple device management and endpoint security; rebranded as Iru.",
       "website": "https://www.iru.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Iru, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.iru.com/legal/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "telemetry-and-logs",
@@ -10232,8 +10460,8 @@
       "trustPageUrl": "https://trust.iru.com/",
       "securityPageUrl": "https://www.iru.com/security",
       "privacyPolicyUrl": null,
-      "dpaUrl": null,
-      "subprocessorsUrl": null,
+      "dpaUrl": "https://www.iru.com/legal/data-processing-addendum",
+      "subprocessorsUrl": "https://www.iru.com/legal/service-providers",
       "statusPageUrl": "https://status.kandji.io/",
       "securityContact": "https://www.iru.com/security (Report a Vulnerability link to the disclosure policy; public HackerOne program); no email address listed",
       "certifications": [
@@ -11553,7 +11781,15 @@
       "category": "cloud-infrastructure",
       "service": "Cloud infrastructure and platform services.",
       "website": "https://azure.microsoft.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Microsoft Corporation",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "customer-content",
@@ -11746,20 +11982,124 @@
       "category": "security-and-endpoint",
       "service": "Microsoft endpoint detection and response.",
       "website": "https://www.microsoft.com/security/business/endpoint-security/microsoft-defender-endpoint",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Microsoft Corporation",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Operates in Microsoft Azure data centers in the EU, UK, US, Australia, Switzerland, India, or UAE, storing tenant data according to the tenant geolocation chosen during provisioning (and supporting the EU Data Boundary).",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://learn.microsoft.com/en-us/defender-endpoint/data-storage-privacy",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://servicetrust.microsoft.com/",
       "securityPageUrl": "https://learn.microsoft.com/en-us/defender-endpoint/data-storage-privacy",
       "privacyPolicyUrl": "https://www.microsoft.com/en-us/privacy/privacystatement",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
       "subprocessorsUrl": null,
       "statusPageUrl": null,
       "securityContact": "https://msrc.microsoft.com/report/vulnerability/new",
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 1 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-soc-2",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-27001",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27017",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27018",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27701",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO 22301",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "C5",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "IRAP",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "Cyber Essentials Plus",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -11769,21 +12109,80 @@
       "category": "identity-and-access",
       "service": "Microsoft's cloud identity and access management service (formerly Azure AD).",
       "website": "https://www.microsoft.com/security/business/identity-access/microsoft-entra-id",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Microsoft Corporation",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "credentials-and-secrets",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Core directory data is pinned at tenant creation to a geo-location: North America, EMEA (EU Data Boundary for EU/EFTA tenants), Asia/Pacific, Worldwide, plus Australia and Japan for external tenants with the Go-Local add-on; limited documented exceptions apply.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://learn.microsoft.com/en-us/entra/fundamentals/data-residency",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://servicetrust.microsoft.com/",
       "securityPageUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
       "privacyPolicyUrl": "https://www.microsoft.com/en-us/privacy/privacystatement",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
       "subprocessorsUrl": null,
       "statusPageUrl": null,
       "securityContact": "https://msrc.microsoft.com/report/vulnerability/new",
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Microsoft Entra ID explicitly listed in scope",
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": "Microsoft Entra ID explicitly listed in scope",
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27017",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27018",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27701",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -11793,21 +12192,80 @@
       "category": "security-and-endpoint",
       "service": "Microsoft endpoint and mobile device management.",
       "website": "https://www.microsoft.com/security/business/endpoint-management/microsoft-intune",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Microsoft Corporation",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "telemetry-and-logs",
         "credentials-and-secrets"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Intune stores customer data in three major regions mapped at tenant provisioning, North America (US), Europe (EU/EFTA EU Data Boundary), and Asia Pacific (Australia, Hong Kong, India, Japan, Singapore, South Korea), plus local geographies in Australia, India, and Switzerland.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://learn.microsoft.com/en-us/intune/privacy/data-handling/data-storage-processing",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://servicetrust.microsoft.com/",
       "securityPageUrl": "https://learn.microsoft.com/en-us/intune/governance/compliance-and-regulatory-alignment",
       "privacyPolicyUrl": "https://www.microsoft.com/en-us/privacy/privacystatement",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
       "subprocessorsUrl": null,
       "statusPageUrl": null,
       "securityContact": "https://msrc.microsoft.com/report/vulnerability/new",
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Microsoft Intune explicitly listed in scope",
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": "Microsoft Intune explicitly listed in scope",
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27017",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27018",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27701",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://learn.microsoft.com/en-us/azure/compliance/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -12480,15 +12938,66 @@
         "credentials-and-secrets",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Global CDN/edge delivery with configurable serverless function execution regions (Pro/Enterprise) across US (Ohio default, N. Virginia, Oregon, N. California), EU (Frankfurt, Ireland; Paris/Milan via support), UK (London), Canada, Brazil, Japan, Singapore, and Australia.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://docs.netlify.com/build/functions/configuration/",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://www.netlify.com/trust-center/",
-      "securityPageUrl": null,
+      "securityPageUrl": "https://www.netlify.com/security/",
       "privacyPolicyUrl": "https://www.netlify.com/privacy/",
       "dpaUrl": "https://www.netlify.com/pdf/netlify-dpa.pdf",
       "subprocessorsUrl": "https://www.netlify.com/trust-center/",
       "statusPageUrl": "https://www.netlifystatus.com/",
       "securityContact": null,
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27018",
+          "scope": "2019 edition",
+          "periodOrExpiry": null,
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "PCI DSS (v4.0.0, level not stated)",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "HIPAA BAA offered",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -12735,13 +13244,26 @@
       "category": "identity-and-access",
       "service": "Workforce identity: single sign-on, MFA, lifecycle management, directory.",
       "website": "https://www.okta.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Okta, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.okta.com/legal/",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "credentials-and-secrets",
         "telemetry-and-logs"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Okta pins each customer org to a regional AWS-hosted cell; production cells operate in the US (US Cells), EU/EMEA (EU Cell / okta-emea.com), and APAC/regional hubs (Australia, Japan, Canada, India) depending on deployment.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://status.okta.com/",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://security.okta.com/",
       "securityPageUrl": "https://security.okta.com/",
       "privacyPolicyUrl": "https://www.okta.com/privacy-policy/",
@@ -14365,7 +14887,7 @@
       "securityPageUrl": "https://posthog.com/handbook/company/security",
       "privacyPolicyUrl": "https://posthog.com/privacy",
       "dpaUrl": "https://posthog.com/dpa",
-      "subprocessorsUrl": null,
+      "subprocessorsUrl": "https://posthog.com/subprocessors",
       "statusPageUrl": "https://www.posthogstatus.com/",
       "securityContact": "https://bugcrowd.com/engagements/posthog-vdp-pro",
       "certifications": [
@@ -14684,7 +15206,7 @@
         "sourceUrl": "https://quickbooks.intuit.com/ca/security/",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://www.intuit.com/compliance/",
       "securityPageUrl": "https://security.intuit.com/security-practices",
       "privacyPolicyUrl": "https://www.intuit.com/privacy/statement/",
       "dpaUrl": "https://www.intuit.com/legal/terms/en-us/quickbooks/qbo-data-processing/",
@@ -14760,7 +15282,15 @@
       "category": "payments-and-finance",
       "service": "Corporate cards, spend management, expense and bill pay platform for businesses.",
       "website": "https://ramp.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Ramp Business Corporation",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://ramp.com/legal",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "financial-records",
@@ -14775,7 +15305,7 @@
       "trustPageUrl": "https://trust.ramp.com/",
       "securityPageUrl": "https://ramp.com/security",
       "privacyPolicyUrl": null,
-      "dpaUrl": null,
+      "dpaUrl": "https://ramp.com/legal/customer-terms/services-terms/dpa",
       "subprocessorsUrl": "https://trust.ramp.com/subprocessors",
       "statusPageUrl": null,
       "securityContact": "https://ramp.com/.well-known/security.txt",
@@ -15319,7 +15849,15 @@
       "category": "cloud-infrastructure",
       "service": "Cloud application hosting platform (web services, databases, workers).",
       "website": "https://render.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Render Services, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://render.com/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "source-code",
@@ -15335,11 +15873,30 @@
       "trustPageUrl": "https://render.com/trust",
       "securityPageUrl": "https://render.com/trust",
       "privacyPolicyUrl": "https://render.com/privacy",
-      "dpaUrl": null,
+      "dpaUrl": "https://render.com/dpa",
       "subprocessorsUrl": "https://render.com/trust",
       "statusPageUrl": "https://status.render.com/",
       "securityContact": "mailto:security@render.com",
-      "certifications": [],
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://render.com/security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "type": "ISO/IEC 27001",
+          "scope": null,
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://render.com/security",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "lastChecked": "2026-12-04"
     },
     {
@@ -15369,7 +15926,7 @@
         "sourceUrl": "https://resend.com/security",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://trust.resend.com/",
       "securityPageUrl": "https://resend.com/security",
       "privacyPolicyUrl": "https://resend.com/legal/privacy-policy",
       "dpaUrl": "https://resend.com/legal/dpa",
@@ -15396,7 +15953,15 @@
       "category": "people-hr-and-recruiting",
       "service": "HR, payroll, benefits, IT (identity, device and app management) and spend management platform.",
       "website": "https://www.rippling.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "People Center, Inc. (d/b/a Rippling)",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.rippling.com/legal",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "employee-personal-data",
         "financial-records"
@@ -15407,11 +15972,11 @@
         "sourceUrl": "https://www.rippling.com/trust/security",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://trust.rippling.com/",
       "securityPageUrl": "https://www.rippling.com/trust/security",
       "privacyPolicyUrl": "https://app.rippling.com/legal/privacy",
       "dpaUrl": "https://app.rippling.com/legal/dpa",
-      "subprocessorsUrl": null,
+      "subprocessorsUrl": "https://app.rippling.com/legal/subprocessors",
       "statusPageUrl": "https://status.rippling.com/",
       "securityContact": null,
       "certifications": [
@@ -15825,7 +16390,7 @@
         "sourceUrl": "https://docs.sentry.io/organization/data-storage-location/",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://sentry.io/trust/",
       "securityPageUrl": "https://sentry.io/security/",
       "privacyPolicyUrl": "https://sentry.io/privacy/",
       "dpaUrl": "https://sentry.io/legal/dpa/",
@@ -16469,7 +17034,7 @@
         "sourceUrl": "https://docs.snowflake.com/en/user-guide/intro-regions",
         "dateRead": "2026-12-04"
       },
-      "trustPageUrl": null,
+      "trustPageUrl": "https://trust.snowflake.com/",
       "securityPageUrl": "https://docs.snowflake.com/en/user-guide/intro-compliance",
       "privacyPolicyUrl": null,
       "dpaUrl": "https://www.snowflake.com/en/legal/",
@@ -16961,7 +17526,7 @@
         },
         {
           "type": "other",
-          "scope": "APEC CBPR and PRP privacy certifications (TrustArc-validated)",
+          "scope": "APEC CBPR and PRP privacy certifications",
           "periodOrExpiry": null,
           "access": "public",
           "basis": "stated_by_vendor",
@@ -17203,12 +17768,25 @@
       "category": "security-and-endpoint",
       "service": "Vulnerability management and exposure management.",
       "website": "https://www.tenable.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Tenable, Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://www.tenable.com/legal",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "telemetry-and-logs",
         "credentials-and-secrets"
       ],
-      "hosting": null,
+      "hosting": {
+        "regions": "Hosted on AWS across customer-selectable regional cloud environments including US (Virginia, California, Ohio), EU (Frankfurt, Germany), UK, Canada, Australia, Singapore, Japan, Brazil, India, and UAE.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://compliance.tenable.com/",
+        "dateRead": "2026-12-05"
+      },
       "trustPageUrl": "https://compliance.tenable.com/",
       "securityPageUrl": "https://www.tenable.com/trust/assurance",
       "privacyPolicyUrl": "https://www.tenable.com/privacy-policy",
@@ -17436,7 +18014,15 @@
       "category": "cloud-infrastructure",
       "service": "Frontend cloud: hosting, serverless functions and CI for web apps.",
       "website": "https://vercel.com",
-      "legalEntities": [],
+      "legalEntities": [
+        {
+          "name": "Vercel Inc.",
+          "country": "US",
+          "role": null,
+          "sourceUrl": "https://vercel.com/legal/terms",
+          "dateRead": "2026-12-05"
+        }
+      ],
       "typicalDataAccess": [
         "customer-personal-data",
         "source-code",
@@ -17789,7 +18375,7 @@
       "trustPageUrl": "https://trust.wiz.io/",
       "securityPageUrl": "https://www.wiz.io/trust-center",
       "privacyPolicyUrl": null,
-      "dpaUrl": null,
+      "dpaUrl": "https://legal.wiz.io/legal#dpa",
       "subprocessorsUrl": "https://www.wiz.io/sub-processor-list",
       "statusPageUrl": "https://status.wiz.io/",
       "securityContact": "https://bughunters.google.com/report",
@@ -18080,7 +18666,7 @@
       "trustPageUrl": "https://compliance.workday.com/",
       "securityPageUrl": "https://security.workday.com/",
       "privacyPolicyUrl": "https://www.workday.com/en-us/privacy.html",
-      "dpaUrl": null,
+      "dpaUrl": "https://www.workday.com/en-us/legal/universal-contract-terms-and-conditions/index.html",
       "subprocessorsUrl": "https://www.workday.com/en-us/legal/subprocessors.html",
       "statusPageUrl": null,
       "securityContact": "https://security.workday.com/",
