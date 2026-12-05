@@ -122,10 +122,24 @@ function RolesCell({ account }: { account: EntraAccount }) {
   );
 }
 
-function CapabilityCell({ account }: { account: EntraAccount }) {
+const registeredLabel = (registered: boolean | null) =>
+  registered === null ? "Not observed" : registered ? "Registered" : "Not registered";
+
+/**
+ * MFA capable decides the outcome. In the table, MFA registered, which is weaker, is the line under it,
+ * with the methods Microsoft lists, so the six facts of an account fit five columns.
+ */
+function CapabilityCell({ account, withRegistration = false }: { account: EntraAccount; withRegistration?: boolean }) {
+  const { registered, methods } = account;
   return (
     <VStack gap={0.5}>
       <Text>{capabilityLabels[account.capability]}</Text>
+      {withRegistration && (
+        <Text type="supporting" color="secondary">
+          {registeredLabel(registered)}
+          {methods.length > 0 && <> · <bdi>{methods.join(", ")}</bdi></>}
+        </Text>
+      )}
       <ObservedAt value={account.registrationObservedAt} />
     </VStack>
   );
@@ -136,7 +150,7 @@ function RegisteredCell({ account }: { account: EntraAccount }) {
   const { registered, methods } = account;
   return (
     <VStack gap={0.5}>
-      <Text>{registered === null ? "Not observed" : registered ? "Registered" : "Not registered"}</Text>
+      <Text>{registeredLabel(registered)}</Text>
       {methods.length > 0 && <Text type="supporting" color="secondary"><bdi>{methods.join(", ")}</bdi></Text>}
     </VStack>
   );
@@ -201,10 +215,14 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
     : [
       { key: "account", header: "Account", width: proportional(1.6), renderCell: person },
       { key: "roles", header: "Roles", width: proportional(1.5), renderCell: (account) => <RolesCell account={account} /> },
-      { key: "capable", header: "MFA capable", width: proportional(1.2), renderCell: (account) => <CapabilityCell account={account} /> },
-      { key: "registered", header: "MFA registered", width: proportional(1.2), renderCell: (account) => <RegisteredCell account={account} /> },
-      { key: "enforcement", header: "Enforcement", width: proportional(1.4), renderCell: (account) => <EnforcementCell account={account} /> },
-      { key: "outcome", header: "Outcome", width: proportional(1.2), renderCell: (account) => <OutcomeCell account={account} /> },
+      {
+        key: "capable",
+        header: "MFA capable",
+        width: proportional(1.5),
+        renderCell: (account) => <CapabilityCell account={account} withRegistration />,
+      },
+      { key: "enforcement", header: "Enforcement", width: proportional(1.5), renderCell: (account) => <EnforcementCell account={account} /> },
+      { key: "outcome", header: "Outcome", width: proportional(1.3), renderCell: (account) => <OutcomeCell account={account} /> },
     ];
   return (
     <Table aria-label="Selected accounts" data={accounts} idKey="objectId" density="compact" dividers="rows"

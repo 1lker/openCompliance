@@ -699,20 +699,31 @@ test("shows whether each account is registered for MFA beside whether it is capa
     }
     return;
   }
-  // From 640 px it is a column of its own beside MFA capable.
+  // From 640 px it is the line under capability, in the MFA capable column.
   const headers = await table.getByRole("columnheader").allInnerTexts();
   const capable = headers.indexOf("MFA capable");
-  const registered = headers.indexOf("MFA registered");
   expect(capable).toBeGreaterThanOrEqual(0);
-  expect(registered).toBe(capable + 1);
-  const cell = (name: string) => rowOf(table, name).getByRole("cell").nth(registered);
-  const ada = await cell("Ada Strong").innerText();
-  const wes = await cell("Wes Weak").innerText();
-  const nora = await cell("Nora None").innerText();
-  const una = await cell("Una Unseen").innerText();
+  const registration = async (name: string) =>
+    (await rowOf(table, name).getByRole("cell").nth(capable).innerText()).split("\n")[1]?.split(" · ")[0];
+  const ada = await registration("Ada Strong");
+  const nora = await registration("Nora None");
+  const una = await registration("Una Unseen");
   // Registered, not registered and not observed are three different facts; a capable account is shown as registered too.
   expect(new Set([ada, nora, una]).size).toBe(3);
-  expect(wes.split("\n")[0]).toBe(ada.split("\n")[0]);
+  expect(await registration("Wes Weak")).toBe(ada);
+});
+
+test("from 640 px every column of the accounts table, Outcome last, fits inside the table", async ({ page }) => {
+  test.skip(isNarrowScreen(page), "Below 640 px the table is one stacked column");
+  // A tablet is the narrowest screen that shows the columns.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openConnection(page, configured);
+  const table = accountsTable(page);
+  await expect(table).toBeVisible();
+  // The page clips a table wider than its column, so the last header must end inside the screen.
+  const outcome = await table.getByRole("columnheader", { name: "Outcome", exact: true }).boundingBox();
+  expect(outcome).not.toBeNull();
+  expect(outcome!.x + outcome!.width).toBeLessThanOrEqual(768);
 });
 
 test("a Disable schedule that fails says so in an error toast and leaves the schedule on", async ({ page }) => {
