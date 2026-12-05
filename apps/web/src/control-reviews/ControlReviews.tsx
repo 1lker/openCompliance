@@ -376,9 +376,8 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
             try {
               await onReloadControl(signal);
             } catch (failure) {
-              // A lost session or access ends the page's view of the control, not just this form.
-              if (!isAccessFailure(failure)) throw failure;
-              onAccessError(failure);
+              // A lost session, access or control ends the page's view of the control, not just this form.
+              if (!onAccessError(failure)) throw failure;
             }
           }}
           onSaved={({ control: latest }) => {
