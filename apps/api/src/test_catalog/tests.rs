@@ -1,4 +1,10 @@
-use std::{collections::BTreeSet, num::NonZeroU64, path::Path, process::Command, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    path::Path,
+    process::Command,
+    sync::Arc,
+};
 
 use axum::{
     Extension, Router,
@@ -18,6 +24,7 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    aws_connector::{self, rules::CATALOG_GUARDDUTY},
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Outcome, Provider,
         RuleIdentity, Target, github, google,
@@ -1821,4 +1828,131 @@ async fn an_adopted_entry_is_not_offered_again_when_its_control_stops_naming_the
         json!([{"entryId": entry.id, "title": entry.title}])
     );
     assert_eq!(other_detail["detachedControls"], json!([]));
+}
+
+/// The AWS settings of a deployment that reads one account for `workspace`.
+fn aws_config(workspace: &str) -> Arc<aws_connector::Config> {
+    let values = BTreeMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333".to_owned()),
+    ]);
+    aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn aws_reads_as_connected_only_in_the_workspace_the_deployment_configures_it_for() {
+    let rule = CATALOG_GUARDDUTY.rule.id;
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    // An earlier run or verification of this workspace recorded health.
+    let mut tx = pool.begin().await.unwrap();
+    health::record(
+        &mut tx,
+        &workspace,
+        Provider::Aws,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let read = |app: Router| {
+        let operator = operator.clone();
+        async move {
+            let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+            assert_eq!(status, StatusCode::OK, "{catalog}");
+            let (status, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
+            assert_eq!(status, StatusCode::OK, "{detail}");
+            assert_eq!(detail["entry"], *entry(&catalog, rule));
+            (
+                entry(&catalog, rule)["connectorHealth"].clone(),
+                entry(&catalog, rule)["state"].clone(),
+            )
+        }
+    };
+
+    // The deployment does not configure AWS, or configures it for another workspace: the
+    // recorded health does not make it connected.
+    let not_set_up = (json!("not_configured"), json!("disabled"));
+    assert_eq!(read(app.clone()).await, not_set_up);
+    let elsewhere = app
+        .clone()
+        .layer(Extension(aws_config("another-workspace")));
+    assert_eq!(read(elsewhere).await, not_set_up);
+
+    // The deployment configures it for this workspace, which reads its recorded health.
+    let here = app.layer(Extension(aws_config(&workspace)));
+    assert_eq!(read(here).await.0, "verified");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_configured_aws_workspace_that_never_ran_reads_as_configured_with_the_schedule_it_has() {
+    let rule = CATALOG_GUARDDUTY.rule.id;
+    let pool = database().await;
+    for scheduled in [false, true] {
+        let workspace = access::random_token().unwrap();
+        let app = app(&pool, None).layer(Extension(aws_config(&workspace)));
+        let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+        // No run or verification has recorded AWS health for this workspace.
+        if scheduled {
+            let (status, saved) = post(
+                &app,
+                "/api/connectors/aws/schedule",
+                &operator,
+                json!({
+                    "workspaceId": workspace, "memberId": "operator",
+                    "intervalHours": 24, "enabled": true
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+        }
+
+        // The connector's own page already calls it configured.
+        let (status, connector) = get(&app, "/api/connectors/aws", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{connector}");
+        assert_eq!(connector["health"], "configured");
+
+        let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{catalog}");
+        let (status, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["entry"], *entry(&catalog, rule));
+        let listed = entry(&catalog, rule);
+        assert_eq!(listed["connectorHealth"], "configured", "{listed}");
+        assert_eq!(listed["state"], "never_run", "{listed}");
+        assert_eq!(
+            listed["cadence"],
+            if scheduled {
+                json!({"kind": "scheduled", "intervalHours": 24})
+            } else {
+                json!({"kind": "on_request"})
+            },
+            "{listed}"
+        );
+
+        // An operator disconnects it: it reads as not configured again and its schedule is not
+        // read.
+        let (status, _) = post(
+            &app,
+            "/api/connectors/inventory/aws/disconnect",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+        let listed = entry(&catalog, rule);
+        assert_eq!(listed["connectorHealth"], "not_configured", "{listed}");
+        assert_eq!(listed["state"], "disabled", "{listed}");
+        assert_eq!(listed["cadence"], json!({"kind": "on_request"}), "{listed}");
+    }
 }

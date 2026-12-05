@@ -1,9 +1,11 @@
 //! The scopes each connector is configured to read now, by the target ID its results carry.
 //!
-//! A result of a scope that was taken out of the configuration stays recorded, but it neither
-//! counts as coverage nor holds a test's count back.
+//! A test counts only when the latest result of every scope it applies to read it whole, so the
+//! scopes come from the configuration and never from the results: a configured scope with no
+//! result is not read whole. A result of a scope that was taken out of the configuration stays
+//! recorded, but it neither counts as coverage nor holds a test's count back.
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, num::NonZeroU64, sync::Arc};
 
 use axum::Extension;
 use sqlx::PgConnection;
@@ -11,131 +13,255 @@ use sqlx::PgConnection;
 use crate::{
     azure,
     connector_contract::Provider,
+    github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
+    google_routes,
+    test_catalog::reads_email_domain,
     test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig},
 };
 
-/// The scopes of each connector that lists them. A connector that reads one scope, or that the
-/// deployment does not configure, has no entry, and every scope it recorded counts as read.
-pub(super) struct Configured(Vec<(Provider, BTreeSet<String>)>);
+pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
+
+/// What a test must have read: the scopes its connector is configured to read for it.
+pub(super) enum Scopes<'a> {
+    /// The connector is not configured for the workspace, so it lists none and the latest
+    /// result of every scope it recorded stands.
+    Recorded,
+    /// Exactly these scopes. A test counts when every one has a complete latest result.
+    Only(&'a BTreeSet<String>),
+    /// The connector reads scopes it cannot list now, so no test counts and every scope it
+    /// recorded shows what it read.
+    Unlisted,
+}
+
+impl Scopes<'_> {
+    /// Whether a result for `target` is of a scope the test is read in now.
+    pub(super) fn holds(&self, target: &str) -> bool {
+        match self {
+            Self::Recorded | Self::Unlisted => true,
+            Self::Only(scopes) => scopes.contains(target),
+        }
+    }
+}
+
+/// A connector that reads one list of scopes for every one of its tests.
+enum Listed {
+    Only(BTreeSet<String>),
+    Unlisted,
+}
+
+/// The scopes of each connector that lists them. GitHub reads repositories for its repository
+/// rules and an organization for its organization rule, and email domains split by whether the
+/// domain sends mail, so those two answer per rule.
+pub(super) struct Configured {
+    github_repositories: BTreeSet<String>,
+    github_organization: BTreeSet<String>,
+    sending_domains: BTreeSet<String>,
+    parked_domains: BTreeSet<String>,
+    listed: Vec<(Provider, Listed)>,
+}
 
 impl Configured {
+    /// `github` is the installation of the deployment's GitHub connection when it serves the
+    /// workspace.
     pub(super) async fn read(
         connection: &mut PgConnection,
         workspace: &str,
+        github: Option<NonZeroU64>,
         google_cloud: &GoogleCloudConfig,
         azure: AzureConfig,
         aws: &AwsConfig,
+        google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
     ) -> Result<Self, sqlx::Error> {
-        let mut scopes = vec![
-            (Provider::Github, repositories(connection, workspace).await?),
-            (Provider::EmailDomain, domains(connection, workspace).await?),
-        ];
+        let (sending_domains, parked_domains) = domains(connection, workspace).await?;
+        let mut listed = Vec::new();
         if let Some(config) = azure::routes::configured_for(azure, workspace) {
-            scopes.push((
+            listed.push((
                 Provider::Azure,
-                config.subscriptions.iter().cloned().collect(),
+                Listed::Only(config.subscriptions.iter().cloned().collect()),
             ));
         }
         if let Some(Extension(config)) = aws
             && config.workspace() == workspace
         {
-            scopes.push((
+            listed.push((
                 Provider::Aws,
-                BTreeSet::from([config.account_id().to_owned()]),
+                Listed::Only(BTreeSet::from([config.account_id().to_owned()])),
             ));
         }
         // Microsoft Entra ID reads the deployment's tenant; with no tenant set for this
         // workspace, no earlier tenant's result counts.
-        scopes.push((
+        listed.push((
             Provider::Entra,
-            match entra {
+            Listed::Only(match entra {
                 Some(Extension(config)) if config.workspace == workspace => {
                     BTreeSet::from([config.tenant_id.clone()])
                 }
                 _ => BTreeSet::new(),
-            },
+            }),
         ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
-            scopes.push((Provider::GoogleCloud, projects));
+            listed.push((Provider::GoogleCloud, projects));
         }
-        Ok(Self(scopes))
+        if let Some(team) = slack_team(connection, workspace).await? {
+            listed.push((Provider::Slack, Listed::Only(BTreeSet::from([team]))));
+        }
+        if let Some(Extension(config)) = google
+            && config.workspace() == workspace
+        {
+            listed.push((
+                Provider::GoogleWorkspace,
+                Listed::Only(BTreeSet::from([config.customer().to_owned()])),
+            ));
+        }
+        Ok(Self {
+            github_repositories: repositories(connection, workspace, github).await?,
+            github_organization: organization(connection, workspace, github).await?,
+            sending_domains,
+            parked_domains,
+            listed,
+        })
     }
 
-    /// Whether a result for `target` is of a scope the connector reads now.
-    pub(super) fn holds(&self, provider: Provider, target: &str) -> bool {
-        self.0
-            .iter()
-            .find(|(listed, _)| *listed == provider)
-            .is_none_or(|(_, scopes)| scopes.contains(target))
+    /// The scopes the rule must have read.
+    pub(super) fn of(&self, provider: Provider, rule_id: &str) -> Scopes<'_> {
+        match provider {
+            Provider::Github if ORGANIZATION_RULES.iter().any(|rule| rule.id == rule_id) => {
+                Scopes::Only(&self.github_organization)
+            }
+            Provider::Github => Scopes::Only(&self.github_repositories),
+            Provider::EmailDomain if reads_email_domain(rule_id, true) => {
+                Scopes::Only(&self.sending_domains)
+            }
+            Provider::EmailDomain => Scopes::Only(&self.parked_domains),
+            _ => match self.listed.iter().find(|(listed, _)| *listed == provider) {
+                Some((_, Listed::Only(scopes))) => Scopes::Only(scopes),
+                Some((_, Listed::Unlisted)) => Scopes::Unlisted,
+                None => Scopes::Recorded,
+            },
+        }
     }
 }
 
-/// The repositories the GitHub schedule collects: those selected in its installation, or, while
-/// nothing in the installation is decided, the repository the schedule was set for.
+/// The repositories selected in the installation of the deployment's GitHub connection or, while
+/// nothing in that installation is decided, the repository the installation's schedule was set
+/// for. None without a connection that serves the workspace.
 async fn repositories(
     connection: &mut PgConnection,
     workspace: &str,
+    installation: Option<NonZeroU64>,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
+    let Some(installation) = installation else {
+        return Ok(BTreeSet::new());
+    };
     let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT repo.repository_id::text
-         FROM github_check_schedules schedule
-         JOIN github_repositories repo
-           ON (repo.workspace_id, repo.installation_id)
-            = (schedule.workspace_id, schedule.installation_id)
-         WHERE schedule.workspace_id = $1 AND repo.decision = 'selected'
+        "SELECT repository_id::text FROM github_repositories
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND decision = 'selected'
          UNION
          SELECT schedule.repository_id::text
          FROM github_check_schedules schedule
-         WHERE schedule.workspace_id = $1 AND schedule.repository_id IS NOT NULL
+         WHERE schedule.workspace_id = $1 AND schedule.installation_id = $2::text::numeric
+           AND schedule.repository_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM github_repositories decided
-                           WHERE (decided.workspace_id, decided.installation_id)
-                               = (schedule.workspace_id, schedule.installation_id)
+                           WHERE decided.workspace_id = $1
+                             AND decided.installation_id = $2::text::numeric
                              AND decided.decision IS NOT NULL)",
     )
     .bind(workspace)
+    .bind(installation.to_string())
     .fetch_all(connection)
     .await?;
     Ok(ids.into_iter().collect())
 }
 
-/// The domains the workspace lists.
+/// The account of the installation's organization: the target of the newest result of an
+/// organization rule, as GitHub's own settings tests read it, because no other record holds the
+/// account ID. None before an organization rule ran, or without a connection that serves the
+/// workspace.
+async fn organization(
+    connection: &mut PgConnection,
+    workspace: &str,
+    installation: Option<NonZeroU64>,
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    if installation.is_none() {
+        return Ok(BTreeSet::new());
+    }
+    let rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
+    let account: Option<String> = sqlx::query_scalar(
+        "SELECT record.target_id
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2 AND record.rule_id = ANY($3)
+         ORDER BY checks.checked_at DESC, record.check_id DESC
+         LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(Provider::Github.as_str())
+    .bind(&rules)
+    .fetch_optional(connection)
+    .await?;
+    Ok(account.into_iter().collect())
+}
+
+/// The domains the workspace lists: those that send mail, then the parked ones.
 async fn domains(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<BTreeSet<String>, sqlx::Error> {
-    let names: Vec<String> =
-        sqlx::query_scalar("SELECT name FROM email_domains WHERE workspace_id = $1")
+) -> Result<(BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+    let rows: Vec<(String, bool)> =
+        sqlx::query_as("SELECT name, sends_mail FROM email_domains WHERE workspace_id = $1")
             .bind(workspace)
             .fetch_all(connection)
             .await?;
-    Ok(names.into_iter().collect())
+    let (sending, parked): (Vec<_>, Vec<_>) = rows.into_iter().partition(|(_, sends)| *sends);
+    Ok((
+        sending.into_iter().map(|(name, _)| name).collect(),
+        parked.into_iter().map(|(name, _)| name).collect(),
+    ))
+}
+
+/// The Slack workspace the connection reads now. None without a Slack connection.
+async fn slack_team(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT read_team_id FROM slack_connections WHERE workspace_id = $1")
+        .bind(workspace)
+        .fetch_optional(connection)
+        .await
 }
 
 /// The projects the Google Cloud connection shows as in scope: the configured list, or, under an
-/// organization, those its latest complete listing named. None before an organization is listed.
+/// organization, those the walk of its latest finished run listed. When that walk did not list
+/// every project, or no run has finished, the scope cannot be named. None when the deployment
+/// does not configure Google Cloud for the workspace.
 async fn projects(
     connection: &mut PgConnection,
     workspace: &str,
     google_cloud: &GoogleCloudConfig,
-) -> Result<Option<BTreeSet<String>>, sqlx::Error> {
+) -> Result<Option<Listed>, sqlx::Error> {
     let Some(Extension(config)) = google_cloud else {
         return Ok(None);
     };
     if config.workspace != workspace {
         return Ok(None);
     }
-    Ok(match &config.scope {
-        Scope::Projects(ids) => Some(ids.iter().cloned().collect()),
-        Scope::Organization(_) => sqlx::query_scalar::<_, Vec<String>>(
-            "SELECT listed_projects FROM google_cloud_runs
-             WHERE workspace_id = $1 AND listed_projects IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
-        )
-        .bind(workspace)
-        .fetch_optional(connection)
-        .await?
-        .map(|listed| listed.into_iter().collect()),
-    })
+    Ok(Some(match &config.scope {
+        Scope::Projects(ids) => Listed::Only(ids.iter().cloned().collect()),
+        Scope::Organization(_) => {
+            let walk: Option<Option<Vec<String>>> = sqlx::query_scalar(
+                "SELECT listed_projects FROM google_cloud_runs
+                 WHERE workspace_id = $1 AND finished_at IS NOT NULL
+                 ORDER BY id DESC LIMIT 1",
+            )
+            .bind(workspace)
+            .fetch_optional(connection)
+            .await?;
+            match walk.flatten() {
+                Some(listed) => Listed::Only(listed.into_iter().collect()),
+                None => Listed::Unlisted,
+            }
+        }
+    }))
 }

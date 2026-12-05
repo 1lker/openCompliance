@@ -1,9 +1,14 @@
 use axum::{Json, extract::State, http::HeaderMap};
 
-use super::{Coverage, scopes::Configured, store};
+use super::{
+    Coverage,
+    scopes::{Configured, GoogleWorkspaceConfig},
+    store,
+};
 use crate::{
     ApiError, ApiFailure, AppState, access,
     control_register::starter_controls::library,
+    github_routes,
     test_catalog::SHIPPED,
     test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, sources},
 };
@@ -25,6 +30,7 @@ pub async fn read(
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     headers: HeaderMap,
 ) -> Result<Json<Coverage>, ApiFailure> {
@@ -34,17 +40,23 @@ pub async fn read(
         &state,
         &google_cloud,
         azure.clone(),
+        &aws,
         entra.clone(),
         &mut tx,
         &member.workspace_id,
     )
     .await?;
+    let github = github_routes::connection(&state)
+        .filter(|connection| connection.workspace() == member.workspace_id)
+        .map(|connection| connection.installation_id());
     let configured = Configured::read(
         &mut tx,
         &member.workspace_id,
+        github,
         &google_cloud,
         azure,
         &aws,
+        &google_workspace,
         &entra,
     )
     .await
