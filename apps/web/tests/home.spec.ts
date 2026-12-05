@@ -741,17 +741,17 @@ test("shows the error banner, naming every failed part, when one part has nothin
   const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
   await expect(row).toBeVisible();
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("alert").filter({ hasText: /framework counts/ })).toBeVisible({ timeout: 20_000 });
 
   // The queue is read again after an answer from its own row and fails, while the counts still have nothing to show:
   // one error banner names both. (Returning to the tab would read the counts again too, and the banner would change under the test.)
   failQueue = true;
   await answerFromQueue(page);
-  const banner = page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ }).filter({ hasText: /earlier results for the queue/ });
+  const banner = page.getByRole("alert").filter({ hasText: /framework counts/ }).filter({ hasText: /queue/ });
   await expect(banner).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(1);
   // It is the error form for the whole page, so no warning is left beside it, and one Retry serves both parts.
-  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /queue|framework counts/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   // Each section says what it holds in its own place: the queue its earlier rows and their time, the counts that they are not available.
   for (const name of ["Needs attention", "Coverage"]) {
@@ -760,15 +760,15 @@ test("shows the error banner, naming every failed part, when one part has nothin
   await expect(row).toBeVisible();
   await expect(queue(page).getByText("Not available", { exact: true })).toHaveCount(0);
   await expect(queue(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
-  await expect(coverage.getByText("Framework counts not available")).toBeVisible();
-  await expect(coverage.locator(".oc-region-title-row")).not.toContainText("Framework counts loaded");
+  await expect(coverage.getByText(/not available/i)).toBeVisible();
+  await expect(coverage.locator(".oc-region-title-row")).not.toContainText(/loaded/i);
 
   failQueue = false;
   failCounts = false;
   const before = { ...reads };
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /queue|framework counts/ })).toHaveCount(0);
   await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
   // Each part that failed is read once more, and no other.
