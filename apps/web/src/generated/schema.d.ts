@@ -27653,7 +27653,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Review questions matching the vendor's tier, data shared, tier answers, and any supplied earlier answers */
+            /** @description Review questions asked in the vendor's tier whose condition holds for its data shared and tier answers. A question whose condition waits for an earlier answer that was not supplied stays in the list, with its conditionalOn */
             200: {
                 headers: {
                     [name: string]: unknown;

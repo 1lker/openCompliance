@@ -997,7 +997,13 @@ mod tests {
     #[test]
     fn a_condition_on_a_field_that_is_not_documented_stops_startup() {
         // A vendor field for AI use must not exist, and `tier` is not a condition either.
-        for field in ["usesAi", "tier", "answers", "tierAnswers", "dataShared.value"] {
+        for field in [
+            "usesAi",
+            "tier",
+            "answers",
+            "tierAnswers",
+            "dataShared.value",
+        ] {
             let problems = problems_with_condition(
                 json!({"field": field, "operator": "eq", "value": "yes", "note": "n"}),
             );
