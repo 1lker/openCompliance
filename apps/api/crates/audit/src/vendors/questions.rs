@@ -446,7 +446,9 @@ fn validate_starter_controls(
 ) {
     let id = question.id.as_str();
     if question.starter_controls.is_empty() {
-        problems.push(format!("question '{id}': starterControls must not be empty"));
+        problems.push(format!(
+            "question '{id}': starterControls must not be empty"
+        ));
     }
     let mut seen_controls = HashSet::new();
     for control_id in &question.starter_controls {
@@ -812,8 +814,7 @@ mod tests {
             .iter()
             .position(|question| question["answerType"] == "yes_no")
             .unwrap();
-        extra_options["questions"][yes_no_idx]["options"] =
-            json!([{"id": "yes", "label": "Yes"}]);
+        extra_options["questions"][yes_no_idx]["options"] = json!([{"id": "yes", "label": "Yes"}]);
         let errors = parse(&extra_options.to_string()).unwrap_err();
         assert!(
             errors

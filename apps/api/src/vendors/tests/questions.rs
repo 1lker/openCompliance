@@ -43,9 +43,7 @@ async fn review_questions_match_vendor_tier_and_data_shared() {
     assert!(low_ids.contains(&"VRQ-SUB-02"));
 
     // Medium vendor with both system access and service dependency gets all 52 Medium questions.
-    let medium_full = fx
-        .create("med-full", "CI runner", "internal", "none")
-        .await;
+    let medium_full = fx.create("med-full", "CI runner", "internal", "none").await;
     let medium_full = fx.tier(&medium_full, "yes", "yes").await;
     let (status, body) = call(
         &fx.app,
@@ -87,7 +85,12 @@ async fn review_questions_match_vendor_tier_and_data_shared() {
     // High vendor with special-category data and both tier answers gets all 78 questions, and
     // tiering.json keeps the High-tier rule requiring a report or certificate.
     let high_special = fx
-        .create("high-special", "Health claims", "special_category", "processor")
+        .create(
+            "high-special",
+            "Health claims",
+            "special_category",
+            "processor",
+        )
         .await;
     let high_special = fx.tier(&high_special, "yes", "yes").await;
     let (status, body) = call(

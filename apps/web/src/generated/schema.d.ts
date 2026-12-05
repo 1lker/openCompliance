@@ -3172,6 +3172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/{id}/review-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVendorReviewQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}/reviews": {
         parameters: {
             query?: never;
@@ -3543,6 +3559,8 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @enum {string} */
+        AnswerType: "short_text" | "yes_no" | "yes_no_na" | "single_choice" | "multi_choice" | "date" | "document_or_url";
         ApiError: {
             error: string;
         };
@@ -4368,6 +4386,9 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
         };
+        /** @enum {string} */
+        ConditionOperator: "eq" | "in";
+        ConditionValue: string | string[];
         ConnectionStatus: {
             configured: boolean;
             memberId: string;
@@ -7497,6 +7518,26 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        QuestionCondition: {
+            field: string;
+            note: string;
+            operator: components["schemas"]["ConditionOperator"];
+            value: components["schemas"]["ConditionValue"];
+        };
+        QuestionDomain: {
+            description: string;
+            id: string;
+            title: string;
+        };
+        QuestionOption: {
+            id: string;
+            label: string;
+        };
+        QuestionSource: {
+            dateRead: string;
+            title: string;
+            url: string;
+        };
         /** @enum {string} */
         Reachability: "reachable";
         ReadinessScopeEntry: {
@@ -7990,6 +8031,22 @@ export interface components {
             /** @description Approve your own revision without an independent approver. The revision keeps this mark. */
             singleOperator?: boolean;
             workspaceId: string;
+        };
+        ReviewQuestion: {
+            answerType: components["schemas"]["AnswerType"];
+            conditionalOn: null | components["schemas"]["QuestionCondition"];
+            domain: string;
+            evidenceExpected: string;
+            findingTrigger: string;
+            frameworkRequirements: {
+                [key: string]: string[];
+            };
+            id: string;
+            options?: components["schemas"]["QuestionOption"][];
+            requiredForTiers: components["schemas"]["Tier"][];
+            sources: components["schemas"]["QuestionSource"][];
+            starterControls: string[];
+            text: string;
         };
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
@@ -9182,6 +9239,18 @@ export interface components {
         };
         /** @enum {string} */
         VendorReviewDecision: "continue" | "continue_with_conditions" | "end_relationship";
+        VendorReviewQuestionsResponse: {
+            access: components["schemas"]["Member"];
+            dataShared: components["schemas"]["DataShared"];
+            domains: components["schemas"]["QuestionDomain"][];
+            licenceNote: string;
+            questions: components["schemas"]["ReviewQuestion"][];
+            /** @description Required review evidence kinds for this vendor's tier, from `tiering.json`. */
+            reviewMustExamineOneOf: components["schemas"]["ExaminedKind"][];
+            sourceNote: string;
+            tier: components["schemas"]["Tier"];
+            vendorId: string;
+        };
         VendorReviewResponse: {
             access: components["schemas"]["Member"];
             review: components["schemas"]["VendorReview"];
@@ -26352,6 +26421,86 @@ export interface operations {
                 };
             };
             /** @description The revision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVendorReviewQuestions: {
+        parameters: {
+            query?: {
+                /** @description Optional comma-separated earlier answers as QUESTION_ID:VALUE, for example VRQ-AI-01:no,VRQ-SUB-01:yes */
+                answers?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review questions matching the vendor's tier, data shared, tier answers, and any supplied earlier answers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorReviewQuestionsResponse"];
+                };
+            };
+            /** @description Invalid vendor ID or answers query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read vendor review questions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has no tier yet (tier_required) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review questions could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

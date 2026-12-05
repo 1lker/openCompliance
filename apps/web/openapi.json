@@ -20744,6 +20744,106 @@
         }
       }
     },
+    "/api/vendors/{id}/review-questions": {
+      "get": {
+        "tags": [
+          "vendors::questions"
+        ],
+        "operationId": "getVendorReviewQuestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answers",
+            "in": "query",
+            "description": "Optional comma-separated earlier answers as QUESTION_ID:VALUE, for example VRQ-AI-01:no,VRQ-SUB-01:yes",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review questions matching the vendor's tier, data shared, tier answers, and any supplied earlier answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorReviewQuestionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or answers query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor review questions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has no tier yet (tier_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review questions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vendors/{id}/reviews": {
       "post": {
         "tags": [
@@ -22595,6 +22695,18 @@
               }
             }
           }
+        ]
+      },
+      "AnswerType": {
+        "type": "string",
+        "enum": [
+          "short_text",
+          "yes_no",
+          "yes_no_na",
+          "single_choice",
+          "multi_choice",
+          "date",
+          "document_or_url"
         ]
       },
       "ApiError": {
@@ -25628,6 +25740,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConditionOperator": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "in"
+        ]
+      },
+      "ConditionValue": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "ConnectionStatus": {
         "type": "object",
@@ -36407,6 +36539,86 @@
         },
         "additionalProperties": false
       },
+      "QuestionCondition": {
+        "type": "object",
+        "required": [
+          "field",
+          "operator",
+          "value",
+          "note"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/ConditionOperator"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ConditionValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionDomain": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionSource": {
+        "type": "object",
+        "required": [
+          "title",
+          "url",
+          "dateRead"
+        ],
+        "properties": {
+          "dateRead": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Reachability": {
         "type": "string",
         "enum": [
@@ -38212,6 +38424,89 @@
             "description": "Approve your own revision without an independent approver. The revision keeps this mark."
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "text",
+          "answerType",
+          "requiredForTiers",
+          "conditionalOn",
+          "evidenceExpected",
+          "findingTrigger",
+          "starterControls",
+          "frameworkRequirements",
+          "sources"
+        ],
+        "properties": {
+          "answerType": {
+            "$ref": "#/components/schemas/AnswerType"
+          },
+          "conditionalOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuestionCondition"
+              }
+            ]
+          },
+          "domain": {
+            "type": "string"
+          },
+          "evidenceExpected": {
+            "type": "string"
+          },
+          "findingTrigger": {
+            "type": "string"
+          },
+          "frameworkRequirements": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            }
+          },
+          "requiredForTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tier"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionSource"
+            }
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
             "type": "string"
           }
         },
@@ -42216,6 +42511,59 @@
           "continue_with_conditions",
           "end_relationship"
         ]
+      },
+      "VendorReviewQuestionsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendorId",
+          "tier",
+          "dataShared",
+          "reviewMustExamineOneOf",
+          "sourceNote",
+          "licenceNote",
+          "domains",
+          "questions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "dataShared": {
+            "$ref": "#/components/schemas/DataShared"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionDomain"
+            }
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewQuestion"
+            }
+          },
+          "reviewMustExamineOneOf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExaminedKind"
+            },
+            "description": "Required review evidence kinds for this vendor's tier, from `tiering.json`."
+          },
+          "sourceNote": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "vendorId": {
+            "type": "string"
+          }
+        }
       },
       "VendorReviewResponse": {
         "type": "object",
