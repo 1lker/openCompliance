@@ -15,9 +15,9 @@ use crate::{
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes,
+    google_routes, okta_connector,
     test_catalog::reads_email_domain,
-    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig},
+    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig},
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -72,6 +72,7 @@ impl Configured {
         google_cloud: &GoogleCloudConfig,
         azure: AzureConfig,
         aws: &AwsConfig,
+        okta: &OktaConfig,
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
     ) -> Result<Self, sqlx::Error> {
@@ -101,6 +102,17 @@ impl Configured {
                 }
                 _ => BTreeSet::new(),
             }),
+        ));
+        // Okta reads the deployment's org; with no org set for this workspace, no earlier org's
+        // result counts.
+        listed.push((
+            Provider::Okta,
+            Listed::Only(
+                match okta_connector::routes::configured_for(okta, workspace) {
+                    Some(config) => BTreeSet::from([config.org().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
         ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));

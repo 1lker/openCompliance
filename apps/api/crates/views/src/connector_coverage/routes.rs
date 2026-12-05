@@ -10,7 +10,9 @@ use crate::{
     control_register::starter_controls::library,
     github_routes,
     test_catalog::SHIPPED,
-    test_catalog_routes::{AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, sources},
+    test_catalog_routes::{
+        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, sources,
+    },
 };
 
 #[utoipa::path(
@@ -25,11 +27,13 @@ use crate::{
         (status = 500, description = "The coverage could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    okta: OktaConfig,
     google_workspace: GoogleWorkspaceConfig,
     entra: EntraConfig,
     headers: HeaderMap,
@@ -42,6 +46,7 @@ pub async fn read(
         azure.clone(),
         &aws,
         entra.clone(),
+        &okta,
         &mut tx,
         &member.workspace_id,
     )
@@ -56,6 +61,7 @@ pub async fn read(
         &google_cloud,
         azure,
         &aws,
+        &okta,
         &google_workspace,
         &entra,
     )

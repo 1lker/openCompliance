@@ -18,6 +18,7 @@ use crate::{
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
+    okta_connector,
     slack_connector::rules as slack,
 };
 
@@ -251,6 +252,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CONFIG_RECORDER,
     aws::CATALOG_SECURITY_HUB,
     entra::CATALOG,
+    okta_connector::rules::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -260,6 +262,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
         .chain(crate::azure::rules::RULES)
         .chain([crate::entra::rules::RULE])
+        .chain([crate::okta_connector::rules::RULE])
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

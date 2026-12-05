@@ -209,6 +209,27 @@ test("a control owner reads a test without links to the screens their presets do
   await expect(intended.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
 });
 
+test("the Okta test links to the Okta screen only for a member whose presets open it", async ({ page }) => {
+  const okta: Entry = {
+    ...google, ruleId: "okta.admin-mfa", title: "Administrator multi-factor authentication", provider: "okta",
+    version: "okta.admin-mfa@1", versions: google.versions.map((version) => ({ ...version, version: "okta.admin-mfa@1" })),
+  };
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const administeringOwner = {
+    ...operator, presets: ["administrator", "control_owner"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...controlOwner.capabilities],
+  } satisfies WorkspaceAccess;
+  for (const [access, links] of [[administeringOwner, 1], [controlOwner, 0]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, access, [github, google, okta]);
+    await page.goto("/?view=tests&rule=okta.admin-mfa");
+    await expect(page.getByText("Connect Okta to run this test", { exact: true }), access.presets.join(", ")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Okta" }), access.presets.join(", ")).toHaveCount(links);
+  }
+});
+
 test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });

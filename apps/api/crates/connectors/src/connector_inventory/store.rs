@@ -181,7 +181,7 @@ pub(crate) struct RunTimes {
 }
 
 /// The run times of the connector's runs. A connector that reads one deployment-set resource,
-/// such as Microsoft Entra ID's tenant, counts only the runs of `resources`.
+/// such as Microsoft Entra ID's tenant or an Okta org, counts only the runs of `resources`.
 pub(crate) async fn run_times(
     connection: &mut PgConnection,
     workspace: &str,
@@ -272,10 +272,22 @@ pub(crate) async fn run_times(
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
         }
+        Provider::Okta => {
+            "SELECT
+                (SELECT max(finished_at) FROM okta_runs
+                 WHERE workspace_id = $1 AND org = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM okta_runs
+                 WHERE workspace_id = $1 AND org = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM okta_runs WHERE workspace_id = $1 AND org = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM okta_check_schedules WHERE workspace_id = $1 AND enabled)
+                    AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
-        Provider::Entra => query.bind(resources),
+        Provider::Entra | Provider::Okta => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)
