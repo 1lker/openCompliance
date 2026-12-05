@@ -12,9 +12,10 @@ use crate::{
         OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
         evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
         evidence_schedule::freshness_join,
+        reviews::review_due_on,
     },
     people::{PersonRef, person_json},
-    vendors,
+    remediation_tasks, vendors,
 };
 
 /// The OpenAPI tag the published contract groups this route under.
@@ -137,11 +138,13 @@ pub struct NeedsAttention {
 /// complete passing run of the subject and no recorded closure. The source's title is the task's
 /// human name; the due date is fixed when the task was recorded. A vendor finding's task also
 /// names its vendor.
-pub(crate) const OPEN_REMEDIATIONS: &str =
-    "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
+pub(crate) fn open_remediations() -> String {
+    format!(
+        "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
              AS failure_check_id,
-           COALESCE(recorded.title,finding.title,vendor_finding.title,task.source_id) AS title,task.due_on,
+           COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},task.source_id) AS title,
+           task.due_on,
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
             WHERE (revision.workspace_id,revision.vendor_id)=(vendor_review.workspace_id,vendor_review.vendor_id)
@@ -156,8 +159,14 @@ pub(crate) const OPEN_REMEDIATIONS: &str =
       ON (vendor_finding.workspace_id,vendor_finding.remediation_task_id)=(task.workspace_id,task.id)
     LEFT JOIN vendor_reviews vendor_review
       ON (vendor_review.workspace_id,vendor_review.id)=(vendor_finding.workspace_id,vendor_finding.review_id)
+    LEFT JOIN program_control_reviews control_review
+      ON task.source_kind='control_review'
+     AND (control_review.workspace_id,control_review.id::text)=(task.workspace_id,task.source_id)
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
-      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)";
+      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)",
+        control_title = remediation_tasks::store::reviewed_control_title("control_review"),
+    )
+}
 
 /// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
@@ -280,9 +289,10 @@ pub async fn list(
         ),
         "expires_at, id, check_id COLLATE \"C\"",
     );
+    let open_remediations = open_remediations();
     let overdue_remediations = group(
         &format!(
-            "(SELECT {}, due_on, id FROM ({OPEN_REMEDIATIONS}) remediations WHERE {}) source",
+            "(SELECT {}, due_on, id FROM ({open_remediations}) remediations WHERE {}) source",
             row(
                 "remediation",
                 &format!(
@@ -312,7 +322,7 @@ pub async fn list(
                   WHERE risk.workspace_id=$1
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
-              SELECT {}, 2, id FROM ({OPEN_REMEDIATIONS}) remediations
+              SELECT {}, 2, id FROM ({open_remediations}) remediations
               WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}
               UNION ALL
               SELECT {}, 3, id FROM (
@@ -384,7 +394,7 @@ pub async fn list(
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
-                    (definition->>'nextReviewOn')::date AS next_review_on,
+                    {review_due_on} AS next_review_on,
                     definition->>'applicability'='applicable' AS applicable,
                     EXISTS (
                         SELECT 1 FROM workspace_members member
@@ -416,6 +426,7 @@ pub async fn list(
              'vendorCertificatesExpired',{vendor_certificates_expired}
          ) AS groups",
         vendor_attention = vendors::attention::items("$3"),
+        review_due_on = review_due_on("$1", "snapshot.id", "snapshot.definition"),
         vendor_reviews_overdue = vendor_group("review_overdue"),
         vendor_reviews_due_soon = vendor_group("review_due_soon"),
         vendor_certificates_expiring = vendor_group("certificate_expiring"),

@@ -1,7 +1,10 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, control_register::current_control_definitions};
+use crate::{
+    access::Role,
+    control_register::{current_control_definitions, reviews::review_due_on},
+};
 
-/// Controls the member owns, governed by the control's next review date.
+/// Controls the member owns, governed by the day their next review is due.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ControlReview,
     action: WorkAction::ReviewControl,
@@ -14,9 +17,10 @@ fn items() -> String {
         "SELECT control.id::text AS id,NULL::text AS parent_id,control.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 control.definition->>'title' AS title,NULL::text AS detail,
-                (control.definition->>'nextReviewOn')::date AS due_on,NULL::date AS waiting_since
-         FROM ({}) control
+                {due_on} AS due_on,NULL::date AS waiting_since
+         FROM ({definitions}) control
          WHERE control.definition->>'ownerMemberId'=$2",
-        current_control_definitions()
+        due_on = review_due_on("$1", "control.id", "control.definition"),
+        definitions = current_control_definitions(),
     )
 }

@@ -33,7 +33,9 @@ const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_memb
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active, ",
+           ) AS owner_active, c.review_interval_months,
+           program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
+               AS review_due_on, ",
     person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"), " AS owner, ",
     person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by, ",
     person_sql!("c.workspace_id", "snapshot.definition->>'evidenceAssigneeMemberId'"), " AS evidence_assignee");
@@ -126,6 +128,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
 pub mod starter_controls;
@@ -224,6 +227,11 @@ struct Control {
     /// The evidence assignee by display name, when the control names one.
     #[sqlx(json(nullable))]
     evidence_assignee: Option<PersonRef>,
+    /// Months between reviews; null when the control has none.
+    review_interval_months: Option<i32>,
+    /// UTC day the next review is due: with a review interval, the latest review's day plus the
+    /// interval; otherwise the next review date the definition stores.
+    review_due_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize, ToSchema)]
