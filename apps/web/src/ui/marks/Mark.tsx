@@ -76,7 +76,7 @@ export function Mark({ kind, id, size = "md", children }: {
 }) {
   const mark = markForm(kind, id);
   return (
-    <HStack gap={2} vAlign="center" className="oc-mark" data-mark={mark.form}>
+    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-mark" data-mark={mark.form}>
       <MarkSymbol mark={mark} size={size} />
       <div className="oc-mark-name">{children}</div>
     </HStack>

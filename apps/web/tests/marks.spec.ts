@@ -110,12 +110,12 @@ for (const mode of ["light", "dark"] as const) {
     await expect(unknown.locator(".oc-mark-tile")).toBeVisible();
     await expect(unknown.getByRole("link", { name: custom.name })).toBeVisible();
 
-    // Nothing is an image, so nothing can show as a broken one; each tile sits before its name.
+    // Nothing is an image, so nothing can show as a broken one; each tile comes before its name, beside it or above it.
     await expect(page.locator("[data-mark] img")).toHaveCount(0);
     for (const mark of [shipped, unknown]) {
       const tile = await mark.locator(".oc-mark-tile").boundingBox();
       const name = await mark.locator(".oc-mark-name").boundingBox();
-      expect(tile && name && tile.x + tile.width <= name.x).toBe(true);
+      expect(tile && name && (tile.x + tile.width <= name.x || tile.y + tile.height <= name.y)).toBe(true);
     }
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);

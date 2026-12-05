@@ -210,13 +210,15 @@
  * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
  * black and white versions are both in the page and the appearance shows one.
  */
-.oc-mark,
-.oc-mark-name {
+.oc-mark {
   min-inline-size: 0;
 }
 
+/* The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word would not fit beside it. */
 .oc-mark-name {
-  overflow-wrap: anywhere;
+  flex: 1 1 0;
+  min-inline-size: min-content;
+  overflow-wrap: break-word;
 }
 
 .oc-mark-tile,
