@@ -187,7 +187,7 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
   return (
     <FormDrawer title="Close item" subtitle="No check run can close a vendor finding. Record why it can close."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
-      disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
+      isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
         description="Kept with the item and shown on the finding." />
     </FormDrawer>

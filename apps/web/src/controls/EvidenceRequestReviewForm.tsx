@@ -19,6 +19,8 @@ import { isControlDate } from "./transport";
 
 type Decision = ReviewDraft["kind"];
 
+const OPENING_DECISION: Decision = "accepted";
+
 export default function EvidenceRequestReviewForm({ access, request, busy, error, onCancel, onConfirm, onAuthFailure }: {
   access: WorkspaceAccess;
   request: EvidenceRequest;
@@ -28,7 +30,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   onConfirm: (draft: ReviewDraft) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const [decision, setDecision] = useState<Decision>("accepted");
+  const [decision, setDecision] = useState<Decision>(OPENING_DECISION);
   const [reason, setReason] = useState("");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
@@ -66,7 +68,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   return (
     <FormDrawer title="Review evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
       onClose={onCancel} onSubmit={submit} submitLabel="Record review" isSubmitting={busy}
-      isDirty={Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
+      isDirty={decision !== OPENING_DECISION || Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
       <VStack gap={1}>
         <WrittenText as="p" type="supporting">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>

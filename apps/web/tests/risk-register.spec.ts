@@ -222,6 +222,27 @@ test("lists the check exceptions that name a risk and links each to its check", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("tells a check exception that lapsed undecided from one that expired after approval", async ({ page }) => {
+  await mockSession(page);
+  const ranOut: RiskException = { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z" };
+  const never: RiskException = { id: "14", checkId: "check-80", checkTitle: "Release notes are reviewed", state: "lapsed", expiresAt: "2026-11-25T00:00:00Z" };
+  const named: Risk = { ...original, exceptions: [never, ranOut] };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named], nextBefore: null } }));
+  await page.goto("/?view=risk-register");
+  const exceptions = page.getByRole("list", { name: "Recorded risks" }).getByRole("list", { name: "Check exceptions" });
+  const expired = exceptions.getByRole("listitem").filter({ hasText: ranOut.checkTitle });
+  const lapsed = exceptions.getByRole("listitem").filter({ hasText: never.checkTitle });
+  await expect(expired).toContainText("Expired");
+  await expect(expired.locator('[data-status-form="attention"]')).toHaveCount(1);
+  // It was never in force: its state is the plain one, not the attention state of an exception that ran out, and its
+  // date is the one that was asked for.
+  await expect(lapsed.locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(lapsed.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(lapsed).not.toContainText("Expire");
+  await expect(lapsed).toContainText("Requested until");
+  await expect(lapsed.locator("time")).toHaveAttribute("datetime", never.expiresAt);
+});
+
 test("requires a returned operator and accepts a risk without assessment, scope entries, or treatment", async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];

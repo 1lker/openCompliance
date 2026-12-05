@@ -756,24 +756,23 @@ test("restores legacy appearance key, ignores malformed fields, syncs storage ev
 test("keeps Appearance popover strictly within short viewports and keeps Amber keyboard-visible across all triggers", async ({ page, browserName }) => {
   test.setTimeout(90_000);
   let activeAccess: WorkspaceAccess | null = null;
+  // The public view: no session, and the recorded checks readable without one.
+  let publicView = false;
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === "/api/authentication") return route.fulfill({ json: { oidc: false } });
-    if (!activeAccess) {
-      if (pathname === "/roadmap.json") {
+    if (!activeAccess && publicView) {
+      if (pathname === "/api/check-summaries") {
         return route.fulfill({
           json: {
-            milestones: [
-              {
-                id: "m1",
-                title: "Foundation",
-                description: "Core theme and evidence readiness.",
-                items: [{ id: "i1", title: "Theme controls", description: "Neutral palette", status: "done" }],
-              },
-            ],
+            checks: sampleChecks.map(({ id, title, repository, checkedAt: ts, status }) => ({ id, title, repository, checkedAt: ts, status })),
+            nextCursor: null,
           },
         });
       }
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if (!activeAccess) {
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
     if (pathname === "/api/session") return route.fulfill({ json: activeAccess });
@@ -903,11 +902,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
       "360x560 sign-in",
     );
 
-    await page.goto("/?view=roadmap");
+    publicView = true;
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await verifyTriggerOnShortViewport(
       page.getByRole("button", { name: "Appearance", exact: true }),
       "360x560 public topnav",
     );
+    publicView = false;
 
     activeAccess = operatorAccess;
     await page.goto("/");
@@ -950,7 +952,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     );
     await page.keyboard.press("Escape");
 
-    // 3. 320x568 with 200% text size on sign-in, public Roadmap, & mobile drawer
+    // 3. 320x568 with 200% text size on sign-in, public TopNav, & mobile drawer
     await page.setViewportSize({ width: 320, height: 568 });
     activeAccess = null;
     await page.goto("/");
@@ -960,13 +962,16 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
       "320x568 200% sign-in",
     );
 
-    await page.goto("/?view=roadmap");
+    publicView = true;
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
     await verifyTriggerOnShortViewport(
       page.getByRole("button", { name: "Appearance", exact: true }),
-      "320x568 200% roadmap",
+      "320x568 200% public topnav",
     );
+    publicView = false;
 
     activeAccess = operatorAccess;
     await page.goto("/");
@@ -1029,7 +1034,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   }
 });
 
-test("maintains >= 3:1 field and control border contrast at rest, hover, and focus across Sign-in, Overview, Evidence, check-exceptions, GitHub connection, and Roadmap", async ({ page, browserName }) => {
+test("maintains >= 3:1 field and control border contrast at rest, hover, and focus across Sign-in, Overview, Evidence, check-exceptions, and GitHub connection", async ({ page, browserName }) => {
   test.setTimeout(90_000);
   await installContrastHelpers(page);
 
@@ -1066,7 +1071,7 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
     return input.locator("xpath=ancestor-or-self::*[contains(@style, 'border') or self::button or self::input][1]");
   }
 
-  // 1. Sign-in Access code field + Roadmap ProgressBar track contrast in Light & Dark
+  // 1. Sign-in Access code field contrast in Light & Dark
   let signedIn = false;
   let currentAccess: WorkspaceAccess = operatorAccess;
   await mockSignedInWorkspace(page, () => currentAccess);
@@ -1074,23 +1079,6 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
     if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     return route.fulfill({ json: currentAccess });
   });
-  await page.route("**/roadmap.json", (route) =>
-    route.fulfill({
-      json: {
-        milestones: [
-          {
-            id: "m1",
-            title: "Foundation",
-            description: "Core theme and evidence readiness.",
-            items: [
-              { id: "i1", title: "Theme controls", description: "Neutral palette", status: "done" },
-              { id: "i2", title: "Connector checks", description: "GitHub evidence", status: "planned" },
-            ],
-          },
-        ],
-      },
-    }),
-  );
 
   await page.goto("/");
   const accessCodeInput = page.getByLabel("Access code");
@@ -1099,18 +1087,6 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   for (const mode of ["light", "dark"] as const) {
     await applyThemeChoice(page, mode, mode, "monochrome");
     await expectBorderedFieldAA(accessCodeBox, accessCodeInput, `sign-in Access code (${mode})`);
-  }
-
-  // Verify Roadmap ProgressBar fill-vs-track contrast stays >= 3:1 with updated --color-border-emphasized
-  await page.goto("/?view=roadmap");
-  const progressFill = page.locator(".astryx-progress-bar-fill").first();
-  await expect(progressFill).toBeVisible();
-  for (const mode of ["light", "dark"] as const) {
-    await applyThemeChoice(page, mode, mode, "monochrome");
-    const fillVsTrack = await progressFill.evaluate((el) =>
-      (window as unknown as { __ocContrast: { fillVsBackdropContrast(node: Element): number } }).__ocContrast.fillVsBackdropContrast(el),
-    );
-    expect(fillVsTrack, `Roadmap ProgressBar fill vs track (${mode})`).toBeGreaterThanOrEqual(3);
   }
 
   // 2. Signed-in Overview: Program scope Selector + GitHubSchedule Interval TextInput

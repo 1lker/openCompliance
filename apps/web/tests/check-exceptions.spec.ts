@@ -472,7 +472,7 @@ test("reads the server state at UTC expiry and still allows explicit retry", asy
   expect(reads).toBe(3);
 });
 
-test("keeps the backend decision available after an early expiry read and checks again", async ({ page }) => {
+test("keeps the backend decision available after an early read of a proposal that lapsed, and checks again", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-03T13:16:00Z") });
   await mockWorkspace(page, () => reviewer);
   let reads = 0;
@@ -480,7 +480,8 @@ test("keeps the backend decision available after an early expiry read and checks
   await page.route(readPath, (request) => {
     reads += 1;
     const headers = { date: reads === 1 ? "Thu, 03 Dec 2026 13:16:00 GMT" : "unknown" };
-    return request.fulfill({ headers, json: envelope(reviewer, reads <= 2 ? expiring : { ...expiring, state: "expired" }) });
+    // A proposal nobody decided before its date reads lapsed: it was never in force.
+    return request.fulfill({ headers, json: envelope(reviewer, reads <= 2 ? expiring : { ...expiring, state: "lapsed" }) });
   });
   await page.goto(route);
   const section = governance(page);
@@ -489,9 +490,26 @@ test("keeps the backend decision available after an early expiry read and checks
   await expect.poll(() => reads).toBe(2);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
   await page.clock.fastForward(5_000);
-  await expect(section.getByText(/^Expired /)).toBeVisible();
+  // It never was in force: its state is the plain one beside the heading, not the attention state of an exception that ran out.
+  await expect(section.locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(section.locator('[data-status-form="attention"]')).toHaveCount(0);
+  await expect(section.getByText(/^Expired /)).toHaveCount(0);
+  // Its date is the one that was asked for, never an expiry of something that was in force.
+  await expect(section.getByText("Requested until", { exact: true })).toBeVisible();
+  await expect(section.getByText("Expires", { exact: true })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   expect(reads).toBe(3);
+});
+
+test("refuses a read that calls a proposal nobody decided expired", async ({ page }) => {
+  await mockWorkspace(page, () => reviewer);
+  const undecided = { ...proposal, expiresAt: "2026-12-03T13:14:00Z", state: "expired", decision: null } as const;
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, undecided) }));
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(/^Expired /)).toHaveCount(0);
+  await expect(section.getByText(proposal.reason)).toHaveCount(0);
 });
 
 test("requires a deliberate live evidence reload after a stale proposal", async ({ page }) => {

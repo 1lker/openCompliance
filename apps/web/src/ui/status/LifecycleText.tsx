@@ -91,6 +91,7 @@ export const LIFECYCLES = {
     approved: done("Approved"),
     rejected: plain("Rejected"),
     expired: attention("Expired"),
+    lapsed: plain("Not decided in time"),
     undecidable: plain("Can no longer be decided"),
   },
   follow_up: {
@@ -113,12 +114,6 @@ export const LIFECYCLES = {
     retrying: progress("Retrying"),
     suppressed: plain("Not sent"),
     failed: failure("Delivery failed"),
-  },
-  roadmap: {
-    planned: plain("Planned"),
-    in_progress: progress("In progress"),
-    in_review: progress("In review"),
-    done: done("Done"),
   },
   repository: {
     selected: on("Selected"),

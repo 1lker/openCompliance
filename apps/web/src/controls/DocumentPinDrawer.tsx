@@ -155,8 +155,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
 
   return (
     <FormDrawer isOpen={isOpen} title={label} subtitle={subtitle} controlSize={size} onClose={onClose} onSubmit={submit}
-      submitLabel={submitLabel} isSubmitting={busy} disabledReason={submitted && missing ? missing : undefined}
-      error={error || loadError || undefined}>
+      submitLabel={submitLabel} isSubmitting={busy} isDirty={search !== "" || chosen !== undefined || evidenceOn !== undefined}
+      disabledReason={submitted && missing ? missing : undefined} error={error || loadError || undefined}>
       <TextInput
         label="Search documents"
         type="search"

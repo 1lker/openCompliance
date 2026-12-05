@@ -38,7 +38,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
-  isDirty = false, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef, children,
+  isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef, children,
 }: {
   title: string;
   subtitle?: string;
@@ -52,7 +52,7 @@ export function FormDrawer({
   cancelLabel?: string;
   isSubmitting: boolean;
   /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
-  isDirty?: boolean;
+  isDirty: boolean;
   /** A failure that belongs to no field. */
   error?: string;
   /** What is missing. It shows above the buttons and keeps the primary from submitting. */
@@ -71,7 +71,10 @@ export function FormDrawer({
   const [confirming, setConfirming] = useState(false);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const blocked = Boolean(disabledReason) || isSubmitDisabled;
-  useEffect(() => { if (isOpen) clearToasts(); }, [isOpen]);
+  useEffect(() => {
+    if (isOpen) clearToasts();
+    else setConfirming(false);
+  }, [isOpen]);
 
   function requestClose() {
     if (isSubmitting) return;

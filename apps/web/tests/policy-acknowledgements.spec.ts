@@ -169,7 +169,9 @@ test("discards a revoked same-identity grant and ignores an older retained respo
 });
 
 test("routine grant checks preserve confirmation focus and do not interrupt a pending acknowledgement", async ({ page }) => {
-  await page.clock.install();
+  const now = new Date(assignment.assignedAt);
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now);
   await mockSession(page);
   await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [assignment], nextBefore: null } }));
   let detailReads = 0;
@@ -189,21 +191,26 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
   const confirmation = detail.getByRole("region", { name: "Confirm acknowledgement", exact: true });
   const heading = confirmation.getByRole("heading", { name: "Confirm acknowledgement", exact: true });
   await expect(heading).toBeFocused();
+  expect(detailReads).toBe(1);
+  const sessionCheck = page.waitForResponse("**/api/session");
   const background = page.waitForResponse(detailPath);
-  await page.clock.fastForward(15_000);
+  await page.clock.runFor(15_000);
+  expect((await sessionCheck).status()).toBe(200);
   expect((await background).status()).toBe(200);
+  expect(detailReads).toBe(2);
   await expect(heading).toBeFocused();
   await expect(confirmation).toBeVisible();
 
   // Start the write just before the next interval, within its normal request deadline.
-  await page.clock.fastForward(14_000);
+  await page.clock.runFor(14_000);
+  expect(detailReads).toBe(2);
   const started = page.waitForRequest(ackPath);
   try {
     await confirmation.getByRole("button", { name: "Confirm acknowledgement", exact: true }).press("Enter");
     await started;
     const before = detailReads;
     const probe = page.waitForResponse("**/api/session");
-    await page.clock.fastForward(2_000);
+    await page.clock.runFor(2_000);
     expect((await probe).status()).toBe(200);
     expect(detailReads).toBe(before);
     await expect(confirmation).toBeVisible();
@@ -214,7 +221,9 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
 });
 
 test("revalidates expanded assignments without losing older rows or keyboard focus", async ({ page }) => {
-  await page.clock.install();
+  const now = new Date(assignment.assignedAt);
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now);
   await mockSession(page);
   const revokedDuringPaging = { ...assignment, id: "38", title: "Policy revoked during paging" };
   const revokedWhileFocused = { ...assignment, id: "39", title: "Older assignment being revoked" };
@@ -263,7 +272,7 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
 
   await older.focus();
   const checkedPageTwo = page.waitForResponse((response) => listPath.test(response.url()) && new URL(response.url()).searchParams.has("before"));
-  await page.clock.fastForward(15_000);
+  await page.clock.runFor(15_000);
   expect((await checkedPageTwo).status()).toBe(200);
   await expect(older).toBeFocused();
   await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);

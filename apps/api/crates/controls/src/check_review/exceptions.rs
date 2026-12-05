@@ -50,7 +50,10 @@ pub(crate) enum ExceptionState {
     Pending,
     Approved,
     Rejected,
+    /// Approved, and past its date: it was in force until then.
     Expired,
+    /// Proposed, never decided, and past its date: it was never in force.
+    Lapsed,
     /// A proposal nobody decided, on a run whose evidence has changed since: a decision is
     /// refused, and a new proposal is the way forward. Never stored: a listing sets it on a
     /// pending exception (`undecidable`).
@@ -156,6 +159,7 @@ impl NamesPeople for CheckException {
 macro_rules! exception_state_sql {
     () => {
         "CASE WHEN d.decision='rejected' THEN 'rejected'
+            WHEN p.expires_at <= statement_timestamp() AND d.decision IS NULL THEN 'lapsed'
             WHEN p.expires_at <= statement_timestamp() THEN 'expired'
             WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state"
     };
@@ -736,7 +740,10 @@ pub async fn decide(
     if target.decision.is_some() {
         return Err(conflict("exception_already_decided"));
     }
-    if matches!(target.state, ExceptionState::Expired) {
+    if matches!(
+        target.state,
+        ExceptionState::Expired | ExceptionState::Lapsed
+    ) {
         return Err(conflict("exception_expired"));
     }
     require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;

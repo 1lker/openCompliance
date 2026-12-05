@@ -289,6 +289,9 @@ function CreateEngagementForm({
     && selectionCount >= 1
     && selectionCount <= MAX_ENGAGEMENT_SELECTIONS
     && windowValid;
+  const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
+    || assurance.pack !== undefined || assurance.scopeIds.length > 0 || asOfOn !== "" || periodDates.from !== ""
+    || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || selectionCount > 0;
   const missing = [
     !titleValid && "a title",
     !assuranceValid && "the audit type",
@@ -417,7 +420,7 @@ function CreateEngagementForm({
     <FormDrawer title="Create audit engagement" size="wide"
       subtitle="The audit team sees it after you release it, during its access window."
       onClose={onCancel} onSubmit={() => void handleSubmit()} submitLabel="Create engagement" isSubmitting={submitting}
-      isSubmitDisabled={!canSubmit}
+      isDirty={isDirty} isSubmitDisabled={!canSubmit}
       disabledReason={!canSubmit && missing.length > 0 ? `Add ${missing.join(", ")} to create the engagement.` : undefined}
       error={submitError || undefined} formRef={formRef}>
       {refused.length > 0 && (
