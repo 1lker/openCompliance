@@ -31,7 +31,7 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
   await page.route("**/api/overview", (route) => route.fulfill({ json: { access: getAccess(), total: 0, passed: 0,
     failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [] } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ json: { workspaceId: actor.workspaceId, memberId: actor.memberId,
-    configured: false, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null } }));
+    configured: true, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({ json: { access: getAccess(),
     scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
@@ -111,17 +111,20 @@ test("keeps the last complete horizon separate from a newer incomplete window", 
   await expect(panel.getByText("private-provider-error-text", { exact: true })).toHaveCount(0);
 });
 
-test("distinguishes no connection, configured but unverified, and verified with no collection", async ({ page }) => {
+test("leaves out a connection that is not set up and distinguishes unverified from verified with no collection", async ({ page }) => {
   await workspace(page);
   let result = absent;
   await page.route(path, (route) => route.fulfill({ json: result }));
+  const absentRead = page.waitForResponse(path);
   await page.goto("/");
+  await absentRead;
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   const panel = coveragePanel(page);
-  await expect(panel.getByText("Not configured", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Repository", { exact: true })).toHaveCount(0);
-  const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText("Not configured", { exact: true })).toHaveCount(0);
   result = unverified;
-  await refresh.press("Enter");
+  await page.reload();
+  const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
   await expect(panel.getByText("Unverified", { exact: true })).toBeVisible();
   await expect(panel).toContainText("No verification recorded.");
   await expect(panel.getByText("Latest collection window", { exact: true })).toHaveCount(0);
@@ -226,7 +229,7 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await expect(coveragePanel(page)).toHaveCount(0);
   access = { ...actor, workspaceId: "demo" };
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   expect(reads).toBe(0);
 });

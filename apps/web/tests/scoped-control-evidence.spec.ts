@@ -567,9 +567,12 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
     return route.fulfill({ json: { access, revisions: [detailControl], nextBefore: null } });
   });
 
+  const scopes = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/program/scope");
   await page.goto("/");
+  await scopes;
   const section = panel(page);
-  await expect(section.getByText("No program scope entries recorded yet.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(section).toHaveCount(0);
   expect(readinessCalls).toBe(0);
 
   mode = "malformed";
@@ -765,9 +768,9 @@ test("restores selected scope, requested page depth, and exact opening row focus
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+    await page.getByRole("dialog", { name: "Navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   } else {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   }
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
   await expect(sectionHeading).not.toBeFocused();

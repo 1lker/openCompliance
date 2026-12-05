@@ -11,6 +11,7 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
 };
 
+mod operator_queue;
 mod queue;
 pub(crate) mod seed;
 
@@ -67,6 +68,24 @@ fn behind(day: NaiveDate, days: u64) -> NaiveDate {
     day.checked_sub_days(Days::new(days)).unwrap()
 }
 
+/// The IDs of a controls register response, sorted.
+fn control_ids(body: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = body["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|control| control["id"].as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn sorted(ids: &[i64]) -> Vec<String> {
+    let mut ids: Vec<String> = ids.iter().map(i64::to_string).collect();
+    ids.sort();
+    ids
+}
+
 /// Every item of the queue as (group, kind, title), in the order the response lists them.
 fn flat(body: &Value) -> Vec<(String, String, String)> {
     ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
@@ -94,7 +113,7 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
 #[test]
 fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
     for role in ALL_ROLES {
-        let sql = queue_sql(role);
+        let sql = queue_sql(role, Rows::Grouped);
         let mut offered = 0;
         for source in SOURCES {
             let included = sql.contains(&format!("'{}'", source.kind.as_str()));

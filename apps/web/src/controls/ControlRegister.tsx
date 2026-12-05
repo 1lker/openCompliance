@@ -18,6 +18,7 @@ import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } fr
 import { MemberPerson } from "../people/useMemberPeople";
 import { applicabilityLabel } from "./ControlFields";
 import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvidenceTypeFilter } from "./evidenceType";
+import { parseReviewFilter, reviewStateLabels } from "./reviewFilter";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
@@ -47,8 +48,10 @@ export default function ControlRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const evidenceType = parseEvidenceTypeFilter(search);
+  const reviewFilter = parseReviewFilter(search);
+  const filtered = Boolean(evidenceType || reviewFilter);
   const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
-    useControlRegister(access, onAccessChange, evidenceType);
+    useControlRegister(access, onAccessChange, evidenceType, reviewFilter);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const stalePins = useStaleControlPins();
@@ -157,8 +160,16 @@ export default function ControlRegister({
           }}
         />
       )}
-      {(state.controls.length > 0 || evidenceType) && (
+      {(state.controls.length > 0 || filtered) && (
         <HStack gap={3} wrap="wrap" vAlign="end">
+          {reviewFilter && (
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              <Text type="body">
+                {reviewFilter.owner === access.memberId ? "Your controls" : "Controls"} with {reviewStateLabels[reviewFilter.review]}
+              </Text>
+              <Button label="Clear filters" variant="secondary" onClick={() => onNavigateSearch(controlsSearch(undefined))} />
+            </HStack>
+          )}
           <Selector
             label="Evidence type"
             options={evidenceTypeFilterOptions}
@@ -224,11 +235,11 @@ export default function ControlRegister({
             </VStack>
           )}
         </VStack>
-      ) : evidenceType ? (
+      ) : filtered ? (
         <EmptyState
           title="No controls match"
           headingLevel={2}
-          description="No control has this evidence type."
+          description={reviewFilter ? "No control matches these filters." : "No control has this evidence type."}
           actions={<Button label="Clear filters" variant="secondary" onClick={() => onNavigateSearch(controlsSearch(undefined))} />}
         />
       ) : !form && (
