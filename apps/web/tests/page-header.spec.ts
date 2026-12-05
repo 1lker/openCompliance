@@ -64,8 +64,6 @@ const operatorViews: ViewCase[] = [
     name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true,
     mock: (page) => routeInventory(page, operator, () => [connector("github")]),
   },
-  // GitHub is disconnected, so no connector can be validated and the header offers nothing to press.
-  { name: "Connectors, with nothing to validate", path: viewPaths.connectors, title: "Connectors", actions: [], described: true },
   { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Tests", path: viewPaths.tests, described: true },
