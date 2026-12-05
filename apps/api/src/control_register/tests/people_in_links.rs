@@ -41,8 +41,8 @@ async fn name_members(pool: &PgPool, workspace: &str, foreign_workspace: &str) {
     .unwrap();
 }
 
-fn control_definition(workspace: &str, title: &str) -> Value {
-    json!({"workspaceId":workspace,"memberId":"operator","requestId":title,
+fn control_definition(workspace: &str, request_id: &str, title: &str) -> Value {
+    json!({"workspaceId":workspace,"memberId":"operator","requestId":request_id,
         "title":title,"objective":"Review changes before deployment.",
         "scope":"Production","ownerMemberId":"operator","applicability":"applicable",
         "nextReviewOn":"2027-03-01"})
@@ -61,12 +61,15 @@ async fn treatment_control_links_name_who_linked_them_from_their_own_workspace()
     name_members(&pool, &workspace, &foreign_workspace).await;
 
     let mut control_ids = Vec::new();
-    for title in ["Release approval", "Access review"] {
+    for (request_id, title) in [
+        ("release-approval", "Release approval"),
+        ("access-review", "Access review"),
+    ] {
         let (status, created) = call(
             &app,
             CONTROLS,
             Some(&operator),
-            Some(control_definition(&workspace, title)),
+            Some(control_definition(&workspace, request_id, title)),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
@@ -130,8 +133,8 @@ async fn scope_assignments_name_who_assigned_them_from_their_own_workspace() {
     name_members(&pool, &workspace, &foreign_workspace).await;
 
     let mut entry_ids = Vec::new();
-    for name in ["Checkout", "Billing"] {
-        let entry = json!({"workspaceId":workspace,"memberId":"operator","requestId":name,
+    for (request_id, name) in [("checkout", "Checkout"), ("billing", "Billing")] {
+        let entry = json!({"workspaceId":workspace,"memberId":"operator","requestId":request_id,
             "kind":"system","name":name,"description":"Transaction logging and payment capture."});
         let (status, created) = call(&app, PROGRAM_SCOPE, Some(&operator), Some(entry)).await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
@@ -141,7 +144,11 @@ async fn scope_assignments_name_who_assigned_them_from_their_own_workspace() {
         &app,
         CONTROLS,
         Some(&operator),
-        Some(control_definition(&workspace, "Release approval")),
+        Some(control_definition(
+            &workspace,
+            "release-approval",
+            "Release approval",
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");

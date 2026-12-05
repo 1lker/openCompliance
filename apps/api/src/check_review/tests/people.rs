@@ -26,6 +26,12 @@ async fn disposition_follow_ups_and_responses_name_their_people_from_their_own_w
         },
         Path::new("unused"),
     );
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1), ($2)")
+        .bind(&workspace)
+        .bind(&foreign_workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
          VALUES ($1, 'change-approval', 'Change approval', 'Synthetic review fixture',

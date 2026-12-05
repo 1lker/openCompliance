@@ -52,6 +52,8 @@ pub(crate) struct VerifiedProof {
     pub(crate) observed_at: DateTime<Utc>,
     pub(crate) verified_at: DateTime<Utc>,
     pub(crate) verified_by: String,
+    /// The member `verified_by` names, by display name.
+    pub(crate) verified_by_person: PersonRef,
 }
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
@@ -115,7 +117,9 @@ const TASK_SELECT: &str = concat!(
             CASE WHEN proof.id IS NOT NULL THEN jsonb_build_object(
                 'runId', proof.id::text, 'checkId', task.proof_check_id,
                 'observedAt', proof.recorded_at, 'verifiedAt', task.verified_at,
-                'verifiedBy', task.verified_by
+                'verifiedBy', task.verified_by, 'verifiedByPerson', ",
+    person_sql!("task.workspace_id", "task.verified_by"),
+    "
             ) END AS proof,
             history.entries AS history, history.truncated AS history_truncated
      FROM github_remediations task
