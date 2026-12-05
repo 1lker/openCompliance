@@ -1866,6 +1866,15 @@ async fn the_scheduled_claim_waits_for_a_live_lease_and_takes_an_expired_one() {
 /// Whether Connector coverage counts the email domain DMARC record test, and how many SOC 2
 /// requirements it names.
 async fn dmarc_test_coverage(test: &Fixture) -> (bool, usize) {
+    let dmarc = dmarc_test(test).await;
+    (
+        dmarc["covers"] == json!(true),
+        dmarc["requirements"].as_array().unwrap().len(),
+    )
+}
+
+/// The email domain DMARC record test as Connector coverage lists it.
+async fn dmarc_test(test: &Fixture) -> Value {
     let (status, view) = call(
         &test.router,
         &test.operator,
@@ -1887,10 +1896,45 @@ async fn dmarc_test_coverage(test: &Fixture) -> (bool, usize) {
         .iter()
         .find(|item| item["ruleId"] == Rule::DmarcPublished.identity().id)
         .unwrap();
-    (
-        dmarc["covers"] == json!(true),
-        dmarc["requirements"].as_array().unwrap().len(),
+    dmarc.clone()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn connector_coverage_counts_an_email_domain_test_only_when_every_domain_was_read_whole() {
+    // example.com answers every lookup; example.org's DMARC lookup times out.
+    let test = fixture(recorded_with(&[]).failing("_dmarc.example.org", Reason::Timeout)).await;
+    activate_soc2(&test).await;
+    add(&test, "example.com", &["google"]).await;
+    add(&test, "example.org", &["google"]).await;
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
     )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    finished(&test).await;
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], false);
+    assert!(dmarc["lastCompleteRunAt"].is_string());
+    assert!(!dmarc["partialReasons"].as_array().unwrap().is_empty());
+
+    // Once the domain whose lookup failed is removed it no longer holds the count back.
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        "/api/email-domains/example.org",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let dmarc = dmarc_test(&test).await;
+    assert_eq!(dmarc["covers"], true);
+    assert_eq!(dmarc["partialReasons"], json!([]));
 }
 
 async fn activate_soc2(test: &Fixture) {
