@@ -16,7 +16,6 @@ import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
-import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import { Panel } from "./ui/Panel";
 import "./ui/icons";
@@ -185,18 +184,15 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
 export default function GitHubSchedule({
   access,
   onAccessChange,
-  onSnapshot,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onSnapshot?: (snapshot: ScheduleSnapshot) => void;
 }) {
   const { workspaceId, memberId, role } = access;
   const [summary, setSummary] = useState<Summary>();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<Action>();
   const [initialError, setInitialError] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
@@ -262,7 +258,6 @@ export default function GitHubSchedule({
           return;
         }
         retriedInitialAuth.current = false;
-        setUnavailable(false);
         setSummary(next);
       },
       (failure: unknown) => {
@@ -270,38 +265,12 @@ export default function GitHubSchedule({
         if (isAccessError(failure)) {
           void revalidateAccess(failure, controller.signal, "initial");
         } else {
-          if (failure instanceof ApiError && failure.status === 404) {
-            setUnavailable(true);
-          }
           setInitialError(true);
         }
       },
     );
     return () => controller.abort();
   }, [attempt, memberId, onAccessChange, revalidateAccess, workspaceId]);
-
-  useEffect(() => {
-    if (!onSnapshot) return;
-    if (summary) {
-      onSnapshot({
-        phase: "ready",
-        configured: summary.configured,
-        enabled: summary.schedule?.enabled === true,
-        requiresScopeRefresh: summary.requiresScopeRefresh,
-        coverage: summary.coverage,
-      });
-      return;
-    }
-    if (unavailable) {
-      onSnapshot({ phase: "unavailable" });
-      return;
-    }
-    if (initialError) {
-      onSnapshot({ phase: "error" });
-      return;
-    }
-    onSnapshot({ phase: "loading" });
-  }, [initialError, onSnapshot, summary, unavailable]);
 
   async function run(action: Action, intervalHours?: number) {
     const signal = lifetime.current?.signal;
@@ -345,6 +314,9 @@ export default function GitHubSchedule({
       if (!signal.aborted) setBusy(undefined);
     }
   }
+
+  // Without a GitHub connection there is nothing to schedule yet; the GitHub connection page says how to set it up.
+  if (summary && !summary.configured && !summary.schedule) return null;
 
   return (
     <VStack
@@ -397,7 +369,6 @@ export default function GitHubSchedule({
                 label="Retry"
                 onClick={() => {
                   setInitialError(false);
-                  setUnavailable(false);
                   setAttempt((current) => current + 1);
                 }}
               />

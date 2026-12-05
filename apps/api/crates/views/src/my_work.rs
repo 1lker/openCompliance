@@ -18,7 +18,7 @@ use crate::{
     access::{self, Member, Role},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
-    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
+    control_register::{PAGE_SIZE, date_state, invalid},
 };
 use sources::{SOURCES, exception_decisions};
 
@@ -40,10 +40,16 @@ pub enum WorkKind {
     Engagement,
     VendorReview,
     VendorCertificate,
+    FailedCheck,
+    InsufficientEvidence,
+    PolicyApproval,
+    ControlOwner,
+    RiskOwner,
+    ConnectorAttention,
 }
 
 impl WorkKind {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 16] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -54,6 +60,12 @@ impl WorkKind {
         Self::Engagement,
         Self::VendorReview,
         Self::VendorCertificate,
+        Self::FailedCheck,
+        Self::InsufficientEvidence,
+        Self::PolicyApproval,
+        Self::ControlOwner,
+        Self::RiskOwner,
+        Self::ConnectorAttention,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -68,6 +80,12 @@ impl WorkKind {
             Self::Engagement => "engagement",
             Self::VendorReview => "vendor_review",
             Self::VendorCertificate => "vendor_certificate",
+            Self::FailedCheck => "failed_check",
+            Self::InsufficientEvidence => "insufficient_evidence",
+            Self::PolicyApproval => "policy_approval",
+            Self::ControlOwner => "control_owner",
+            Self::RiskOwner => "risk_owner",
+            Self::ConnectorAttention => "connector_attention",
         }
     }
 
@@ -88,6 +106,9 @@ pub(crate) enum WorkAction {
     RecordReport,
     ReviewAudit,
     RecordVendorReview,
+    ReviewPolicy,
+    AssignOwner,
+    OpenConnection,
 }
 
 impl WorkAction {
@@ -101,6 +122,9 @@ impl WorkAction {
             Self::RecordReport => "record_report",
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
+            Self::ReviewPolicy => "review_policy",
+            Self::AssignOwner => "assign_owner",
+            Self::OpenConnection => "open_connection",
         }
     }
 }
@@ -113,6 +137,9 @@ pub struct Source {
     pub(crate) action: WorkAction,
     /// Roles that can be asked to do this kind of work. Members of other roles never see it.
     pub roles: &'static [Role],
+    /// Whether the member's items of this kind in one group are one row with their count: the
+    /// same task across many records, which the web opens as the register filtered to them.
+    pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
     /// `$9` holds the exception proposals that can no longer be decided.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
@@ -168,6 +195,9 @@ struct WorkItem {
     /// UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
     #[schema(required = true)]
     waiting_since: Option<NaiveDate>,
+    /// Records this row stands for. Above one, the row is every item of its kind in its group, and
+    /// the other fields describe the first of them in the group's order.
+    count: i64,
 }
 
 impl WorkItem {
@@ -338,24 +368,40 @@ pub struct PageQuery {
     cursor: Option<String>,
 }
 
+/// The work of a member read per record, as reminders list it, or with the items of a grouped
+/// kind as one row per group, as My work and Home show it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Rows {
+    PerRecord,
+    Grouped,
+}
+
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
     NULL::date AS due_on,NULL::date AS waiting_since WHERE false";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'waitingSince',waiting_since)";
+    'dueOn',due_on,'waitingSince',waiting_since,'count',count)";
 
 /// SQL for the queue of one role: every source open to that role, grouped by time state. `$1` is
 /// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group.
-pub fn queue_sql(role: Role) -> String {
-    let items = SOURCES
-        .iter()
-        .filter(|source| source.roles.contains(&role))
+/// group, a row of a grouped kind once.
+pub fn queue_sql(role: Role, rows: Rows) -> String {
+    let offered = || {
+        SOURCES
+            .iter()
+            .filter(move |source| source.roles.contains(&role))
+    };
+    let grouped = offered()
+        .filter(|source| source.grouped && rows == Rows::Grouped)
+        .map(|source| format!("'{}'", source.kind.as_str()))
+        .collect::<Vec<_>>()
+        .join(",");
+    let items = offered()
         .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
@@ -366,12 +412,12 @@ pub fn queue_sql(role: Role) -> String {
                 items = (source.items)(),
             )
         });
-    let overdue = date_overdue("due_on");
+    let dated_state = date_state("due_on", "$4::int");
     let group = |state: WorkState| {
         let state = state.as_str();
         format!(
             "(SELECT jsonb_build_object(
-                'total',(SELECT count(*) FROM classified WHERE state='{state}'),
+                'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
                 'items',COALESCE((SELECT jsonb_agg({ITEM_JSON} ORDER BY item_rank)
                                   FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
@@ -383,14 +429,20 @@ pub fn queue_sql(role: Role) -> String {
                     COALESCE(due_on,waiting_since,'infinity'::date) AS sort_on,
                     CASE WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
                          WHEN due_on IS NULL THEN 'waiting'
-                         WHEN {overdue} THEN 'overdue'
-                         WHEN $4::int IS NOT NULL AND due_on <= {TODAY_UTC} + $4::int THEN 'due_soon'
-                         ELSE 'upcoming' END AS state
+                         ELSE {dated_state} END AS state
              FROM items
+         ), collapsed AS (
+             SELECT classified.*,1::bigint AS count FROM classified
+             WHERE kind <> ALL (ARRAY[{grouped}]::text[])
+             UNION ALL
+             (SELECT DISTINCT ON (state,kind) classified.*,count(*) OVER (PARTITION BY state,kind) AS count
+              FROM classified
+              WHERE kind = ANY (ARRAY[{grouped}]::text[])
+              ORDER BY state,kind,sort_on,id COLLATE \"C\")
          ), ranked AS (
-             SELECT classified.*,
+             SELECT collapsed.*,
                     row_number() OVER (PARTITION BY state ORDER BY sort_on,kind COLLATE \"C\",id COLLATE \"C\") AS item_rank
-             FROM classified
+             FROM collapsed
              WHERE $5::text IS NULL OR (state=$5::text AND ($7::text IS NULL OR
                    (sort_on,kind COLLATE \"C\",id COLLATE \"C\") >
                    (COALESCE($6::date,'infinity'::date),$7::text COLLATE \"C\",$8::text COLLATE \"C\")))
@@ -413,11 +465,12 @@ async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
+    rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    sqlx::query_as::<_, Snapshot>(&queue_sql(member.role))
+    sqlx::query_as::<_, Snapshot>(&queue_sql(member.role, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind((PAGE_SIZE + 1) as i64)
@@ -471,7 +524,15 @@ pub async fn due_work(
     member: &Member,
     due_soon_days: Option<u16>,
 ) -> Result<DueWork, sqlx::Error> {
-    let snapshot = read_queue(connection, member, due_soon_days, None, &[]).await?;
+    let snapshot = read_queue(
+        connection,
+        member,
+        due_soon_days,
+        Rows::PerRecord,
+        None,
+        &[],
+    )
+    .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
@@ -517,9 +578,16 @@ pub async fn list(
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let undecidable = undecidable_exceptions(&state, &mut tx, &member).await?;
-    let snapshot = read_queue(&mut tx, &member, due_soon_days, None, &undecidable)
-        .await
-        .map_err(access::unavailable)?;
+    let snapshot = read_queue(
+        &mut tx,
+        &member,
+        due_soon_days,
+        Rows::Grouped,
+        None,
+        &undecidable,
+    )
+    .await
+    .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MyWork {
         access: member,
@@ -564,6 +632,7 @@ pub async fn list_group(
         &mut tx,
         &member,
         due_soon_days,
+        Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
     )

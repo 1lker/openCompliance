@@ -63,7 +63,7 @@ function queue(groups: Partial<MyWork["groups"]>): MyWork {
 
 const assigned = queue({ dueSoon: { total: 1, nextCursor: null, items: [{
   kind: "evidence_request", id: open.id, parentId: control.id, title: control.title, detail: open.prompt, primaryAction: "upload_evidence",
-  revision: null, checkId: null, evidenceRevisionDigest: null, dueOn: open.dueOn, waitingSince: null,
+  revision: null, checkId: null, evidenceRevisionDigest: null, dueOn: open.dueOn, waitingSince: null, count: 1,
 }] } });
 
 async function routeParticipant(page: Page) {

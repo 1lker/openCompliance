@@ -14,6 +14,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExceptionDecision,
     action: WorkAction::DecideException,
     roles: &[Role::Reviewer],
+    grouped: false,
     items,
 };
 

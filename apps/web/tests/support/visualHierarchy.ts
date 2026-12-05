@@ -5,7 +5,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../../src/api";
 import type { Control } from "../../src/controls/transport";
-import type { NeedsAttention } from "../../src/needs-attention/transport";
+import type { MyWork } from "../../src/my-work/transport";
 import { routeChecks } from "./checkRoutes";
 import { person } from "./people";
 
@@ -74,22 +74,35 @@ const overview: Overview = {
   recentChecks: checks.map(({ id, title, repository, checkedAt, status }) => ({ id, title, repository, checkedAt, status })),
 };
 
-const emptyGroup = { total: 0, partial: false, rows: [] };
-const needsAttention: NeedsAttention = {
+const emptyGroup = { total: 0, items: [], nextCursor: null };
+const failedCheck = checks[0]!;
+/** The operator's queue: one failed check and one overdue evidence request. */
+const myWork: MyWork = {
   access: operator,
   asOf: "2026-12-03T09:15:00Z",
+  dueSoonDays: 7,
   groups: {
-    overdueReviews: emptyGroup,
-    expiredExceptions: emptyGroup,
-    overdueRemediations: emptyGroup,
-    missingOwners: emptyGroup,
-    scopeEvidenceGaps: emptyGroup,
-    policyReviews: emptyGroup,
-    auditorFollowUps: emptyGroup,
-    vendorReviewsOverdue: emptyGroup,
-    vendorReviewsDueSoon: emptyGroup,
-    vendorCertificatesExpired: emptyGroup,
-    vendorCertificatesExpiring: emptyGroup,
+    overdue: {
+      total: 1,
+      nextCursor: null,
+      items: [{
+        kind: "evidence_request", primaryAction: "upload_evidence", id: "301", parentId: "14", revision: null, checkId: null,
+        evidenceRevisionDigest: null, title: "Upload the approved change record", detail: null, dueOn: "2026-11-28",
+        waitingSince: null, count: 1,
+      }],
+    },
+    dueSoon: emptyGroup,
+    upcoming: emptyGroup,
+    waiting: {
+      total: 1,
+      nextCursor: null,
+      items: [{
+        kind: "failed_check", primaryAction: "open_check", id: failedCheck.id, parentId: null, revision: null,
+        checkId: failedCheck.id, evidenceRevisionDigest: null, title: failedCheck.title, detail: failedCheck.repository,
+        dueOn: null, waitingSince: "2026-12-03", count: 1,
+      }],
+    },
+    noDate: emptyGroup,
   },
 };
 
@@ -124,22 +137,13 @@ export async function mockWorkspace(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overview }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks } }));
-  await page.route("**/api/workspace/readiness/needs-attention", (route) => route.fulfill({ json: needsAttention }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: myWork }));
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [] } }));
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
   }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, entries: [], nextBefore: null },
-  }));
-  await page.route("**/api/workspace/readiness/exceptions*", (route) => route.fulfill({
-    json: {
-      access: operator,
-      scope: "open",
-      asOf: "2026-12-03T09:00:00Z",
-      counts: { pending: 0, approved: 0, rejected: 0, expired: 0, undecidable: 0 },
-      exceptions: [],
-      nextAfter: null,
-    },
   }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
     json: {
