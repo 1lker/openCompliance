@@ -185,6 +185,23 @@ pub(crate) async fn save_schedule(
     Ok(())
 }
 
+/// Turns the schedule off: no interval and no due time, as before one was saved. A run that holds
+/// the lease finishes and leaves the due time empty. Returns false when no schedule was saved.
+pub(crate) async fn clear_schedule(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE email_domain_schedules SET interval_hours = NULL, next_due_at = NULL
+         WHERE workspace_id = $1 AND interval_hours IS NOT NULL",
+    )
+    .bind(workspace)
+    .execute(connection)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 const TAKE: &str = "claim_fence = email_domain_schedules.claim_fence + 1,
      lease_expires_at = statement_timestamp() + make_interval(secs => $1)";
 
