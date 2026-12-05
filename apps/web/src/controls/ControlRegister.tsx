@@ -47,7 +47,7 @@ export default function ControlRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const evidenceType = parseEvidenceTypeFilter(search);
-  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
+  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, rememberControl, handleHistoryError, retry } =
     useControlRegister(access, onAccessChange, evidenceType);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -248,6 +248,7 @@ export default function ControlRegister({
             stalePins={stalePins}
             onAccessError={handleHistoryError}
             onReloadControl={reloadSelectedControl}
+            onScheduleChange={(schedule) => { if (selected) rememberControl({ ...selected, ...schedule }); }}
             editAction={(
               <Button
                 ref={editControl}

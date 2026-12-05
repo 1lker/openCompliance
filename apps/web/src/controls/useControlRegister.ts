@@ -232,6 +232,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
       persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal, control.id),
     loadLatest,
+    rememberControl,
     handleHistoryError,
     retry: () => setAttempt((value) => value + 1),
   };

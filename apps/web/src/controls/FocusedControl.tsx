@@ -205,6 +205,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
+          onScheduleChange={(schedule) => setControl((current) => current && { ...current, ...schedule })}
           banner={control.revision > focus.expectedRevision ? (
             <Banner
               status="warning"

@@ -52,10 +52,13 @@ function intervalText(months: number | null) {
   return months === 1 ? "Every month" : `Every ${months} months`;
 }
 
+/** The review fields of a control that a review or an interval change moves. */
+export type ControlSchedule = Pick<Control, "reviewDueOn" | "reviewIntervalMonths">;
+
 /** The review schedule of one control, its recorded reviews, and the review action. */
-export default function ControlReviews({ access, control, onAccessError, onReloadControl }: {
+export default function ControlReviews({ access, control, onAccessError, onReloadControl, onScheduleChange }: {
   access: WorkspaceAccess; control: Control; onAccessError: (failure: unknown) => boolean;
-  onReloadControl: (signal: AbortSignal) => Promise<unknown>;
+  onReloadControl: (signal: AbortSignal) => Promise<unknown>; onScheduleChange: (schedule: ControlSchedule) => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -91,6 +94,12 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
   const recorded = reviews.data?.pages.flatMap((page) => page.reviews) ?? [];
   const busy = record.isPending || interval.isPending;
 
+  function scheduleChanged(next: ControlReviewSchedule) {
+    if (next.revision === control.revision) {
+      onScheduleChange({ reviewDueOn: next.dueOn, reviewIntervalMonths: next.intervalMonths });
+    }
+  }
+
   function close() {
     setTask(null);
     setChoice(null);
@@ -103,10 +112,11 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
     setError("");
     try {
       const signal = bounded(new AbortController().signal);
-      await record.mutateAsync({
+      const saved = await record.mutateAsync({
         review: { ...review, requestId: requestId.current, expectedRevision: control.revision }, signal,
       });
       if (review.outcome === "not_applicable") await onReloadControl(signal);
+      else scheduleChanged(saved.schedule);
       close();
       toast.done(message);
     } catch (failure) {
@@ -139,7 +149,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
   async function saveInterval(months: number | null) {
     setError("");
     try {
-      await interval.mutateAsync({ months, signal: bounded(new AbortController().signal) });
+      scheduleChanged(await interval.mutateAsync({ months, signal: bounded(new AbortController().signal) }));
       close();
       toast.done("Review interval saved.");
     } catch (failure) {

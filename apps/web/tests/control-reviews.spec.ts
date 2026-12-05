@@ -99,6 +99,9 @@ test("records a review that confirms the control and clears the overdue state", 
   expect(posted[0]!.definition).toBeUndefined();
   await expect(reviews.getByText("Overdue · due 20 Nov 2026")).toHaveCount(0);
   await expect(reviews.locator('time[datetime="2027-12-05"]')).toBeVisible();
+  const detail = page.getByRole("region", { name: control.title, exact: true });
+  // The control's own "Next review" field moves with the Reviews section.
+  await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(2);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
