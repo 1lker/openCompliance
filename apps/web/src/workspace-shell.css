@@ -271,16 +271,19 @@
   }
 }
 
+/* Where the page header stacks its actions, the downloads fill the row as every header action does. */
+@media (width < 64rem) {
+  .evidence-export-action {
+    align-items: stretch;
+  }
+
+  .evidence-export-buttons > button {
+    flex: 1 1 auto;
+  }
+}
+
 @media (width < 48rem) {
   .signed-workspace .evidence-topbar {
     padding-inline: var(--spacing-3);
-  }
-
-  .evidence-export-action {
-    align-items: flex-start;
-  }
-
-  .evidence-export-buttons {
-    justify-content: flex-start;
   }
 }
