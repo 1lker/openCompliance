@@ -50,6 +50,8 @@ type Submission = {
   missing?: string;
   /** The item whose history the change adds to, or every item of the control. */
   revises?: string | "all";
+  /** Set when the change decides what the starter library offers the control, as retiring an item the library shipped does. */
+  changesOffer?: boolean;
 };
 
 type Task =
@@ -150,11 +152,12 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
   requestIds.current = getRequestId;
 
   const mutation = useMutation({
-    mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string; revises: Submission["revises"] }) => send(requestId),
-    onSuccess: (item, { revises }) => {
+    mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string } & Pick<Submission, "revises" | "changesOffer">) => send(requestId),
+    onSuccess: (item, { revises, changesOffer }) => {
       rotateRequestId();
       if (item) list.remember(item);
       else void queryClient.invalidateQueries({ queryKey: key, exact: true });
+      if (changesOffer) void queryClient.invalidateQueries({ queryKey: changesKey, exact: true });
       // An item's history is read again the next time it is opened, not shown from before the change.
       if (revises) {
         queryClient.removeQueries({
@@ -189,12 +192,12 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
   }
 
   // A failure shows in the drawer or dialog the change was started from; one started from a menu, in a toast.
-  async function run({ payload, send, done, missing, revises }: Submission) {
+  async function run({ payload, send, done, missing, revises, changesOffer }: Submission) {
     setError("");
     const started = task;
     const requestId = requestIdFor(payload);
     try {
-      await mutation.mutateAsync({ send, requestId, revises });
+      await mutation.mutateAsync({ send, requestId, revises, changesOffer });
       setTask((current) => (current === started ? undefined : current));
       toast.done(done);
     } catch (failure) {
@@ -364,6 +367,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
               },
               done: "Evidence item retired",
               revises: item.id,
+              changesOffer: item.libraryItemId !== null,
             });
           }} />
       )}
