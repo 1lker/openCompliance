@@ -32,8 +32,8 @@ function Revisions({ access, controlId, item, onAccessError }: {
         <VStack gap={3} aria-busy>
           {[0, 1].map((row) => (
             <VStack key={row} gap={1.5}>
-              <Skeleton height={20} width="60%" />
-              <Skeleton height={14} width="45%" />
+              <Skeleton height="var(--spacing-5)" width="60%" />
+              <Skeleton height="var(--spacing-4)" width="45%" />
             </VStack>
           ))}
         </VStack>
@@ -43,7 +43,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
           endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
       )}
       {revisions.length > 0 && (
-        <List hasDividers aria-label={`History of ${item.name}`}>
+        <List hasDividers edge="flush" aria-label={`History of ${item.name}`}>
           {revisions.map((revision) => (
             <ListItem key={revision.id}
               label={(
@@ -54,8 +54,8 @@ function Revisions({ access, controlId, item, onAccessError }: {
               )}
               description={(
                 <VStack gap={1}>
-                  <HStack gap={3} vAlign="center" wrap="wrap">
-                    <Person person={revision.revisedBy} />
+                  <HStack gap={0.5} vAlign="center" wrap="wrap">
+                    <HStack paddingInlineEnd={2}><Person person={revision.revisedBy} /></HStack>
                     <Text type="supporting">
                       <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
                     </Text>

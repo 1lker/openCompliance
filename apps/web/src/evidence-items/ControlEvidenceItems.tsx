@@ -84,8 +84,8 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
             {item.status === "not_applicable" && <Text dir="auto">Reason: {item.notApplicableReason}</Text>}
           </VStack>
           {item.status === "not_applicable" && (
-            <HStack gap={3} vAlign="center" wrap="wrap" paddingInlineStart={2}>
-              <Person person={item.revisedBy} />
+            <HStack gap={0.5} vAlign="center" wrap="wrap" paddingInlineStart={2}>
+              <HStack paddingInlineEnd={2}><Person person={item.revisedBy} /></HStack>
               <Text type="supporting">Marked not applicable <DateText value={item.revisedAt} /></Text>
             </HStack>
           )}
@@ -242,9 +242,9 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
         <Panel layout="rows" aria-busy>
           {[0, 1, 2].map((row) => (
             <VStack key={row} gap={1.5}>
-              <Skeleton height={20} width="55%" />
-              <Skeleton height={14} width="35%" />
-              <Skeleton height={20} width="85%" />
+              <Skeleton height="var(--spacing-5)" width="55%" />
+              <Skeleton height="var(--spacing-4)" width="35%" />
+              <Skeleton height="var(--spacing-5)" width="85%" />
             </VStack>
           ))}
         </Panel>
