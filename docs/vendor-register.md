@@ -36,6 +36,10 @@ The tier rule is the data file [`apps/api/vendor-tiering/tiering.json`](../apps/
 
 These questions, tiers, intervals and required contents are proposed defaults awaiting a product owner decision. Change them by editing the data file; each entry names its source.
 
+## Starter catalog
+
+The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-catalog.json`](../apps/api/vendor-catalog/vendor-catalog.json), served at `GET /api/vendors/catalog` to the members who create and edit vendors (program management; see [permissions](permissions.md)). Each entry carries vendor-stated links, legal entities, hosting options, and certifications marked `stated_by_vendor` with their source link and read date, with no pre-filled data-shared, processing-role, or tiering answers. The server validates the file at startup against the register's length limits, categories, URLs, and unique IDs, and refuses to start when it is invalid. Self-hosters can add, remove, or update entries by editing that JSON file and rebuilding the API binary.
+
 ## Reviews and findings
 
 A review records the date, the decision (continue, continue with conditions, or end the relationship), notes, and the exact evidence document versions it examined: an assurance report, a questionnaire, and a certificate with its name, expiry date and document version. A review cannot be dated in the future (`review_date_in_future`), and it must examine what the vendor's tier requires (`review_evidence_required`). Only a document version counts: a certificate typed without its document is kept as a note and does not meet the tier. Findings from a review can link to a risk in the risk register; the risk lists the vendor findings that link to it.

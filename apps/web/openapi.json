@@ -22578,6 +22578,67 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/catalog": {
+      "get": {
+        "tags": [
+          "vendors::catalog"
+        ],
+        "operationId": "listVendorCatalog",
+        "responses": {
+          "200": {
+            "description": "Shipped starter vendor catalog; facts and certifications are vendor-stated and never independently verified, and no workspace tiering answers are included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCatalogResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the starter vendor catalog; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor catalog unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}": {
       "get": {
         "tags": [
@@ -27190,6 +27251,261 @@
           }
         }
       },
+      "CatalogCertification": {
+        "type": "object",
+        "description": "One certification or assurance claim stated by the vendor on a public source page.",
+        "required": [
+          "type",
+          "scope",
+          "periodOrExpiry",
+          "access",
+          "basis",
+          "sourceUrl",
+          "dateRead"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CertificationAccess"
+              }
+            ]
+          },
+          "basis": {
+            "$ref": "#/components/schemas/CertificationBasis",
+            "description": "Always `stated_by_vendor`; never independently verified."
+          },
+          "dateRead": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodOrExpiry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogHosting": {
+        "type": "object",
+        "description": "Vendor-stated hosting and data residency options.",
+        "required": [
+          "regions",
+          "euDataResidencyOffered",
+          "sourceUrl",
+          "dateRead"
+        ],
+        "properties": {
+          "dateRead": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "euDataResidencyOffered": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "regions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogLegalEntity": {
+        "type": "object",
+        "description": "One legal entity listed by a catalog vendor. Vendors with regional contracting entities keep\nthe full list rather than picking one country for the operator.",
+        "required": [
+          "name",
+          "country",
+          "role",
+          "sourceUrl",
+          "dateRead"
+        ],
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dateRead": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogVendor": {
+        "type": "object",
+        "description": "One starter vendor entry. Contains vendor facts only; workspace fields (`dataShared`,\n`processingRole`, `tierAnswers`, `computedTier`) are never carried in the catalog.",
+        "required": [
+          "id",
+          "name",
+          "parent",
+          "category",
+          "service",
+          "website",
+          "legalEntities",
+          "typicalDataAccess",
+          "hosting",
+          "trustPageUrl",
+          "securityPageUrl",
+          "privacyPolicyUrl",
+          "dpaUrl",
+          "subprocessorsUrl",
+          "statusPageUrl",
+          "securityContact",
+          "certifications",
+          "lastChecked"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/VendorCategory"
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCertification"
+            }
+          },
+          "dpaUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hosting": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogHosting"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastChecked": {
+            "type": "string",
+            "format": "date"
+          },
+          "legalEntities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogLegalEntity"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "privacyPolicyUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "securityContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "statusPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subprocessorsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trustPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "typicalDataAccess": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Descriptive hint of the data the vendor typically handles; never written to a register\nrecord as `dataShared`."
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CertificateInput": {
         "type": "object",
         "required": [
@@ -27227,6 +27543,23 @@
           "valid",
           "expiring",
           "expired"
+        ]
+      },
+      "CertificationAccess": {
+        "type": "string",
+        "description": "How an operator obtains a vendor's stated certification or report.",
+        "enum": [
+          "public",
+          "trust-portal",
+          "on-request",
+          "gated"
+        ]
+      },
+      "CertificationBasis": {
+        "type": "string",
+        "description": "Provenance of a catalog certification claim. Catalog entries are always vendor-stated and\nnever independently verified.",
+        "enum": [
+          "stated_by_vendor"
         ]
       },
       "ChangeRole": {
@@ -47113,6 +47446,55 @@
             "format": "date"
           }
         }
+      },
+      "VendorCatalogResponse": {
+        "type": "object",
+        "description": "API response for `GET /api/vendors/catalog`.",
+        "required": [
+          "access",
+          "formatVersion",
+          "note",
+          "vendors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVendor"
+            }
+          }
+        }
+      },
+      "VendorCategory": {
+        "type": "string",
+        "description": "The 14 vendor categories used by the shipped starter catalog.",
+        "enum": [
+          "ai-providers",
+          "analytics-and-product",
+          "cloud-infrastructure",
+          "communication-and-email-delivery",
+          "crm-support-and-marketing",
+          "data-and-databases",
+          "developer-and-code",
+          "e-signature-and-documents",
+          "identity-and-access",
+          "monitoring-and-incident",
+          "payments-and-finance",
+          "people-hr-and-recruiting",
+          "productivity-and-collaboration",
+          "security-and-endpoint"
+        ]
       },
       "VendorCertificate": {
         "type": "object",
