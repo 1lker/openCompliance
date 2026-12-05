@@ -91,6 +91,7 @@ export const LIFECYCLES = {
     approved: done("Approved"),
     rejected: plain("Rejected"),
     expired: attention("Expired"),
+    lapsed: plain("Lapsed undecided"),
     undecidable: plain("Can no longer be decided"),
   },
   follow_up: {

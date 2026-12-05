@@ -24,6 +24,7 @@ const states: Record<ExceptionRow["state"], string> = {
   approved: "Approved",
   rejected: "Rejected",
   expired: "Expired",
+  lapsed: "Lapsed undecided",
   undecidable: "Can no longer be decided",
 };
 
@@ -113,6 +114,7 @@ export default function ExceptionReadiness({
             <MetadataListItem label="Approved">{shown.counts.approved}</MetadataListItem>
             <MetadataListItem label="Rejected">{shown.counts.rejected}</MetadataListItem>
             <MetadataListItem label="Expired">{shown.counts.expired}</MetadataListItem>
+            <MetadataListItem label="Lapsed undecided">{shown.counts.lapsed}</MetadataListItem>
             <MetadataListItem label="Can no longer be decided">{shown.counts.undecidable}</MetadataListItem>
             <MetadataListItem label="As of">
               <CheckTimestamp value={shown.asOf} />

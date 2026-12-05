@@ -50,10 +50,10 @@ function count(value: unknown): value is number {
 }
 
 function decodeCounts(value: unknown): Counts {
-  const { pending, approved, rejected, expired, undecidable } = record(value);
-  if (!count(pending) || !count(approved) || !count(rejected) || !count(expired) || !count(undecidable)
-    || !Number.isSafeInteger(pending + approved + rejected + expired + undecidable)) throw new ControlScopeError();
-  return { pending, approved, rejected, expired, undecidable };
+  const { pending, approved, rejected, expired, lapsed, undecidable } = record(value);
+  if (!count(pending) || !count(approved) || !count(rejected) || !count(expired) || !count(lapsed) || !count(undecidable)
+    || !Number.isSafeInteger(pending + approved + rejected + expired + lapsed + undecidable)) throw new ControlScopeError();
+  return { pending, approved, rejected, expired, lapsed, undecidable };
 }
 
 function decodeCursor(value: unknown): Cursor {
@@ -78,18 +78,18 @@ function decodeRow(value: unknown, scope: ExceptionScope, asOf: string): Excepti
   if (typeof checkTitle !== "string" || !checkTitle.trim() || checkTitle.includes("\0") || typeof evidenceRevisionDigest !== "string"
     || !digestPattern.test(evidenceRevisionDigest) || !isValidMemberId(ownerMemberId) || !owner || typeof ownerActive !== "boolean"
     || pinnedCheckResult !== "failed" || typeof hasVerifiedRetest !== "boolean"
-    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired" && state !== "undecidable")
+    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired" && state !== "lapsed" && state !== "undecidable")
     || (recordedDecision !== null && recordedDecision !== "approved" && recordedDecision !== "rejected")) throw new ControlScopeError();
   const expired = micros(cursor.expiresAt) <= micros(asOf);
-  if ((scope === "open") !== openState(state) || (openState(state) && expired) || (state === "expired" && !expired)
-    || ((state === "pending" || state === "undecidable") && recordedDecision !== null) || (state === "undecidable" && expired)
+  if ((scope === "open") !== openState(state) || (openState(state) && expired) || ((state === "expired" || state === "lapsed") && !expired)
+    || ((state === "pending" || state === "lapsed" || state === "undecidable") && recordedDecision !== null) || (state === "undecidable" && expired)
     || (state === "approved" && recordedDecision !== "approved")
     || ((state === "rejected") !== (recordedDecision === "rejected"))) throw new ControlScopeError();
   return { ...cursor, checkTitle, evidenceRevisionDigest, ownerMemberId, owner, ownerActive, pinnedCheckResult, state, recordedDecision, hasVerifiedRetest };
 }
 
 function scopeTotal(scope: ExceptionScope, counts: Counts) {
-  return scope === "open" ? counts.pending + counts.approved : counts.rejected + counts.expired + counts.undecidable;
+  return scope === "open" ? counts.pending + counts.approved : counts.rejected + counts.expired + counts.lapsed + counts.undecidable;
 }
 
 function fitsCounts(rows: ExceptionRow[], counts: Counts) {

@@ -30,7 +30,7 @@ const rejected: Row = { ...pending, exceptionId: "7", checkId: "example.rejected
 const expired: Row = { ...approved, exceptionId: "9", checkId: "example.expired-check",
   checkTitle: `Pinned expired deployment check ${"x".repeat(200)}`, ownerMemberId: "marco-alvarez", owner: person("marco-alvarez", "Marco Alvarez"), ownerActive: false,
   expiresAt: "2026-12-02T08:00:01.123456Z", state: "expired" };
-const counts = { pending: 1, approved: 1, rejected: 1, expired: 1, undecidable: 0 };
+const counts = { pending: 1, approved: 1, rejected: 1, expired: 1, lapsed: 0, undecidable: 0 };
 
 function pageBody(scope: Bucket, exceptions: Row[], totals: Counts = counts, after: Row | null = null, date = asOf) {
   return { access: actor, scope, asOf: date, counts: totals, exceptions, nextAfter: after && {
@@ -116,7 +116,7 @@ test("counts a proposal that can no longer be decided apart from pending and lis
   await workspace(page);
   const stale: Row = { ...pending, exceptionId: "12", checkId: "example.stale-check",
     checkTitle: "Pinned undecidable deployment check", state: "undecidable" };
-  const totals = { pending: 1, approved: 1, rejected: 1, expired: 0, undecidable: 1 };
+  const totals = { pending: 1, approved: 1, rejected: 1, expired: 0, lapsed: 0, undecidable: 1 };
   await page.route(path, (route) => {
     const scope = new URL(route.request().url()).searchParams.get("scope");
     return route.fulfill({ json: scope === "closed"
@@ -138,6 +138,37 @@ test("counts a proposal that can no longer be decided apart from pending and lis
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("reads an exception that lapsed undecided apart from one that expired after approval", async ({ page }) => {
+  await workspace(page);
+  const lapsed: Row = { ...pending, exceptionId: "13", checkId: "example.lapsed-check",
+    checkTitle: "Pinned lapsed deployment check", expiresAt: "2026-12-02T09:00:01Z", state: "lapsed", recordedDecision: null };
+  const totals = { pending: 1, approved: 1, rejected: 1, expired: 1, lapsed: 1, undecidable: 0 };
+  await page.route(path, (route) => {
+    const scope = new URL(route.request().url()).searchParams.get("scope");
+    return route.fulfill({ json: scope === "closed"
+      ? pageBody("closed", [expired, lapsed], totals) : pageBody("open", [pending, approved], totals) });
+  });
+  await page.goto("/");
+  const readiness = panel(page);
+  // Each has its own count: the one that was in force and the one that never was.
+  await expect(readiness.getByText("Expired", { exact: true })).toHaveCount(1);
+  await expect(readiness.getByText("Lapsed undecided", { exact: true })).toHaveCount(1);
+  await readiness.getByRole("button", { name: "Closed", exact: true }).press("Enter");
+  const rows = readiness.getByRole("list", { name: "Exceptions", exact: true });
+  await expect(rows.getByRole("link")).toHaveText([expired.checkTitle, lapsed.checkTitle]);
+  const ranOut = rows.getByRole("listitem").filter({ hasText: expired.checkTitle });
+  await expect(ranOut).toContainText("Exception state · Expired");
+  await expect(ranOut).toContainText("Recorded decision · Approved");
+  await expect(ranOut).toContainText("Expires");
+  const never = rows.getByRole("listitem").filter({ hasText: lapsed.checkTitle });
+  await expect(never).toContainText("Exception state · Lapsed undecided");
+  await expect(never).toContainText("Recorded decision · None recorded");
+  // It was never in force, so it neither says it expired nor gives its date as an expiry.
+  await expect(never).not.toContainText("Expire");
+  await expect(never).toContainText("Requested until");
+  await expect(never.locator(`time[datetime="${lapsed.expiresAt}"]`)).toHaveText(TO_THE_MINUTE_UTC);
 });
 
 test("retries the exact composite cursor and focuses the first new exception on the final page", async ({ page }) => {

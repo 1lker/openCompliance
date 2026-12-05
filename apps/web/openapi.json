@@ -21661,7 +21661,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired, rejected and undecidable",
+            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -29389,6 +29389,7 @@
           "approved",
           "rejected",
           "expired",
+          "lapsed",
           "undecidable"
         ],
         "properties": {
@@ -29398,7 +29399,13 @@
           },
           "expired": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Approved, and past its date."
+          },
+          "lapsed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Proposed, never decided, and past its date."
           },
           "pending": {
             "type": "integer",
@@ -29643,6 +29650,7 @@
           "approved",
           "rejected",
           "expired",
+          "lapsed",
           "undecidable"
         ]
       },

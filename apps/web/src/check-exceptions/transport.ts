@@ -8,8 +8,8 @@ import type { PersonRecord } from "../ui/Person";
 import { sameAccess } from "../workspace-session/selectors";
 
 export type Decision = "approved" | "rejected";
-export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "undecidable";
-const exceptionStates: readonly unknown[] = ["pending", "approved", "rejected", "expired", "undecidable"];
+export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
+const exceptionStates: readonly unknown[] = ["pending", "approved", "rejected", "expired", "lapsed", "undecidable"];
 
 function isExceptionState(value: unknown): value is ExceptionState {
   return exceptionStates.includes(value);
@@ -195,7 +195,7 @@ function decodeException(value: unknown): CheckException | null {
     throw new ExceptionScopeError();
   }
   const recorded = decodeDecision(decision);
-  if (((state === "pending" || state === "undecidable") && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
+  if (((state === "pending" || state === "lapsed" || state === "undecidable") && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
     || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision === "rejected")) {
     throw new ExceptionScopeError();
   }
