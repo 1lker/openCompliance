@@ -774,6 +774,18 @@ mod tests {
         );
     }
 
+    /// The set was refused with one problem that holds every one of `parts`: the culprit and the
+    /// rule it broke. Another rule refusing the same edit does not satisfy it.
+    #[track_caller]
+    fn assert_refused_by(problems: &[String], parts: &[&str]) {
+        assert!(
+            problems
+                .iter()
+                .any(|problem| parts.iter().all(|part| problem.contains(part))),
+            "no problem holds {parts:?} in {problems:?}"
+        );
+    }
+
     fn question_id(index: usize) -> String {
         shipped_json()["questions"][index]["id"]
             .as_str()
@@ -850,7 +862,10 @@ mod tests {
 
     #[test]
     fn a_set_without_domains_stops_startup() {
-        assert!(!problems_after(|set| set["domains"] = json!([])).is_empty());
+        // Its questions are refused for their unknown domain too, so only the rule on the
+        // domain list itself can give this problem.
+        let problems = problems_after(|set| set["domains"] = json!([]));
+        assert_refused_by(&problems, &["domains must not be empty"]);
     }
 
     #[test]
