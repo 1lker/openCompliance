@@ -72,10 +72,10 @@ function isOtherScope(page: MemberPage, access: WorkspaceAccess): boolean {
     || page.access.role !== access.role;
 }
 
-/** The name a server page gives a member: the display name it sent, or the ID when it sent no person for it. */
+/** The name a server page gives a member: the display name it sent, or `Unknown member` when it sent no person for the ID. */
 function pageName(memberId: string, members: ReadonlyMap<string, AssignmentMember>): string {
   const member = members.get(memberId);
-  return member ? member.displayName : memberId;
+  return member ? member.displayName : UNKNOWN_MEMBER_LABEL;
 }
 
 /** A person's supporting line from the server: the role, then the contact email that tells two people of one name apart. */
