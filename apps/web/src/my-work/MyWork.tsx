@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
@@ -16,6 +15,7 @@ import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
+import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import {
@@ -133,6 +133,8 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
     default:
       break;
   }
+  // A record whose owner can no longer act is waiting for an owner, whatever its date.
+  if (item.primaryAction === "assign_owner") return <Person person={null} />;
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
@@ -143,15 +145,21 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
     case "waiting":
       return <DueText date={item.waitingSince} state="waiting" />;
     case "noDate":
-      return null;
+      return <DueText date={null} state="none" />;
   }
+}
+
+/** Whether a row needs the member for a reason other than its date: its result, health or owner. */
+function hasReason(item: WorkItem) {
+  return item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention"
+    || item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
 }
 
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
 function opensInPlace(item: WorkItem) {
-  return item.kind === "evidence_request" && Boolean(item.parentId) && !isGroupedRow(item);
+  return item.kind === "evidence_request" && item.primaryAction === "upload_evidence" && Boolean(item.parentId) && !isGroupedRow(item);
 }
 
 function ItemTitle({ item, access, onOpen, asLink }: {
@@ -279,11 +287,6 @@ const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
   participant: "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them.",
 };
 
-/** The noDate group shows why only for rows that carry a reason other than a date. */
-function hasWhy(group: WorkGroupKey, rows: readonly QueueRow[]) {
-  return group !== "noDate" || rows.some((row) => row.kind === "control_owner" || row.kind === "risk_owner");
-}
-
 function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, onMore, onOpen }: {
   groupKey: WorkGroupKey;
   group: WorkGroup;
@@ -298,21 +301,26 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
   const cursor = group.nextCursor;
   const rows = queueRows(group.items, groupKey);
   return (
-    <VStack as="section" gap={1} aria-labelledby={headingId} className="my-work-group">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id={headingId}>{groupTitles[groupKey]}</Heading>
-        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {group.items.length < group.total
-            ? `Showing ${group.items.length} of ${group.total}`
-            : `${group.total} ${group.total === 1 ? "item" : "items"}`}
-        </Text>
-      </HStack>
-      {groupKey === "dueSoon" && dueSoonDays !== null && (
-        <Text type="supporting" color="secondary">
-          Due within {dueSoonDays} {dueSoonDays === 1 ? "day" : "days"}
-        </Text>
+    <Region
+      title={groupTitles[groupKey]}
+      headingId={headingId}
+      className="my-work-group"
+      meta={group.items.length < group.total
+        ? `Showing ${group.items.length} of ${group.total}`
+        : `${group.total} ${group.total === 1 ? "item" : "items"}`}
+      description={groupKey === "dueSoon" && dueSoonDays !== null
+        ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
+        : undefined}
+      actions={cursor && more !== "error" && (
+        <Button
+          label="Show more"
+          variant="secondary"
+          isLoading={more === "loading"}
+          onClick={() => onMore(groupKey, cursor)}
+        />
       )}
-      <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={hasWhy(groupKey, rows)} />
+    >
+      <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={groupKey !== "noDate" || rows.some(hasReason)} />
       {more === "error" && (
         <Banner
           status="warning"
@@ -321,17 +329,7 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
           endContent={cursor && <Button label="Retry" onClick={() => onMore(groupKey, cursor)} />}
         />
       )}
-      {cursor && more !== "error" && (
-        <HStack>
-          <Button
-            label="Show more"
-            variant="secondary"
-            isLoading={more === "loading"}
-            onClick={() => onMore(groupKey, cursor)}
-          />
-        </HStack>
-      )}
-    </VStack>
+    </Region>
   );
 }
 

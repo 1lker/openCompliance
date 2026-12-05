@@ -1,3 +1,4 @@
+import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
 import { workspaceHref } from "../routes/paths";
 
@@ -22,12 +23,24 @@ function isReviewState(value: string | null): value is ReviewState {
   return reviewStates.includes(value as ReviewState);
 }
 
-/** The review filter in the URL; it applies only with both an owner and a known time state. */
+/**
+ * The review filter in the URL; it applies only with both a member ID the server accepts and a
+ * known time state. Anything else is treated as no filter.
+ */
 export function parseReviewFilter(search: string): ReviewFilter | undefined {
   const params = new URLSearchParams(search);
   const owner = params.get(OWNER_PARAM);
   const review = params.get(REVIEW_PARAM);
-  return owner && isReviewState(review) ? { owner, review } : undefined;
+  return isValidMemberId(owner) && isReviewState(review) ? { owner, review } : undefined;
+}
+
+/** Adds the review filter, when there is one, to the register's search parameters. */
+export function withReviewFilter(params: URLSearchParams, filter: ReviewFilter | undefined): URLSearchParams {
+  if (filter) {
+    params.set(OWNER_PARAM, filter.owner);
+    params.set(REVIEW_PARAM, filter.review);
+  }
+  return params;
 }
 
 /** Link to the register filtered to `owner`'s controls whose review is in `review`. */

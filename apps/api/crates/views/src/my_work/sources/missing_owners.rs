@@ -1,4 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    evidence_requests,
+};
 use crate::{access::Role, control_register::current_control_definitions};
 
 /// Controls whose owner is not a current operator of the workspace. Every operator is asked.
@@ -17,6 +20,16 @@ pub(super) const RISKS: Source = Source {
     roles: &[Role::Operator],
     grouped: false,
     items: risks,
+};
+
+/// Evidence requests waiting for a submission from an assignee who may no longer be asked for
+/// evidence. Every operator is asked to reassign them, by the request's due date.
+pub(super) const REQUESTS: Source = Source {
+    kind: WorkKind::EvidenceRequest,
+    action: WorkAction::AssignOwner,
+    roles: &[Role::Operator],
+    grouped: false,
+    items: requests,
 };
 
 /// SQL: whether `owner` is a current operator of the workspace (`$1`).
@@ -55,4 +68,8 @@ fn risks() -> String {
          WHERE risk.workspace_id=$1 AND NOT {operator}",
         operator = current_operator("COALESCE(latest.owner_member_id,risk.owner_member_id)"),
     )
+}
+
+fn requests() -> String {
+    evidence_requests::awaiting("NOT pinned.assignee_active")
 }

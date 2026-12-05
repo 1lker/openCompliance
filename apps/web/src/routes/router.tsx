@@ -71,12 +71,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       guardView("overview")(options);
     },
   });
-  /** Home is the overview's place; its old path keeps working by moving to Home with its search. */
+  /** Home is the overview's place; its old path keeps working by moving to Home with its search and the section it named. */
   const overviewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.overview,
     beforeLoad: ({ location }) => {
-      throw redirect({ href: `${homePath}${location.searchStr}`, replace: true });
+      const hash = location.hash ? `#${location.hash}` : "";
+      throw redirect({ href: `${homePath}${location.searchStr}${hash}`, replace: true });
     },
   });
   const evidenceRoute = createRoute({

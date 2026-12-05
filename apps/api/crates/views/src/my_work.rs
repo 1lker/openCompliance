@@ -141,7 +141,7 @@ pub struct Source {
     /// same task across many records, which the web opens as the register filtered to them.
     pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
-    /// `$9` holds the exception proposals that can no longer be decided.
+    /// `$9` holds the pending exception proposals the queue reads that can no longer be decided.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
@@ -270,7 +270,7 @@ impl WorkGroups {
     }
 }
 
-/// The groups of the queue, in the order the web lists them.
+/// The groups of the queue, by the time state of their work.
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkState {
@@ -518,8 +518,8 @@ impl DueWork {
     }
 }
 
-/// The member's overdue and due soon work, by the same rule as My work. Exception decisions have
-/// no deadline, so a reminder never lists one and has no proposals to leave out.
+/// The member's overdue and due soon work, by the same rule as My work. Exception decisions and
+/// checks have no deadline, so a reminder never lists one and has no proposals to leave out.
 pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
@@ -537,26 +537,36 @@ pub async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the member's queue would list that a reviewer can no longer decide.
-/// Only a role that is asked to decide exceptions looks, and only at its own proposals to decide.
+/// The exception proposals the member's queue reads that a reviewer can no longer decide. A role
+/// asked to decide exceptions looks only at its own proposals to decide. A role asked about
+/// failing checks looks at every pending proposal, because one a reviewer can no longer decide
+/// stops following its check, which is then that role's work again.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
 ) -> Result<Vec<i64>, ApiFailure> {
-    let decides = SOURCES.iter().any(|source| {
-        matches!(source.kind, WorkKind::ExceptionDecision) && member.role_in(source.roles)
-    });
-    if !decides {
+    let offered = |kind: fn(WorkKind) -> bool| {
+        SOURCES
+            .iter()
+            .any(|source| kind(source.kind) && member.role_in(source.roles))
+    };
+    let candidates = if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+        Some(
+            exception_decisions::candidate_ids(tx, member)
+                .await
+                .map_err(access::unavailable)?,
+        )
+    } else if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
+    {
+        None
+    } else {
+        return Ok(Vec::new());
+    };
+    if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    let candidates = exception_decisions::candidate_ids(tx, member)
-        .await
-        .map_err(access::unavailable)?;
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, Some(&candidates)).await?)
+    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
 }
 
 #[utoipa::path(

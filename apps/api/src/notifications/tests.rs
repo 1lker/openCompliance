@@ -558,15 +558,26 @@ async fn a_deactivated_member_receives_nothing() {
 
     assert!(received_by(&received, &gone).is_empty());
     assert!(received_by(&received, &leaving).is_empty());
+    // The request of the member who left before the digest is every operator's to reassign, so
+    // Olivia's digest lists it; she has no address to send it to.
     assert_eq!(
         deliveries(&pool, &workspace).await,
-        vec![(
-            "work_digest".into(),
-            "email".into(),
-            "suppressed".into(),
-            1,
-            Some("member_inactive".into())
-        )]
+        vec![
+            (
+                "work_digest".into(),
+                "email".into(),
+                "suppressed".into(),
+                1,
+                Some("member_inactive".into())
+            ),
+            (
+                "work_digest".into(),
+                "email".into(),
+                "suppressed".into(),
+                0,
+                Some("no_contact_address".into())
+            )
+        ]
     );
 }
 
