@@ -2532,7 +2532,9 @@ test("the later passing check in a timeline entry is drawn at the size of the su
   const link = line.getByRole("link", { name: "Later passing check", exact: true });
   await expect(link).toBeVisible();
   const fontSize = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-  expect(await fontSize(link)).toBe(await fontSize(line));
+  // The link's own text sits in an element inside the anchor, and that element sets the size the reader sees.
+  const linkText = link.locator("xpath=descendant-or-self::*[not(*)]");
+  expect(await fontSize(linkText)).toBe(await fontSize(line));
 });
 
 test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", async ({ page }) => {
