@@ -34,6 +34,17 @@ CREATE TRIGGER workspace_members_presets BEFORE INSERT OR UPDATE OF role, preset
     ON workspace_members
     FOR EACH ROW EXECUTE FUNCTION workspace_members_presets();
 
+-- A role change records the presets before and after it; a change of presets alone is a role
+-- change too.
 ALTER TABLE access_events
     ADD COLUMN previous_presets member_preset[],
-    ADD COLUMN presets member_preset[];
+    ADD COLUMN presets member_preset[],
+    DROP CONSTRAINT access_events_role_change_check,
+    ADD CONSTRAINT access_events_role_change_check CHECK (
+        CASE WHEN kind = 'member_role_changed'
+        THEN actor_member_id IS NOT NULL AND previous_role IS NOT NULL AND role IS NOT NULL
+            AND (previous_role <> role OR previous_presets IS DISTINCT FROM presets)
+        WHEN kind = 'member_added' THEN actor_member_id IS NOT NULL AND previous_role IS NULL AND role IS NOT NULL
+        ELSE previous_role IS NULL
+        END
+    );
