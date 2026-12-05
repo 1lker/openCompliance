@@ -3637,8 +3637,12 @@ export interface components {
             revisionDigest: string;
             title: string;
         };
-        /** @description A member offered in the picker, by display name (empty when the member has not set one). */
+        /**
+         * @description A member offered in the picker, by display name (empty when the member has not set one), with the
+         *     contact email that tells two members of the same name apart.
+         */
         AssignmentMember: {
+            contactEmail: string | null;
             displayName: string;
             memberId: string;
             role: components["schemas"]["Role"];
@@ -6719,7 +6723,7 @@ export interface components {
         MemberPage: {
             access: components["schemas"]["Member"];
             memberIds: string[];
-            /** @description The same members in the same order, with their display names. */
+            /** @description The same members in the same order, with their display names and contact emails. */
             members: components["schemas"]["AssignmentMember"][];
             nextAfter: string | null;
         };
@@ -26890,7 +26894,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order */
+            /** @description Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order */
             200: {
                 headers: {
                     [name: string]: unknown;
