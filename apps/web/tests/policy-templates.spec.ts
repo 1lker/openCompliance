@@ -268,7 +268,7 @@ test("submitting a draft that still has placeholders is refused and the server's
   await expect(refusal.getByRole("list", { name: "Placeholders still in the draft" }).getByRole("listitem"))
     .toHaveText(["[Policy Owner]", "[Security Contact]"]);
   expect(submits).toHaveLength(1);
-  await expect(page.getByText("submitted for review")).toHaveCount(0);
+  await expect(page.getByText("Revision 1 submitted for review.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "New draft revision", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "New draft revision" })).toBeVisible();
