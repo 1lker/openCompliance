@@ -281,6 +281,17 @@ test("refuses a return that this browser did not start", async ({ page }) => {
   expect(conversions).toBe(0);
 });
 
+test("the Create GitHub App drawer sets its permissions summary under a section heading", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
+  await page.goto("/?view=github");
+  await page.getByRole("button", { name: "Create GitHub App" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create GitHub App", exact: true });
+  await expect(drawer).toBeVisible();
+  const permissions = drawer.getByRole("heading", { name: "Read-only permissions" });
+  await expect(permissions).toBeVisible();
+  await expect(permissions).toHaveAttribute("aria-level", "2");
+});
+
 test("closing the Create GitHub App drawer asks before discarding what was typed, and a discarded form opens clean", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
   await page.goto("/?view=github");
