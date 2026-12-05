@@ -119,6 +119,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A line of facts wraps between dates, never inside one. */
+.remediation-time time {
+  white-space: nowrap;
+}
+
 .remediation-code-wrap {
   overflow-wrap: anywhere;
   word-break: break-word;
