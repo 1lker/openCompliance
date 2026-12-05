@@ -2660,6 +2660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramPolicyTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}": {
         parameters: {
             query?: never;
@@ -3348,6 +3364,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/{id}/review-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getVendorReviewQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}/reviews": {
         parameters: {
             query?: never;
@@ -3726,6 +3758,8 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @enum {string} */
+        AnswerType: "short_text" | "yes_no" | "yes_no_na" | "single_choice" | "multi_choice" | "date" | "document_or_url";
         ApiError: {
             error: string;
         };
@@ -4581,6 +4615,9 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
         };
+        /** @enum {string} */
+        ConditionOperator: "eq" | "in";
+        ConditionValue: string | string[];
         ConnectionStatus: {
             configured: boolean;
             memberId: string;
@@ -8026,6 +8063,29 @@ export interface components {
             access: components["schemas"]["Member"];
             policy: components["schemas"]["PolicySummary"];
         };
+        /** @description One editable plain-text starter policy template. */
+        PolicyTemplate: {
+            content: string;
+            frameworkMappings: components["schemas"]["TemplateFrameworkMapping"][];
+            /** @description Stable slug; matches shipped required policy slugs where applicable. */
+            id: string;
+            inShippedRequiredPolicies: boolean;
+            ownerRole: string;
+            placeholders: string[];
+            purpose: string;
+            scope: string;
+            sectionOutline: string[];
+            shippedPrimaryStarterControl: string | null;
+            sources: components["schemas"]["TemplateSource"][];
+            starterControls: string[];
+            title: string;
+        };
+        PolicyTemplateCatalog: {
+            access: components["schemas"]["Member"];
+            licenceNote: string;
+            sourceNote: string;
+            templates: components["schemas"]["PolicyTemplate"][];
+        };
         PolicyTextChange: {
             kind: components["schemas"]["PolicyTextChangeKind"];
             /** @description Consecutive lines with the same kind, joined with line breaks. */
@@ -8175,6 +8235,26 @@ export interface components {
             nextReviewOn?: string | null;
             requestId: string;
             workspaceId: string;
+        };
+        QuestionCondition: {
+            field: string;
+            note: string;
+            operator: components["schemas"]["ConditionOperator"];
+            value: components["schemas"]["ConditionValue"];
+        };
+        QuestionDomain: {
+            description: string;
+            id: string;
+            title: string;
+        };
+        QuestionOption: {
+            id: string;
+            label: string;
+        };
+        QuestionSource: {
+            dateRead: string;
+            title: string;
+            url: string;
         };
         /**
          * @description How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -8678,6 +8758,22 @@ export interface components {
             /** @description Approve your own revision without an independent approver. The revision keeps this mark. */
             singleOperator?: boolean;
             workspaceId: string;
+        };
+        ReviewQuestion: {
+            answerType: components["schemas"]["AnswerType"];
+            conditionalOn: null | components["schemas"]["QuestionCondition"];
+            domain: string;
+            evidenceExpected: string;
+            findingTrigger: string;
+            frameworkRequirements: {
+                [key: string]: string[];
+            };
+            id: string;
+            options?: components["schemas"]["QuestionOption"][];
+            requiredForTiers: components["schemas"]["Tier"][];
+            sources: components["schemas"]["QuestionSource"][];
+            starterControls: string[];
+            text: string;
         };
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
@@ -9490,6 +9586,28 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
         };
+        /** @description Framework requirement identifiers and need level for one shipped pack edition. */
+        TemplateFrameworkMapping: {
+            basis: string;
+            edition: string;
+            framework: string;
+            inShippedPack: boolean;
+            need: components["schemas"]["TemplateNeed"];
+            requirements: string[];
+        };
+        /**
+         * @description Why a framework pack relates to a policy template.
+         * @enum {string}
+         */
+        TemplateNeed: "required" | "required_when_applicable" | "expected_by_auditors" | "required_when_proportionate" | "supporting_operational";
+        /** @description Primary source cited by a policy template. */
+        TemplateSource: {
+            dateRead: string;
+            licence: string;
+            publisher: string;
+            title: string;
+            url: string;
+        };
         TestCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -9905,6 +10023,18 @@ export interface components {
         };
         /** @enum {string} */
         VendorReviewDecision: "continue" | "continue_with_conditions" | "end_relationship";
+        VendorReviewQuestionsResponse: {
+            access: components["schemas"]["Member"];
+            dataShared: components["schemas"]["DataShared"];
+            domains: components["schemas"]["QuestionDomain"][];
+            licenceNote: string;
+            questions: components["schemas"]["ReviewQuestion"][];
+            /** @description Required review evidence kinds for this vendor's tier, from `tiering.json`. */
+            reviewMustExamineOneOf: components["schemas"]["ExaminedKind"][];
+            sourceNote: string;
+            tier: components["schemas"]["Tier"];
+            vendorId: string;
+        };
         VendorReviewResponse: {
             access: components["schemas"]["Member"];
             review: components["schemas"]["VendorReview"];
@@ -23775,6 +23905,53 @@ export interface operations {
             };
         };
     };
+    listProgramPolicyTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Editable plain-text starter policy templates shipped with this release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplateCatalog"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read starter policy templates; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter policy templates could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getProgramPolicy: {
         parameters: {
             query?: never;
@@ -28262,6 +28439,86 @@ export interface operations {
                 };
             };
             /** @description The revision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getVendorReviewQuestions: {
+        parameters: {
+            query?: {
+                /** @description Optional comma-separated earlier answers as QUESTION_ID:VALUE, for example VRQ-AI-01:no,VRQ-SUB-01:yes */
+                answers?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review questions asked in the vendor's tier whose condition holds for its data shared and tier answers. A question whose condition waits for an earlier answer that was not supplied stays in the list, with its conditionalOn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorReviewQuestionsResponse"];
+                };
+            };
+            /** @description Invalid vendor ID or answers query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read vendor review questions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The vendor has no tier yet (tier_required) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review questions could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
