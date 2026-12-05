@@ -256,12 +256,35 @@ const groupTitles: Record<WorkGroupKey, string> = {
   noDate: "No due date",
 };
 
-const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
-  operator: "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here.",
-  reviewer: "Audit engagements and exception decisions waiting for you appear here.",
-  tester: "Findings assigned to you appear here.",
-  participant: "Policies assigned to you for acknowledgement appear here.",
+/** How an empty queue names each kind of work its member can be asked for. */
+const askedPhrases: Record<WorkKind, string> = {
+  control_review: "control reviews",
+  evidence_request: "evidence requests",
+  remediation_task: "remediation tasks",
+  exception_decision: "exception decisions",
+  expired_exception: "expired exceptions",
+  policy_acknowledgement: "policies to acknowledge",
+  finding: "findings assigned to you",
+  engagement: "audit engagements",
+  vendor_review: "reviews of vendors you own",
+  vendor_certificate: "reviews of vendors you own",
+  failed_check: "failed checks",
+  insufficient_evidence: "checks with insufficient evidence",
+  policy_approval: "policy approvals",
+  control_owner: "records without an owner",
+  risk_owner: "records without an owner",
+  connector_attention: "connections that need attention",
 };
+
+const askedList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** What an empty queue says will appear in it: the kinds of work the API asks this member for. */
+export function askedDescription(asked: readonly WorkKind[]): string | undefined {
+  const phrases = [...new Set(asked.map((kind) => askedPhrases[kind]))];
+  if (phrases.length === 0) return undefined;
+  const list = askedList.format(phrases);
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.`;
+}
 
 /** The noDate group shows why only for rows that carry a reason other than a date. */
 function hasWhy(group: WorkGroupKey, rows: readonly QueueRow[]) {
@@ -366,7 +389,7 @@ export default function MyWork({
       {total === 0 ? (
         <EmptyState
           title="Nothing is assigned to you"
-          description={emptyDescriptions[access.role]}
+          description={askedDescription(data.asked)}
           headingLevel={2}
         />
       ) : (

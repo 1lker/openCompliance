@@ -349,6 +349,9 @@ pub struct MyWork {
     /// Days ahead of today that count as due soon; null when the deployment sets no window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
+    /// The kinds of work this member can be asked to do, by the permission matrix, in source
+    /// order: what the queue holds once there is work.
+    asked: Vec<WorkKind>,
     groups: WorkGroups,
 }
 
@@ -386,6 +389,11 @@ const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
     'dueOn',due_on,'waitingSince',waiting_since,'count',count)";
 
+/// The sources that ask this member, in source order.
+fn asking(member: &Member) -> impl Iterator<Item = &'static &'static Source> {
+    SOURCES.iter().filter(|source| source.asks.admits(member))
+}
+
 /// SQL for the queue of one member: every source that asks them, grouped by time state. `$1` is
 /// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
@@ -393,7 +401,7 @@ const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
 /// group, a row of a grouped kind once.
 pub fn queue_sql(member: &Member, rows: Rows) -> String {
-    let offered = || SOURCES.iter().filter(|source| source.asks.admits(member));
+    let offered = || asking(member);
     let grouped = offered()
         .filter(|source| source.grouped && rows == Rows::Grouped)
         .map(|source| format!("'{}'", source.kind.as_str()))
@@ -587,10 +595,12 @@ pub async fn list(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
+    let asked = asking(&member).map(|source| source.kind).collect();
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
         due_soon_days,
+        asked,
         groups: snapshot.groups.0.paged(),
     }))
 }

@@ -34138,6 +34138,7 @@
           "access",
           "asOf",
           "dueSoonDays",
+          "asked",
           "groups"
         ],
         "properties": {
@@ -34147,6 +34148,13 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "asked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkKind"
+            },
+            "description": "The kinds of work this member can be asked to do, by the permission matrix, in source\norder: what the queue holds once there is work."
           },
           "dueSoonDays": {
             "type": [

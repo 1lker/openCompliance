@@ -140,9 +140,11 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess): MyWork 
   const received = decodeMemberAccess(payload, access);
   const days = payload.dueSoonDays;
   if (days !== null && (!isCount(days) || days === 0)) throw new MyWorkScopeError();
+  const asked = payload.asked;
+  if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
   const groups = payload.groups;
   const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key, true)]));
-  return { access: received, asOf: payload.asOf, dueSoonDays: days, groups: decoded as WorkGroups };
+  return { access: received, asOf: payload.asOf, dueSoonDays: days, asked: asked as WorkKind[], groups: decoded as WorkGroups };
 }
 
 function decodeMyWorkPage(payload: unknown, access: WorkspaceAccess, group: WorkGroupKey): MyWorkPage {

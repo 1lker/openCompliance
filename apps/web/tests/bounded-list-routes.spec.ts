@@ -42,6 +42,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/starter-controls": "the library ships with the product and has a fixed size",
   "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
+  "/api/my-work": "the kinds of work a member can be asked for are the fixed set the release defines; each group's items page through /api/my-work/{group}",
 };
 
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */

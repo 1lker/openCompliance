@@ -6781,6 +6781,11 @@ export interface components {
             /** Format: date-time */
             asOf: string;
             /**
+             * @description The kinds of work this member can be asked to do, by the permission matrix, in source
+             *     order: what the queue holds once there is work.
+             */
+            asked: components["schemas"]["WorkKind"][];
+            /**
              * Format: int32
              * @description Days ahead of today that count as due soon; null when the deployment sets no window.
              */
