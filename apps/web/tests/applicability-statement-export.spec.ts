@@ -79,7 +79,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", async ({ page }) => {
+test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   let downloads = 0;
   page.on("download", () => { downloads += 1; });
@@ -109,7 +109,7 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
   expect(downloads).toBe(0);
 });
 
-test("aborts a held export after switching statements and clears detail on a permission failure", async ({ page }) => {
+test("aborts a held export after switching statements and clears detail on a permission failure", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });

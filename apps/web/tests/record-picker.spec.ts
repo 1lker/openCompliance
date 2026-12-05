@@ -145,7 +145,7 @@ test("selects twenty records with the keyboard alone and lists them in the tray"
   await expect(drawer.getByRole("checkbox", { name: "Change approval 0005", exact: true })).not.toBeChecked();
 });
 
-test("creates an engagement with twenty checks chosen by search and filter", async ({ page }) => {
+test("creates an engagement with twenty checks chosen by search and filter", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   const created: Array<Record<string, unknown> & { selections: Array<{ kind: string; checkId?: string }> }> = [];
   await page.route("**/api/audit-engagements", async (route) => {
@@ -185,7 +185,7 @@ test("creates an engagement with twenty checks chosen by search and filter", asy
   for (const id of chosen) expect(seeded.find((check) => check.id === id)?.status).toBe("failed");
 });
 
-test("warns in the row and in the tray about a record outside the period before anything is submitted", async ({ page }) => {
+test("warns in the row and in the tray about a record outside the period before anything is submitted", { tag: "@matrix" }, async ({ page }) => {
   const posts: unknown[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname === "/api/audit-engagements") posts.push(request.url());
@@ -266,7 +266,7 @@ test("the picker and the tray pass the accessibility scan as named regions", { t
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
 
-test("pinned documents count against the limit with the checks", async ({ page }) => {
+test("pinned documents count against the limit with the checks", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const documents = drawer.getByRole("region", { name: "Documents", exact: true });
@@ -288,7 +288,7 @@ test("pinned documents count against the limit with the checks", async ({ page }
   await expect(drawer.getByRole("checkbox", { name: `Change approval ${number(LIMIT)}`, exact: true })).toBeDisabled();
 });
 
-test("Retry after a failed Load more reads that page again and keeps the rows already loaded", async ({ page }) => {
+test("Retry after a failed Load more reads that page again and keeps the rows already loaded", { tag: "@matrix" }, async ({ page }) => {
   const { drawer, reads } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const more = drawer.getByRole("button", { name: "Load more checks" });
@@ -324,7 +324,7 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
   await expect(more).toBeDisabled();
 });
 
-test("a tick still waiting for its revision holds its place against the limit and can be taken back", async ({ page }) => {
+test("a tick still waiting for its revision holds its place against the limit and can be taken back", { tag: "@matrix" }, async ({ page }) => {
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => { release = resolve; });
   const { drawer, revisionReads } = await openPicker(page, { held });
@@ -353,7 +353,7 @@ test("a tick still waiting for its revision holds its place against the limit an
   expect(revisionReads.filter((id) => id === seeded[2]!.id)).toHaveLength(1);
 });
 
-test("select-all clears the rows shown when they do not all fit, instead of standing disabled", async ({ page }) => {
+test("select-all clears the rows shown when they do not all fit, instead of standing disabled", { tag: "@matrix" }, async ({ page }) => {
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const selectAll = drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ });
@@ -374,7 +374,7 @@ test("select-all clears the rows shown when they do not all fit, instead of stan
   await expect(selectAll).not.toBeChecked();
 });
 
-test("a check ticked, taken back, ticked and taken back again while its revision is read stays out of the selection", async ({ page }) => {
+test("a check ticked, taken back, ticked and taken back again while its revision is read stays out of the selection", { tag: "@matrix" }, async ({ page }) => {
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => { release = resolve; });
   const { drawer, revisionReads } = await openPicker(page, { held });

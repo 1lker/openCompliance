@@ -440,7 +440,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   });
 });
 
-test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", async ({ page }) => {
+test("enforces the shared 50-item limit across checks, statement, Prowler results, and GitHub window", { tag: "@matrix" }, async ({ page }) => {
   const checks: Check[] = Array.from({ length: 48 }, (_, index) => ({
     ...legacyCheck,
     id: `check-${index + 1}`,

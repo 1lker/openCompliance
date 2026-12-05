@@ -40,7 +40,7 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess) {
     route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
 }
 
-test("pins a single saved statement explicitly and retries the exact statement-only creation", async ({ page }) => {
+test("pins a single saved statement explicitly and retries the exact statement-only creation", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, operator);
   const writes: CreateAuditEngagement[] = [];
   const cursors: Array<string | null> = [];

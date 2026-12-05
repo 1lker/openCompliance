@@ -187,7 +187,7 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 });
 
-test("a failed period check shows the failure with retry, keeps earlier answers and recovers", async ({ page }) => {
+test("a failed period check shows the failure with retry, keeps earlier answers and recovers", { tag: "@matrix" }, async ({ page }) => {
   const previewSwitch: PreviewSwitch = { fail: false };
   await setUp(page, [], previewSwitch);
   await openForm(page);
