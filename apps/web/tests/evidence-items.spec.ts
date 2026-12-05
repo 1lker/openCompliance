@@ -85,3 +85,20 @@ test("library items a control does not hold are offered and added only when chos
   }]);
   await expect(section.getByText(/The starter library lists/)).toHaveCount(0);
 });
+
+test("an item's history lists every revision with who made it and when", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  await section.getByRole("listitem").filter({ hasText: name })
+    .getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const history = page.getByRole("dialog", { name: "Item history" }).getByRole("list", { name: `History of ${name}` });
+  const entries = history.getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.nth(0).getByText("Revision 2 · Not applicable")).toBeVisible();
+  await expect(entries.nth(0).getByText(/^Reason: No production database/)).toBeVisible();
+  await expect(entries.nth(0).getByText("Daniel Okafor", { exact: true })).toBeVisible();
+  await expect(entries.nth(1).getByText("Revision 1 · Active")).toBeVisible();
+  await expect(entries.nth(1).getByText("Priya Shah", { exact: true })).toBeVisible();
+});

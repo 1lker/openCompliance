@@ -21,6 +21,7 @@ import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { EvidenceItemFormDrawer, NotApplicableDrawer } from "./EvidenceItemForm";
+import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
 import {
   addEvidenceItem, applyLibraryChanges, definitionOf, readLibraryChanges, ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, linkEvidenceItemDocument,
@@ -45,7 +46,7 @@ const failureMessages: Record<string, string> = {
 
 type Task =
   | { kind: "add" | "library" }
-  | { kind: "edit" | "not_applicable" | "link" | "retire"; item: EvidenceItem };
+  | { kind: "edit" | "not_applicable" | "link" | "retire" | "history"; item: EvidenceItem };
 
 function cadenceText(item: EvidenceItem) {
   if (item.cadence === "periodic" && item.interval) return INTERVAL_LABELS[item.interval];
@@ -87,6 +88,7 @@ function ItemRow({ item, onTask }: { item: EvidenceItem; onTask: (task: Task) =>
         <MoreMenu label={`More actions for ${item.name}`} items={[
           { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
           { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
+          { label: "View history", onClick: () => onTask({ kind: "history", item }) },
           applicable
             ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
             : { label: "Mark applicable", onClick: () => onTask({ kind: "edit", item }) },
@@ -252,6 +254,8 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
         }}
         onClose={() => setTask(undefined)}
       />
+      <ItemHistoryDrawer access={access} controlId={controlId} item={task?.kind === "history" ? task.item : undefined}
+        onClose={() => setTask(undefined)} onAccessError={onAccessError} />
       {task?.kind === "retire" && (
         <AlertDialog isOpen
           onOpenChange={(open) => { if (!open && !busy) setTask(undefined); }}

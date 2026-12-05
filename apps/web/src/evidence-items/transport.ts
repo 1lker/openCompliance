@@ -177,3 +177,38 @@ export async function applyLibraryChanges(
   if (!isLibraryChanges(payload)) throw new ControlScopeError();
   return { version: payload.version, changes: payload.changes };
 }
+
+export type EvidenceItemRevision = components["schemas"]["EvidenceItemRevision"] & { id: string };
+
+export const ITEM_STATUS_LABELS: Record<EvidenceItemStatus, string> = {
+  active: "Active",
+  not_applicable: "Not applicable",
+  retired: "Retired",
+};
+
+function isRevision(value: unknown): value is components["schemas"]["EvidenceItemRevision"] {
+  if (typeof value !== "object" || value === null) return false;
+  const revision = value as Record<string, unknown>;
+  const definition = revision.definition as Record<string, unknown> | null;
+  const person = revision.revisedBy as Record<string, unknown> | null;
+  return typeof revision.revision === "number" && Number.isSafeInteger(revision.revision) && revision.revision > 0
+    && typeof definition === "object" && definition !== null && isText(definition.name)
+    && oneOf(ITEM_STATUS_LABELS, revision.status)
+    && (revision.notApplicableReason === null || isText(revision.notApplicableReason))
+    && typeof person === "object" && person !== null && typeof person.id === "string"
+    && typeof revision.revisedAt === "string" && Number.isFinite(Date.parse(revision.revisedAt));
+}
+
+/** One page of an item's revisions, newest first; `before` is the oldest revision of the page before. */
+export async function listEvidenceItemRevisions(
+  access: WorkspaceAccess, controlId: string, itemId: string, before: string | null, signal: AbortSignal,
+): Promise<ScopePage<EvidenceItemRevision>> {
+  const query = before ? `?${new URLSearchParams({ before })}` : "";
+  const path = `${itemsPath(controlId)}/${encodeURIComponent(itemId)}/revisions${query}`;
+  const { revisions, nextBefore } = await requestControlPayload(path, access, { signal });
+  if (!Array.isArray(revisions) || !revisions.every(isRevision)
+    || (nextBefore !== null && (typeof nextBefore !== "string" || !recordId.test(nextBefore)))) {
+    throw new Error("Invalid evidence item history");
+  }
+  return { items: revisions.map((revision) => ({ ...revision, id: String(revision.revision) })), nextBefore };
+}

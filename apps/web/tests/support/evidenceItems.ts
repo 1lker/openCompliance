@@ -70,6 +70,25 @@ export const offeredChange: components["schemas"]["EvidenceItemLibraryChange"] =
   },
 };
 
+const [, , , , notApplicable] = evidenceItems;
+
+// The history of the not-applicable item, newest first.
+export const itemHistory: components["schemas"]["EvidenceItemRevision"][] = [
+  {
+    revision: 2, definition: { ...definition(notApplicable) }, status: "not_applicable",
+    notApplicableReason: notApplicable.notApplicableReason, revisedBy: notApplicable.revisedBy, revisedAt: notApplicable.revisedAt,
+  },
+  {
+    revision: 1, definition: { ...definition(notApplicable) }, status: "active", notApplicableReason: null,
+    revisedBy: person(operator.memberId, "Priya Shah"), revisedAt: "2026-12-01T09:00:00Z",
+  },
+];
+
+function definition(item: EvidenceItem): components["schemas"]["EvidenceItemDefinition"] {
+  const { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule } = item;
+  return { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule };
+}
+
 export async function mockEvidenceItems(page: Page, writes: { path: string; body: Record<string, unknown> }[] = []) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
@@ -85,6 +104,9 @@ export async function mockEvidenceItems(page: Page, writes: { path: string; body
     return route.fulfill({ json: { access: operator, version: 1, changes: [offeredChange] } });
   });
   await page.route("**/api/controls/12/evidence-items/*/*", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, revisions: itemHistory, nextBefore: null } });
+    }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const [, , , , , itemId, kind] = new URL(route.request().url()).pathname.split("/");
     writes.push({ path: kind ?? "", body });
