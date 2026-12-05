@@ -36,7 +36,10 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(

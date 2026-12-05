@@ -81,7 +81,10 @@ async fn before_the_program() -> Example {
         name: name.clone(),
     };
     let pool = PgPool::connect_with(admin.database(&name)).await.unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     super::super::seed(&pool, None).await.unwrap();
 
     let documents = tempfile::tempdir().unwrap();

@@ -329,7 +329,7 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("empty", 1);
     assert_eq!(schema(&pool).await, before);
 
-    let migrations = sqlx::migrate!();
+    let migrations = &open_compliance_migrations::MIGRATOR;
     let mut conn = pool.acquire().await.unwrap();
     conn.ensure_migrations_table().await.unwrap();
     read("empty", 1);
@@ -695,7 +695,10 @@ async fn the_container_healthcheck_follows_the_health_endpoint() {
 async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_dependency() {
     let url = std::env::var("OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL").unwrap();
     let pool = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind') ON CONFLICT DO NOTHING")
         .execute(&pool)
         .await

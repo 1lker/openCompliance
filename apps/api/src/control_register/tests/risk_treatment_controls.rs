@@ -10,7 +10,10 @@ async fn treatment_controls_pin_exact_risk_and_control_revisions_privately() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -233,7 +236,10 @@ async fn treatment_control_waits_for_control_edit_without_locking_risk() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {

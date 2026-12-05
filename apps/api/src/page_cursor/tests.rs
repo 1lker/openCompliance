@@ -125,7 +125,10 @@ async fn id_cursor_list_routes_answer_a_bad_cursor_with_400_and_page_with_a_vali
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::app(

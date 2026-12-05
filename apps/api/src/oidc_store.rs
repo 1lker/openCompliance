@@ -376,7 +376,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let generation = activate_policy(&pool, Some(&[7; 32]), false)
             .await
             .unwrap()
@@ -431,7 +434,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = format!("purge-{}", crate::access::random_token().unwrap());
         // Issuing a code replaces the member's unused codes, so the fixtures come after it.
         let code = crate::members::codes::issue_code(
@@ -489,7 +495,10 @@ mod tests {
             PgPool::connect(&std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap())
                 .await
                 .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let mut preview = pool.begin().await.unwrap();
         assert!(require_preview_policy(&mut preview).await.unwrap());
         preview.commit().await.unwrap();

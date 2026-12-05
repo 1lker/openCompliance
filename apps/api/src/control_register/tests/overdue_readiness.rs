@@ -12,7 +12,10 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(

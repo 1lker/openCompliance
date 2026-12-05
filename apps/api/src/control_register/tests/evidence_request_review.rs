@@ -8,7 +8,10 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(

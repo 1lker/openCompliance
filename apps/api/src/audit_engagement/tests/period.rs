@@ -57,7 +57,10 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -461,7 +464,10 @@ async fn unreadable_evidence_is_a_server_error_never_a_refusal() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {
@@ -554,7 +560,10 @@ async fn engagement_period_state_follows_the_database_clock_and_revocation_does_
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {
@@ -636,7 +645,10 @@ async fn period_preview_is_operator_only_and_validates_input() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {

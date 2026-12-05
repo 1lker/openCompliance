@@ -213,7 +213,10 @@ async fn harness_with_unmerged(
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let generation = crate::oidc_store::activate_policy(&pool, Some(&[0x4a; 32]), false)
         .await
         .unwrap()

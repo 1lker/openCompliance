@@ -67,7 +67,10 @@ impl Workspace {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let id = access::random_token().unwrap();
         let app = signed_app(state(&pool), Path::new("unused"));
         let operator = sign_in(&app, &pool, &id, "operator", Role::Operator, None).await;
@@ -341,8 +344,8 @@ async fn an_engagement_recorded_before_types_exports_the_same_handoff_after_the_
     let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
         .await
         .unwrap();
-    let full = sqlx::migrate!();
-    let mut earlier = sqlx::migrate!();
+    let full = &open_compliance_migrations::MIGRATOR;
+    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()

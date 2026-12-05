@@ -162,7 +162,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -832,7 +835,10 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
         AppState {
@@ -934,7 +940,10 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(

@@ -87,7 +87,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     Postgres, Transaction,
-    migrate::Migrator,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
@@ -105,8 +104,6 @@ use route_guard::{
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
 };
 use route_guard_app::app;
-
-static MIGRATIONS: Migrator = sqlx::migrate!();
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
 
@@ -521,7 +518,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
-    MIGRATIONS.run(&pool).await?;
+    open_compliance_migrations::MIGRATOR.run(&pool).await?;
 
     if let Some(command) = command {
         match command {

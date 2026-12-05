@@ -62,7 +62,10 @@ pub(crate) async fn database() -> PgPool {
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 

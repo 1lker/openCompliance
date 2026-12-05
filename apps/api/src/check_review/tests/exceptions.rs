@@ -84,7 +84,10 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -367,7 +370,10 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
         PgPool::connect(&std::env::var("OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     crate::approval_example::seed(&pool, None).await.unwrap();
     let workspace = crate::access::WORKSPACE;
     let mut state = AppState {

@@ -283,7 +283,10 @@ async fn github_and_google_rules_pass_the_fake_provider_kit() {
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     for rule in [Rule::GitHub, Rule::Google] {
         for scenario in SCENARIOS {
             run(&pool, rule, scenario).await;

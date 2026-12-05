@@ -205,7 +205,10 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let state = state(pool.clone());
     let routes = declared(&state);
     let app = crate::app(state, Path::new("unused"));
@@ -262,7 +265,10 @@ async fn capture_pool() -> PgPool {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 

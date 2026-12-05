@@ -41,7 +41,10 @@ async fn setup() -> (PgPool, Router) {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = app(&pool);
     (pool, app)
 }
@@ -540,8 +543,8 @@ async fn controls_adopted_before_the_change_take_their_type_from_the_snapshot_wi
         .unwrap();
     let options = base.connect_options().as_ref().clone().database(&name);
     let pool = PgPool::connect_with(options).await.unwrap();
-    let full = sqlx::migrate!();
-    let mut earlier = sqlx::migrate!();
+    let full = &open_compliance_migrations::MIGRATOR;
+    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()

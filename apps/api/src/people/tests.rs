@@ -30,7 +30,10 @@ async fn people_are_named_from_their_own_workspace_only() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     for (space, member, role) in [
@@ -180,7 +183,10 @@ async fn every_route_names_people_from_the_session_workspace_only() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = routes_app(&pool).await;
     let w = access::random_token().unwrap();
     let x = access::random_token().unwrap();
@@ -570,7 +576,10 @@ async fn an_owner_who_stays_as_a_reviewer_is_still_a_member() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = routes_app(&pool).await;
     let w = access::random_token().unwrap();
     let op = sign_in(&pool, &app, &w, "op", Role::Operator).await;

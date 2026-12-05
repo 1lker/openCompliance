@@ -1563,7 +1563,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -1861,7 +1864,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

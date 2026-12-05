@@ -347,7 +347,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('window-a'), ('window-b')")
             .execute(&mut *tx)

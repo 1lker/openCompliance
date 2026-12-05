@@ -185,7 +185,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
 
     let block_events = Arc::new(AtomicBool::new(false));
     let fixture_events = Arc::clone(&block_events);

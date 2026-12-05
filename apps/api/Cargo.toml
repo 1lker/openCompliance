@@ -38,6 +38,7 @@ rustls.workspace = true
 tokio-rustls.workspace = true
 webpki-roots.workspace = true
 x509-cert.workspace = true
+open-compliance-migrations.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }

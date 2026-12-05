@@ -15,7 +15,10 @@ pub(super) async fn scratch_pool(variable: &str) -> sqlx::PgPool {
     let pool = sqlx::PgPool::connect(&std::env::var(variable).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 

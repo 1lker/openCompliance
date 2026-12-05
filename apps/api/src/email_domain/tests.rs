@@ -1060,7 +1060,10 @@ async fn fixture_with(resolver: Arc<dyn DnsResolver>) -> Fixture {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),
@@ -1580,7 +1583,10 @@ async fn the_public_demo_has_no_email_domains() {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let state = AppState {
         pool,
         evidence_store: None,
@@ -1638,7 +1644,10 @@ async fn gated_fixture(inner: Recorded) -> GatedFixture {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let gate = Arc::new(Gated {
         inner,

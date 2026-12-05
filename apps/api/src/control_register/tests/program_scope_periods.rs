@@ -49,7 +49,10 @@ async fn retired_scope_entries_keep_period_accurate_history() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -491,7 +494,10 @@ async fn every_scope_entry_has_an_in_scope_period() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let missing: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM program_scope_entries entry
          WHERE NOT EXISTS (
