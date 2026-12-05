@@ -7,7 +7,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
-import { workGroupKeys, type MyWork, type WorkItem } from "../my-work/transport";
+import { workGroupKeys, workTotal, type MyWork, type WorkItem } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { queueRows, WorkTable } from "../my-work/MyWork";
 import { DateText } from "../ui/DateText";
@@ -23,6 +23,11 @@ function firstPage(work: MyWork) {
   return workGroupKeys.flatMap((key) => queueRows(work.groups[key].items, key));
 }
 
+/** How many rows are open and in which order, with the total when the first page holds fewer. */
+function queueMeta(shown: number, total: number) {
+  return `${shown < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
+}
+
 /**
  * What needs the operator: the first page of the same query My work reads, so Home and My work
  * list the same work. Each row carries its own action.
@@ -30,9 +35,12 @@ function firstPage(work: MyWork) {
 export default function HomeQueue({
   access,
   onAccessChange,
+  onSubmitted,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  /** Evidence was submitted from the queue, so other sections listing the request read it again. */
+  onSubmitted?: () => void;
 }) {
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange });
   const [opened, setOpened] = useState<WorkItem>();
@@ -50,7 +58,7 @@ export default function HomeQueue({
     <Region
       title="Needs attention"
       headingId={HEADING_ID}
-      meta={data && shown > 0 ? `${shown} open · oldest first` : undefined}
+      meta={data && shown > 0 ? queueMeta(shown, workTotal(data.groups)) : undefined}
       actions={<Link href={views["my-work"].href} hasUnderline>View all</Link>}
     >
       {!data ? (
@@ -87,7 +95,7 @@ export default function HomeQueue({
       {opened?.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); onSubmitted?.(); }} />
       )}
     </Region>
   );

@@ -32,9 +32,12 @@ function requestKey(item: OverdueRequest) {
 export default function OverdueEvidenceRequests({
   access,
   onAccessChange,
+  refreshKey,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  /** Changes when a request may have been answered elsewhere on the screen; the list is read again, keeping the current one meanwhile. */
+  refreshKey?: number;
 }) {
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
@@ -48,13 +51,13 @@ export default function OverdueEvidenceRequests({
   const shown = page?.scope === scope ? page : undefined;
 
   const load = useCallback(
-    (previous?: OverduePage, trigger?: HTMLButtonElement | null) => {
+    (previous?: OverduePage, trigger?: HTMLButtonElement | null, keepShown = false) => {
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       const signal = controller.signal;
       setStatus("loading");
-      if (!previous) setPage(undefined);
+      if (!previous && !keepShown) setPage(undefined);
 
       async function read() {
         const pageSignal = bounded(signal);
@@ -110,6 +113,13 @@ export default function OverdueEvidenceRequests({
     load();
     return () => pending.current?.abort();
   }, [load]);
+
+  const refreshed = useRef(refreshKey);
+  useLayoutEffect(() => {
+    if (refreshed.current === refreshKey) return;
+    refreshed.current = refreshKey;
+    load(undefined, undefined, true);
+  }, [load, refreshKey]);
 
   useLayoutEffect(() => {
     const move = pendingFocus.current;

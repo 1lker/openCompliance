@@ -177,7 +177,7 @@ export default function ControlRegister({
             placeholder="All types"
             hasClear
             isOptional
-            onChange={(value) => onNavigateSearch(controlsSearch(value))}
+            onChange={(value) => onNavigateSearch(controlsSearch(value, reviewFilter))}
           />
           <Text type="supporting" role="status">{filtering ? "Loading controls" : controlCount(state.controls.length, Boolean(state.nextBefore))}</Text>
         </HStack>

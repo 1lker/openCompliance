@@ -365,3 +365,53 @@ test("names the rule in the message when the release does not know it", async ({
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form.getByRole("alert").filter({ hasText: `This release does not run ${GOOGLE_RULE}.` })).toBeVisible();
 });
+
+test("keeps the review filter from My work through a revision, an evidence type and an owner it cannot name", async ({ page }) => {
+  await mockSession(page);
+  const overdue: Control = { ...recurring, nextReviewOn: "2026-11-20" };
+  let current: Control = overdue;
+  const requests: URLSearchParams[] = [];
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    const owner = params.get("owner");
+    // The server refuses an owner that is not a member ID and decides the review state itself.
+    if (owner !== null && !/^[a-z0-9_-]{1,64}$/.test(owner)) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    const review = params.get("review");
+    const controls = review === "overdue" ? [current].filter((control) => control.nextReviewOn < "2026-12-01") : all;
+    return route.fulfill({ json: { access: operator, controls, nextBefore: null } });
+  });
+  await page.route("**/api/controls/3/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    current = { ...overdue, ...definition, revision: expectedRevision + 1 };
+    return route.fulfill({ status: 201, json: { access: operator, control: current } });
+  });
+  const table = page.getByRole("table", { name: "Control definitions" });
+
+  // An owner the server cannot name is no filter: the register loads instead of failing.
+  await page.goto("/controls?owner=Priya%20Shah&review=overdue");
+  await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
+  expect(requests.at(-1)?.has("owner")).toBe(false);
+
+  // Choosing an evidence type keeps the review filter.
+  await page.goto("/controls?owner=priya-shah&review=overdue");
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Evidence type" }).click();
+  await page.getByRole("option", { name: "Recurring evidence", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]evidence=periodic_manual(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]review=overdue(?:&|$)/);
+  expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
+
+  // A revision that completes the review takes the control out of the list; its detail stays open.
+  await table.getByRole("button", { name: recurring.title }).click();
+  await page.getByRole("region", { name: recurring.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Next review date").fill("2027-03-01");
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
+});

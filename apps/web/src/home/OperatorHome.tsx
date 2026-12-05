@@ -1,5 +1,5 @@
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
 import GitHubSchedule from "../GitHubSchedule";
@@ -11,7 +11,7 @@ import HomeCounts from "./HomeCounts";
 import HomeQueue from "./HomeQueue";
 
 /**
- * The operator's Home (DESIGN pattern 4): what needs them, oldest first, then coverage as counts
+ * The operator's Home (DESIGN pattern 4): what needs them, most urgent first, then coverage as counts
  * with their totals, then the recent record. While setup is incomplete, its checklist comes first.
  */
 export default function OperatorHome({
@@ -29,11 +29,16 @@ export default function OperatorHome({
   setupChecklist?: ReactNode;
 }) {
   const isDemoWorkspace = access.workspaceId === "demo";
+  // Each submission from the queue; sections that list the same requests read them again.
+  const [submissions, setSubmissions] = useState(0);
+  const submitted = useCallback(() => setSubmissions((count) => count + 1), []);
   return (
     <VStack gap={6} className="operator-overview-root">
       {setupChecklist}
-      {!isDemoWorkspace && <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />}
-      <HomeCounts access={access} overview={overview} />
+      {!isDemoWorkspace && (
+        <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
+      )}
+      <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
       {overview && overview.total > 0 && <RecentChecks overview={overview} />}
       <OverviewRemediationSection
         key={`remediation:${sessionKey}`}
@@ -43,7 +48,7 @@ export default function OperatorHome({
       />
       {!isDemoWorkspace && (
         <>
-          <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} refreshKey={submissions} />
           <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         </>

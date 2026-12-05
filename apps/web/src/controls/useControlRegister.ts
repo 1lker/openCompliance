@@ -15,7 +15,22 @@ import {
 
 type State =
   | { kind: "loading" | "error" | "unavailable" }
-  | { kind: "ready"; controls: Control[]; nextBefore: string | null };
+  | {
+    kind: "ready";
+    controls: Control[];
+    nextBefore: string | null;
+    /** The revisions the server listed under the current filters, as `listedKey`. */
+    listed: ReadonlySet<string>;
+  };
+
+/** A control at one revision: a revision written after the list was read has not been listed. */
+function listedKey(control: Control) {
+  return `${control.id}:${control.revision}`;
+}
+
+function listedKeys(controls: readonly Control[]) {
+  return new Set(controls.map(listedKey));
+}
 
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
@@ -70,7 +85,7 @@ export function useControlRegister(
     void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType, review).then(
       (page) => {
         if (controller.signal.aborted) return;
-        setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
+        setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore, listed: listedKeys(page.controls) });
         setFiltering(false);
       },
       (failure: unknown) => {
@@ -94,7 +109,12 @@ export function useControlRegister(
       setState((current) => {
         if (current.kind !== "ready") return current;
         const ids = new Set(current.controls.map(({ id }) => id));
-        return { kind: "ready", controls: [...current.controls, ...page.controls.filter(({ id }) => !ids.has(id))], nextBefore: page.nextBefore };
+        return {
+          kind: "ready",
+          controls: [...current.controls, ...page.controls.filter(({ id }) => !ids.has(id))],
+          nextBefore: page.nextBefore,
+          listed: new Set([...current.listed, ...listedKeys(page.controls)]),
+        };
       });
       setPaging("idle");
     } catch (failure) {
@@ -117,7 +137,8 @@ export function useControlRegister(
 
   /**
    * Keeps the latest revision of a control the register wrote or read, so its detail stays open;
-   * the list shows it only while it matches the evidence type filter.
+   * the list shows it only while it matches the evidence type filter and, under the review filter,
+   * once the server lists that revision.
    */
   function rememberControl(control: Control) {
     setState((current) => {
@@ -127,6 +148,38 @@ export function useControlRegister(
       if (existing.revision > control.revision) return current;
       return { ...current, controls: current.controls.map((item) => item.id === control.id ? control : item) };
     });
+  }
+
+  /**
+   * Under the review filter, reads the first page again after a write: only the server knows
+   * whether the written control still has a review in the filtered time state. The controls it
+   * lists are shown at the revision it lists; a control it no longer lists stays for its open
+   * detail but leaves the list.
+   */
+  async function relist() {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || !reviewFilter) return;
+    try {
+      const page = await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType, reviewFilter);
+      if (signal.aborted) return;
+      setState((current) => {
+        if (current.kind !== "ready") return current;
+        const listed = new Map(page.controls.map((control) => [control.id, control]));
+        const controls = current.controls.map((control) => {
+          const read = listed.get(control.id);
+          return read && read.revision >= control.revision ? read : control;
+        });
+        const known = new Set(current.controls.map(({ id }) => id));
+        return {
+          ...current,
+          controls: [...controls, ...page.controls.filter(({ id }) => !known.has(id))],
+          listed: new Set([...current.listed, ...listedKeys(page.controls)]),
+        };
+      });
+    } catch (failure) {
+      // The written control stays out of the list until the register is read again.
+      if (!signal.aborted) handleAccessError(failure);
+    }
   }
 
   const recheckScope = useCallback(() => {
@@ -177,7 +230,10 @@ export function useControlRegister(
     try {
       const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
       if (signal.aborted) return;
-      if (result.status === 201) rememberControl(result.control);
+      if (result.status === 201) {
+        rememberControl(result.control);
+        void relist();
+      }
       return result;
     } catch (failure) {
       if (signal.aborted || handleAccessError(failure)) return;
@@ -220,9 +276,14 @@ export function useControlRegister(
     }
   }
 
+  const reviewing = Boolean(reviewOwner && reviewState);
   const shown = useMemo<State>(() => (state.kind === "ready"
-    ? { ...state, controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceType)) }
-    : state), [state, evidenceType]);
+    ? {
+      ...state,
+      controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceType)
+        && (!reviewing || state.listed.has(listedKey(control)))),
+    }
+    : state), [state, evidenceType, reviewing]);
   const findControl = useCallback(
     (id: string | undefined) => (state.kind === "ready" ? state.controls.find((control) => control.id === id) : undefined),
     [state],

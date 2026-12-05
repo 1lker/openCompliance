@@ -212,7 +212,7 @@ test("lists a failed check in the queue with Open check, the queue first on Home
   const reviews = queue(page).getByRole("row").filter({ hasText: "Review 3 controls" });
   await expect(reviews.getByRole("link", { name: "Review controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
-  await expect(queue(page).getByText("3 open · oldest first")).toBeVisible();
+  await expect(queue(page).getByText("3 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work");
 });
 
@@ -249,24 +249,77 @@ test("lists the same work as the first page of My work, from one read of the sam
   const myWorkRows = page.getByRole("main").getByRole("row").filter({ has: page.getByRole("cell") });
   await expect(myWorkRows).toHaveCount(3);
   expect(await rowTitles(myWorkRows)).toEqual(onHome);
-  expect(onHome).toEqual(["Upload the approved change record", "Review 3 controls", checks[0]!.title]);
+  // Active work comes first, overdue and then waiting, before work that comes due later.
+  expect(onHome).toEqual(["Upload the approved change record", checks[0]!.title, "Review 3 controls"]);
 });
 
-test("shows every count with its total, linked to its records", async ({ page }) => {
+test("counts every open item when a group holds more than its first page", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const more = { ...myWork.groups.overdue, total: 4, nextCursor: "2026-11-28|evidence_request|301" };
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
+  await page.goto("/");
+  await expect(queue(page).getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(3);
+  await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
+});
+
+test("says No due date for work without a date, never a blank cell", async ({ page }) => {
+  test.skip(!isWide(page), "Below 640 px the row has no Why column");
+  await routeWorkspace(page, operator);
+  const task = item({ kind: "remediation_task", primaryAction: "open_check", id: "55", checkId: "chk-failed-101", title: "Enable branch protection" });
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: { ...myWork, groups: { ...myWork.groups, noDate: group([task]) } },
+  }));
+  await page.goto("/");
+  const row = queue(page).getByRole("row").filter({ hasText: "Enable branch protection" });
+  await expect(row.getByRole("cell").nth(1)).toHaveText("No due date");
+});
+
+test("shows every count with its total, each link named for what it counts", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   const results = coverage.getByLabel("Check results");
-  await expect(results.getByRole("link")).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
-  for (const link of await results.getByRole("link").all()) await expect(link).toHaveAttribute("href", "/evidence");
+  await expect(results.getByText(/^\d+ of 3 checks$/)).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
+  await expect(results.getByRole("link")).toHaveCount(1);
+  await expect(results.getByRole("link", { name: "View all checks", exact: true })).toHaveAttribute("href", "/evidence");
   const frameworks = coverage.getByLabel("Active frameworks");
-  await expect(frameworks.getByRole("listitem")).toHaveText([/^SOC 2\s*·\s*Requirements with a control:\s*12 of 61$/]);
-  await expect(frameworks.getByRole("link")).toHaveText(["12 of 61"]);
-  await expect(frameworks.getByRole("link")).toHaveAttribute("href", "/frameworks?pack=shipped%2Fsoc2%2F2017");
-  for (const link of await coverage.getByRole("link").all()) {
-    await expect(link).toHaveText(/^\d+ of \d+( checks?)?$/);
-  }
+  const soc2Row = frameworks.getByRole("listitem");
+  await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
+  await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2");
+  const link = frameworks.getByRole("link", { name: "SOC 2 requirements with a control: 12 of 61", exact: true });
+  await expect(link).toHaveText("12 of 61");
+  await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Fsoc2%2F2017");
   await expect(coverage.getByText("%")).toHaveCount(0);
+});
+
+test("shows the shared failure state when framework counts cannot be read, and reads them again on Retry", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = true;
+  await page.route("**/api/framework-packs", (route) => (fail
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: operator, packs: [soc2] } })));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  const failure = coverage.getByRole("alert").filter({ hasText: "Could not load framework counts" });
+  await expect(failure).toBeVisible({ timeout: 15_000 });
+  fail = false;
+  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(coverage.getByRole("link", { name: "SOC 2 requirements with a control: 12 of 61", exact: true })).toBeVisible();
+});
+
+test("asks the demo workspace for no framework counts", async ({ page }) => {
+  const demo: WorkspaceAccess = { ...operator, workspaceId: "demo" };
+  await routeWorkspace(page, demo);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/")) reads.push(url.pathname);
+  });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(reads).not.toContain("/api/framework-packs");
 });
 
 test("gives each row one action below 640 px and a title link with its action above", async ({ page }) => {
@@ -308,6 +361,55 @@ test("keeps the old Overview address working by moving to Home", async ({ page }
   await page.goto("/overview");
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+});
+
+test("keeps the section an old Overview link named", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.goto("/overview#overdue-evidence-heading");
+  await expect(page).toHaveURL("/#overdue-evidence-heading");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+});
+
+test("lists a request answered from the queue nowhere else on Home", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let answered = false;
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: answered ? { ...myWork, groups: { ...myWork.groups, overdue: emptyGroup } } : myWork,
+  }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
+    json: {
+      access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: answered ? 0 : 1,
+      requests: answered ? [] : [overdueRequest], nextAfter: null,
+    },
+  }));
+  const request = {
+    id: "301", controlId: "701", controlRevision: 1, controlTitle: overdueRequest.controlTitle, prompt: overdueRequest.prompt,
+    assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Priya Shah"),
+    dueOn: "2026-11-28", requestedAt: "2026-11-20T09:00:00Z", requestedByMemberId: operator.memberId,
+    requestedBy: person(operator.memberId, "Priya Shah"), status: "open", overdue: true, submission: null, history: [], reassignments: [],
+  };
+  await page.route(/\/api\/controls\/701\/evidence-requests\/301$/, (route) => route.fulfill({ json: { access: operator, request } }));
+  await page.route(/\/api\/controls\/701\/evidence-requests\/301\/documents\?/, (route) =>
+    route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } }));
+  await page.route("**/api/controls/701/evidence-requests/301/submit", (route) => {
+    answered = true;
+    return route.fulfill({ status: 201, json: { access: operator, request: { ...request, status: "submitted" } } });
+  });
+  await page.goto("/");
+  const overdue = page.getByRole("region", { name: "Overdue evidence requests", exact: true });
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+
+  await queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })
+    .getByRole("button", { name: "Upload evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+  await drawer.locator('input[type="file"]').setInputFiles({ name: "change-record.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 record") });
+  await drawer.getByLabel("Evidence title").fill("Approved change record");
+  await drawer.getByLabel("Evidence date").fill("2026-11-27");
+  await drawer.getByRole("button", { name: "Submit evidence", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })).toHaveCount(0);
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
+  await expect(overdue.getByText("No overdue evidence requests assigned to you.")).toBeVisible();
 });
 
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
