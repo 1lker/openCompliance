@@ -136,7 +136,7 @@ for (const { form, role, field, open } of forms) {
       await expect(chosenPerson(page, field)).toHaveText("Alex Rivera");
     });
 
-    test("says when the role has nobody, and offers Retry when people could not be loaded", async ({ page }) => {
+    test("says when the role has nobody, and offers Retry when people could not be loaded", { tag: "@matrix" }, async ({ page }) => {
       await routeWorkspace(page);
       let failing = false;
       const people: Partial<Record<Role, Person[]>> = { [role]: [] };
