@@ -288,10 +288,10 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await expect(page.getByRole("button", { name: /Beta shared check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Alpha/ })).toHaveCount(0);
 
-  // 4. Navigate to Roadmap, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
-  await openNavLink("Roadmap");
-  await expect(page).toHaveURL("/roadmap");
-  await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+  // 4. Navigate to Audit engagements, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
+  await openNavLink("Audit engagements");
+  await expect(page).toHaveURL("/audit-engagements");
+  await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
   compose("app", ["open-compliance-api", "revoke-access", "beta", betaOperator]);
   await startLeakWatch("/evidence", ["Beta shared check", "Beta observation detail"]);
   await page.goBack();

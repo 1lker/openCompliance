@@ -332,15 +332,16 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
         .await,
         (StatusCode::CONFLICT, json!({"error":"exception_expired"}))
     );
-    let (_, expired_pending) = call(
+    let (_, lapsed_pending) = call(
         &app,
         &format!("{pending_route}?evidenceRevisionDigest={pending_digest}"),
         &reviewer,
         None,
     )
     .await;
-    assert_eq!(expired_pending["exception"]["state"], "expired");
-    assert!(expired_pending["exception"]["decision"].is_null());
+    // Nobody decided it before its date, so it never took effect: it lapsed, it did not expire.
+    assert_eq!(lapsed_pending["exception"]["state"], "lapsed");
+    assert!(lapsed_pending["exception"]["decision"].is_null());
 
     let example = failed_check(&pool, &workspace, 2, true).await;
     let example_digest = digest(&app, &operator, &example).await;

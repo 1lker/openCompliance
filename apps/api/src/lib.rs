@@ -151,6 +151,13 @@ mod control_register {
         #[cfg(test)]
         mod tests;
     }
+    /// `open_compliance_controls::control_register::evidence_items`, with the evidence item tests
+    /// that adopt starter entries and link documents through the router.
+    pub(crate) mod evidence_items {
+        pub(crate) use open_compliance_controls::control_register::evidence_items::*;
+        #[cfg(test)]
+        mod tests;
+    }
     #[cfg(test)]
     pub(crate) mod tests;
 }
@@ -563,6 +570,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         evidence_documents::holders::delete_version,
         control_register::document_pins::list,
         control_register::document_pins::pin,
+        control_register::evidence_items::list,
+        control_register::evidence_items::add,
+        control_register::evidence_items::revise,
+        control_register::evidence_items::revisions,
+        control_register::evidence_items::link_document,
+        control_register::evidence_items::read_library_changes,
+        control_register::evidence_items::apply_library_changes,
         audit_engagement::document_versions::download,
         audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
@@ -2066,6 +2080,35 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/controls/{id}/document-pins",
             route_guard::get(OPERATOR, control_register::document_pins::list)
                 .post(OPERATOR, control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-items",
+            route_guard::get(OPERATOR, control_register::evidence_items::list)
+                .post(OPERATOR, control_register::evidence_items::add)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/library-changes",
+            route_guard::get(
+                OPERATOR,
+                control_register::evidence_items::read_library_changes,
+            )
+            .post(
+                OPERATOR,
+                control_register::evidence_items::apply_library_changes,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/revisions",
+            route_guard::get(OPERATOR, control_register::evidence_items::revisions)
+                .post(OPERATOR, control_register::evidence_items::revise)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/documents",
+            route_guard::post(OPERATOR, control_register::evidence_items::link_document)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
