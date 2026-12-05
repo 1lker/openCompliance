@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -159,10 +160,47 @@ test("a long name beside a mark in a narrow column wraps between its words, neve
 });
 
 test("a connector with a name-only decision shows its name alone, with no tile or image", async ({ page }) => {
-  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  const google: Connector = { ...github, provider: "google_workspace", resources: [] };
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [google] } }));
   await open(page, "light", "/?view=connectors");
   const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
   await expect(mark).toHaveAttribute("data-mark", "name-only");
-  await expect(mark.getByText("GitHub", { exact: true })).toBeVisible();
+  await expect(mark.getByText("Google Workspace", { exact: true })).toBeVisible();
   await expect(mark.locator(".oc-mark-tile, img")).toHaveCount(0);
 });
+
+const githubFiles = { light: "github-invertocat-black.svg", dark: "github-invertocat-white.svg" } as const;
+
+for (const mode of ["light", "dark"] as const) {
+  test(`GitHub's row shows GitHub's own ${mode === "light" ? "black" : "white"} file, drawn as it was made, beside its name (${mode})`, async ({ page }) => {
+    await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+    await open(page, mode, "/?view=connectors");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
+
+    const mark = page.getByRole("table", { name: "Connectors" }).locator("[data-mark]");
+    await expect(mark).toHaveAttribute("data-mark", "file");
+    await expect(mark.getByText("GitHub", { exact: true })).toBeVisible();
+
+    // One of the two files is drawn, the one for this appearance, and it decoded as an image.
+    const image = mark.locator("img:visible");
+    await expect(image).toHaveCount(1);
+    await expect(image).toHaveAttribute("data-appearance", mode);
+    const shown = await image.evaluate((element: HTMLImageElement) => ({
+      src: element.currentSrc, decoded: element.complete && element.naturalWidth > 0,
+      natural: [element.naturalWidth, element.naturalHeight], box: element.getBoundingClientRect().toJSON(),
+      filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
+    }));
+    expect(shown.decoded).toBe(true);
+
+    // The file served is the file GitHub published: the same bytes as the one in the asset set.
+    const served = await page.request.get(shown.src);
+    expect(served.ok()).toBe(true);
+    const bytes = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+    expect(createHash("sha256").update(await served.body()).digest("hex")).toBe(bytes(join(assetsDir, githubFiles[mode])));
+
+    // Drawn at its own proportions (98:96), with no filter and no fade.
+    expect(shown.box.width / shown.box.height).toBeCloseTo(shown.natural[0] / shown.natural[1], 2);
+    expect(shown.filter).toBe("none");
+    expect(shown.opacity).toBe("1");
+  });
+}
