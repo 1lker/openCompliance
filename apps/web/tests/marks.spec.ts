@@ -9,7 +9,7 @@ import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/mani
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage, coverage as connectorCoverage } from "./support/connectorCoverage";
 import { connector as inventoryConnector, routeInventory } from "./support/connectorInventory";
-import { expectConnectorSlotsAligned, expectContained, expectMarked, markOf, setAppearance, tokenColor, type Appearance } from "./support/marks";
+import { expectConnectorSlotsAligned, expectContained, expectLevelWithFirstLine, expectMarked, markOf, setAppearance, tokenColor, type Appearance } from "./support/marks";
 import { mockPacks, mockRequirements, mockSession as mockViewSession } from "./support/marksViews";
 import { mockTestCatalog } from "./support/testCatalog";
 
@@ -232,6 +232,36 @@ test("in the Tests list a GitHub test and another connector's test start their n
   await expectMarked(approval, "file");
   await expectMarked(twoStep, "tile");
   await expectMarked(retired, "file");
+});
+
+/** Titles long enough to run to several lines in the Tests list at every width. */
+const longTitles = {
+  github: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged",
+  google: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced by the tenant",
+};
+
+test("in the Tests list a name that wraps continues beside its mark, and the mark is level with the name's first line", async ({ page }) => {
+  await mockViewSession(page);
+  await mockTestCatalog(page, undefined, longTitles);
+  await setAppearance(page, "light");
+  await page.goto("/?view=tests");
+  const github = page.getByRole("link", { name: longTitles.github });
+  const google = page.getByRole("link", { name: longTitles.google });
+  await expectMarked(github, "file");
+  await expectMarked(google, "tile");
+  await expectLevelWithFirstLine(github, { wraps: true });
+  await expectLevelWithFirstLine(google, { wraps: true });
+  await expectConnectorSlotsAligned([github, google]);
+});
+
+test("a test record's heading that wraps keeps its mark level with the heading's first line", async ({ page }) => {
+  await mockViewSession(page);
+  await mockTestCatalog(page, undefined, longTitles);
+  await setAppearance(page, "light");
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  const heading = page.getByRole("heading", { level: 2, name: longTitles.google });
+  await expectMarked(heading, "tile", "lg");
+  await expectLevelWithFirstLine(heading);
 });
 
 /** GitHub's two Invertocat files, with the SHA-256 each has in GitHub's own brand zip. */

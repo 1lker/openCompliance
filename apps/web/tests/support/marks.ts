@@ -122,6 +122,43 @@ export async function expectConnectorSlotsAligned(names: Locator[], step: MarkSt
   }
 }
 
+/**
+ * A name that runs to more than one line keeps its mark beside its first line: the middle of the mark lies on
+ * the middle of that line, never at the middle of the whole name, and every line of the name starts after the
+ * mark, so the name continues beside it and not under it. `wraps` asks that the name does run to more than one line.
+ */
+export async function expectLevelWithFirstLine(name: Locator, { wraps = false } = {}) {
+  const { slot, lines } = await name.evaluate((element) => {
+    const root = element.closest("[data-mark]")!;
+    const box = root.querySelector(".oc-mark-tile, .oc-mark-slot")!.getBoundingClientRect();
+    // One rectangle per line of text: the lines of every text node inside the name.
+    const rects: { top: number; bottom: number; left: number }[] = [];
+    const walker = document.createTreeWalker(root.querySelector(".oc-mark-name")!, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) rects.push({ top: rect.top, bottom: rect.bottom, left: rect.left });
+    }
+    const tops = [...new Set(rects.map((rect) => Math.round(rect.top)))].sort((a, b) => a - b);
+    return {
+      slot: { top: box.top, bottom: box.bottom, right: box.right },
+      lines: tops.map((top) => {
+        const line = rects.filter((rect) => Math.round(rect.top) === top);
+        return { top: line[0]!.top, bottom: line[0]!.bottom, left: Math.min(...line.map((rect) => rect.left)) };
+      }),
+    };
+  });
+  expect(lines.length).toBeGreaterThan(0);
+  if (wraps) expect(lines.length).toBeGreaterThan(1);
+  const first = lines[0]!;
+  const middle = (slot.top + slot.bottom) / 2;
+  expect(middle).toBeGreaterThanOrEqual(first.top);
+  expect(middle).toBeLessThanOrEqual(first.bottom);
+  expect(Math.abs(middle - (first.top + first.bottom) / 2)).toBeLessThanOrEqual(1);
+  for (const line of lines) expect(line.left).toBeGreaterThanOrEqual(slot.right - 0.5);
+}
+
 /** A name and its mark lie inside the cell or the page they sit in, and the page does not scroll sideways. */
 export async function expectContained(name: Locator) {
   const mark = markOf(name);

@@ -118,9 +118,12 @@ function detail(access: WorkspaceAccess, entry: Entry): Detail {
   };
 }
 
-/** The catalog and its test records, as the API serves them: GitHub's change approval, Google Workspace's test, and one stored result whose rule this release does not describe. */
-export async function mockTestCatalog(page: Page, unknownRuleId = "github.retired-branch-protection") {
-  const entries = [github, google];
+/**
+ * The catalog and its test records, as the API serves them: GitHub's change approval, Google Workspace's test, and one stored result whose rule this release does not describe.
+ * `titles` gives either test a longer title, for a name that wraps.
+ */
+export async function mockTestCatalog(page: Page, unknownRuleId = "github.retired-branch-protection", titles: { github?: string; google?: string } = {}) {
+  const entries = [{ ...github, title: titles.github ?? github.title }, { ...google, title: titles.google ?? google.title }];
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(operator, entries, unknownRuleId) }));
   for (const entry of entries) {
     await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({ json: detail(operator, entry) }));
