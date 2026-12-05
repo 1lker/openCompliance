@@ -476,9 +476,11 @@ test("email domains count the listed domains, and a run that read only part of i
 test("a connector that cannot be read says so, the page names it, and Retry reads it again", async ({ page }) => {
   await openInventory(page, [github]);
   let reads = 0;
+  let readable = false;
+  // The answer follows whether Retry was pressed, not how many times Slack was asked: a window focus can read it again.
   await page.route(slackPath, (route) => {
     reads += 1;
-    return reads === 1 ? route.fulfill({ status: 404, json: { error: "not_found" } }) : route.fulfill({ json: slackConnected });
+    return readable ? route.fulfill({ json: slackConnected }) : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
   await page.reload();
   await expect(connectorRow(page, "Slack").getByText("Not available").first()).toBeVisible();
@@ -486,11 +488,13 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   await expect(notice).toBeVisible();
   // Only the connector that failed is named; the others were read.
   await expect(notice).not.toContainText("Google Cloud");
+  const readsBeforeRetry = reads;
+  readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "on");
   await expect(connectorRow(page, "Slack").getByText("Not available")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(reads).toBe(2);
+  expect(reads).toBeGreaterThan(readsBeforeRetry);
 });
 
 test("a connector read the workspace scope refuses reads as not available and is not asked again", async ({ page }) => {
