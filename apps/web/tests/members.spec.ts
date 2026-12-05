@@ -402,3 +402,21 @@ for (const role of ["reviewer", "tester", "participant"] as const) {
     expect(requested).toBe(false);
   });
 }
+
+for (const presets of [["auditor_admin"], "administrator"]) {
+  test(`a member row with presets the matrix does not know (${JSON.stringify(presets)}) keeps the screen and offers Retry`, async ({ page }) => {
+    let rows: unknown[] = [owner, { ...omar, presets }];
+    await mockSession(page);
+    await page.route(membersPath, (route) =>
+      route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: rows, nextAfter: null } }));
+    await page.goto("/members");
+    await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+
+    rows = [owner, omar];
+    await retry.click();
+    await expect(page.getByRole("table", { name: "Workspace members" }).getByText(omar.displayName!)).toBeVisible();
+  });
+}
