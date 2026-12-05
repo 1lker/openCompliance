@@ -220,13 +220,24 @@ const EXCEPTION_SELECT: &str = concat!(
     " WHERE p.workspace_id=$1 AND p.check_id=$2"
 );
 
-/// Exceptions of the subject of the check `$2`: the check itself, and for a connector check every
-/// run of the same provider, rule and target (`check_exception_subject`).
-const SUBJECT_EXCEPTION_SELECT: &str = concat!(
-    exception_select_from!(),
-    " WHERE p.workspace_id=$1 AND (p.check_id=$2
-        OR check_exception_subject($1,p.check_id)=check_exception_subject($1,$2))"
-);
+/// SQL: whether the exception `p` belongs to the subject of the check `check`: it was recorded on
+/// the check itself or, for a connector check, on any run of the same provider, rule and target
+/// (`check_exception_subject`). `$1` is the workspace.
+pub fn of_subject(check: &str) -> String {
+    format!(
+        "(p.check_id={check}
+          OR check_exception_subject($1,p.check_id)=check_exception_subject($1,{check}))"
+    )
+}
+
+/// Exceptions of the subject of the check `$2`.
+fn subject_exception_select() -> String {
+    format!(
+        "{} WHERE p.workspace_id=$1 AND {}",
+        exception_select_from!(),
+        of_subject("$2")
+    )
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -385,7 +396,8 @@ async fn earlier_page(
 ) -> Result<(Vec<CheckException>, Option<String>), ReviewFailure> {
     let reviewer = (!member.is_operator()).then_some(member.member_id.as_str());
     let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
-        "{SUBJECT_EXCEPTION_SELECT} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
+        "{} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
+        subject_exception_select(),
         coverage::reviewer_sees("$4"),
     ))
     .bind(&member.workspace_id)
@@ -914,7 +926,7 @@ async fn require_renewable(
     id: &str,
     renewed: i64,
 ) -> Result<String, ReviewFailure> {
-    sqlx::query_as::<_, CheckException>(&format!("{SUBJECT_EXCEPTION_SELECT} AND p.id=$3"))
+    sqlx::query_as::<_, CheckException>(&format!("{} AND p.id=$3", subject_exception_select()))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(renewed)
@@ -986,9 +998,9 @@ async fn newest_of_subject(
         "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
-         WHERE p.workspace_id=$1 AND (p.check_id=$2
-             OR check_exception_subject($1,p.check_id)=check_exception_subject($1,$2))
-         ORDER BY p.id DESC LIMIT 1"
+         WHERE p.workspace_id=$1 AND {}
+         ORDER BY p.id DESC LIMIT 1",
+        of_subject("$2")
     ))
     .bind(&member.workspace_id)
     .bind(id)

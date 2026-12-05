@@ -1,5 +1,9 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
+use crate::{
+    access::Role,
+    check_review::exceptions::{EXCEPTION_STATE, of_subject},
+    remediation_tasks::store::{TASK_OPEN, follows_check},
+};
 
 /// Checks whose latest result failed and that no one is following yet.
 pub(super) const FAILED: Source = Source {
@@ -29,10 +33,13 @@ fn insufficient_evidence() -> String {
 
 /// Checks of the workspace with the result `status` that are the latest run of their subject (a
 /// connector check's provider, rule and target; a check without a connector record stands alone),
-/// waiting since the day they were checked. Every operator is asked. A check an open remediation
-/// task follows is the task owner's work, a check with an exception waiting for its decision is the
-/// reviewer's, and a check with an approved exception is accepted, or once that exception expires,
-/// its owner's work.
+/// waiting since the day they were checked. Every operator is asked. A check is someone else's
+/// work, by the rules its own screen applies, while:
+/// - an open remediation task follows it: the task owner's;
+/// - an exception on its subject waits for a decision a reviewer can still make (`$9` holds those
+///   that can no longer be decided): the reviewer's;
+/// - an exception was approved on it, or covered it when it arrived: accepted, and once that
+///   exception expires, its owner's.
 fn items(status: &str) -> String {
     format!(
         "SELECT recorded.id AS id,NULL::text AS parent_id,NULL::int AS revision,recorded.id AS check_id,
@@ -50,16 +57,27 @@ fn items(status: &str) -> String {
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
            AND NOT EXISTS (
-               SELECT 1 FROM ({OPEN_REMEDIATIONS}) task WHERE task.failure_check_id=recorded.id
+               SELECT 1 FROM remediation_tasks task
+               WHERE task.workspace_id=$1 AND {TASK_OPEN} AND {follows}
            )
            AND NOT EXISTS (
-               SELECT 1 FROM check_exception_proposals proposal
-               LEFT JOIN check_exception_decisions decision
-                 ON (decision.workspace_id,decision.check_id,decision.exception_id)
-                    =(proposal.workspace_id,proposal.check_id,proposal.id)
-               WHERE (proposal.workspace_id,proposal.check_id)=(recorded.workspace_id,recorded.id)
-                 AND (decision.decision='approved'
-                      OR (decision.decision IS NULL AND proposal.expires_at > statement_timestamp()))
-           )"
+               SELECT 1 FROM check_exception_proposals p
+               LEFT JOIN check_exception_decisions d
+                 ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
+               WHERE p.workspace_id=$1 AND {subject}
+                 AND ({EXCEPTION_STATE})='pending' AND p.id <> ALL($9::bigint[])
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM check_exception_proposals p
+               JOIN check_exception_decisions d
+                 ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
+               WHERE (p.workspace_id,p.check_id)=(recorded.workspace_id,recorded.id) AND d.decision='approved'
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM check_exception_coverage coverage
+               WHERE (coverage.workspace_id,coverage.covered_check_id)=(recorded.workspace_id,recorded.id)
+           )",
+        follows = follows_check("recorded.id"),
+        subject = of_subject("recorded.id"),
     )
 }
