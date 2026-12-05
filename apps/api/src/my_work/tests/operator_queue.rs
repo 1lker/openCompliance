@@ -375,3 +375,345 @@ async fn operators_are_asked_for_approvals_owners_and_connections_that_need_atte
             .any(|(kind, _, _)| kind == "control_owner")
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let first = "2026-11-20T09:00:00Z";
+    let second = "2026-11-25T09:00:00Z";
+
+    // An exception approved on the first run covered the second when it arrived.
+    let digest = seed::connector_run(&pool, &workspace, "Bucket A, run 1", "bucket-a", first).await;
+    let approved = seed::propose(&pool, &workspace, "Bucket A, run 1", &digest, "marcus-lee").await;
+    seed::approve(&pool, &workspace, approved).await;
+    let covered =
+        seed::connector_run(&pool, &workspace, "Bucket A, run 2", "bucket-a", second).await;
+    sqlx::query(
+        "INSERT INTO check_exception_coverage
+            (workspace_id,check_id,exception_id,covered_check_id,rule_version,covered_evidence_revision_digest)
+         VALUES ($1,'Bucket A, run 1',$2,'Bucket A, run 2','1',$3)",
+    )
+    .bind(&workspace)
+    .bind(approved)
+    .bind(&covered)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // A remediation task opened on the first run follows every later failure of its subject.
+    seed::connector_run(&pool, &workspace, "Bucket B, run 1", "bucket-b", first).await;
+    seed::connector_run(&pool, &workspace, "Bucket B, run 2", "bucket-b", second).await;
+    sqlx::query(
+        "INSERT INTO remediation_tasks
+            (workspace_id,source_kind,source_id,failure_check_id,first_failure_check_id,owner_member_id,
+             opened_by,assigned_by,severity,default_due_on,due_on)
+         VALUES ($1,'connector_check',connector_check_subject($1,'Bucket B, run 1'),'Bucket B, run 1',
+                 'Bucket B, run 1','marcus-lee','marcus-lee','marcus-lee','high',DATE '2027-01-15',DATE '2027-01-15')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // An exception a reviewer can still decide on the first run blocks a proposal on the second.
+    let digest = seed::connector_run(&pool, &workspace, "Bucket C, run 1", "bucket-c", first).await;
+    seed::propose(&pool, &workspace, "Bucket C, run 1", &digest, "marcus-lee").await;
+    seed::connector_run(&pool, &workspace, "Bucket C, run 2", "bucket-c", second).await;
+
+    // A proposal whose run's evidence has moved can no longer be decided, so it follows nothing.
+    seed::connector_run(&pool, &workspace, "Bucket D, run 1", "bucket-d", first).await;
+    let moved = format!("sha256:{}", "0".repeat(64));
+    seed::propose(&pool, &workspace, "Bucket D, run 1", &moved, "marcus-lee").await;
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("failed_check", "Bucket D, run 1", 1)]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_current_revision_of_a_policy_in_use_waits_for_approval() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+
+    let mut policies = Vec::new();
+    for (title, revisions) in [("Acceptable use policy", 2), ("Clean desk policy", 1)] {
+        let policy: i64 = sqlx::query_scalar(
+            "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
+             VALUES ($1,'priya-shah',$2,'priya-shah') RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(title)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        for revision in 1..=revisions {
+            sqlx::query(
+                "INSERT INTO program_policy_revisions
+                    (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id)
+                 VALUES ($1,$2,$3,$4,'Synthetic policy text','priya-shah',
+                         CASE WHEN $3>1 THEN 'revise-'||$3 END)",
+            )
+            .bind(&workspace)
+            .bind(policy)
+            .bind(revision)
+            .bind(title)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO program_policy_submissions
+                    (workspace_id,policy_id,revision,submitted_at,submitted_by_member_id,request_id)
+                 VALUES ($1,$2,$3,TIMESTAMPTZ '2026-12-01T10:00:00Z'+$3*interval '1 day','priya-shah',$4)",
+            )
+            .bind(&workspace)
+            .bind(policy)
+            .bind(revision)
+            .bind(format!("submit-{revision}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        policies.push(policy);
+    }
+    // The second policy is retired while its only revision waits.
+    sqlx::query(
+        "UPDATE program_policies SET retired_at=statement_timestamp(),retired_by_member_id='priya-shah',
+                retirement_request_id='retire'
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(policies[1])
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("policy_approval", policies[0], 1)]
+    );
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["revision"], 2);
+    assert_eq!(item["waitingSince"], "2026-12-03");
+    assert_eq!(body["groups"]["waiting"]["total"], 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn work_whose_owner_left_or_lost_access_is_every_operators() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "sofia-rossi", Role::Participant).await;
+    let today = today(&pool).await;
+
+    seed::remediation(
+        &pool,
+        &workspace,
+        "Dependency review required",
+        7,
+        "marcus-lee",
+    )
+    .await;
+    let expired = seed::exception(
+        &pool,
+        &workspace,
+        "Log retention",
+        8,
+        "marcus-lee",
+        "9 days",
+        "-3 days",
+    )
+    .await;
+    seed::approve(&pool, &workspace, expired).await;
+    let control = seed::control(
+        &pool,
+        &workspace,
+        "priya-shah",
+        "Access review",
+        ahead(today, 90),
+    )
+    .await;
+    let request = seed::evidence_request(
+        &pool,
+        &workspace,
+        control,
+        "sofia-rossi",
+        "Upload the access review export",
+        ahead(today, 20),
+    )
+    .await;
+
+    let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    let kinds =
+        |body: &Value| -> Vec<String> { flat(body).into_iter().map(|(_, kind, _)| kind).collect() };
+    assert_eq!(kinds(&body), ["control_review"]);
+    let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(kinds(&body), ["expired_exception", "remediation_task"]);
+
+    // Marcus is no longer an operator and Sofia left: someone with access is still asked.
+    sqlx::query("UPDATE workspace_members SET role='participant' WHERE workspace_id=$1 AND member_id='marcus-lee'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id=$1 AND member_id='sofia-rossi'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        flat(&body),
+        [
+            entry("overdue", "expired_exception", "Log retention"),
+            entry("upcoming", "evidence_request", "Access review"),
+            entry("upcoming", "control_review", "Access review"),
+            entry("noDate", "remediation_task", "Dependency review required"),
+        ]
+    );
+    let orphaned = &body["groups"]["upcoming"]["items"][0];
+    assert_eq!(orphaned["id"], json!(request.to_string()));
+    assert_eq!(orphaned["primaryAction"], "assign_owner");
+    assert_eq!(orphaned["parentId"], json!(control.to_string()));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_risk_without_an_operator_owner_is_every_operators_to_assign() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let sofia = sign_in(&pool, &app, &workspace, "sofia-rossi", Role::Participant).await;
+
+    // The latest revision names the owner: Sofia is no operator, and a revision moves a risk either way.
+    seed::risk(&pool, &workspace, "priya-shah", "Phishing").await;
+    seed::risk(&pool, &workspace, "sofia-rossi", "Unpatched laptops").await;
+    seed::risk(&pool, &workspace, "former-member", "Supplier outage").await;
+    let moved_to_operator = seed::risk(&pool, &workspace, "sofia-rossi", "Data loss").await;
+    seed::revise_risk(&pool, &workspace, moved_to_operator, 2, "marcus-lee").await;
+    let moved_away = seed::risk(&pool, &workspace, "priya-shah", "Insider misuse").await;
+    seed::revise_risk(&pool, &workspace, moved_away, 2, "sofia-rossi").await;
+
+    // The risks asked for, as (title, revision, action) by title: ids sort as text, so the order is not the test's.
+    let asked = |body: &Value| -> Vec<(String, i64, String)> {
+        let mut asked: Vec<_> = body["groups"]["noDate"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "risk_owner")
+            .map(|item| {
+                (
+                    item["title"].as_str().unwrap().to_owned(),
+                    item["revision"].as_i64().unwrap(),
+                    item["primaryAction"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        asked.sort();
+        asked
+    };
+    let ask = |title: &str, revision: i64| (title.to_owned(), revision, "assign_owner".to_owned());
+    for operator in [&priya, &marcus] {
+        let (status, body) = call(&app, MY_WORK, Some(operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            asked(&body),
+            [
+                ask("Insider misuse", 2),
+                ask("Supplier outage", 1),
+                ask("Unpatched laptops", 1),
+            ]
+        );
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&sofia), None).await;
+    assert_eq!(asked(&body), []);
+
+    // A demoted owner's risks join the list for the operators who remain.
+    sqlx::query("UPDATE workspace_members SET role='reviewer' WHERE workspace_id=$1 AND member_id='priya-shah'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(
+        asked(&body),
+        [
+            ask("Insider misuse", 2),
+            ask("Phishing", 1),
+            ask("Supplier outage", 1),
+            ask("Unpatched laptops", 1),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revoked_connection_waits_on_every_operator_until_it_is_verified_again() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+
+    // Each connection's latest event decides: Azure is revoked, Slack was verified and then revoked,
+    // AWS was revoked and then verified again, and Google Workspace was never set up.
+    for (provider, state, recorded_at) in [
+        ("azure", "revoked", "2026-12-01T08:00:00Z"),
+        ("slack", "verified", "2026-11-20T08:00:00Z"),
+        ("slack", "revoked", "2026-12-02T08:00:00Z"),
+        ("aws", "revoked", "2026-11-25T08:00:00Z"),
+        ("aws", "verified", "2026-11-26T08:00:00Z"),
+        ("google_workspace", "not_configured", "2026-11-20T08:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+             VALUES ($1,$2,$3,$4::timestamptz)",
+        )
+        .bind(&workspace)
+        .bind(provider)
+        .bind(state)
+        .bind(recorded_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    for operator in [&priya, &marcus] {
+        let (status, body) = call(&app, MY_WORK, Some(operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            rows(&body, "waiting"),
+            [
+                row("connector_attention", "azure", 1),
+                row("connector_attention", "slack", 1)
+            ]
+        );
+        let waiting = &body["groups"]["waiting"]["items"];
+        assert_eq!(waiting[0]["title"], "Azure");
+        assert_eq!(waiting[0]["primaryAction"], "open_connection");
+        assert_eq!(waiting[0]["waitingSince"], "2026-12-01");
+        assert_eq!(waiting[1]["title"], "Slack");
+        assert_eq!(waiting[1]["waitingSince"], "2026-12-02");
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    assert_eq!(rows(&body, "waiting"), []);
+}

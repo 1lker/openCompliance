@@ -24,6 +24,45 @@ pub(crate) async fn control(
     .unwrap()
 }
 
+/// A risk owned by `owner`, whose first revision is the one the register shows until it is revised.
+pub(super) async fn risk(pool: &PgPool, workspace: &str, owner: &str, title: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO program_risks
+            (workspace_id,title,risk_statement,owner_member_id,created_by_member_id,request_id)
+         VALUES ($1,$2,'Synthetic statement',$3,$3,$2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(title)
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Revises a risk to a new owner at `revision`, as the register does when a risk is reassigned.
+pub(super) async fn revise_risk(
+    pool: &PgPool,
+    workspace: &str,
+    risk_id: i64,
+    revision: i32,
+    owner: &str,
+) {
+    sqlx::query(
+        "INSERT INTO program_risk_revisions
+            (workspace_id,risk_id,revision,title,risk_statement,owner_member_id,revised_by_member_id,request_id)
+         SELECT workspace_id,id,$3,title,risk_statement,$4,$4,'revision'
+         FROM program_risks WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(risk_id)
+    .bind(revision)
+    .bind(owner)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 pub(crate) async fn evidence_request(
     pool: &PgPool,
     workspace: &str,
@@ -157,17 +196,94 @@ pub(super) async fn remediation(
 /// Records the failed check `check_id` as a connector check, which can carry an exception, and
 /// returns the evidence revision digest of its current evidence: the one a decision is made on.
 async fn connector_failure_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+    connector_record(pool, workspace, check_id, "github", check_id).await;
+    evidence_digest(pool, workspace, check_id).await
+}
+
+/// Records the check `check_id` as a run of `provider`'s rule on `target`.
+async fn connector_record(
+    pool: &PgPool,
+    workspace: &str,
+    check_id: &str,
+    provider: &str,
+    target: &str,
+) {
     sqlx::query(
         "INSERT INTO connector_check_records
             (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
              coverage_reasons,record)
-         VALUES ($1,$2,'github','rule','1',$2,$2,'complete','{}','{}')",
+         VALUES ($1,$2,$3,'rule','1',$4,$4,'complete','{}','{}')",
     )
     .bind(workspace)
     .bind(check_id)
+    .bind(provider)
+    .bind(target)
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// A failed run of an AWS connector rule on `target`, checked at `checked_at`. Runs on one target
+/// are one subject. Returns the digest of the run's current evidence.
+pub(super) async fn connector_run(
+    pool: &PgPool,
+    workspace: &str,
+    check_id: &str,
+    target: &str,
+    checked_at: &str,
+) -> String {
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,$2,'Synthetic check','northwind-production',$3::timestamptz,'failed','rule')",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(checked_at)
+    .execute(pool)
+    .await
+    .unwrap();
+    connector_record(pool, workspace, check_id, "aws", target).await;
+    evidence_digest(pool, workspace, check_id).await
+}
+
+/// An exception proposed on the check `check_id` against the evidence revision `digest`, unexpired.
+pub(super) async fn propose(
+    pool: &PgPool,
+    workspace: &str,
+    check_id: &str,
+    digest: &str,
+    owner: &str,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+         VALUES ($1,$2,$3,jsonb_build_object('title',$2::text,'status','failed'))
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(digest)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO check_exception_proposals
+            (workspace_id,check_id,evidence_revision_digest,owner_member_id,reason,expires_at,proposed_at,
+             proposed_by_member_id,request_id)
+         VALUES ($1,$2,$3,$4,'Synthetic reason',statement_timestamp()+interval '30 days',
+                 statement_timestamp()-interval '1 day',$4,$2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(digest)
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The digest of the check's current evidence, as a reviewer's decision reads it.
+async fn evidence_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
     let mut connection = pool.acquire().await.unwrap();
     let check = crate::checks::read_for_operators(&mut connection, workspace, check_id)
         .await
