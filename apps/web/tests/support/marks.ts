@@ -105,7 +105,8 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
  * `names` are the text or link of each name, one per row.
  */
 export async function expectConnectorSlotsAligned(names: Locator[], step: MarkStep = "md") {
-  expect(names.length).toBeGreaterThan(1);
+  const page = names[0]?.page();
+  if (!page || names.length < 2) throw new Error("A list needs at least two names to line up");
   const rows = await Promise.all(names.map((name) => name.evaluate((element) => {
     const slot = element.closest("[data-mark]")?.querySelector(".oc-mark-tile, .oc-mark-slot");
     const box = slot?.getBoundingClientRect();
@@ -113,7 +114,7 @@ export async function expectConnectorSlotsAligned(names: Locator[], step: MarkSt
   })));
   const starts = rows.map((row) => row.start);
   for (const start of starts) expect(start).toBeCloseTo(starts[0] ?? -1, 0);
-  const size = await tokenHeight(names[0].page(), stepTokens[step]);
+  const size = await tokenHeight(page, stepTokens[step]);
   for (const row of rows) {
     expect(row.slot).not.toBeNull();
     expect(row.slot?.width).toBeCloseTo(size, 0);
