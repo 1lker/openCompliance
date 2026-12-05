@@ -693,4 +693,182 @@ mod tests {
         let error = startup_check(&validate(broken, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("invalid or missing placeholder"));
     }
+
+    /// What startup says about the shipped templates after `change` has broken one rule.
+    fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {
+        let mut broken = shipped_set();
+        change(&mut broken);
+        startup_check(&validate(
+            broken,
+            library::require_valid().unwrap(),
+            catalogue::all(),
+        ))
+        .unwrap_err()
+        .to_string()
+    }
+
+    #[test]
+    fn an_empty_catalog_stops_startup() {
+        let message = startup_says_after(|set| set.templates.clear());
+        assert!(message.contains("template catalog is empty"), "{message}");
+    }
+
+    #[test]
+    fn source_and_licence_notes_must_be_text_within_the_limit() {
+        let message = startup_says_after(|set| set.source_note = "  ".to_owned());
+        assert!(message.contains("sourceNote: invalid text"), "{message}");
+        let message = startup_says_after(|set| set.licence_note = "a".repeat(TEXT_MAX + 1));
+        assert!(message.contains("licenceNote: invalid text"), "{message}");
+    }
+
+    #[test]
+    fn purpose_scope_and_owner_role_must_be_text_within_their_limits_and_name_the_template() {
+        let id = shipped_set().templates[0].id.clone();
+        let message = startup_says_after(|set| set.templates[0].purpose = String::new());
+        assert!(
+            message.contains(&format!("{id}: invalid purpose")),
+            "{message}"
+        );
+        let message = startup_says_after(|set| set.templates[0].scope = "a".repeat(TEXT_MAX + 1));
+        assert!(
+            message.contains(&format!("{id}: invalid scope")),
+            "{message}"
+        );
+        let message = startup_says_after(|set| {
+            set.templates[0].owner_role = "a".repeat(policies::TITLE_MAX + 1);
+        });
+        assert!(
+            message.contains(&format!("{id}: invalid ownerRole")),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_template_needs_a_section_outline_of_single_lines() {
+        let message = startup_says_after(|set| set.templates[0].section_outline.clear());
+        assert!(message.contains("invalid section outline"), "{message}");
+        let message = startup_says_after(|set| {
+            set.templates[0]
+                .section_outline
+                .push("two\nlines".to_owned());
+        });
+        assert!(message.contains("invalid section outline"), "{message}");
+    }
+
+    #[test]
+    fn a_template_needs_starter_controls() {
+        let message = startup_says_after(|set| set.templates[0].starter_controls.clear());
+        assert!(message.contains("no starter controls"), "{message}");
+    }
+
+    #[test]
+    fn a_starter_control_is_listed_once_per_template() {
+        let first = shipped_set().templates[0].starter_controls[0].clone();
+        let message = startup_says_after(|set| {
+            set.templates[0].starter_controls.push(first.clone());
+        });
+        assert!(
+            message.contains(&format!("repeated starter control {first}")),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn the_primary_starter_control_is_one_of_the_templates_controls() {
+        let listed = shipped_set().templates[0].starter_controls.clone();
+        let other = library::require_valid()
+            .unwrap()
+            .entries
+            .iter()
+            .map(|entry| entry.id.clone())
+            .find(|id| !listed.contains(id))
+            .unwrap();
+        let message = startup_says_after(|set| {
+            set.templates[0].shipped_primary_starter_control = Some(other.clone());
+        });
+        assert!(
+            message.contains(&format!(
+                "primary starter control {other} is not in starterControls"
+            )),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_template_needs_framework_mappings() {
+        let message = startup_says_after(|set| set.templates[0].framework_mappings.clear());
+        assert!(message.contains("no framework mappings"), "{message}");
+    }
+
+    #[test]
+    fn a_framework_pack_is_mapped_once_with_at_least_one_requirement() {
+        let message = startup_says_after(|set| {
+            let again = set.templates[0].framework_mappings[0].clone();
+            set.templates[0].framework_mappings.push(again);
+        });
+        assert!(
+            message.contains("repeated or empty framework mapping"),
+            "{message}"
+        );
+        let message = startup_says_after(|set| {
+            set.templates[0].framework_mappings[0].requirements.clear();
+        });
+        assert!(
+            message.contains("repeated or empty framework mapping"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_framework_mapping_needs_a_basis_in_plain_text() {
+        let message = startup_says_after(|set| {
+            set.templates[0].framework_mappings[0].basis = String::new();
+        });
+        assert!(
+            message.contains("invalid framework mapping basis"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_requirement_is_mapped_once_per_pack() {
+        let message = startup_says_after(|set| {
+            let mapping = &mut set.templates[0].framework_mappings[0];
+            let again = mapping.requirements[0].clone();
+            mapping.requirements.push(again);
+        });
+        assert!(
+            message.contains("is not a mappable requirement"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_placeholder_is_listed_once_and_is_text() {
+        let message = startup_says_after(|set| {
+            let again = set.templates[0].placeholders[0].clone();
+            set.templates[0].placeholders.push(again);
+        });
+        assert!(
+            message.contains("invalid or missing placeholder"),
+            "{message}"
+        );
+        let message = startup_says_after(|set| set.templates[0].placeholders.push(String::new()));
+        assert!(
+            message.contains("invalid or missing placeholder"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_source_entry_must_be_plain_text() {
+        let id = shipped_set().templates[0].id.clone();
+        let message = startup_says_after(|set| {
+            set.templates[0].sources[0].url = "https://example.test/\nsecond-line".to_owned();
+        });
+        assert!(
+            message.contains(&format!("{id}: invalid source entry")),
+            "{message}"
+        );
+    }
 }
