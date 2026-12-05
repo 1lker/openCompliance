@@ -106,6 +106,7 @@ pub(crate) struct MemberRow {
     #[schema(required = true)]
     pub(crate) role: Option<Role>,
     /// The presets of an internal member; empty for an external or deactivated member.
+    #[schema(required = false)]
     pub(crate) presets: Vec<Preset>,
     #[schema(required = true)]
     pub(crate) deactivated_at: Option<DateTime<Utc>>,

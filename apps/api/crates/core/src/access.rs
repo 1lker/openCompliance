@@ -178,8 +178,10 @@ struct MemberView<'a> {
     member_id: &'a str,
     role: Role,
     /// Empty for an external member.
+    #[schema(required = false)]
     presets: &'a [Preset],
     /// What the presets grant, each capability at its widest reach. Empty for an external member.
+    #[schema(required = false)]
     capabilities: Vec<Grant>,
 }
 
