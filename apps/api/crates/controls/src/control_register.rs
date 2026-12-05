@@ -435,7 +435,7 @@ pub async fn create(
         Role::Operator,
     )
     .await?;
-    let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
+    let created = insert_control(&mut tx, &member, definition, &input.request_id, None).await?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
@@ -455,12 +455,14 @@ pub async fn create(
     finish_write(tx, member, control, definition, status).await
 }
 
-/// Records a control at revision 1. Returns None when the member already used the request ID.
+/// Records a control at revision 1, with the review interval a starter control declares (none for
+/// a control made by hand). Returns None when the member already used the request ID.
 async fn insert_control(
     connection: &mut PgConnection,
     member: &Member,
     definition: &ControlDefinition,
     request_id: &str,
+    review_interval_months: Option<i32>,
 ) -> Result<Option<i64>, ApiFailure> {
     definition
         .evidence
@@ -471,8 +473,8 @@ async fn insert_control(
             (workspace_id, title, objective, scope, owner_member_id, applicability,
              applicability_rationale, next_review_on, created_by_member_id, request_id,
              evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id,
-             automated_rule)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+             automated_rule, review_interval_months)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -490,6 +492,7 @@ async fn insert_control(
     .bind(definition.evidence.grace_days())
     .bind(definition.evidence.assignee())
     .bind(definition.evidence.automated_rule())
+    .bind(review_interval_months)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
