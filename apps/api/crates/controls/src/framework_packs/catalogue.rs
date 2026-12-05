@@ -218,6 +218,46 @@ mod tests {
         }
     }
 
+    /// The shipped packs read exactly as they did before format version 2: the same content
+    /// digest, which workspaces recorded on activation, and the same requirement count.
+    #[test]
+    fn shipped_packs_keep_their_digests_and_requirement_counts() {
+        let read: Vec<(&str, &str, &str, i64)> = all()
+            .iter()
+            .map(|pack| {
+                (
+                    pack.file.framework.as_str(),
+                    pack.file.edition.as_str(),
+                    pack.digest.as_str(),
+                    pack.requirement_count(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (
+                    "aicpa-soc2-security",
+                    "2017",
+                    "bb6dcae493a0b76e7e3c79037ac38bafd32455458607b944632f334b7447f68c",
+                    33
+                ),
+                (
+                    "iso-iec-27001",
+                    "2022",
+                    "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
+                    100
+                ),
+                (
+                    "eu-gdpr",
+                    "2016-679",
+                    "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
+                    43
+                ),
+            ]
+        );
+    }
+
     #[test]
     fn a_policy_list_with_any_problem_is_dropped_and_its_pack_kept() {
         let Some(gdpr) = SHIPPED.iter().find(|text| text.contains("\"eu-gdpr\"")) else {
