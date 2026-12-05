@@ -1915,6 +1915,10 @@ dependencies = [
  "jsonwebtoken",
  "lettre",
  "oauth2",
+ "open-compliance-core",
+ "open-compliance-github-client",
+ "open-compliance-google-workspace",
+ "open-compliance-migrations",
  "openidconnect",
  "rcgen",
  "reqwest",
@@ -1938,6 +1942,70 @@ dependencies = [
  "utoipa",
  "webpki-roots 1.0.12",
  "x509-cert",
+]
+
+[[package]]
+name = "open-compliance-core"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "getrandom 0.4.3",
+ "open-compliance-migrations",
+ "openidconnect",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-github-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "jsonwebtoken",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-google-workspace"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "oauth2",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-migrations"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
 ]
 
 [[package]]

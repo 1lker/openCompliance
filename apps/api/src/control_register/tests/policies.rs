@@ -10,7 +10,10 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(

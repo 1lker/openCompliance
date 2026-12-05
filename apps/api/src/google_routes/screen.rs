@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
+use open_compliance_google_workspace::{
     SCOPES,
     admins::{Administrator, DifferenceKind, Roles},
     oauth::RefreshError,

@@ -10,7 +10,10 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let operator_code =

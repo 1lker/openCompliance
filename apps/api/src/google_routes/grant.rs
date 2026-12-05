@@ -6,7 +6,7 @@
 use std::fmt;
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::oauth::RefreshToken;
+use open_compliance_google_workspace::oauth::RefreshToken;
 use ring::aead::LessSafeKey;
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection};

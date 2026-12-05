@@ -137,7 +137,10 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
@@ -568,7 +571,10 @@ async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {
@@ -646,7 +652,10 @@ async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

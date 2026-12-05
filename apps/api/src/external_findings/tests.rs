@@ -88,7 +88,10 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {

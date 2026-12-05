@@ -171,7 +171,10 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
@@ -748,7 +751,10 @@ fn unfinished_body() -> (Body, tokio::sync::oneshot::Receiver<()>) {
 async fn slow_uploads_hold_no_database_connection() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let setup = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&setup).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&setup)
+        .await
+        .unwrap();
     // The server's own pool: a request that waits past its acquire timeout fails.
     let pool = crate::database_pool().connect(&url).await.unwrap();
     let root = tempfile::tempdir().unwrap();
@@ -838,7 +844,10 @@ async fn a_failed_document_upload_keeps_a_report_files_object() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

@@ -28,7 +28,10 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let ws = access::random_token().unwrap();
     let foreign_ws = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(

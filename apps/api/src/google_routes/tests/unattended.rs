@@ -12,7 +12,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use open_compliance_api::google_workspace::{Directory, READ_SCOPE, SCOPES, oauth::OAuth};
+use open_compliance_google_workspace::{Directory, READ_SCOPE, SCOPES, oauth::OAuth};
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -212,7 +212,10 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
     let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let state = AppState {
         pool: pool.clone(),
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),

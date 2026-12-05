@@ -80,7 +80,10 @@ async fn fixture_with(signing: bool, github: bool) -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let github = github.then(|| Arc::new(github_connection(&workspace)));
     let app = if signing {

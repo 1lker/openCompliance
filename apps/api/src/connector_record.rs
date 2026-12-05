@@ -67,11 +67,11 @@ pub(crate) async fn export(
         .replay(test_catalog::replayable_rules())
         .map_err(|_| refused())?;
     let bytes = serde_json::to_vec(&bundle).map_err(|_| refused())?;
-    if bytes.len() > open_compliance_api::google_workspace::portable::MAX_BYTES {
+    if bytes.len() > open_compliance_google_workspace::portable::MAX_BYTES {
         return Err(refused());
     }
     finish_export(tx, &member, &id).await?;
-    let hash = open_compliance_api::google_workspace::portable::digest(&bytes);
+    let hash = open_compliance_google_workspace::portable::digest(&bytes);
     Ok((
         [
             (header::CONTENT_TYPE, "application/json"),

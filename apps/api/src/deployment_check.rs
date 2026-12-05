@@ -4,8 +4,8 @@ use serde::Serialize;
 use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
 
 use crate::{
-    MIGRATIONS, configured_evidence_store, database_options, github_inventory, github_routes,
-    oidc_routes, oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
+    configured_evidence_store, database_options, github_inventory, github_routes, oidc_routes,
+    oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
 pub(crate) mod container_health;
@@ -327,7 +327,7 @@ async fn inspect_ledger(connection: &mut PgConnection) -> Result<Database, sqlx:
         Some(true) => {}
     }
 
-    let expected: Vec<_> = MIGRATIONS
+    let expected: Vec<_> = open_compliance_migrations::MIGRATOR
         .iter()
         .filter(|migration| !migration.migration_type.is_down_migration())
         .collect();

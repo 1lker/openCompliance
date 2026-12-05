@@ -12,7 +12,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(
@@ -440,7 +443,10 @@ async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_po
         PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";
     let acr = "urn:fixture:mfa";

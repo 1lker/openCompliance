@@ -257,7 +257,7 @@ pub(crate) fn normalize(
 
 /// Check the facts needed to evaluate a merged pull request. Complete facts can
 /// still produce an inconclusive outcome when timestamps leave the order unknown.
-pub(crate) fn has_required_facts(snapshot: &ApprovalSnapshot) -> bool {
+pub fn has_required_facts(snapshot: &ApprovalSnapshot) -> bool {
     let (Some(author), Some(merge), Some(_), Some(reviews), Some(dismissals)) = (
         snapshot.author_id,
         snapshot.merged_at,

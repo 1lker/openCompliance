@@ -9,16 +9,16 @@ use std::{
 use sha2::{Digest, Sha256};
 
 /// Largest object the private evidence store accepts, archives or restores.
-pub(crate) const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
 const TAR_BLOCK: usize = 512;
 
 #[derive(Clone)]
-pub(crate) struct EvidenceStore {
+pub struct EvidenceStore {
     root: PathBuf,
 }
 
 impl EvidenceStore {
-    pub(crate) fn open(root: PathBuf) -> io::Result<Self> {
+    pub fn open(root: PathBuf) -> io::Result<Self> {
         private_directory(&root)?;
         let store = Self { root };
         let _ = store.objects()?;
@@ -27,7 +27,7 @@ impl EvidenceStore {
 
     /// Opens the store at `root`, first creating the directory and any missing parents
     /// owner-only.
-    pub(crate) fn create(root: PathBuf) -> io::Result<Self> {
+    pub fn create(root: PathBuf) -> io::Result<Self> {
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -35,7 +35,7 @@ impl EvidenceStore {
         Self::open(root)
     }
 
-    pub(crate) async fn write(&self, bytes: Vec<u8>) -> io::Result<String> {
+    pub async fn write(&self, bytes: Vec<u8>) -> io::Result<String> {
         if bytes.len() > MAX_OBJECT_BYTES {
             return Err(invalid("evidence object exceeds 8 MiB"));
         }
@@ -45,7 +45,7 @@ impl EvidenceStore {
             .map_err(io::Error::other)?
     }
 
-    pub(crate) async fn read(&self, digest: &str) -> io::Result<Vec<u8>> {
+    pub async fn read(&self, digest: &str) -> io::Result<Vec<u8>> {
         validate_digest(digest)?;
         let store = self.clone();
         let digest = digest.to_owned();
@@ -59,7 +59,7 @@ impl EvidenceStore {
 
     /// Deletes one object. The caller must have checked that nothing references it. A missing
     /// object is not an error.
-    pub(crate) async fn remove(&self, digest: &str) -> io::Result<()> {
+    pub async fn remove(&self, digest: &str) -> io::Result<()> {
         validate_digest(digest)?;
         let store = self.clone();
         let digest = digest.to_owned();
@@ -75,7 +75,7 @@ impl EvidenceStore {
         .map_err(io::Error::other)?
     }
 
-    pub(crate) async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
+    pub async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
         if digests.is_empty() {
             return Ok(());
         }
@@ -92,7 +92,7 @@ impl EvidenceStore {
         .map_err(io::Error::other)?
     }
 
-    pub(crate) fn archive(&self, writer: impl Write) -> io::Result<()> {
+    pub fn archive(&self, writer: impl Write) -> io::Result<()> {
         let mut archive = tar::Builder::new(writer);
         if let Some(objects) = self.objects()? {
             for entry in fs::read_dir(&objects)? {
@@ -120,7 +120,7 @@ impl EvidenceStore {
         archive.into_inner()?.flush()
     }
 
-    pub(crate) fn restore(&self, reader: impl Read, digest: &str) -> io::Result<()> {
+    pub fn restore(&self, reader: impl Read, digest: &str) -> io::Result<()> {
         validate_digest(digest)?;
         if let Some(objects) = self.objects()?
             && fs::read_dir(&objects)?.next().transpose()?.is_some()
@@ -227,7 +227,7 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-pub(crate) fn validate_digest(digest: &str) -> io::Result<()> {
+pub fn validate_digest(digest: &str) -> io::Result<()> {
     if digest.len() != 64
         || !digest
             .bytes()
@@ -238,7 +238,7 @@ pub(crate) fn validate_digest(digest: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn sha256(bytes: &[u8]) -> String {
+pub fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 

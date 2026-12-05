@@ -8,14 +8,14 @@ use crate::{ApiFailure, api_error};
 
 /// Query string of a list route that pages by the last record ID it returned.
 #[derive(Deserialize)]
-pub(crate) struct AfterQuery {
+pub struct AfterQuery {
     after: Option<String>,
 }
 
 /// Reads the `after` cursor of an ID-ordered list route. The cursor is the opaque
 /// `nextAfter` value of the preceding page, so any other shape is a bad request
 /// rather than a database failure.
-pub(crate) fn after_cursor(
+pub fn after_cursor(
     query: Result<Query<AfterQuery>, QueryRejection>,
 ) -> Result<Option<String>, ApiFailure> {
     let Query(query) = query.map_err(|_| invalid_cursor())?;

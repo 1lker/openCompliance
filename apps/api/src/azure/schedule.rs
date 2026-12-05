@@ -8,7 +8,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
-use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
+use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
 use super::{
     Config,

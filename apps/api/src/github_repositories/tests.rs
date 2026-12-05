@@ -317,7 +317,10 @@ async fn harness(bootstrap: Option<(&str, &str)>) -> Harness {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let generation = crate::oidc_store::activate_policy(&pool, Some(&POLICY_FINGERPRINT), false)
         .await
         .unwrap()

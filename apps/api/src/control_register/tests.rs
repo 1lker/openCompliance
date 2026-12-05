@@ -104,7 +104,10 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -314,7 +317,10 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -520,7 +526,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -895,7 +904,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let artifact_dir = tempfile::tempdir().unwrap();

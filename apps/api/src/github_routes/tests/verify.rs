@@ -174,7 +174,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let upstream = Arc::new(Fixture {
         probe: Mutex::new(Probe::Reachable),
         tokens: AtomicUsize::new(0),

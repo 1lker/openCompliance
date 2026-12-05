@@ -103,7 +103,10 @@ async fn example_pool() -> (PgPool, PgConnection) {
         .await
         .unwrap();
     let pool = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     super::seed(&pool, None).await.unwrap();
     (pool, turn)
 }

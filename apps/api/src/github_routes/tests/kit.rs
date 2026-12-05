@@ -3,9 +3,7 @@
 use std::num::NonZeroU64;
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
-    AccountObservation, Scope, SourceError as GoogleError,
-};
+use open_compliance_google_workspace::{AccountObservation, Scope, SourceError as GoogleError};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
@@ -283,7 +281,10 @@ async fn github_and_google_rules_pass_the_fake_provider_kit() {
     )
     .await
     .unwrap();
-    crate::MIGRATIONS.run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     for rule in [Rule::GitHub, Rule::Google] {
         for scenario in SCENARIOS {
             run(&pool, rule, scenario).await;

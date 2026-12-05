@@ -550,7 +550,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = crate::access::random_token().unwrap();
         let other = crate::access::random_token().unwrap();
         let scope = Scope {

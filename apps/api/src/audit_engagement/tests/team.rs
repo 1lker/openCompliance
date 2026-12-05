@@ -19,7 +19,10 @@ impl Team {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         Self::on(pool).await
     }
 
@@ -872,8 +875,8 @@ async fn migration_keeps_an_existing_reviewer_access_exactly() {
     let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
         .await
         .unwrap();
-    let full = sqlx::migrate!();
-    let mut earlier = sqlx::migrate!();
+    let full = &open_compliance_migrations::MIGRATOR;
+    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
     earlier.migrations = Cow::Owned(
         full.migrations
             .iter()

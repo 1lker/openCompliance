@@ -25,7 +25,10 @@ async fn setup() -> Setup {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),

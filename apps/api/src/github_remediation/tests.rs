@@ -164,7 +164,10 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let alice_code =
         crate::members::codes::issue_code(&pool, &workspace, "alice", Role::Operator, None)
@@ -507,7 +510,10 @@ async fn history_names_only_the_people_it_references_and_stays_operator_only() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let mut codes = Vec::new();

@@ -61,7 +61,7 @@ impl TryFrom<String> for AccessEndReason {
 /// The most recently ended engagement of a reviewer whose access has ended.
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AccessEnded {
+pub struct AccessEnded {
     /// Title of the engagement, only when the reviewer could open it: it was released to them
     /// and they were not removed from its team.
     #[schema(required = true)]
@@ -85,7 +85,7 @@ pub(crate) struct AccessEndedRefusal {
 }
 
 /// A session check or sign-in refusal, either an ordinary API error or ended audit access.
-pub(crate) enum SessionRefusal {
+pub enum SessionRefusal {
     Api(ApiFailure),
     AccessEnded(AccessEnded),
 }
@@ -112,7 +112,7 @@ impl IntoResponse for SessionRefusal {
     }
 }
 
-pub(crate) async fn has_ended(
+pub async fn has_ended(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -162,7 +162,7 @@ pub(crate) async fn explanation(
 }
 
 /// Ends every session of a reviewer whose access has ended, each with its own sign-out record.
-pub(crate) async fn end_sessions(
+pub async fn end_sessions(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -184,7 +184,7 @@ pub(crate) async fn end_sessions(
 }
 
 /// Ends the sessions of every reviewer of the engagement whose access has now ended.
-pub(crate) async fn end_team_sessions(
+pub async fn end_team_sessions(
     connection: &mut PgConnection,
     workspace: &str,
     engagement: &str,

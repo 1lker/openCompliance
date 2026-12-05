@@ -205,7 +205,10 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let state = state(pool.clone());
     let routes = declared(&state);
     let app = crate::app(state, Path::new("unused"));
@@ -262,7 +265,10 @@ async fn capture_pool() -> PgPool {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 
@@ -514,11 +520,37 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
         .collect()
 }
 
+/// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
+/// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
+const KNOWN_FILES: [&str; 6] = [
+    "src/vendors.rs",
+    "src/test_catalog_routes.rs",
+    "crates/core/src/access.rs",
+    "crates/github-client/src/github_transport.rs",
+    "crates/google-workspace/src/google_workspace.rs",
+    "crates/migrations/src/lib.rs",
+];
+
 #[test]
 fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files = crate_files(&root);
-    for module in ["access.rs", "vendors.rs", "test_catalog_routes.rs"] {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = crate_files(&root.join("src"));
+    for entry in root.join("crates").read_dir().unwrap() {
+        let crate_root = entry.unwrap().path();
+        let name = crate_root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            KNOWN_FILES
+                .iter()
+                .any(|file| file.starts_with(&format!("crates/{name}/"))),
+            "name a module file of crates/{name} in KNOWN_FILES"
+        );
+        files.extend(crate_files(&crate_root.join("src")));
+    }
+    for module in KNOWN_FILES {
         assert!(
             files.contains(&root.join(module)),
             "the module walk missed {module}"
@@ -526,12 +558,16 @@ fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() 
     }
     // Only the guard builds the router. The guard, and the example's role switch, whose roster
     // pairs members with roles, also read roles and sessions.
-    let router = "route_guard.rs";
-    let access_exempt = ["access.rs", router, "members/example_roster.rs"];
+    let router = "crates/core/src/route_guard.rs";
+    let access_exempt = [
+        "crates/core/src/access.rs",
+        router,
+        "src/members/example_roster.rs",
+    ];
     let mut found = Vec::new();
     for file in files {
         let relative = file
-            .strip_prefix(&root)
+            .strip_prefix(root)
             .unwrap()
             .to_string_lossy()
             .into_owned();

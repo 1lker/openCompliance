@@ -4,10 +4,10 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use crate::{access::Member, oidc_provider::PendingLogin};
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct LoginAttempt {
-    pub(crate) workspace_id: String,
-    pub(crate) pending: Json<PendingLogin>,
-    pub(crate) previous_session_digest: Option<Vec<u8>>,
+pub struct LoginAttempt {
+    pub workspace_id: String,
+    pub pending: Json<PendingLogin>,
+    pub previous_session_digest: Option<Vec<u8>>,
 }
 
 fn state_digest(state: &str) -> [u8; 32] {
@@ -32,7 +32,7 @@ fn permits_implicit_preview(has_fingerprint: bool, generation: i64) -> bool {
     !has_fingerprint && generation == 1
 }
 
-pub(crate) async fn read_implicit_preview_allowed(
+pub async fn read_implicit_preview_allowed(
     connection: &mut PgConnection,
 ) -> Result<bool, sqlx::Error> {
     let previous: Option<(bool, i64)> = sqlx::query_as(
@@ -47,7 +47,7 @@ pub(crate) async fn read_implicit_preview_allowed(
 
 /// An implicit preview startup is allowed only before a deployment has
 /// initialized an OIDC provider policy.
-pub(crate) async fn activate_policy(
+pub async fn activate_policy(
     pool: &PgPool,
     fingerprint: Option<&[u8]>,
     explicit_preview: bool,
@@ -89,9 +89,7 @@ pub(crate) async fn activate_policy(
 }
 
 /// Call inside the preview credential transaction to exclude a concurrent policy change.
-pub(crate) async fn require_preview_policy(
-    connection: &mut PgConnection,
-) -> Result<bool, sqlx::Error> {
+pub async fn require_preview_policy(connection: &mut PgConnection) -> Result<bool, sqlx::Error> {
     initialize_policy(connection, None).await?;
     sqlx::query_scalar("SELECT fingerprint IS NULL FROM oidc_session_policy WHERE id FOR SHARE")
         .fetch_one(connection)
@@ -99,7 +97,7 @@ pub(crate) async fn require_preview_policy(
 }
 
 /// Call inside the session issuance transaction to exclude a concurrent policy change.
-pub(crate) async fn require_current_policy(
+pub async fn require_current_policy(
     connection: &mut PgConnection,
     generation: i64,
 ) -> Result<bool, sqlx::Error> {
@@ -170,7 +168,7 @@ pub(crate) async fn purge_expired_member_credentials(
     Ok(())
 }
 
-pub(crate) async fn start(
+pub async fn start(
     pool: &PgPool,
     state: &str,
     browser_digest: &[u8],
@@ -204,7 +202,7 @@ pub(crate) async fn start(
     tx.commit().await
 }
 
-pub(crate) async fn consume(
+pub async fn consume(
     pool: &PgPool,
     state: &str,
     browser_digest: &[u8],
@@ -224,7 +222,7 @@ pub(crate) async fn consume(
     .await
 }
 
-pub(crate) async fn link(
+pub async fn link(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -243,7 +241,7 @@ pub(crate) async fn link(
     Ok(())
 }
 
-pub(crate) async fn member(
+pub async fn member(
     connection: &mut PgConnection,
     workspace: &str,
     issuer: &str,
@@ -309,179 +307,6 @@ mod tests {
         .unwrap()
     }
 
-    /// Insert a session and an access code for a member of a fixture workspace; each lives
-    /// for `lifetime`, a Postgres interval that may be negative.
-    async fn seed_credentials(
-        pool: &PgPool,
-        workspace: &str,
-        member: &str,
-        lifetime: &str,
-    ) -> ([u8; 32], [u8; 32]) {
-        let session = crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
-        let code = crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
-            .bind(workspace)
-            .execute(pool)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO workspace_members (workspace_id, member_id, role)
-             VALUES ($1, $2, 'operator') ON CONFLICT DO NOTHING",
-        )
-        .bind(workspace)
-        .bind(member)
-        .execute(pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
-             VALUES ($1, $2, $3, statement_timestamp() + $4::text::interval)",
-        )
-        .bind(session.as_slice())
-        .bind(workspace)
-        .bind(member)
-        .bind(lifetime)
-        .execute(pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
-             VALUES ($1, $2, $3, statement_timestamp() + $4::text::interval)",
-        )
-        .bind(code.as_slice())
-        .bind(workspace)
-        .bind(member)
-        .bind(lifetime)
-        .execute(pool)
-        .await
-        .unwrap();
-        (session, code)
-    }
-
-    async fn stored(pool: &PgPool, table: &str, digest: &[u8]) -> bool {
-        sqlx::query_scalar(&format!(
-            "SELECT EXISTS (SELECT 1 FROM {table} WHERE digest = $1)"
-        ))
-        .bind(digest)
-        .fetch_one(pool)
-        .await
-        .unwrap()
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
-    async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap(),
-        )
-        .await
-        .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
-        let generation = activate_policy(&pool, Some(&[7; 32]), false)
-            .await
-            .unwrap()
-            .unwrap();
-        let workspace = format!("purge-{}", crate::access::random_token().unwrap());
-        let state = format!("state-{workspace}");
-        let (live_session, live_code) =
-            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
-        let (expired_session, expired_code) =
-            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
-        // A login that is replacing an expired session still names it.
-        let (replaced_session, _) =
-            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
-        let Json(pending): Json<PendingLogin> = sqlx::query_scalar("SELECT $1::text::jsonb")
-            .bind(format!(
-                r#"{{"issuer":"https://issuer.example.invalid","state":"{state}","nonce":"purge-nonce","pkce_verifier":"purge-verifier"}}"#
-            ))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-
-        start(
-            &pool,
-            &state,
-            &[3; 32],
-            &workspace,
-            &pending,
-            generation,
-            Some(&replaced_session),
-        )
-        .await
-        .unwrap();
-
-        assert!(stored(&pool, "sessions", &live_session).await);
-        assert!(stored(&pool, "access_codes", &live_code).await);
-        assert!(!stored(&pool, "sessions", &expired_session).await);
-        assert!(!stored(&pool, "access_codes", &expired_code).await);
-        assert!(stored(&pool, "sessions", &replaced_session).await);
-    }
-
-    #[tokio::test]
-    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn signing_in_with_an_access_code_purges_the_members_expired_credentials() {
-        use axum::{
-            body::Body,
-            http::{Request, StatusCode, header},
-        };
-        use tower::ServiceExt;
-
-        let pool = PgPool::connect(
-            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-        )
-        .await
-        .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
-        let workspace = format!("purge-{}", crate::access::random_token().unwrap());
-        // Issuing a code replaces the member's unused codes, so the fixtures come after it.
-        let code = crate::members::codes::issue_code(
-            &pool,
-            &workspace,
-            "holder",
-            crate::access::Role::Operator,
-            None,
-        )
-        .await
-        .unwrap();
-        let (live_session, live_code) =
-            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
-        let (expired_session, expired_code) =
-            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
-        let (other_session, other_code) =
-            seed_credentials(&pool, &workspace, "other", "-1 minute").await;
-        let origin = "http://127.0.0.1:3000";
-        let router = crate::app(
-            crate::AppState {
-                pool: pool.clone(),
-                evidence_store: None,
-                access: crate::access::AccessPolicy::new(origin, false, false).unwrap(),
-                oidc: None,
-                github: None,
-            },
-            std::path::Path::new("unused"),
-        );
-
-        let response = router
-            .oneshot(
-                Request::post("/api/session")
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .header(header::ORIGIN, origin)
-                    .body(Body::from(format!(r#"{{"code":"{code}"}}"#)))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::NO_CONTENT);
-
-        assert!(stored(&pool, "sessions", &live_session).await);
-        assert!(stored(&pool, "access_codes", &live_code).await);
-        assert!(!stored(&pool, "sessions", &expired_session).await);
-        assert!(!stored(&pool, "access_codes", &expired_code).await);
-        // Another member's expired credentials wait for that member's own sign-in.
-        assert!(stored(&pool, "sessions", &other_session).await);
-        assert!(stored(&pool, "access_codes", &other_code).await);
-    }
-
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_policy_generations_and_browser_binding() {
@@ -489,7 +314,10 @@ mod tests {
             PgPool::connect(&std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap())
                 .await
                 .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let mut preview = pool.begin().await.unwrap();
         assert!(require_preview_policy(&mut preview).await.unwrap());
         preview.commit().await.unwrap();

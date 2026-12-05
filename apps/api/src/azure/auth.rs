@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
+use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
 use super::Credentials;
 

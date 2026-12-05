@@ -85,7 +85,10 @@ async fn a_capture_made_before_logins_were_stored_keeps_its_bytes_revision_and_d
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {

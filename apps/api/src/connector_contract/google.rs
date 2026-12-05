@@ -3,7 +3,7 @@
 //! receipts still replay through.
 
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{
+use open_compliance_google_workspace::{
     self as directory, AccountObservation, READ_SCOPE, RULE_VERSION, SCOPES, Scope, SourceError,
     admins::{self, Difference, DifferenceKind},
 };

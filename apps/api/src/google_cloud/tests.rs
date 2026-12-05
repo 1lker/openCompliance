@@ -1174,7 +1174,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -1453,7 +1456,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = AppState {
             pool: pool.clone(),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
@@ -1614,7 +1620,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -1659,7 +1668,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -1738,7 +1750,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -1848,7 +1863,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
@@ -1896,7 +1914,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = access::random_token().unwrap();
         session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
@@ -1928,7 +1949,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let workspace = access::random_token().unwrap();
         session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
@@ -1990,7 +2014,10 @@ mod routes {
         let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
             .await
             .unwrap();
-        crate::MIGRATIONS.run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let state = app_state(&pool);
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;

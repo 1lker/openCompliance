@@ -144,7 +144,10 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -311,7 +314,10 @@ async fn check_pages_and_deep_links_use_current_grants_and_exact_cursor_order() 
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -559,7 +565,10 @@ async fn check_list_is_bounded_by_the_page_size_and_has_no_unbounded_route() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),
@@ -636,7 +645,10 @@ async fn check_search_pages_within_the_scope_and_ignores_case() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -769,7 +781,10 @@ async fn only_the_first_unfiltered_page_and_an_opened_check_record_evidence_view
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let state = AppState {
         pool: pool.clone(),

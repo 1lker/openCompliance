@@ -781,7 +781,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-a'), ('capture-b')")
             .execute(&mut *tx)
@@ -1021,7 +1024,10 @@ mod tests {
         )
         .await
         .unwrap();
-        sqlx::migrate!().run(&pool).await.unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-identity')")
             .execute(&mut *tx)

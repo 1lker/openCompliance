@@ -17,32 +17,32 @@ use crate::{
 };
 use ended::{AccessEndedRefusal, SessionRefusal};
 
-pub(crate) mod ended;
+pub mod ended;
 
-pub(crate) const DEMO_WORKSPACE: &str = "demo";
+pub const DEMO_WORKSPACE: &str = "demo";
 /// The workspace the approval example seeds.
-pub(crate) const WORKSPACE: &str = "approval-example";
+pub const WORKSPACE: &str = "approval-example";
 /// Matches the default expiry of the sessions table.
-pub(crate) const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
+pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 
 #[derive(Clone)]
-pub(crate) struct AccessPolicy {
+pub struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
-    pub(crate) public_demo: bool,
-    pub(crate) approval_example: bool,
-    pub(crate) oidc: Option<OidcSessionPolicy>,
+    pub public_demo: bool,
+    pub approval_example: bool,
+    pub oidc: Option<OidcSessionPolicy>,
 }
 
 #[derive(Clone)]
-pub(crate) struct OidcSessionPolicy {
-    pub(crate) issuer: String,
-    pub(crate) acr: String,
-    pub(crate) generation: i64,
+pub struct OidcSessionPolicy {
+    pub issuer: String,
+    pub acr: String,
+    pub generation: i64,
 }
 
 impl AccessPolicy {
-    pub(crate) fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
+    pub fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
         let valid_origin = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -84,15 +84,15 @@ impl AccessPolicy {
         })
     }
 
-    pub(crate) fn origin(&self) -> &str {
+    pub fn origin(&self) -> &str {
         self.origin.to_str().expect("Configured origin uses ASCII")
     }
 
-    pub(crate) fn secure(&self) -> bool {
+    pub fn secure(&self) -> bool {
         self.secure
     }
 
-    pub(crate) fn require_private_mode(&self) -> Result<(), ApiFailure> {
+    pub fn require_private_mode(&self) -> Result<(), ApiFailure> {
         if self.public_demo {
             Err(api_error(StatusCode::NOT_FOUND, "not_found"))
         } else {
@@ -100,7 +100,7 @@ impl AccessPolicy {
         }
     }
 
-    pub(crate) fn require_origin(&self, headers: &HeaderMap) -> Result<(), ApiFailure> {
+    pub fn require_origin(&self, headers: &HeaderMap) -> Result<(), ApiFailure> {
         let mut values = headers.get_all(header::ORIGIN).iter();
         if values.next() == Some(&self.origin) && values.next().is_none() {
             Ok(())
@@ -117,11 +117,7 @@ impl AccessPolicy {
         }
     }
 
-    pub(crate) fn cookie(
-        &self,
-        value: &str,
-        max_age: u32,
-    ) -> [(header::HeaderName, HeaderValue); 1] {
+    pub fn cookie(&self, value: &str, max_age: u32) -> [(header::HeaderName, HeaderValue); 1] {
         let secure = if self.secure { "; Secure" } else { "" };
         let cookie = format!(
             "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
@@ -133,12 +129,12 @@ impl AccessPolicy {
         [(header::SET_COOKIE, value)]
     }
 
-    pub(crate) fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
         digest_token(unique_cookie(headers, self.cookie_name())?)
     }
 }
 
-pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
+pub fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
     let mut matches = headers
         .get_all(header::COOKIE)
         .iter()
@@ -153,7 +149,7 @@ pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Op
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "workspace_role", rename_all = "lowercase")]
-pub(crate) enum Role {
+pub enum Role {
     Operator,
     Reviewer,
     Tester,
@@ -162,28 +158,28 @@ pub(crate) enum Role {
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Member {
-    pub(crate) workspace_id: String,
-    pub(crate) member_id: String,
-    pub(crate) role: Role,
+pub struct Member {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub role: Role,
 }
 
 /// What a member's role lets them see once a route has admitted them. Handlers ask these
 /// instead of comparing roles.
 impl Member {
     /// Reads every record of the workspace, not only those shared with them.
-    pub(crate) fn is_operator(&self) -> bool {
+    pub fn is_operator(&self) -> bool {
         self.role == Role::Operator
     }
 
     /// Reads only what an audit engagement or a grant shares with them.
-    pub(crate) fn is_reviewer(&self) -> bool {
+    pub fn is_reviewer(&self) -> bool {
         self.role == Role::Reviewer
     }
 
     /// Refuses with `route_guard::WRONG_ROLE` unless the member holds `role`, for a route whose
     /// action, named in the request body, decides the role it needs.
-    pub(crate) fn require_role(&self, role: Role) -> Result<(), ApiFailure> {
+    pub fn require_role(&self, role: Role) -> Result<(), ApiFailure> {
         if self.role == role {
             Ok(())
         } else {
@@ -193,22 +189,22 @@ impl Member {
 
     /// Whether data kept per role, such as the kinds of work a queue lists, applies to the
     /// member. Admission to a route comes from its declaration, never from this.
-    pub(crate) fn role_in(&self, roles: &[Role]) -> bool {
+    pub fn role_in(&self, roles: &[Role]) -> bool {
         roles.contains(&self.role)
     }
 
     /// The member's own ID when they read only what is shared with them as a reviewer.
-    pub(crate) fn reviewer_scope(&self) -> Option<&str> {
+    pub fn reviewer_scope(&self) -> Option<&str> {
         self.is_reviewer().then_some(self.member_id.as_str())
     }
 }
 
 #[derive(Deserialize, ToSchema)]
-pub(crate) struct SignIn {
+pub struct SignIn {
     code: String,
 }
 
-pub(crate) fn random_token() -> Result<String, getrandom::Error> {
+pub fn random_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)?;
     let mut token = String::with_capacity(bytes.len() * 2);
@@ -218,7 +214,7 @@ pub(crate) fn random_token() -> Result<String, getrandom::Error> {
     Ok(token)
 }
 
-pub(crate) fn digest_token(token: &str) -> Option<[u8; 32]> {
+pub fn digest_token(token: &str) -> Option<[u8; 32]> {
     (token.len() == 64
         && token
             .bytes()
@@ -226,12 +222,12 @@ pub(crate) fn digest_token(token: &str) -> Option<[u8; 32]> {
     .then(|| Sha256::digest(token.as_bytes()).into())
 }
 
-pub(crate) fn unavailable(_: sqlx::Error) -> ApiFailure {
+pub fn unavailable(_: sqlx::Error) -> ApiFailure {
     tracing::error!("Evidence access database operation failed");
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
 }
 
-pub(crate) fn invalid() -> ApiFailure {
+pub fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
@@ -312,7 +308,7 @@ async fn session_holder(
 /// Hold the sign-in policy row in share mode until the transaction ends, so a change of
 /// sign-in mode cannot commit between the session check and this transaction's writes.
 /// Refuses a session issued under a mode that is no longer current.
-pub(crate) async fn require_current_sign_in(
+pub async fn require_current_sign_in(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
 ) -> Result<(), ApiFailure> {
@@ -327,7 +323,7 @@ pub(crate) async fn require_current_sign_in(
 }
 
 /// The check behind `require_current_sign_in`, for a caller that answers with its own errors.
-pub(crate) async fn sign_in_is_current(
+pub async fn sign_in_is_current(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
 ) -> Result<bool, sqlx::Error> {
@@ -378,7 +374,7 @@ pub(crate) async fn admit(
 /// The one guard of a route's transaction. It reads the session again inside the transaction,
 /// holding the membership row, applies the route's declared requirement, and for a write holds
 /// the sign-in policy row until the transaction ends.
-pub(crate) async fn guard(
+pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
@@ -391,7 +387,7 @@ pub(crate) async fn guard(
 
 /// `guard` for membership administration: a write locks the session's workspace row before any
 /// membership row, so concurrent membership changes in one workspace run one after another.
-pub(crate) async fn guard_locking_workspace(
+pub async fn guard_locking_workspace(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
@@ -419,7 +415,7 @@ pub(crate) async fn guard_locking_workspace(
 }
 
 /// The outcome of `guard_recording_refusal`.
-pub(crate) enum Guarded {
+pub enum Guarded {
     Admitted(Transaction<'static, Postgres>, Member),
     /// The route does not admit the member's role: the caller records the attempt in this
     /// transaction and answers with `route_guard::WRONG_ROLE`.
@@ -427,7 +423,7 @@ pub(crate) enum Guarded {
 }
 
 /// `guard` for a route declared with `Requirement::MembersRecordingRefusals`.
-pub(crate) async fn guard_recording_refusal(
+pub async fn guard_recording_refusal(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Guarded, ApiFailure> {
@@ -443,10 +439,7 @@ pub(crate) async fn guard_recording_refusal(
 
 /// The admitted member of the route being served, for a handler that does slow work before it
 /// opens the transaction that writes. That transaction calls `require_same_member` first.
-pub(crate) async fn current_member(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<Member, ApiFailure> {
+pub async fn current_member(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
     let (tx, member) = guard(state, headers).await?;
     tx.rollback().await.map_err(unavailable)?;
     Ok(member)
@@ -454,7 +447,7 @@ pub(crate) async fn current_member(
 
 /// Inside a later transaction: the session still belongs to `expected`, whose role the route
 /// still admits; for a write, the sign-in policy row is held until the transaction ends.
-pub(crate) async fn require_same_member(
+pub async fn require_same_member(
     tx: &mut Transaction<'_, Postgres>,
     state: &AppState,
     headers: &HeaderMap,
@@ -484,7 +477,7 @@ async fn transaction_member(
     Ok(member)
 }
 
-pub(crate) async fn require_workspace_role(
+pub async fn require_workspace_role(
     connection: &mut PgConnection,
     workspace: &str,
     member_id: &str,
@@ -504,7 +497,7 @@ pub(crate) async fn require_workspace_role(
     Ok(())
 }
 
-pub(crate) async fn event(
+pub async fn event(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -533,7 +526,7 @@ pub(crate) async fn event(
         (status = 500, description = "Session could not be checked", body = ApiError)
     )
 )]
-pub(crate) async fn current_session(
+pub async fn current_session(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Member>, SessionRefusal> {
@@ -579,7 +572,7 @@ async fn refuse_ended_access(
         (status = 500, description = "Session could not be created", body = ApiError)
     )
 )]
-pub(crate) async fn sign_in(
+pub async fn sign_in(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
@@ -668,7 +661,7 @@ pub(crate) async fn sign_in(
         (status = 500, description = "Session could not be ended", body = ApiError)
     )
 )]
-pub(crate) async fn sign_out(
+pub async fn sign_out(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
@@ -685,7 +678,7 @@ pub(crate) async fn sign_out(
 }
 
 #[derive(Debug)]
-pub(crate) enum SessionError {
+pub enum SessionError {
     Token,
     Database(sqlx::Error),
 }
@@ -709,7 +702,7 @@ impl std::error::Error for SessionError {}
 
 /// Opens a preview session for an existing member and returns its bearer token.
 /// Returns `None` when the member does not exist.
-pub(crate) async fn open_preview_session(
+pub async fn open_preview_session(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -730,7 +723,7 @@ pub(crate) async fn open_preview_session(
 }
 
 /// Ends a session and returns the workspace and member it belonged to.
-pub(crate) async fn end_session(
+pub async fn end_session(
     connection: &mut PgConnection,
     digest: &[u8; 32],
 ) -> Result<Option<(String, String)>, sqlx::Error> {
@@ -746,7 +739,7 @@ pub(crate) async fn end_session(
     Ok(ended)
 }
 
-pub(crate) async fn grant(
+pub async fn grant(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -798,7 +791,7 @@ pub(crate) async fn grant(
 /// Membership changes lock the workspace row first, then membership rows. Every path that
 /// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
 /// against a count no concurrent transaction can change.
-pub(crate) async fn lock_workspace(
+pub async fn lock_workspace(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {

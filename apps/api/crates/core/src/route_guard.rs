@@ -27,16 +27,16 @@ use crate::{
 };
 
 /// The status a signed-in member gets on every route their role may not call.
-pub(crate) const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
+pub const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
 
-pub(crate) fn wrong_role() -> ApiFailure {
+pub fn wrong_role() -> ApiFailure {
     api_error(WRONG_ROLE, "role_not_allowed")
 }
 
-pub(crate) const OPERATOR: Requirement = Requirement::Members(&[Role::Operator]);
-pub(crate) const OPERATOR_OR_REVIEWER: Requirement =
+pub const OPERATOR: Requirement = Requirement::Members(&[Role::Operator]);
+pub const OPERATOR_OR_REVIEWER: Requirement =
     Requirement::Members(&[Role::Operator, Role::Reviewer]);
-pub(crate) const ANY_MEMBER: Requirement = Requirement::Members(&[
+pub const ANY_MEMBER: Requirement = Requirement::Members(&[
     Role::Operator,
     Role::Reviewer,
     Role::Tester,
@@ -44,7 +44,7 @@ pub(crate) const ANY_MEMBER: Requirement = Requirement::Members(&[
 ]);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Requirement {
+pub enum Requirement {
     /// Serves callers without a session. The text says why the route needs none.
     Public(&'static str),
     /// A signed-in member of a private workspace in one of these roles.
@@ -58,7 +58,7 @@ pub(crate) enum Requirement {
 
 impl Requirement {
     /// The roles admitted, or `None` for a route that needs no session.
-    pub(crate) fn roles(self) -> Option<&'static [Role]> {
+    pub fn roles(self) -> Option<&'static [Role]> {
         match self {
             Self::Public(_) => None,
             Self::Members(roles)
@@ -70,15 +70,15 @@ impl Requirement {
 
 /// The requirement of the route being served, for the guard inside the handler.
 #[derive(Clone, Copy)]
-pub(crate) struct Admission {
-    pub(crate) roles: &'static [Role],
+pub struct Admission {
+    pub roles: &'static [Role],
     /// The method changes state: the guard holds the sign-in policy row in the transaction.
-    pub(crate) write: bool,
-    pub(crate) record_refusal: bool,
+    pub write: bool,
+    pub record_refusal: bool,
 }
 
 tokio::task_local! {
-    pub(crate) static ADMISSION: Admission;
+    pub static ADMISSION: Admission;
 }
 
 /// The admission of the route being served; `None` outside a declared route.
@@ -86,7 +86,7 @@ pub(crate) fn admission() -> Option<Admission> {
     ADMISSION.try_with(|admission| *admission).ok()
 }
 
-pub(crate) fn writes(method: &Method) -> bool {
+pub fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
@@ -114,14 +114,14 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
 
 /// One registered method of a route and what it requires.
 #[derive(Clone, Debug)]
-pub(crate) struct Declared {
-    pub(crate) method: Method,
-    pub(crate) path: String,
-    pub(crate) requirement: Requirement,
+pub struct Declared {
+    pub method: Method,
+    pub path: String,
+    pub requirement: Requirement,
 }
 
 /// The methods of one path, each with its requirement.
-pub(crate) struct Endpoint {
+pub struct Endpoint {
     router: MethodRouter<AppState>,
     methods: Vec<(Method, Requirement)>,
 }
@@ -141,7 +141,7 @@ where
     }
 }
 
-pub(crate) fn get<H, T>(requirement: Requirement, handler: H) -> Endpoint
+pub fn get<H, T>(requirement: Requirement, handler: H) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -149,7 +149,7 @@ where
     method(Method::GET, requirement, handler)
 }
 
-pub(crate) fn post<H, T>(requirement: Requirement, handler: H) -> Endpoint
+pub fn post<H, T>(requirement: Requirement, handler: H) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -157,7 +157,7 @@ where
     method(Method::POST, requirement, handler)
 }
 
-pub(crate) fn put<H, T>(requirement: Requirement, handler: H) -> Endpoint
+pub fn put<H, T>(requirement: Requirement, handler: H) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -165,7 +165,7 @@ where
     method(Method::PUT, requirement, handler)
 }
 
-pub(crate) fn delete<H, T>(requirement: Requirement, handler: H) -> Endpoint
+pub fn delete<H, T>(requirement: Requirement, handler: H) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -180,7 +180,7 @@ impl Endpoint {
         self
     }
 
-    pub(crate) fn post<H, T>(self, requirement: Requirement, handler: H) -> Self
+    pub fn post<H, T>(self, requirement: Requirement, handler: H) -> Self
     where
         H: Handler<T, AppState>,
         T: 'static,
@@ -188,7 +188,7 @@ impl Endpoint {
         self.and(post(requirement, handler))
     }
 
-    pub(crate) fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self
+    pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self
     where
         H: Handler<T, AppState>,
         T: 'static,
@@ -198,7 +198,7 @@ impl Endpoint {
 
     /// Applies a layer, such as a body limit, to every method of the path. It runs before the
     /// requirement is checked.
-    pub(crate) fn layer<L>(mut self, layer: L) -> Self
+    pub fn layer<L>(mut self, layer: L) -> Self
     where
         L: tower::Layer<axum::routing::Route> + Clone + Send + Sync + 'static,
         L::Service: tower::Service<Request> + Clone + Send + Sync + 'static,
@@ -212,20 +212,26 @@ impl Endpoint {
 }
 
 /// The API router, built only from declared routes.
-pub(crate) struct ApiRoutes {
+pub struct ApiRoutes {
     router: Router<AppState>,
     declared: Vec<Declared>,
 }
 
+impl Default for ApiRoutes {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ApiRoutes {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             router: Router::new(),
             declared: Vec::new(),
         }
     }
 
-    pub(crate) fn route(mut self, path: &str, endpoint: Endpoint) -> Self {
+    pub fn route(mut self, path: &str, endpoint: Endpoint) -> Self {
         self.declared.extend(
             endpoint
                 .methods
@@ -240,20 +246,20 @@ impl ApiRoutes {
         self
     }
 
-    pub(crate) fn merge(mut self, other: ApiRoutes) -> Self {
+    pub fn merge(mut self, other: ApiRoutes) -> Self {
         self.declared.extend(other.declared);
         self.router = self.router.merge(other.router);
         self
     }
 
     /// Every registered method and path under `/api`, with its requirement.
-    pub(crate) fn declared(&self) -> &[Declared] {
+    pub fn declared(&self) -> &[Declared] {
         &self.declared
     }
 
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
-    pub(crate) fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+    pub fn into_app(self, state: AppState, web_dist: &Path) -> Router {
         let api = self
             .router
             .layer(Extension(state.clone()))
@@ -279,7 +285,7 @@ async fn api_not_found() -> ApiFailure {
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the
 /// same parameter differently (`{draft_id}` and `{draftId}`).
-pub(crate) fn with_parameters(path: &str, value: &str) -> String {
+pub fn with_parameters(path: &str, value: &str) -> String {
     let mut replaced = String::with_capacity(path.len());
     let mut in_parameter = false;
     for character in path.chars() {
@@ -298,7 +304,7 @@ pub(crate) fn with_parameters(path: &str, value: &str) -> String {
 
 /// Adds to the contract the refusals the guard gives on each declared route: 401 without a
 /// current session and [`WRONG_ROLE`] for a role the route does not admit.
-pub(crate) fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
+pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
     use utoipa::openapi::{ContentBuilder, Ref, RefOr, ResponseBuilder, path::Operation};
     let refusal = |description: &str| {
         RefOr::T(
