@@ -420,7 +420,7 @@ test("a disconnected connector keeps the page to its one banner, and its refused
   });
   await expect(accountsTable(page)).toBeVisible();
   await expect(banners(page)).toHaveCount(1);
-  await expect(banners(page).getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("main").getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
   await expect(permissionList(page).locator(attentionMark)).toHaveCount(3);
 });
 
