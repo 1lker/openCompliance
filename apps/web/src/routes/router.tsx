@@ -175,7 +175,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["google-workspace"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("consentError"),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
   });
   const googleCloudRoute = createRoute({

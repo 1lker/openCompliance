@@ -47,6 +47,9 @@ const INSTALL_ERRORS: Record<string, string> = {
   slack_exchange_failed: "Slack did not finish the install. Connect again",
   slack_unavailable: "Slack did not answer. Connect again",
   slack_token_refused: "Slack refused the install. Connect again",
+  slack_session_ended: "Your session ended before Slack was connected. Sign in and connect again",
+  slack_role_not_allowed: "Only an operator can connect Slack",
+  slack_origin_refused: "Slack could not be connected from that page. Connect again from this screen",
 };
 const INSTALL_FAILED = "Slack not connected. Connect again";
 
