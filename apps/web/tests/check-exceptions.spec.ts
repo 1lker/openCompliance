@@ -499,6 +499,17 @@ test("keeps the backend decision available after an early read of a proposal tha
   expect(reads).toBe(3);
 });
 
+test("refuses a read that calls a proposal nobody decided expired", async ({ page }) => {
+  await mockWorkspace(page, () => reviewer);
+  const undecided = { ...proposal, expiresAt: "2026-12-03T13:14:00Z", state: "expired", decision: null } as const;
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, undecided) }));
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.getByRole("alert")).toBeVisible();
+  await expect(section.getByText(/^Expired /)).toHaveCount(0);
+  await expect(section.getByText(proposal.reason)).toHaveCount(0);
+});
+
 test("requires a deliberate live evidence reload after a stale proposal", async ({ page }) => {
   let currentDigest = digest;
   await mockWorkspace(page, () => operator, () => currentDigest);
