@@ -24,7 +24,7 @@ use crate::{
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 /// The migration that adds presets.
-const PRESETS_MIGRATION: i64 = 107;
+const PRESETS_MIGRATION: i64 = 108;
 
 fn state(pool: PgPool) -> AppState {
     AppState {
