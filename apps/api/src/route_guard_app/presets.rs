@@ -700,10 +700,10 @@ async fn each_preset_gets_the_pinned_answer_on_each_pinned_route() {
     let mut failures = Vec::new();
     for (preset, method, uri, expected) in PINNED_ANSWERS {
         let name = format!("{preset:?}").to_lowercase();
-        if !cookies.contains_key(&preset) {
-            let cookie =
-                sign_in_as(&pool, &app, &workspace, &name, Role::Operator, &[preset]).await;
-            cookies.insert(preset, cookie);
+        if let std::collections::hash_map::Entry::Vacant(entry) = cookies.entry(preset) {
+            entry.insert(
+                sign_in_as(&pool, &app, &workspace, &name, Role::Operator, &[preset]).await,
+            );
         }
         let method = Method::from_bytes(method.as_bytes()).unwrap();
         let answer = call(&app, method.clone(), uri, &cookies[&preset], None).await;

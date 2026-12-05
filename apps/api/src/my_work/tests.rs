@@ -118,7 +118,7 @@ fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
     SOURCES
         .iter()
         .map(|source| source.kind.as_str())
-        .filter(|kind| sql.contains(&format!("'{kind}'")))
+        .filter(|kind| sql.contains(&format!("SELECT '{kind}','")))
         .collect()
 }
 
