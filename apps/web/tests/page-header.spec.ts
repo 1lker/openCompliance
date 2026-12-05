@@ -231,7 +231,8 @@ for (const view of operatorViews) {
       const description = await headerDescription(header);
       expect(description, `${view.name} puts its description under the title`).not.toBe("");
       expect(description, `${view.name} ends its description with a full stop, as every other view does`).toMatch(/\.$/);
-      await expect(page.getByText(description, { exact: true }), `${view.name} says it once`).toHaveCount(1);
+      // Without its full stop, so a body line that starts with the same words is a second description.
+      await expect(page.getByText(description.replace(/\.$/, "")), `${view.name} says it once`).toHaveCount(1);
     }
 
     if (!view.actions && !view.primary) return;
