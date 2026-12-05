@@ -5724,8 +5724,16 @@ export interface components {
         ExceptionReadinessCounts: {
             /** Format: int64 */
             approved: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Approved, and past its date.
+             */
             expired: number;
+            /**
+             * Format: int64
+             * @description Proposed, never decided, and past its date.
+             */
+            lapsed: number;
             /**
              * Format: int64
              * @description Waiting for a decision a reviewer can still make.
@@ -5815,7 +5823,7 @@ export interface components {
             proposalWaitsFor?: string | null;
         };
         /** @enum {string} */
-        ExceptionState: "pending" | "approved" | "rejected" | "expired" | "undecidable";
+        ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
         ExportRequest: {
             workspaceId: string;
         };
@@ -27884,7 +27892,7 @@ export interface operations {
     listExceptionReadiness: {
         parameters: {
             query?: {
-                /** @description Open (default) for pending and approved, closed for expired, rejected and undecidable */
+                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable */
                 scope?: components["schemas"]["ExceptionReadinessScope"];
                 /** @description UTC expiry from nextAfter */
                 afterExpiresAt?: string;
