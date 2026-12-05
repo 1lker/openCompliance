@@ -186,13 +186,7 @@ async fn verifier_is_named_from_their_own_workspace() {
     // Bob has no name in this workspace; the other workspace calls him "Foreign Bob".
     let bob_without_name = json!({"id":"bob","displayName":"","active":true});
     let verify = format!("{HISTORY}/{}/verify", task["id"].as_str().unwrap());
-    let (status, verified) = call(
-        &named.app,
-        &verify,
-        &bob,
-        Some(confirm(&named, "bob")),
-    )
-    .await;
+    let (status, verified) = call(&named.app, &verify, &bob, Some(confirm(&named, "bob"))).await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["proof"]["verifiedBy"], "bob");
     assert_eq!(verified["proof"]["verifiedByPerson"], bob_without_name);
@@ -227,9 +221,7 @@ async fn an_owner_who_left_and_rejoined_leaves_the_task_without_an_owner() {
     assert_eq!(status, StatusCode::OK, "{task}");
     assert_eq!(task["ownerMemberId"], "bob");
 
-    let binding = |request: &str| {
-        json!({"workspaceId": named.workspace, "memberId": "alice", "requestId": request})
-    };
+    let binding = |request: &str| json!({"workspaceId": named.workspace, "memberId": "alice", "requestId": request});
     let (status, left) = call(
         &named.app,
         "/api/members/bob/deactivate",
