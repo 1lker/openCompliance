@@ -125,7 +125,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   return (
     <FormDrawer title={task.title} subtitle="Remediation task" onClose={onClose} isSubmitting={busy}
-      isDirty={file !== null || title !== "" || classification !== "internal"}
+      isDirty={takesFix && (file !== null || title !== "" || classification !== "internal")}
       onSubmit={takesFix ? submit : undefined} submitLabel="Record fix" cancelLabel={takesFix ? "Cancel" : "Close"} error={error}
       disabledReason={takesFix && !file ? "Choose the fix document." : takesFix && !name ? "Name the fix document." : undefined}>
       {(task.checkDetail || task.dueOn || task.fixDocument) && (
