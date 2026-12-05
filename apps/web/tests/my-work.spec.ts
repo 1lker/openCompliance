@@ -10,6 +10,13 @@ const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "amara-oka
 const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" };
 
 const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+/** The kinds of work the API asks each role for; an internal member here holds every preset. */
+const askedOf: Record<WorkspaceAccess["role"], WorkKind[]> = {
+  operator: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
+  reviewer: ["exception_decision", "engagement"],
+  tester: ["finding"],
+  participant: ["evidence_request", "policy_acknowledgement"],
+};
 
 function overviewFor(access: WorkspaceAccess): Overview {
   return {
@@ -70,6 +77,7 @@ function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]> = {}, 
     access,
     asOf: "2026-12-03T09:15:00.123456Z",
     dueSoonDays,
+    asked: askedOf[access.role],
     groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
   };
 }
@@ -364,10 +372,10 @@ test("omits Due soon when the deployment sets no window and shows how many items
 });
 
 for (const [access, text] of [
-  [operator, "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here."],
-  [reviewer, "Audit engagements you are invited to and exception decisions waiting for you appear here. An operator of this workspace invites you to an audit."],
+  [operator, "Control reviews, evidence requests, remediation tasks, expired exceptions, reviews of vendors you own, failed checks, checks with insufficient evidence, policy approvals, records without an owner and connections that need attention appear here."],
+  [reviewer, "Exception decisions and audit engagements appear here. An operator of this workspace invites you to an audit."],
   [tester, "Findings assigned to you appear here. An operator of this workspace assigns them to you."],
-  [participant, "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them."],
+  [participant, "Evidence requests and policies to acknowledge appear here. Your compliance team assigns them."],
 ] as const) {
   test(`shows one neutral empty state for ${access.role}`, async ({ page }) => {
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));

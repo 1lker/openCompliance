@@ -20,7 +20,7 @@ use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
     evidence_schedule::EvidenceInterval,
     invalid, not_found, positive_id,
-    revisions::{current_revision, require_control},
+    revisions::{current_revision, require_control, require_own_control},
     text,
 };
 use crate::{
@@ -583,6 +583,7 @@ pub async fn add(
     let definition = input.definition.normalized()?;
     definition.require_known_rule()?;
     require_control(&mut tx, &member, id, true).await?;
+    require_own_control(&mut tx, &member, id).await?;
     let request_id = &input.binding.request_id;
     let (status, item) =
         match insert_item(&mut tx, &member, id, None, &definition, request_id).await? {
@@ -719,6 +720,7 @@ pub async fn revise(
         return Err(invalid());
     }
     require_control(&mut tx, &member, path.id, true).await?;
+    require_own_control(&mut tx, &member, path.id).await?;
     let (current, status) = lock_item(&mut tx, &member, path).await?;
     let request_id = &input.binding.request_id;
     let recorded = sqlx::query_as::<
@@ -943,6 +945,7 @@ pub async fn link_document(
         return Err(invalid());
     }
     require_control(&mut tx, &member, path.id, true).await?;
+    require_own_control(&mut tx, &member, path.id).await?;
     let (_, status) = lock_item(&mut tx, &member, path).await?;
     let request_id = &input.binding.request_id;
     let recorded = sqlx::query_as::<_, (i64, i64, i32, NaiveDate, Option<i64>)>(
@@ -1209,6 +1212,7 @@ pub async fn apply_library_changes(
         return Err(invalid());
     }
     require_control(&mut tx, &member, id, true).await?;
+    require_own_control(&mut tx, &member, id).await?;
     let set = shipped::shipped()?;
     let request_id = &input.binding.request_id;
     let replayed = sqlx::query_as::<_, (i64, Option<String>, Option<i32>)>(

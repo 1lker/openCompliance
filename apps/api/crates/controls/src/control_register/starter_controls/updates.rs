@@ -518,17 +518,7 @@ pub async fn apply(
     if input.library_version != library.version {
         return Err(api_error(StatusCode::CONFLICT, "library_changed"));
     }
-    let update = difference(
-        connection,
-        Member {
-            workspace_id: member.workspace_id.clone(),
-            member_id: member.member_id.clone(),
-            role: member.role,
-        },
-        control_id,
-        library,
-    )
-    .await?;
+    let update = difference(connection, member.clone(), control_id, library).await?;
     let offered: Vec<RequirementRef> = update
         .added_requirements
         .iter()

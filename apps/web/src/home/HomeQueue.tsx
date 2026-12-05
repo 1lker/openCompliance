@@ -8,7 +8,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { workGroupKeys, workTotal, type MyWork, type WorkItem } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
-import { queueRows, WorkTable } from "../my-work/MyWork";
+import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/Region";
 import { views } from "../workspace-nav";
@@ -80,13 +81,18 @@ export default function HomeQueue({
             isCompact
             headingLevel={3}
             title="Nothing is waiting for you"
-            description="Failed checks, overdue reviews and requests, policy approvals, records without an owner and connections that need attention appear here."
+            description={askedDescription(data.asked, access.role)}
           />
         ) : (
           <WorkTable rows={rows} headingId={HEADING_ID} asOf={data.asOf} access={access} onOpen={open} />
         )
       )}
-      {opened?.parentId && (
+      {opened?.kind === "remediation_task" && (
+        <RemediationTaskDrawer access={access} taskId={opened.id}
+          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+      )}
+      {opened?.kind === "evidence_request" && opened.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
           onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); onSubmitted?.(); }} />

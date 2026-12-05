@@ -1,0 +1,62 @@
+# Permissions
+
+Open Compliance has internal members and external members.
+
+- **Internal members** hold one or more **presets**. A preset grants **capabilities**, each with a **reach**.
+- **External members** keep their role: reviewer, tester or participant. They hold no preset, and a route names the external roles it admits.
+
+The API enforces the matrix below on every route, and the web app hides the actions a member's capabilities do not allow. The matrix is defined once, in `apps/api/crates/core/src/capabilities.rs`. A test fails when this page and that file disagree.
+
+## Capabilities
+
+| Capability | Covers |
+| --- | --- |
+| `workspace_administration` | Members, connectors, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
+| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. Also reading the GitHub schedule and coverage; changing the connection or its schedule stays with `workspace_administration`. |
+| `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
+| `approval` | Publishing a policy revision, recording its review, and approving a vendor. |
+
+## Reach
+
+| Reach | Means |
+| --- | --- |
+| `workspace` | Every record of the workspace. |
+| `own_controls` | Reads every control and the test catalogue. Changes a control, and adds evidence to it, only when the member owns it. Also the work assigned to the member. |
+| `assigned_work` | Only the evidence requests and remediation tasks assigned to the member, and their own work list. A remediation task shows its assignee the result and observations of the check it names, and takes their fix document. |
+
+## Matrix
+
+<!-- permission-matrix:start -->
+| Preset | Capability | Reach |
+| --- | --- | --- |
+| administrator | workspace_administration | workspace |
+| compliance_manager | program_management | workspace |
+| compliance_manager | contribution | workspace |
+| compliance_manager | approval | workspace |
+| control_owner | contribution | own_controls |
+| contributor | contribution | assigned_work |
+<!-- permission-matrix:end -->
+
+A member who holds several presets gets each capability at the widest reach any of them grants.
+
+## Routes
+
+Every route in the OpenAPI document (`apps/web/openapi.json`) names what it requires in `x-required-capability`:
+
+- `public`: no session is needed;
+- `<capability>:<reach>`: an internal member whose presets grant the capability at least that far;
+- `any_internal_member`: every internal member, for their own work list;
+- `reviewer`, `tester`, `participant`: those external roles.
+
+Values are joined with ` | ` when a route admits more than one. A route is registered with its requirement in `apps/api/src/lib.rs` (`api_routes`); no other way to add a route exists, and the route tests fail when a route admits nobody or admits internal members by role instead of by capability.
+
+## Refusals
+
+- A member the route does not admit gets **403** `role_not_allowed`, before the route reads any input, so the answer carries nothing about the record.
+- A record of another workspace answers exactly like a missing record: **404** with the same body.
+- A request without a current session gets **401**.
+- A control owner who changes a control another member owns gets **403** `role_not_allowed`.
+
+## Upgrades
+
+Migration `0108_member_presets.sql` gives every existing internal member (role `operator`) the Administrator and Compliance manager presets. Together they grant every capability across the workspace, which is what an operator could do before, so nothing changes for current installs. An internal member added without presets, for example by the `grant` operator command, gets the same two.

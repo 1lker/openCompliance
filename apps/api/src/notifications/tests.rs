@@ -303,11 +303,12 @@ fn received_by(received: &Arc<Mutex<Vec<String>>>, address: &str) -> Vec<String>
 }
 
 async fn queue_test_to(pool: &PgPool, config: &Config, workspace: &str, member: &str) {
-    let operator = Member {
-        workspace_id: workspace.into(),
-        member_id: member.into(),
-        role: Role::Operator,
-    };
+    let operator = Member::new(
+        workspace,
+        member,
+        Role::Operator,
+        &open_compliance_core::capabilities::UNCHANGED_INTERNAL_MEMBER,
+    );
     let mut tx = pool.begin().await.unwrap();
     worker::queue_test(&mut tx, config, &operator, &unique("test"))
         .await
@@ -460,6 +461,63 @@ async fn a_collection_alert_for_incomplete_runs_notifies_operators_once() {
         .await
         .unwrap();
     assert_eq!(alerts(pool.clone(), workspace.clone()).await, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_collection_alert_reaches_only_members_who_administer_the_workspace() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (port, received) = fake_smtp().await;
+    let config = config(Some(port), None);
+    let workspace = unique("notify-administrators");
+    let address = |member: &str| format!("{member}.{workspace}@northwind.example");
+    for (member, preset) in [
+        ("ada", "administrator"),
+        ("mia", "compliance_manager"),
+        ("omar", "control_owner"),
+        ("cara", "contributor"),
+    ] {
+        self::member(
+            &pool,
+            &workspace,
+            member,
+            Role::Operator,
+            Some(&address(member)),
+        )
+        .await;
+        sqlx::query(
+            "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&workspace)
+        .bind(member)
+        .bind(preset)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // The channel is set up before the alert is raised.
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+         VALUES ($1, 'github', 'consecutive_incomplete_runs', 3, 2, 'source_timeout')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
+    deliver(&pool, &config, &workspace).await;
+    let recipients: Vec<&str> = ["ada", "mia", "omar", "cara"]
+        .into_iter()
+        .filter(|member| !received_by(&received, &address(member)).is_empty())
+        .collect();
+    assert_eq!(recipients, ["ada"]);
 }
 
 #[tokio::test]

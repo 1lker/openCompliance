@@ -113,12 +113,15 @@ export type MockOptions = {
   libraryChanges?: unknown;
   /** The revisions an item's history answers, when a spec needs malformed ones. */
   revisions?: unknown[];
+  /** The session of the member who opens the control, when a spec needs presets or capabilities. */
+  session?: Record<string, unknown>;
 };
 
 /** What the mock has been asked so far. */
 export type MockState = { libraryReads: number; historyReads: number };
 
 export async function mockEvidenceItems(page: Page, writes: Write[] = [], options: MockOptions = {}): Promise<MockState> {
+  const session = options.session ?? operator;
   const state: MockState = { libraryReads: 0, historyReads: 0 };
   const current = new Map<string, EvidenceItem>();
   const history = new Map<string, Revision[]>([[notApplicable.id, [...itemHistory]]]);
@@ -133,25 +136,25 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
     return true;
   };
   const notFound = (route: Route) => route.fulfill({ status: 404, json: { error: "not_found" } });
-  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: session }));
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
-    (route) => route.fulfill({ json: { access: operator, checks: [], nextCursor: null } }));
+    (route) => route.fulfill({ json: { access: session, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/policies*", (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: session, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/policies*", (route) => route.fulfill({ json: { access: session, links: [], nextBefore: null } }));
   await page.route("**/api/controls/12/evidence-items/library-changes", async (route) => {
     if (route.request().method() === "POST") {
       const write = { path: "library-changes", body: route.request().postDataJSON() };
       writes.push(write);
       if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
       if (await answerFailure(route, write, writes.length - 1)) return;
-      return route.fulfill({ status: 201, json: { access: operator, version: 1, changes: [] } });
+      return route.fulfill({ status: 201, json: { access: session, version: 1, changes: [] } });
     }
     if (gone) return notFound(route);
     const reads = options.offered ?? [[offeredChange]];
     const changes = reads[Math.min(state.libraryReads, reads.length - 1)];
     state.libraryReads += 1;
-    return route.fulfill({ json: options.libraryChanges ?? { access: operator, version: 1, changes } });
+    return route.fulfill({ json: options.libraryChanges ?? { access: session, version: 1, changes } });
   });
   await page.route("**/api/controls/12/evidence-items/*/*", async (route) => {
     const [, , , , , itemId, kind] = new URL(route.request().url()).pathname.split("/");
@@ -164,7 +167,7 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
         ?? history.get(itemId ?? "")
         ?? [{ revision: found.revision, definition: definition(found), status: found.status, notApplicableReason: found.notApplicableReason,
           revisedBy: found.revisedBy, revisedAt: found.revisedAt } satisfies Revision];
-      return route.fulfill({ json: { access: operator, revisions, nextBefore: null } });
+      return route.fulfill({ json: { access: session, revisions, nextBefore: null } });
     }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const write = { path: kind ?? "", body };
@@ -184,7 +187,7 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
         revisedAt: "2026-12-05T10:00:00Z",
       }, ...(history.get(itemId ?? "") ?? [])]);
     }
-    return route.fulfill({ status: 201, json: { access: operator, item: next } });
+    return route.fulfill({ status: 201, json: { access: session, item: next } });
   });
   await page.route("**/api/controls/12/evidence-items", async (route) => {
     if (route.request().method() === "POST") {
@@ -198,17 +201,17 @@ export async function mockEvidenceItems(page: Page, writes: Write[] = [], option
         status: "active", state: "missing", notApplicableReason: null, documentCount: 0, latestDocument: null,
       } as EvidenceItem;
       added.push(item);
-      return route.fulfill({ status: 201, json: { access: operator, item } });
+      return route.fulfill({ status: 201, json: { access: session, item } });
     }
     if (gone) return notFound(route);
-    return route.fulfill({ json: { access: operator, items: [...(options.items ?? evidenceItems), ...added], nextAfter: null } });
+    return route.fulfill({ json: { access: session, items: [...(options.items ?? evidenceItems), ...added], nextAfter: null } });
   });
   await page.route("**/api/documents", (route) => route.fulfill({
-    json: { access: operator, documents: [{ id: "9", title: "Q3 removals log" }], total: 1, nextBefore: null,
+    json: { access: session, documents: [{ id: "9", title: "Q3 removals log" }], total: 1, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] } },
   }));
   await page.route("**/api/documents/9", (route) => route.fulfill({
-    json: { access: operator, document: { id: "9", title: "Q3 removals log" }, nextBefore: null,
+    json: { access: session, document: { id: "9", title: "Q3 removals log" }, nextBefore: null,
       limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
       versions: [{ version: 1, digest: `sha256:${"5c".repeat(32)}`, sizeBytes: 20411, contentType: "application/pdf",
         fileName: "removals-q3.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-10-03T08:00:00Z" }] },

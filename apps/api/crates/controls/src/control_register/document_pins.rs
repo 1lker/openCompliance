@@ -185,6 +185,7 @@ pub async fn pin(
         return Err(invalid());
     }
     require_control(&mut tx, &member, id, true).await?;
+    super::revisions::require_own_control(&mut tx, &member, id).await?;
     if let Some(saved) = by_request(&mut tx, &member, &input.request_id).await? {
         let same = saved.control_id == id.to_string()
             && saved.control_revision == input.expected_revision

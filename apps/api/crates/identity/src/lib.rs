@@ -6,5 +6,6 @@ pub mod members;
 pub mod oidc_routes;
 
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, config, oidc_provider, oidc_store, valid_id,
+    ApiError, ApiFailure, AppState, access, api_error, capabilities, config, oidc_provider,
+    oidc_store, valid_id,
 };

@@ -23,6 +23,7 @@ import {
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
 import "./prowler-evidence.css";
+import { changesControl } from "../workspace-session/capabilities";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -127,7 +128,7 @@ export default function ControlProwlerEvidence({
         <Heading id="prowler-evidence-heading" level={3} ref={sectionHeading} tabIndex={-1}>
           Prowler scanner results
         </Heading>
-        {vm.attachAvailability?.kind === "allowed" && !formOpen && (
+        {vm.attachAvailability?.kind === "allowed" && !formOpen && changesControl(access, control) && (
           <Button
             ref={attachButton}
             label="Attach Prowler report"

@@ -14,15 +14,21 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, period_answer, period_evidence, period_revision};
+use super::{
+    EvidenceCadence, EvidenceInterval, SCHEDULE_ASSIGNEES, period_answer, period_evidence,
+    period_revision,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
-        date_overdue, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid,
-        manual_evidence::EvidenceDates, not_found, positive_id, record_activity,
+        date_overdue,
+        evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::active_in},
+        invalid,
+        manual_evidence::EvidenceDates,
+        not_found, positive_id, record_activity,
         revisions::require_control,
     },
     valid_id,
@@ -34,13 +40,10 @@ pub(crate) fn person(member: &str) -> String {
     crate::people::person_json("$1", member)
 }
 
-/// SQL predicate: member `member` of the workspace (`$1`) may still be asked for evidence, as an
-/// operator.
+/// SQL predicate: member `member` of the workspace (`$1`) may still be asked for evidence on the
+/// schedule.
 fn active_operator(member: &str) -> String {
-    format!(
-        "EXISTS (SELECT 1 FROM workspace_members member
-                 WHERE (member.workspace_id,member.member_id)=($1,{member}) AND member.role='operator')"
-    )
+    active_in(SCHEDULE_ASSIGNEES, "$1", member)
 }
 
 /// SQL: the current definition of control `$2` in workspace `$1` with its revision and the

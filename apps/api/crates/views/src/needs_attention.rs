@@ -9,13 +9,15 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     control_register::{
-        OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
+        CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
         evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
         evidence_schedule::freshness_join,
+        member_admitted,
         reviews::review_due_on,
     },
     people::{PersonRef, person_json},
-    remediation_tasks, vendors,
+    remediation_tasks::{self, REMEDIATION_OWNERS},
+    vendors,
 };
 
 /// The OpenAPI tag the published contract groups this route under.
@@ -295,6 +297,7 @@ pub async fn list(
         ),
         "expires_at, id, check_id COLLATE \"C\"",
     );
+    let remediation_owner = member_admitted(REMEDIATION_OWNERS);
     let open_remediations = open_remediations();
     let overdue_remediations = group(
         &format!(
@@ -302,7 +305,7 @@ pub async fn list(
             row(
                 "remediation",
                 &format!(
-                    "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                    "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
                      'vendorId',vendor_id,'controlId',control_id,'revision',control_revision"
                 )
@@ -329,7 +332,7 @@ pub async fn list(
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
               SELECT {}, 2, id FROM ({open_remediations}) remediations
-              WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}
+              WHERE owner_member_id IS NULL OR NOT {remediation_owner}
               UNION ALL
               SELECT {}, 3, id FROM (
                   SELECT request.id,request.control_id,request.assignee_member_id,
@@ -357,7 +360,7 @@ pub async fn list(
                  'controlId',control_id::text"
             ),
             assignable = evidence_requests::roles::active_in(
-                evidence_requests::roles::ASSIGNABLE_ROLES,
+                evidence_requests::roles::ASSIGNEES,
                 "request.workspace_id",
                 "request.assignee_member_id"
             ),
@@ -398,6 +401,7 @@ pub async fn list(
         "requested_at, id, check_id COLLATE \"C\"",
     );
     let current_controls = current_control_definitions();
+    let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
@@ -406,7 +410,7 @@ pub async fn list(
                     EXISTS (
                         SELECT 1 FROM workspace_members member
                         WHERE member.workspace_id=$1 AND member.member_id=definition->>'ownerMemberId'
-                          AND member.role='operator'
+                          AND {control_owner_may_own}
                     ) AS owner_active,
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('id',scope.id::text,'name',scope.name) ORDER BY scope.id)

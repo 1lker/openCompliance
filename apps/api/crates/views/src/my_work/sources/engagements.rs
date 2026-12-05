@@ -1,12 +1,12 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, audit_engagement::team_open};
+use crate::{access::Role, audit_engagement::team_open, route_guard::Admits};
 
 /// Audit engagements the reviewer is on the team of and may work in now. They have no due date:
 /// the audit period is the time under review, not a deadline.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::Engagement,
     action: WorkAction::ReviewAudit,
-    roles: &[Role::Reviewer],
+    asks: Admits::external(&[Role::Reviewer]),
     grouped: false,
     items,
 };

@@ -421,6 +421,7 @@ pub async fn record(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
+    super::revisions::require_own_control(&mut tx, &member, id).await?;
     let saved = sqlx::query_as::<_, ManualEvidence>(&format!(
         "SELECT {} FROM control_manual_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4",

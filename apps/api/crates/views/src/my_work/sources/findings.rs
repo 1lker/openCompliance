@@ -1,12 +1,12 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::access::Role;
+use crate::{access::Role, route_guard::Admits};
 
 /// Findings assigned to the tester whose latest report is not a confirmed resolution. They have no
 /// due date.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::Finding,
     action: WorkAction::RecordReport,
-    roles: &[Role::Tester],
+    asks: Admits::external(&[Role::Tester]),
     grouped: false,
     items,
 };

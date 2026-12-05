@@ -28,6 +28,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    capabilities::Preset,
     people::{self, NamesPeople},
     valid_id,
 };
@@ -48,7 +49,7 @@ pub fn pinned_request_fields() -> String {
     CASE WHEN request.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
     {} AS assignee_active",
         roles::active_in(
-            roles::ASSIGNABLE_ROLES,
+            roles::ASSIGNEES,
             "request.workspace_id",
             "request.assignee_member_id"
         )
@@ -471,7 +472,7 @@ async fn answerable_request(
 }
 
 /// Whether `member_id` may be assigned a request: not found when they are not an active member
-/// of the workspace, refused by name when their role may not be asked for evidence. The outer
+/// of the workspace, refused by name when their role and presets may not answer one. The outer
 /// error is a failure to read; the inner one is the refusal, which an exact retry of an earlier
 /// request does not meet.
 pub(super) async fn assignee_eligibility(
@@ -479,17 +480,21 @@ pub(super) async fn assignee_eligibility(
     workspace: &str,
     member_id: &str,
 ) -> Result<Result<(), ApiFailure>, ApiFailure> {
-    let role = sqlx::query_scalar::<_, Role>(
-        "SELECT role FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE",
+    let held = sqlx::query_as::<_, (Role, Vec<Preset>)>(
+        "SELECT role,presets FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE",
     )
     .bind(workspace)
     .bind(member_id)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?;
-    Ok(match role {
+    Ok(match held {
         None => Err(not_found()),
-        Some(role) if roles::assignable(role) => Ok(()),
+        Some((role, presets))
+            if roles::assignable(&Member::new(workspace, member_id, role, &presets)) =>
+        {
+            Ok(())
+        }
         Some(_) => Err(api_error(
             StatusCode::UNPROCESSABLE_ENTITY,
             "evidence_request_assignee_role_not_allowed",

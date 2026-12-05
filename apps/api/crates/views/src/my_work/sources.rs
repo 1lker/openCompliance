@@ -33,5 +33,6 @@ pub const SOURCES: &[&Source] = &[
     &missing_owners::CONTROLS,
     &missing_owners::RISKS,
     &missing_owners::REQUESTS,
+    &missing_owners::REMEDIATIONS,
     &connector_attention::SOURCE,
 ];

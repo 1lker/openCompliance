@@ -1,7 +1,9 @@
 import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import { sessionScopeKey } from "../data/queryClient";
 import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
+import { lacksViewCapability } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
 export function parseView(search: string): WorkspaceView {
@@ -86,6 +88,7 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
+  if (lacksViewCapability(access, view)) return true;
   if (view === "my-work") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
@@ -105,12 +108,13 @@ export function isRoleRestricted(
 
 /**
  * The view a role starts on after sign-in, and the one its denied state leads back to: the member's own
- * work queue, or the list that holds their work where the queue is closed. The operator keeps Overview.
+ * work queue, or the list that holds their work where the queue is closed. An operator keeps Overview,
+ * unless their capabilities do not reach it (a Contributor, an Administrator), and then starts on their work.
  */
 export function roleStartView(
   access: WorkspaceAccess,
 ): "overview" | "my-work" | "engagements" | "findings" | "assigned-policies" {
-  if (access.role === "operator") return "overview";
+  if (access.role === "operator") return isRoleRestricted(access, "overview") ? "my-work" : "overview";
   if (!isRoleRestricted(access, "my-work")) return "my-work";
   return access.role === "reviewer" ? "engagements" : access.role === "tester" ? "findings" : "assigned-policies";
 }
@@ -130,12 +134,11 @@ export function accessFailure(error: unknown): WorkspaceState {
   return { kind: "error" };
 }
 
+/** The same session scope: workspace, member, role and presets, as `sessionScopeKey` names it. */
 export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
-  return (
-    current.workspaceId === next.workspaceId
-    && current.memberId === next.memberId
-    && current.role === next.role
-  );
+  const before = sessionScopeKey(current);
+  const after = sessionScopeKey(next);
+  return before.every((part, index) => part === after[index]);
 }
 
 export function resolveInternalNavigationTarget(

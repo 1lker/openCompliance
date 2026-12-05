@@ -277,6 +277,7 @@ pub async fn attach(
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
+    super::revisions::require_own_control(&mut tx, &member, id).await?;
     let source_digest = report::source_digest(&input.report).map_err(report_error)?;
     let coverage = ReportedCoverage::from(input.collection_complete);
     let saved = sqlx::query_as::<_, ProwlerEvidence>(&format!(

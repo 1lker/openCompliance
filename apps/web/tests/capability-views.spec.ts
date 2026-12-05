@@ -1,0 +1,690 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import { sameSession } from "../src/auditor-review/selectors";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import {
+  ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
+  MANAGE_CONTROL_REQUIRES, meets, sectionRequirements, viewRequirements,
+} from "../src/workspace-session/capabilities";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+import { notifications } from "./support/toast";
+
+type OpenApi = { paths: Record<string, Record<string, Record<string, unknown>>> };
+
+const webRoot = fileURLToPath(new URL("..", import.meta.url));
+const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApi;
+
+function contractRequirement(route: string): unknown {
+  const [method = "", path = ""] = route.split(" ");
+  return openapi.paths[path]?.[method.toLowerCase()]?.["x-required-capability"];
+}
+
+test("every view hides by the capability its route requires in the contract", () => {
+  const entries = Object.entries(viewRequirements);
+  expect(entries.length).toBeGreaterThan(0);
+  for (const [view, requirement] of entries) {
+    expect(contractRequirement(requirement.route), `${view}: ${requirement.route}`).toBe(requirement.requires);
+  }
+  expect(contractRequirement("POST /api/controls")).toBe(CREATE_CONTROL_REQUIRES);
+  expect(contractRequirement("POST /api/starter-controls/adoptions")).toBe(ADOPT_STARTER_CONTROLS_REQUIRES);
+  for (const action of [
+    "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
+    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents", "reviews",
+  ]) {
+    expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(CHANGE_CONTROL_REQUIRES);
+  }
+  expect(contractRequirement("PUT /api/controls/{id}/review-interval")).toBe(CHANGE_CONTROL_REQUIRES);
+  // A review's remediation item is opened, reassigned and closed by program management.
+  expect(contractRequirement("POST /api/remediations/{id}/close")).toBe(sectionRequirements.assignRemediation.requires);
+  for (const route of ["PUT /api/connectors/entra/schedule", "POST /api/connectors/entra/runs"]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements.entra?.requires);
+  }
+  for (const action of ["evidence-requests", "framework-references", "scope-links"]) {
+    expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
+  }
+});
+
+test("every operation in the contract names its required capability", () => {
+  const missing: string[] = [];
+  for (const [path, item] of Object.entries(openapi.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      const named = operation["x-required-capability"];
+      if (typeof named !== "string" || named.length === 0) missing.push(`${method.toUpperCase()} ${path}`);
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
+function member(capabilities: WorkspaceAccess["capabilities"]): WorkspaceAccess {
+  return { workspaceId: "northwind", memberId: "omar", role: "operator", presets: ["control_owner"], capabilities };
+}
+
+test("a member's served capabilities decide which views they see", () => {
+  const controlOwner = member([{ capability: "contribution", reach: "own_controls" }]);
+  expect(lacksViewCapability(controlOwner, "controls")).toBe(false);
+  expect(lacksViewCapability(controlOwner, "members")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "connectors")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "entra")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
+  expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
+  expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);
+  expect(changesControl(controlOwner, { ownerMemberId: "omar" })).toBe(true);
+  expect(changesControl(controlOwner, { ownerMemberId: "priya" })).toBe(false);
+
+  const contributor = member([{ capability: "contribution", reach: "assigned_work" }]);
+  expect(lacksViewCapability(contributor, "my-work")).toBe(false);
+  expect(lacksViewCapability(contributor, "controls")).toBe(true);
+
+  const manager = member([
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ]);
+  for (const view of Object.keys(viewRequirements) as (keyof typeof viewRequirements)[]) {
+    expect(lacksViewCapability(manager, view), view).toBe(false);
+  }
+  expect(meets(manager, CREATE_CONTROL_REQUIRES)).toBe(true);
+  expect(changesControl(manager, { ownerMemberId: "priya" })).toBe(true);
+});
+
+const controlOwner: WorkspaceAccess = {
+  workspaceId: "northwind", memberId: "omar", role: "operator", presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+const contributor: WorkspaceAccess = {
+  workspaceId: "northwind", memberId: "cara", role: "operator", presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
+const ownControl: Control = {
+  id: "12", title: "Review privileged access", objective: "Review who holds administrator access.",
+  scope: "Production accounts", ownerMemberId: "omar", ownerActive: true, owner: person("omar", "Omar Haddad"),
+  applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-02-12",
+  createdByMemberId: "priya", createdAt: "2026-12-02T12:00:00Z", revision: 1, revisedByMemberId: "priya",
+  revisedAt: "2026-12-02T12:00:00Z",
+};
+const otherControl: Control = {
+  ...ownControl, id: "10", title: "Approve production releases", ownerMemberId: "priya", owner: person("priya", "Priya Shah"),
+};
+
+async function signedInAs(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+}
+
+async function workspaceNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    return page.getByRole("dialog", { name: "Navigation", exact: true });
+  }
+  return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+}
+
+test("a control owner changes only their own controls and sees no workspace administration", async ({ page }) => {
+  await signedInAs(page, controlOwner);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, controls: [ownControl, otherControl], nextBefore: null } }));
+  const schedule = { intervalMonths: null, dueOn: "2027-02-12", state: null, revision: 1, intervalMonthsMax: 1200 };
+  for (const id of [ownControl.id, otherControl.id]) {
+    await page.route(`**/api/controls/${id}/reviews`, (route) =>
+      route.fulfill({ json: { access: controlOwner, schedule, reviews: [], nextBefore: null } }));
+  }
+
+  await page.goto("/?view=controls");
+  await expect(page.getByRole("button", { name: otherControl.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New control", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: otherControl.title }).click();
+  const other = page.getByRole("region", { name: otherControl.title, exact: true });
+  await expect(other.getByRole("button", { name: "View revision history", exact: true })).toBeVisible();
+  await expect(other.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
+  // They read its reviews, and record none and set no interval.
+  await expect(other.getByRole("region", { name: "Reviews", exact: true }).getByText("Review interval")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "More review actions", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: ownControl.title }).click();
+  const own = page.getByRole("region", { name: ownControl.title, exact: true });
+  await expect(own.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
+  await expect(own.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+  await expect(own.getByRole("button", { name: "More review actions", exact: true })).toBeVisible();
+
+  const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
+  for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
+    await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
+  }
+});
+
+test("a contributor who opens a view beyond their work is sent to their work list", async ({ page }) => {
+  await signedInAs(page, contributor);
+  await page.goto("/members");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
+  const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
+});
+
+test("every section a view shows hides by the capability its route requires in the contract", () => {
+  for (const [section, requirement] of Object.entries(sectionRequirements)) {
+    expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
+  }
+});
+
+const administrator: WorkspaceAccess = {
+  workspaceId: "northwind", memberId: "ada", role: "operator", presets: ["administrator"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+};
+const complianceManager: WorkspaceAccess = {
+  workspaceId: "northwind", memberId: "mia", role: "operator", presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+const emptyGroup = { total: 0, items: [], nextCursor: null };
+const refusal = { status: 403, json: { error: "role_not_allowed" } };
+
+/** The kinds of work the API asks each of these members for, by their presets. */
+const askedOf: Record<string, string[]> = {
+  cara: ["evidence_request", "remediation_task"],
+  ada: ["connector_attention"],
+  omar: ["control_review", "evidence_request", "remediation_task"],
+  mia: [
+    "control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
+    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner",
+  ],
+};
+
+function workQueue(access: WorkspaceAccess) {
+  return {
+    access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7, asked: askedOf[access.memberId] ?? [],
+    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  };
+}
+
+/** Answers each route with a refusal and records every call, so a test sees what a screen read. */
+async function refuseAndRecord(page: Page, routes: RegExp[]) {
+  const called: string[] = [];
+  for (const pattern of routes) {
+    await page.route(pattern, (route) => {
+      called.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill(refusal);
+    });
+  }
+  return called;
+}
+
+for (const access of [contributor, administrator]) {
+  test(`a member without Overview (${access.presets?.join(", ")}) keeps their session on Evidence`, async ({ page }) => {
+    await signedInAs(page, access);
+    const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
+    await page.goto("/evidence");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
+    const navigation = await workspaceNavigation(page);
+    await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+    expect(called).toEqual([]);
+  });
+}
+
+for (const access of [contributor, administrator]) {
+  test(`a member without Overview (${access.presets?.join(", ")}) who opens the home path or Overview starts on their work`, async ({ page }) => {
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
+    for (const path of ["/", "/overview"]) {
+      await page.goto(path);
+      await expect(page, path).toHaveURL(/\/my-work$/);
+      await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+      const navigation = await workspaceNavigation(page);
+      await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+      if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
+    }
+    expect(called).toEqual([]);
+  });
+}
+
+test("a contributor does their assigned task in place: reads its check, uploads the fix document and records the fix", async ({ page }) => {
+  const task = {
+    kind: "remediation_task", primaryAction: "open_check", id: "41", parentId: null, revision: null, checkId: "chk-failed-101",
+    evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
+    waitingSince: null, count: 1,
+  };
+  const assigned = {
+    id: task.id, title: task.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    checkDetail: {
+      result: "failed", description: "Every merge to the main branch needs an approving review.",
+      observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
+    },
+  };
+  const queue = workQueue(contributor);
+  let fixed = false;
+  await signedInAs(page, contributor);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: fixed ? queue : {
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [task], nextCursor: null } } } }));
+  await page.route(/\/api\/remediations\/41(?:\?|$)/, (route) => route.fulfill({ json: assigned }));
+  const uploads: URLSearchParams[] = [];
+  await page.route(/\/api\/remediations\/41\/documents\?/, (route) => {
+    uploads.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } });
+  });
+  const fixes: unknown[] = [];
+  await page.route("**/api/remediations/41/fix", (route) => {
+    fixes.push(route.request().postDataJSON());
+    fixed = true;
+    return route.fulfill({ json: { ...assigned, status: "verified", fixDocument: { id: "81", version: 1, title: "Branch protection settings" } } });
+  });
+  const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/, /\/api\/checks\//]);
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  const drawer = page.getByRole("dialog", { name: task.title });
+  await expect(drawer.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(assigned.checkDetail.observations[0]!.detail)).toBeVisible();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "branch-protection.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 settings"),
+  });
+  await drawer.getByLabel("Document title").fill("Branch protection settings");
+  await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(notifications(page)).toContainText("Fix recorded.");
+  await expect(page.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  expect(uploads.map((params) => [params.get("title"), params.get("fileName"), params.get("classification")])).toEqual([
+    ["Branch protection settings", "branch-protection.pdf", "internal"],
+  ]);
+  expect(fixes).toEqual([{ workspaceId: "northwind", memberId: "cara", documentId: "81", documentVersion: 1 }]);
+  expect(called).toEqual([]);
+});
+
+/** A failing check's task assigned to Cara, queued under no date, and the task as its drawer reads it. */
+function checkTask(id: string) {
+  const item = {
+    kind: "remediation_task", primaryAction: "open_check", id, parentId: null, revision: null, checkId: "chk-failed-101",
+    evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
+    waitingSince: null, count: 1,
+  };
+  const assigned = {
+    id, title: item.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    checkDetail: {
+      result: "failed", description: "Every merge to the main branch needs an approving review.",
+      observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
+    },
+  };
+  return { item, assigned };
+}
+
+async function queueOf(page: Page, access: WorkspaceAccess, item: object) {
+  const queue = workQueue(access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [item], nextCursor: null } } } }));
+}
+
+async function chooseFixDocument(drawer: Locator) {
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "branch-protection.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 settings"),
+  });
+  await drawer.getByLabel("Document title").fill("Branch protection settings");
+  await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
+}
+
+test("a task reassigned while its assignee records the fix keeps their session and says it moved", async ({ page }) => {
+  const { item, assigned } = checkTask("42");
+  await signedInAs(page, contributor);
+  await queueOf(page, contributor, item);
+  await page.route(/\/api\/remediations\/42(?:\?|$)/, (route) => route.fulfill({ json: assigned }));
+  // The API answers another member's task as not found, as it does another member's evidence request.
+  await page.route(/\/api\/remediations\/42\/documents\?/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await chooseFixDocument(drawer);
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert"))
+    .toHaveText("This task is no longer assigned to you.");
+  await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+  // The footer's Close, after the header's close button.
+  await page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+});
+
+test("a task closed by someone else while its assignee records the fix can still be closed", async ({ page }) => {
+  const { item, assigned } = checkTask("43");
+  let closed = false;
+  await signedInAs(page, contributor);
+  await queueOf(page, contributor, item);
+  await page.route(/\/api\/remediations\/43(?:\?|$)/, (route) => route.fulfill({ json: closed
+    ? { ...assigned, status: "verified", fixDocument: { id: "90", version: 1, title: "Settings export" } }
+    : assigned }));
+  await page.route(/\/api\/remediations\/43\/documents\?/, (route) => {
+    closed = true;
+    return route.fulfill({ status: 409, json: { error: "remediation_conflict" } });
+  });
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await chooseFixDocument(drawer);
+  await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
+  // The footer's Close, after the header's close button.
+  const close = drawer.getByRole("button", { name: "Close", exact: true }).last();
+  await expect(close).toBeEnabled();
+  await close.click();
+  await expect(drawer).toHaveCount(0);
+});
+
+test("a control owner does an external finding's task in place, since they cannot open findings", async ({ page }) => {
+  const item = {
+    kind: "remediation_task", primaryAction: "open_check", id: "52", parentId: null, revision: null, checkId: null,
+    evidenceRevisionDigest: null, title: "Rotate the exposed deploy key", detail: null, dueOn: null, waitingSince: null, count: 1,
+  };
+  await signedInAs(page, controlOwner);
+  await queueOf(page, controlOwner, item);
+  await page.route(/\/api\/remediations\/52(?:\?|$)/, (route) => route.fulfill({ json: {
+    id: "52", title: item.title, sourceKind: "external_finding", status: "open", dueOn: null, fixDocument: null, checkDetail: null,
+  } }));
+
+  await page.goto("/my-work");
+  await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toBeVisible();
+});
+
+test("a contributor who signs in with a code at the start page lands on their work", async ({ page }) => {
+  let signedIn = false;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    if (route.request().method() === "POST") {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    return signedIn ? route.fulfill({ json: contributor }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(contributor) }));
+  const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/]);
+
+  await page.goto("/");
+  await page.getByLabel("Access code").fill("one-time-code-for-cara");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+  expect(called).toEqual([]);
+});
+
+test("My work offers Program overview only to a member who may open it", async ({ page }) => {
+  for (const [access, offered] of [[contributor, 0], [administrator, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    await page.goto("/my-work");
+    await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Program overview" }), access.memberId).toHaveCount(offered);
+  }
+});
+
+const managementReads = [
+  /\/api\/framework-packs(?:\?|$)/, /\/api\/workspace\/readiness\/evidence-requests(?:\?|$)/,
+  /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
+  /\/api\/remediations\/github(?:\?|$)/,
+];
+const githubReads = [/\/api\/connectors\/github\/coverage(?:\?|$)/, /\/api\/connectors\/github\/schedule(?:\?|$)/];
+
+for (const { access, refused, read } of [
+  { access: controlOwner, refused: [...managementReads, ...githubReads], read: [] },
+  { access: complianceManager, refused: [], read: githubReads },
+]) {
+  test(`Home reads only what a ${access.presets?.join(", ")} may read`, async ({ page }) => {
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+      access, total: 1, passed: 1, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+      latestCheckedAt: "2026-12-03T09:00:00Z",
+      recentChecks: [{ id: "chk-1", title: "Change approval", repository: "northwind/payments", checkedAt: "2026-12-03T09:00:00Z", status: "passed" }],
+    } }));
+    const called = await refuseAndRecord(page, refused);
+    const answered: string[] = [];
+    for (const pattern of read) {
+      await page.route(pattern, (route) => {
+        answered.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+        return route.fulfill({ status: 404, json: { error: "not_found" } });
+      });
+    }
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Coverage", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+    await expect.poll(() => [...new Set(answered)].sort()).toEqual(read.length === 0 ? [] : [
+      "GET /api/connectors/github/coverage", "GET /api/connectors/github/schedule",
+    ]);
+    expect(called).toEqual([]);
+  });
+}
+
+test("Home names no GitHub connection to a control owner, who cannot open it", async ({ page }) => {
+  await signedInAs(page, controlOwner);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(controlOwner) }));
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: controlOwner, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 0,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  const called = await refuseAndRecord(page, [...managementReads, ...githubReads]);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "No checks recorded yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);
+  expect(called).toEqual([]);
+});
+
+/** GitHub connected, its schedule on, and a run that stopped at the source's window, as Home reads them. */
+async function githubConnected(page: Page, access: WorkspaceAccess) {
+  const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
+  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false,
+    schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-04T09:00:00Z" }, coverage: null,
+    runs: [{
+      id: "run-3", dueAt: "2026-12-03T01:00:00Z", observedAt: "2026-12-03T01:00:20Z", windowFrom: "2026-12-02T01:00:00Z",
+      windowUntil: "2026-12-03T01:00:00Z", ruleVersion: "github.change-approval@1", result: "insufficient_evidence",
+      complete: false, reason: "source_window_limit", checkIds: [], sourceScope: { installationId: "1", repositoryId: "102" },
+    }],
+    nextBefore: null,
+  } }));
+  await page.route(/\/api\/connectors\/github\/coverage(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...scope, configured: true, repository: "northwind/payments-api", scopeStatus: "recorded",
+    lastVerifiedAt: "2026-11-20T09:00:00Z", asOf: "2026-12-03T09:00:00Z",
+    coverage: { checkpoint: "2026-12-03T08:00:00Z", lastWindow: {
+      from: "2026-12-02T09:00:00Z", until: "2026-12-03T09:00:00Z", recordedAt: "2026-12-03T09:00:20Z", complete: true, reason: null,
+      captured: 4,
+    } },
+    cadence: { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" }, freshness: "current",
+  } }));
+}
+
+const managerAndAdministrator: WorkspaceAccess = {
+  ...complianceManager, presets: ["administrator", "compliance_manager"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
+};
+
+for (const [access, administers] of [[complianceManager, false], [managerAndAdministrator, true]] as const) {
+  test(`Home shows GitHub's schedule to a ${access.presets?.join(", ")} with ${administers ? "its" : "none of its"} administration`, async ({ page }) => {
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+      access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+      latestCheckedAt: null, recentChecks: [],
+    } }));
+    await githubConnected(page, access);
+    await page.goto("/");
+    const schedule = page.getByRole("region", { name: "GitHub schedule" });
+    await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+    const coverage = page.getByRole("region", { name: "Recorded GitHub coverage" });
+    await expect(coverage.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+    const shown = administers ? 1 : 0;
+    await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
+    await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
+    await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
+    await expect(coverage.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+  });
+}
+
+test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {
+  const insufficient = {
+    id: "deploy-approval", title: "Production deploy approval", description: "Every production deploy has a recorded approval.",
+    repository: "northwind/payments-api", checkedAt: "2026-12-01T09:00:00Z", status: "insufficient_evidence",
+    rule: "A named approver signs off before each production deploy.",
+    observations: [{ id: "deploy-run-812", label: "Deploy run 812", detail: "Run 812 deployed without a linked approval.",
+      recordedAt: "2026-12-01T08:59:00Z", source: "GitHub Actions" }],
+  } as const;
+  const failed = { ...insufficient, id: "branch-protection", title: "Main branch protection", status: "failed" } as const;
+  const digest = `sha256:${"c".repeat(64)}`;
+  await signedInAs(page, controlOwner);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: controlOwner, checks: [insufficient, failed] } }));
+  await page.route(/\/api\/checks\/[^/]+\/review(?:\?|$)/, (route) => {
+    const check = route.request().url().includes(failed.id) ? failed : insufficient;
+    return route.fulfill({ json: {
+      ...controlOwner, checkId: check.id, evidenceRevisionDigest: digest, evidence: check,
+      disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [],
+    } });
+  });
+  await page.route(/\/api\/checks\/[^/]+\/exceptions(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: controlOwner, checkId: route.request().url().includes(failed.id) ? failed.id : insufficient.id,
+    evidenceRevisionDigest: digest, eligible: false, exception: null } }));
+  const called = await refuseAndRecord(page, [
+    /\/api\/checks\/[^/]+\/drafts(?:\?|$)/, /\/api\/remediations\/github(?:\?|$)/, /\/api\/connectors\/github\/schedule(?:\?|$)/,
+  ]);
+  for (const check of [insufficient, failed]) {
+    await page.goto(`/?view=evidence&check=${check.id}`);
+    await expect(page.getByRole("heading", { name: check.title }).first(), check.id).toBeVisible();
+    await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+  }
+  expect(called).toEqual([]);
+});
+
+const changeApproval: components["schemas"]["TestCatalogEntry"] = {
+  ruleId: "github.change-approval", title: "Change approval", provider: "github", version: "github.change-approval@1",
+  permissions: [], resourceScope: "Merged pull requests.", cadence: { kind: "scheduled", intervalHours: 24 }, requirements: [],
+  howToFix: "Connect the source and run the test.",
+  versions: [{ version: "github.change-approval@1", checks: "It checks.", passesWhen: "It passes.", failsWhen: "It fails.",
+    insufficientWhen: "It cannot read." }],
+  connectorHealth: "configured", state: "never_run", scopes: [],
+};
+
+test("a control owner reads the test catalogue for their automated control", async ({ page }) => {
+  const automated: Control = { ...ownControl, evidenceCadence: "continuous_automated", automatedRule: changeApproval.version };
+  await signedInAs(page, controlOwner);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: controlOwner, controls: [automated], nextBefore: null } }));
+  const reads: string[] = [];
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => {
+    reads.push(route.request().method());
+    return route.fulfill({ json: { access: controlOwner, entries: [changeApproval], unknown: [] } });
+  });
+  await page.goto("/?view=controls");
+  const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Tests", exact: true })).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: automated.title }).click();
+  const detail = page.getByRole("region", { name: automated.title, exact: true });
+  await expect(detail.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit control definition" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+  expect(new Set(reads)).toEqual(new Set(["GET"]));
+});
+
+test("a change of presets alone reaches the open tab at its next session read", async ({ page }) => {
+  let current: WorkspaceAccess = {
+    ...complianceManager, presets: ["administrator", "compliance_manager"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
+  };
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: current }));
+  await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: current, signInMethod: "accessCode", nextAfter: null,
+    members: [{ memberId: "mia", displayName: "Mia Chen", contactEmail: null, role: "operator", presets: current.presets,
+      deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: null, exampleRoster: false }],
+  } }));
+  await page.goto("/members");
+  await expect(page.getByRole("table")).toBeVisible();
+
+  current = complianceManager;
+  const navigation = await workspaceNavigation(page);
+  await navigation.getByRole("link", { name: "Activity", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+});
+
+for (const access of [controlOwner, complianceManager]) {
+  test(`a member without workspace administration (${access.presets?.join(", ")}) keeps their session on Setup check and Notifications`,
+    async ({ page }) => {
+      await signedInAs(page, access);
+      const called = await refuseAndRecord(page, [/\/api\/workspace\/setup-check(?:\?|$)/, /\/api\/notifications(?:\?|$)/]);
+      for (const path of ["/setup-check", "/notifications"]) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
+      }
+      const navigation = await workspaceNavigation(page);
+      await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+      expect(called).toEqual([]);
+    });
+}
+
+test("a view a member may not open offers none of its page actions", async ({ page }) => {
+  for (const [access, path] of [[contributor, "/evidence?section=documents"], [controlOwner, "/frameworks"]] as const) {
+    await page.unrouteAll();
+    await signedInAs(page, access);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
+    for (const action of ["Upload document", "Import custom pack", "Add starter controls"]) {
+      await expect(page.getByRole("button", { name: action, exact: true }), `${path}: ${action}`).toHaveCount(0);
+    }
+  }
+});
+
+test("only program management is offered an exception proposal or a follow-up answer on a check", async ({ page }) => {
+  const failed = {
+    id: "branch-protection", title: "Main branch protection", description: "Every merge to main needs an approving review.",
+    repository: "northwind/payments-api", checkedAt: "2026-12-01T09:00:00Z", status: "failed",
+    rule: "An approving review precedes each merge.", observations: [],
+  } as const;
+  const digest = `sha256:${"e".repeat(64)}`;
+  const followUp = {
+    id: "3", status: "open", observationId: null, prompt: "Send the branch protection settings for the payments repository.",
+    requestedByMemberId: "marta", requestedBy: person("marta", "Marta Ruiz"), requestedAt: "2026-12-01T10:00:00Z",
+    evidenceRevisionDigest: digest, responses: [], resolvedByMemberId: null, resolvedBy: null, resolvedAt: null, resolutionNote: null,
+  };
+  for (const [access, offered] of [[controlOwner, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await signedInAs(page, access);
+    await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [failed] } }));
+    await page.route(/\/api\/checks\/[^/]+\/review(?:\?|$)/, (route) => route.fulfill({ json: {
+      ...access, checkId: failed.id, evidenceRevisionDigest: digest, evidence: failed,
+      disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [followUp],
+    } }));
+    await page.route(/\/api\/checks\/[^/]+\/exceptions(?:\?|$)/, (route) => route.fulfill({ json: {
+      access, checkId: failed.id, evidenceRevisionDigest: digest, eligible: true, exception: null, earlier: [] } }));
+    await page.route(/\/api\/checks\/[^/]+\/drafts(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
+      access, memberIds: [access.memberId], members: [{ memberId: access.memberId, displayName: "Mia Chen" }], nextAfter: null } }));
+    await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({ json: { access, risks: [], nextBefore: null } }));
+    await page.goto(`/?view=evidence&check=${failed.id}`);
+    await expect(page.getByText(followUp.prompt), access.memberId).toBeVisible();
+    await expect(page.getByRole("button", { name: "Propose exception", exact: true }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("button", { name: "Respond to follow-up", exact: true }), access.memberId).toHaveCount(offered);
+  }
+});
+
+test("a change of presets alone makes the check review read its session again", () => {
+  const narrowed: WorkspaceAccess = {
+    ...complianceManager, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  expect(sameSession(complianceManager, { ...complianceManager })).toBe(true);
+  expect(sameSession(complianceManager, narrowed)).toBe(false);
+});

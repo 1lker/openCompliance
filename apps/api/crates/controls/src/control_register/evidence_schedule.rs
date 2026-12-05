@@ -16,13 +16,17 @@ use utoipa::{
 
 use super::{TODAY_UTC, invalid};
 use crate::{
-    ApiFailure,
-    access::{self, Role},
-    api_error, test_catalog, valid_id,
+    ApiFailure, access, api_error,
+    route_guard::{ASSIGNED_WORK, Admits},
+    test_catalog, valid_id,
 };
 
 pub mod job;
 pub mod periods;
+
+/// Members a control's evidence schedule may name: internal members the matrix lets answer the
+/// work assigned to them. A participant answers a request sent to them but is never named here.
+pub(crate) const SCHEDULE_ASSIGNEES: Admits = ASSIGNED_WORK;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -220,7 +224,8 @@ impl EvidenceSchedule {
     ) -> Result<(), ApiFailure> {
         match &self.evidence_assignee_member_id {
             Some(member) => {
-                access::require_workspace_role(connection, workspace, member, Role::Operator).await
+                access::require_admitted_member(connection, workspace, member, &SCHEDULE_ASSIGNEES)
+                    .await
             }
             None => Ok(()),
         }

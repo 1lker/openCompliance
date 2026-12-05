@@ -17,6 +17,7 @@ import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { VendorFinding } from "./transport";
 
 /** What the drawers of an item that closes by decision say about the record it was opened from. */
@@ -97,6 +98,8 @@ export function DecisionRemediation({
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const operator = access.role === "operator";
+  // Opening, reassigning and closing an item are program management's, as their routes require.
+  const manages = operator && reachesSection(access, "assignRemediation");
   const open = item?.status === "open";
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
@@ -169,7 +172,7 @@ export function DecisionRemediation({
                 : !item.owner && <Person person={null} />}
               {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
             </HStack>
-            {operator && open && (
+            {manages && open && (
               <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
                 { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
                 { id: "close", label: "Close item", onClick: () => setDrawer("close") },
@@ -178,16 +181,16 @@ export function DecisionRemediation({
           </HStack>
           {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
         </VStack>
-      ) : operator && (
+      ) : manages && (
         <HStack>
           <Button label="Open item" variant="secondary" onClick={() => setDrawer("assign")} />
         </HStack>
       )}
-      {operator && drawer === "assign" && (!item || open) && (
+      {manages && drawer === "assign" && (!item || open) && (
         <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
           onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
       )}
-      {operator && item && drawer === "close" && (
+      {manages && item && drawer === "close" && (
         <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
           onAccessChange={onAccessChange}
           onClosed={(closed) => {

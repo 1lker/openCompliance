@@ -1,11 +1,11 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, vendors::attention::review_due_on};
+use crate::{route_guard::MANAGE_PROGRAM, vendors::attention::review_due_on};
 
 /// Vendors the member owns, governed by the vendor's next review date until the vendor ends.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::VendorReview,
     action: WorkAction::RecordVendorReview,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items,
 };
