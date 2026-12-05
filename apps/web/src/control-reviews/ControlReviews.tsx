@@ -1,8 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,10 +20,12 @@ import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Region } from "../ui/Region";
 import { DueText, type TimeState } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { DecisionRemediation, type DecisionCopy } from "../vendors/FindingRemediation";
-import { OUTCOME_LABEL, RecordReviewDrawer, ReviewIntervalDrawer, type ReviewChoice } from "./ControlReviewDrawers";
+import { RecordReviewDrawer, ReviewIntervalDialog, type ReviewChoice } from "./ControlReviewDrawers";
 import { controlReviewKeys } from "./queries";
 import {
   listControlReviews, recordControlReview, setControlReviewInterval,
@@ -133,7 +136,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
-  const intervalButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<"review" | "interval">("review");
   const record = useMutation({
     mutationFn: ({ review, signal }: { review: ReviewRequest; signal: AbortSignal }) =>
@@ -169,7 +172,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
     setChoice(null);
     setError("");
     request.current = null;
-    (opener.current === "interval" ? intervalButton : recordButton).current?.focus();
+    (opener.current === "interval" ? moreButton : recordButton).current?.focus();
   }
 
   /** The request ID of a review: the same while the operator retries the same review, new once it changes. */
@@ -236,28 +239,31 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
     }
   }
 
+  const actions = schedule && (
+    <HStack gap={2} vAlign="center">
+      <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
+        onClick={() => open("review")} />
+      <MoreMenu ref={moreButton} label="More review actions" alignment="end" isDisabled={busy} items={[
+        { id: "interval", label: "Set interval", onClick: () => open("interval") },
+      ]} />
+    </HStack>
+  );
+
   return (
-    <VStack as="section" id="control-reviews" aria-labelledby="control-reviews-heading" gap={3}>
-      <Heading id="control-reviews-heading" level={3}>Reviews</Heading>
+    <Region title="Reviews" level={3} headingId="control-reviews-heading" actions={actions}>
       {reviews.isPending && !reviews.isError && <Text as="p" color="secondary">Loading reviews</Text>}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <Banner status="error" role="alert" title="Could not load reviews."
           endContent={<Button label="Retry" variant="secondary" onClick={() => void reviews.refetch()} />} />
       )}
       {schedule && (
-        <>
-          <MetadataList label={{ position: "top" }}>
+        <VStack gap={4}>
+          <MetadataList orientation="horizontal" aria-label="Review schedule">
             <MetadataListItem label="Next review">
               <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"} />
             </MetadataListItem>
-            <MetadataListItem label="Review interval"><Text type="body">{intervalText(schedule.intervalMonths)}</Text></MetadataListItem>
+            <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
           </MetadataList>
-          <HStack gap={2} wrap="wrap">
-            <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
-              onClick={() => open("review")} />
-            <Button ref={intervalButton} label="Set interval" variant="secondary" isDisabled={busy}
-              onClick={() => open("interval")} />
-          </HStack>
           {refreshFailed && (
             <Banner status="error" role="alert"
               title={reviews.isFetchNextPageError ? "Could not load older reviews." : "Could not refresh reviews."}
@@ -269,24 +275,26 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
           {recorded.length === 0 ? (
             <Text as="p" color="secondary">No reviews recorded yet. Record one when the owner has checked the control.</Text>
           ) : (
-            <VStack as="ol" gap={2} aria-label="Recorded reviews">
+            <List aria-label="Recorded reviews" hasDividers edge="flush">
               {recorded.map((review) => (
-                <VStack as="li" key={review.id} gap={0.5}>
-                  <HStack as="span" gap={2} wrap="wrap" vAlign="center">
-                    <Text as="span" weight="semibold">{OUTCOME_LABEL[review.outcome]}</Text>
-                    <Text as="span" color="secondary"><DateText value={review.reviewedAt} withTime /></Text>
-                    <Text as="span" color="secondary"><bdi>{personInSentence(review.reviewedBy)}</bdi></Text>
-                    <Text as="span" color="secondary">
-                      Revision {review.revision}{review.resultRevision ? ` → revision ${review.resultRevision}` : ""}
-                    </Text>
-                  </HStack>
-                  <WrittenText as="p">{review.note}</WrittenText>
-                  {review.remediationTaskId && (
-                    <ReviewRemediation access={access} control={control} review={review} onAccessError={onAccessError} />
-                  )}
-                </VStack>
+                <ListItem key={review.id} label={<LifecycleText kind="control_review" state={review.outcome} />}
+                  description={(
+                    <VStack gap={2}>
+                      <Text type="supporting" color="secondary">
+                        <bdi>{personInSentence(review.reviewedBy)}</bdi>
+                        {" · "}<DateText value={review.reviewedAt} withTime />
+                        {" · "}Revision {review.revision}{review.resultRevision ? ` → ${review.resultRevision}` : ""}
+                      </Text>
+                      <WrittenText as="p">{review.note}</WrittenText>
+                      {review.remediationTaskId && (
+                        <VStack paddingInlineStart={4}>
+                          <ReviewRemediation access={access} control={control} review={review} onAccessError={onAccessError} />
+                        </VStack>
+                      )}
+                    </VStack>
+                  )} />
               ))}
-            </VStack>
+            </List>
           )}
           {reviews.hasNextPage && (
             <VStack hAlign="start">
@@ -294,7 +302,7 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
                 onClick={() => void reviews.fetchNextPage()} />
             </VStack>
           )}
-        </>
+        </VStack>
       )}
       {task === "review" && (
         <RecordReviewDrawer access={access} control={control} busy={busy} error={error} onClose={close}
@@ -312,9 +320,9 @@ export default function ControlReviews({ access, control, onAccessError, onReloa
           }} />
       )}
       {task === "interval" && schedule && (
-        <ReviewIntervalDrawer control={control} current={schedule.intervalMonths} max={schedule.intervalMonthsMax}
+        <ReviewIntervalDialog control={control} current={schedule.intervalMonths} max={schedule.intervalMonthsMax}
           busy={busy} error={error} onClose={close} onSubmit={(months) => void saveInterval(months)} />
       )}
-    </VStack>
+    </Region>
   );
 }

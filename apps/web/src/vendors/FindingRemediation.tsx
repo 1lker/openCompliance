@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -93,6 +94,7 @@ export function DecisionRemediation({
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const line = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const operator = access.role === "operator";
   const open = item?.status === "open";
@@ -108,6 +110,12 @@ export function DecisionRemediation({
   useEffect(() => {
     if (named) line.current?.focus();
   }, [named]);
+
+  /** A drawer closed without a save: focus goes back to the menu that opened it. */
+  function closeDrawer() {
+    setDrawer(null);
+    menu.current?.focus();
+  }
 
   const authFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
@@ -148,25 +156,24 @@ export function DecisionRemediation({
       {children}
       {item ? (
         <VStack gap={1}>
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <HStack ref={line} tabIndex={-1} gap={3} vAlign="center" wrap="wrap">
-              <Text type="supporting" color="secondary">Remediation item</Text>
+          <HStack gap={3} vAlign="center" justify="between">
+            <HStack ref={line} tabIndex={-1} gap={4} vAlign="center" wrap="wrap">
               <RemediationStatusText status={item.status} closedByDecision />
-              {open && item.unowned ? (
-                <HStack gap={2} vAlign="center" wrap="wrap">
-                  {item.owner && <Person person={item.owner} secondary="Owner" operator={operator ? false : undefined} />}
-                  <LifecycleText kind="remediation" state="needs_owner" />
+              {item.owner && (
+                <HStack gap={2} vAlign="center">
+                  <Person person={item.owner} operator={open && item.unowned && operator ? false : undefined} />
+                  <Text type="supporting" color="secondary">Owner</Text>
                 </HStack>
-              ) : (
-                <Person person={item.owner} secondary="Owner" />
               )}
+              {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
+                : !item.owner && <Person person={null} />}
               {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
             </HStack>
             {operator && open && (
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Button label="Change owner" variant="secondary" onClick={() => setDrawer("assign")} />
-                <Button label="Close item" variant="secondary" onClick={() => setDrawer("close")} />
-              </HStack>
+              <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
+                { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
+                { id: "close", label: "Close item", onClick: () => setDrawer("close") },
+              ]} />
             )}
           </HStack>
           {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
@@ -177,11 +184,11 @@ export function DecisionRemediation({
         </HStack>
       )}
       {operator && drawer === "assign" && (!item || open) && (
-        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={() => setDrawer(null)}
+        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
           onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
       )}
       {operator && item && drawer === "close" && (
-        <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={() => setDrawer(null)}
+        <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
           onAccessChange={onAccessChange}
           onClosed={(closed) => {
             setDrawer(null);

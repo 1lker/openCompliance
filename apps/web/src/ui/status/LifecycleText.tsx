@@ -79,6 +79,12 @@ export const LIFECYCLES = {
     inconclusive: attention("Inconclusive"),
     resolved: done("Resolved"),
   },
+  control_review: {
+    confirmed_unchanged: done("Confirmed unchanged"),
+    changed: done("Changed"),
+    not_applicable: plain("Not applicable any more"),
+    needs_work: attention("Needs work"),
+  },
   remediation: {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),
