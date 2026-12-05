@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
+import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
@@ -68,6 +69,10 @@ const operatorAccess: WorkspaceAccess = {
   memberId: "operator-primary",
   role: "operator",
 };
+
+/** The people as a reviewer reads them: by name, without their membership status. */
+const reviewerPerson: PersonRecord = { id: reviewerAccess.memberId, displayName: "Marta Ruiz" };
+const operatorPerson: PersonRecord = { id: operatorAccess.memberId, displayName: "Priya Shah" };
 
 function emptyReview(
   access: WorkspaceAccess = reviewerAccess,
@@ -211,6 +216,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
       disposition: body.disposition as "accepted" | "follow_up_requested" | "exception_noted",
       rationale: body.rationale as string,
       reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
       evidenceRevisionDigest: currentReview.evidenceRevisionDigest,
       recordedAt: nextNumber === 1 ? "2026-10-16T08:10:00.111111Z" : "2026-10-16T09:45:12.222222Z",
     };
@@ -268,6 +274,11 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   const recorded = reviewRegion.locator('.auditor-review-metadata time[datetime="2026-10-16T08:10:00.111111Z"]');
   await expect(recorded).toContainText("08:10 UTC");
   await expect(recorded).not.toContainText("08:10:00");
+  // The reviewer's own disposition reads by name and marks them as the signed-in member.
+  const metadata = reviewRegion.locator(".auditor-review-metadata").first();
+  await expect(metadata).toContainText("Marta Ruiz");
+  await expect(metadata).toContainText("You");
+  await expect(reviewRegion).not.toContainText("Unknown member");
   expect(capturedPayloads[0]).toEqual({
     workspaceId: "approval-example",
     memberId: "auditor-external",
@@ -359,10 +370,12 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
           observationId: (body.observationId as string | null) ?? null,
           prompt: body.prompt as string,
           requestedByMemberId: reviewerAccess.memberId,
+          requestedBy: reviewerPerson,
           requestedAt: "2026-10-16T10:00:00.000000Z",
           evidenceRevisionDigest: reviewState.evidenceRevisionDigest,
           responses: [],
           resolvedByMemberId: null,
+          resolvedBy: null,
           resolvedAt: null,
           resolutionNote: null,
         },
@@ -390,6 +403,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
                 {
                   id: String(item.responses.length + 1),
                   authorMemberId: operatorAccess.memberId,
+                  author: operatorPerson,
                   note: body.note as string,
                   sourceReference: (body.sourceReference as string | null) ?? null,
                   recordedAt: "2026-10-16T10:15:30.500000Z",
@@ -416,6 +430,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
               ...item,
               status: "resolved",
               resolvedByMemberId: reviewerAccess.memberId,
+              resolvedBy: reviewerPerson,
               resolvedAt: "2026-10-16T10:30:00.250000Z",
               resolutionNote: (body.resolutionNote as string | null) ?? null,
             }
@@ -451,6 +466,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   });
   await expect(reviewRegion.getByText("Open", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByRole("button", { name: "Respond to follow-up" })).toHaveCount(0);
+  await expect(reviewRegion.locator(".auditor-followup-card")).toContainText("Marta Ruiz");
 
   // 2. Switch to Operator: read-only disposition, posts response (reusing stable requestId across retry), rejects unsafe scheme.
   activeAccess = operatorAccess;
@@ -478,6 +494,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   expect(operatorResponseAttempts[0]?.memberId).toBe("operator-primary");
   expect(operatorResponseAttempts[1]?.requestId).toBe(operatorResponseAttempts[0]?.requestId);
   await expect(reviewRegion.getByText("Responded", { exact: true })).toBeVisible();
+  await expect(reviewRegion.locator(".auditor-followup-responses")).toContainText("Priya Shah");
   const sourceLink = reviewRegion.getByRole("link", { name: "https://tickets.example.internal/CHG-8841" });
   await expect(sourceLink).toHaveAttribute("rel", "noopener noreferrer");
 
@@ -497,6 +514,8 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   expect(resolveAttempts[0]?.memberId).toBe("auditor-external");
   expect(resolveAttempts[1]?.requestId).toBe(resolveAttempts[0]?.requestId);
   await expect(reviewRegion.getByText("Resolved", { exact: true })).toBeVisible();
+  await expect(reviewRegion.locator(".auditor-followup-resolution")).toContainText("Marta Ruiz");
+  await expect(reviewRegion).not.toContainText("Unknown member");
 
   // Simulate check advancing to digestV2 with:
   // - a prior disposition on digestV1,
@@ -509,6 +528,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
     disposition: "accepted" as const,
     rationale: "Accepted initial commit review.",
     reviewerMemberId: reviewerAccess.memberId,
+    reviewer: reviewerPerson,
     evidenceRevisionDigest: digestV1,
     recordedAt: "2026-10-16T10:35:00.000000Z",
   };
@@ -526,10 +546,12 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
         observationId: null,
         prompt: "Confirm overall merge window policy for the re-collected revision.",
         requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
         requestedAt: "2026-10-16T11:02:00.000000Z",
         evidenceRevisionDigest: digestV2,
         responses: [],
         resolvedByMemberId: null,
+        resolvedBy: null,
         resolvedAt: null,
         resolutionNote: null,
       },
@@ -539,10 +561,12 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
         observationId: "observation-1",
         prompt: "Clarify branch rule on the superseded commit.",
         requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
         requestedAt: "2026-10-16T10:40:00.000000Z",
         evidenceRevisionDigest: digestV1,
         responses: [],
         resolvedByMemberId: null,
+        resolvedBy: null,
         resolvedAt: null,
         resolutionNote: null,
       },
@@ -621,6 +645,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
     disposition: "accepted" as const,
     rationale: "Approved initial revision before network drop.",
     reviewerMemberId: reviewerAccess.memberId,
+    reviewer: reviewerPerson,
     evidenceRevisionDigest: digestV1,
     recordedAt: "2026-10-16T11:00:00.000000Z",
   };
@@ -672,6 +697,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
       disposition: body.disposition as "accepted" | "follow_up_requested" | "exception_noted",
       rationale: body.rationale as string,
       reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
       evidenceRevisionDigest: digestV2,
       recordedAt: "2026-10-16T11:15:00.000000Z",
     };
@@ -757,6 +783,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
                 disposition: "accepted",
                 rationale: "Prior revision.",
                 reviewerMemberId: reviewerAccess.memberId,
+                reviewer: reviewerPerson,
                 evidenceRevisionDigest: digestV1,
                 recordedAt: "2026-10-16T08:00:00.000000Z",
               },
@@ -902,6 +929,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
     disposition: "accepted" as const,
     rationale: "Committed before follow-up GET 503 outage.",
     reviewerMemberId: reviewerAccess.memberId,
+    reviewer: reviewerPerson,
     evidenceRevisionDigest: digestV1,
     recordedAt: "2026-10-16T12:00:00.000000Z",
   };
@@ -951,6 +979,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
       disposition: body.disposition as "accepted" | "follow_up_requested" | "exception_noted",
       rationale: body.rationale as string,
       reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
       evidenceRevisionDigest: digestV1,
       recordedAt: "2026-10-16T12:10:00.000000Z",
     };
@@ -1057,6 +1086,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
       disposition: "accepted",
       rationale: "Confidential reviewer rationale before grant revocation.",
       reviewerMemberId: reviewerAccess.memberId,
+      reviewer: reviewerPerson,
       evidenceRevisionDigest: digestV1,
       recordedAt: "2026-10-16T08:00:00.000000Z",
     },
@@ -1067,6 +1097,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
         disposition: "accepted",
         rationale: "Confidential reviewer rationale before grant revocation.",
         reviewerMemberId: reviewerAccess.memberId,
+        reviewer: reviewerPerson,
         evidenceRevisionDigest: digestV1,
         recordedAt: "2026-10-16T08:00:00.000000Z",
       },
@@ -1078,10 +1109,12 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
         observationId: "observation-1",
         prompt: "Confidential follow-up prompt before grant revocation.",
         requestedByMemberId: reviewerAccess.memberId,
+        requestedBy: reviewerPerson,
         requestedAt: "2026-10-16T08:05:00.000000Z",
         evidenceRevisionDigest: digestV1,
         responses: [],
         resolvedByMemberId: null,
+        resolvedBy: null,
         resolvedAt: null,
         resolutionNote: null,
       },

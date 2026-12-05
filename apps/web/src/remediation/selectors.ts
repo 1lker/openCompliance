@@ -1,3 +1,4 @@
+import type { PersonRecord } from "../ui/Person";
 import { RemediationApiError } from "./transport";
 import type {
   EligibleFailureCandidate,
@@ -181,12 +182,12 @@ export function selectAssignableFailures(
 }
 
 /**
- * The member who owns the task. When the owner left the workspace the task no longer names
+ * The person who owns the task. When the owner left the workspace the task no longer names
  * them, so this is the owner of the latest assignment in the retained history (newest first).
  */
-export function taskOwnerId(task: RemediationTask): string | null {
-  if (task.ownerMemberId) return task.ownerMemberId;
-  return task.history.find((entry) => entry.kind === "assigned" && entry.ownerMemberId)?.ownerMemberId ?? null;
+export function taskOwner(task: RemediationTask): PersonRecord | null {
+  if (task.owner) return task.owner;
+  return task.history.find((entry) => entry.kind === "assigned" && entry.owner)?.owner ?? null;
 }
 
 export function buildTimelineFromHistory(
@@ -228,8 +229,8 @@ export function buildTimelineFromHistory(
         summary: isInitialOpen
           ? "Remediation opened and owner assigned"
           : "Remediation owner assigned",
-        actorId: item.actorMemberId,
-        ownerId: item.ownerMemberId ?? null,
+        actor: item.actor,
+        owner: item.owner,
         currentOwnerRemoved: isLatestAssignmentWithRemovedOwner,
         taskId: item.taskId,
         detail: isLatestAssignmentWithRemovedOwner
@@ -243,7 +244,7 @@ export function buildTimelineFromHistory(
         kind: "verified",
         occurredAt: item.recordedAt,
         summary: "Later passing verification proof attached",
-        actorId: item.actorMemberId,
+        actor: item.actor,
         taskId: item.taskId,
         proofRunId: item.proofRunId ?? null,
         proofCheckId: item.proofCheckId ?? null,

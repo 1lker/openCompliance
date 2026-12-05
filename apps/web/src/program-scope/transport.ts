@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { paths } from "../generated/schema";
-import { peopleOf, type OptionalPeople } from "../people/personRecord";
+import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
@@ -154,12 +154,13 @@ function decodeOpenRequest(value: unknown): OpenEvidenceRequest {
 }
 
 function decodeAssignment(value: unknown): ScopeAssignment {
-  const { id, controlRevision, scopeEntry, linkedAt, linkedByMemberId } = record(value);
+  const { id, controlRevision, scopeEntry, linkedAt, linkedByMemberId, linkedBy } = record(value);
   if (!isProgramRecordId(id) || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
-    || controlRevision < 1 || controlRevision > 2147483647 || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)) {
+    || controlRevision < 1 || controlRevision > 2147483647 || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)
+    || !isPersonOf(linkedBy, linkedByMemberId)) {
     throw new ControlScopeError();
   }
-  return { id, controlRevision, scopeEntry: decodeEntry(scopeEntry), linkedAt, linkedByMemberId };
+  return { id, controlRevision, scopeEntry: decodeEntry(scopeEntry), linkedAt, linkedByMemberId, linkedBy };
 }
 
 function controlPath(controlId: string) {
