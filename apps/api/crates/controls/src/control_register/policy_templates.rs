@@ -306,9 +306,14 @@ pub fn validate(
             };
             let mut seen = HashSet::new();
             for code in &mapping.requirements {
-                if !codes.contains(code.as_str()) || !seen.insert(code.as_str()) {
+                if !codes.contains(code.as_str()) {
                     problems.push(format!(
                         "{id}: {code} is not a mappable requirement of {}/{}",
+                        mapping.framework, mapping.edition
+                    ));
+                } else if !seen.insert(code.as_str()) {
+                    problems.push(format!(
+                        "{id}: {code} is listed twice for {}/{}",
                         mapping.framework, mapping.edition
                     ));
                 }
