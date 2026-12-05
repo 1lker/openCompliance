@@ -98,7 +98,7 @@ pub(crate) struct TestView {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleCloudConnection)]
-pub(crate) struct Connection {
+pub struct Connection {
     access: Member,
     configured: bool,
     tests: Vec<TestView>,
@@ -169,7 +169,7 @@ fn configured_for(config: Option<Extension<Arc<Config>>>, workspace: &str) -> Op
         (status = 401, description = "A session is required", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -327,7 +327,7 @@ pub(crate) enum CredentialState {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleCloudProjectAccess)]
-pub(crate) struct ProjectAccess {
+pub struct ProjectAccess {
     project_id: String,
     project_name: String,
     /// False when Google refused or could not answer the permission check.
@@ -339,7 +339,7 @@ pub(crate) struct ProjectAccess {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleCloudVerification)]
-pub(crate) struct Verification {
+pub struct Verification {
     access: Member,
     checked_at: DateTime<Utc>,
     credential: CredentialState,
@@ -379,7 +379,7 @@ async fn granted_on(
 /// Checks each required permission on each project with `testIamPermissions`. In organization
 /// scope it also checks the permission to read the policy of each folder and of the
 /// organization above the project, once per folder, because the basic-roles test reads them.
-pub(crate) async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
+pub async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
     let required = rules::permissions(scope);
     let on_project: Vec<&str> = required
         .iter()
@@ -470,7 +470,7 @@ fn verified_health(projects: &[ProjectAccess], complete: bool) -> HealthChange {
         (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
     )
 )]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -528,7 +528,7 @@ pub(crate) async fn verify(
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GoogleCloudRunStarted)]
-pub(crate) struct RunStarted {
+pub struct RunStarted {
     access: Member,
     run_id: String,
 }
@@ -545,7 +545,7 @@ pub(crate) struct RunStarted {
         (status = 409, description = "A run is already in progress", body = ApiError)
     )
 )]
-pub(crate) async fn run_now(
+pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
@@ -574,7 +574,7 @@ pub(crate) async fn run_now(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GoogleCloudScheduleRequest)]
-pub(crate) struct ScheduleRequest {
+pub struct ScheduleRequest {
     interval_hours: i32,
     enabled: bool,
 }
@@ -592,7 +592,7 @@ pub(crate) struct ScheduleRequest {
         (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
     )
 )]
-pub(crate) async fn configure_schedule(
+pub async fn configure_schedule(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,

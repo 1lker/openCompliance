@@ -38,12 +38,11 @@ const fn rule(
 }
 
 /// Read on the folders above a project: only an organization run reads their policies.
-pub(crate) const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
+pub const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
 /// Read on the organization above a project: only an organization run reads its policy.
-pub(crate) const ORGANIZATION_POLICY_PERMISSION: &str =
-    "resourcemanager.organizations.getIamPolicy";
+pub const ORGANIZATION_POLICY_PERMISSION: &str = "resourcemanager.organizations.getIamPolicy";
 
-pub(crate) const BASIC_ROLES: RuleIdentity = rule(
+pub const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used",
     "google-cloud.iam-basic-roles-not-used@1",
     &[
@@ -55,7 +54,7 @@ pub(crate) const BASIC_ROLES: RuleIdentity = rule(
     "No one holds the basic Owner, Editor or Viewer roles on the project",
     "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer. When the connector reads an organization, the policies of the organization and of each folder above the project count too.",
 );
-pub(crate) const KEYS_ROTATED: RuleIdentity = rule(
+pub const KEYS_ROTATED: RuleIdentity = rule(
     "google-cloud.iam-sa-keys-rotated",
     "google-cloud.iam-sa-keys-rotated@1",
     &["iam.serviceAccounts.list", "iam.serviceAccountKeys.list"],
@@ -63,7 +62,7 @@ pub(crate) const KEYS_ROTATED: RuleIdentity = rule(
     "User-managed service account keys are rotated within the key-age limit",
     "Every user-managed service account key in the project became valid within the key-age limit, or there are no such keys.",
 );
-pub(crate) const BUCKET_NOT_PUBLIC: RuleIdentity = rule(
+pub const BUCKET_NOT_PUBLIC: RuleIdentity = rule(
     "google-cloud.bucket-not-public",
     "google-cloud.bucket-not-public@1",
     &["storage.buckets.list", "storage.buckets.getIamPolicy"],
@@ -71,7 +70,7 @@ pub(crate) const BUCKET_NOT_PUBLIC: RuleIdentity = rule(
     "No Cloud Storage bucket is open to the public",
     "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers through its allow policy, its ACL or its default object ACL.",
 );
-pub(crate) const BUCKET_UNIFORM_ACCESS: RuleIdentity = rule(
+pub const BUCKET_UNIFORM_ACCESS: RuleIdentity = rule(
     "google-cloud.bucket-uniform-access",
     "google-cloud.bucket-uniform-access@1",
     &["storage.buckets.list"],
@@ -79,7 +78,7 @@ pub(crate) const BUCKET_UNIFORM_ACCESS: RuleIdentity = rule(
     "Buckets use uniform bucket-level access",
     "Every bucket in the project has uniform bucket-level access enabled.",
 );
-pub(crate) const NO_DEFAULT_NETWORK: RuleIdentity = rule(
+pub const NO_DEFAULT_NETWORK: RuleIdentity = rule(
     "google-cloud.no-default-network",
     "google-cloud.no-default-network@1",
     &["compute.networks.list"],
@@ -87,7 +86,7 @@ pub(crate) const NO_DEFAULT_NETWORK: RuleIdentity = rule(
     "No project has the default network",
     "The project has no VPC network named default.",
 );
-pub(crate) const NO_PUBLIC_SSH: RuleIdentity = rule(
+pub const NO_PUBLIC_SSH: RuleIdentity = rule(
     "google-cloud.fw-no-public-ssh",
     "google-cloud.fw-no-public-ssh@1",
     &["compute.firewalls.list"],
@@ -95,7 +94,7 @@ pub(crate) const NO_PUBLIC_SSH: RuleIdentity = rule(
     "No firewall rule opens SSH to the internet",
     "No enabled ingress firewall rule allows SSH (TCP or SCTP port 22) from a public source range.",
 );
-pub(crate) const NO_PUBLIC_RDP: RuleIdentity = rule(
+pub const NO_PUBLIC_RDP: RuleIdentity = rule(
     "google-cloud.fw-no-public-rdp",
     "google-cloud.fw-no-public-rdp@1",
     &["compute.firewalls.list"],
@@ -103,7 +102,7 @@ pub(crate) const NO_PUBLIC_RDP: RuleIdentity = rule(
     "No firewall rule opens RDP to the internet",
     "No enabled ingress firewall rule allows RDP (TCP or UDP port 3389) from a public source range.",
 );
-pub(crate) const SQL_NOT_OPEN: RuleIdentity = rule(
+pub const SQL_NOT_OPEN: RuleIdentity = rule(
     "google-cloud.sql-not-open-to-internet",
     "google-cloud.sql-not-open-to-internet@1",
     &["cloudsql.instances.list"],
@@ -111,7 +110,7 @@ pub(crate) const SQL_NOT_OPEN: RuleIdentity = rule(
     "Cloud SQL instances do not accept connections from any address",
     "No Cloud SQL instance has an authorized network of 0.0.0.0/0 or ::/0.",
 );
-pub(crate) const SQL_SSL_ENFORCED: RuleIdentity = rule(
+pub const SQL_SSL_ENFORCED: RuleIdentity = rule(
     "google-cloud.sql-ssl-enforced",
     "google-cloud.sql-ssl-enforced@1",
     &["cloudsql.instances.list"],
@@ -121,7 +120,7 @@ pub(crate) const SQL_SSL_ENFORCED: RuleIdentity = rule(
 );
 
 /// Every shipped rule, in the order the connection screen lists them.
-pub(crate) const RULES: &[RuleIdentity] = &[
+pub const RULES: &[RuleIdentity] = &[
     BASIC_ROLES,
     KEYS_ROTATED,
     BUCKET_NOT_PUBLIC,
@@ -135,13 +134,13 @@ pub(crate) const RULES: &[RuleIdentity] = &[
 
 /// Whether a permission is checked on a folder or the organization above a project rather
 /// than on the project.
-pub(crate) fn is_inherited(permission: &str) -> bool {
+pub fn is_inherited(permission: &str) -> bool {
     permission == FOLDER_POLICY_PERMISSION || permission == ORGANIZATION_POLICY_PERMISSION
 }
 
 /// Every permission the shipped rules read with in this scope, for Verify connection. A list
 /// of projects never reads the folders or the organization above them.
-pub(crate) fn permissions(scope: &Scope) -> Vec<&'static str> {
+pub fn permissions(scope: &Scope) -> Vec<&'static str> {
     let mut all: Vec<&str> = RULES
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
@@ -675,7 +674,7 @@ fn evaluate(
 }
 
 /// One check per shipped rule for the project.
-pub(crate) fn results(
+pub fn results(
     snapshot: &Snapshot,
     parameters: &Parameters,
     started_at: DateTime<Utc>,
@@ -692,7 +691,7 @@ pub(crate) fn results(
 
 /// A check for a project nothing could be read from, such as when no token could be
 /// minted: every rule records insufficient evidence with the reason.
-pub(crate) fn unread(
+pub fn unread(
     project: &super::collect::Project,
     error: SourceError,
     started_at: DateTime<Utc>,

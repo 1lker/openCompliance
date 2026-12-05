@@ -16,20 +16,20 @@ use super::{
 const POLICY_VERSION: u8 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Project {
-    pub(crate) id: String,
-    pub(crate) name: String,
+pub struct Project {
+    pub id: String,
+    pub name: String,
     /// The folders and the organization above the project, nearest first, when the
     /// organization walk found it. Empty for configured projects: their inherited policies
     /// are not read.
-    pub(crate) ancestors: Option<Vec<String>>,
+    pub ancestors: Option<Vec<String>>,
 }
 
 /// The projects a run reads, and whether the organization walk could list all of them.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Projects {
-    pub(crate) projects: Vec<Project>,
-    pub(crate) gaps: Vec<SourceError>,
+pub struct Projects {
+    pub projects: Vec<Project>,
+    pub gaps: Vec<SourceError>,
 }
 
 fn project(value: &Value) -> Option<Project> {
@@ -50,7 +50,7 @@ fn project(value: &Value) -> Option<Project> {
 /// cannot be read), or every active project under the organization: the walk starts at the
 /// organization and lists the projects and folders of each parent, as Resource Manager
 /// lists only direct children.
-pub(crate) async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
+pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
     let mut result = Projects::default();
     match scope {
         Scope::Projects(ids) => {
@@ -150,7 +150,7 @@ pub(crate) struct InheritedPolicy {
 
 /// Everything the shipped tests read in one project.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Snapshot {
+pub struct Snapshot {
     pub(crate) project: Project,
     pub(crate) iam_policy: Result<Value, SourceError>,
     /// The allow policy of each folder and the organization above the project, when the
@@ -181,7 +181,7 @@ async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, Sourc
 /// Each is read once, however many projects sit below it, so a large organization does not
 /// multiply its reads and the chance of being rate limited.
 #[derive(Default)]
-pub(crate) struct AncestorPolicies {
+pub struct AncestorPolicies {
     read: HashMap<String, Result<Value, SourceError>>,
 }
 
@@ -196,7 +196,7 @@ impl AncestorPolicies {
     }
 }
 
-pub(crate) async fn snapshot(
+pub async fn snapshot(
     fetch: &impl Fetch,
     project: Project,
     ancestors_read: &mut AncestorPolicies,

@@ -31,7 +31,7 @@ pub(crate) struct Schedule {
     pub(crate) next_run_at: Option<DateTime<Utc>>,
 }
 
-pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
+pub fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
@@ -49,7 +49,7 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// Starts a scheduled run when the saved schedule is due and no run is in progress, and
 /// moves the next due time one interval on. A run whose lease has expired is closed first, so
 /// it no longer counts as in progress. Returns the new run's ID.
-pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
+pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     close_runs(&mut tx, &config.workspace, None).await?;
@@ -77,7 +77,7 @@ pub(crate) async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i
 /// Starts a run an operator asked for, unless a run is still in progress, in the caller's
 /// transaction; the run starts when it commits. A run whose lease has expired is closed
 /// first, so it no longer counts as in progress.
-pub(crate) async fn claim_requested(
+pub async fn claim_requested(
     connection: &mut PgConnection,
     config: &Config,
     member: &str,
@@ -100,7 +100,7 @@ pub(crate) async fn claim_requested(
 /// Gives a run in progress a fresh lease, and keeps the run open until the caller's
 /// transaction ends. A run renews it with each project it records; a lease nobody renews is a
 /// run no instance is working on. False when the run was closed meanwhile.
-pub(crate) async fn renew_lease(
+pub async fn renew_lease(
     connection: &mut PgConnection,
     workspace: &str,
     run: i64,
@@ -122,7 +122,7 @@ pub(crate) async fn renew_lease(
 /// restart cut off no longer counts as in progress. A run another instance is still reading
 /// keeps its lease and stays open. The schedule task calls it when the server starts; every
 /// claim closes expired runs too, so a run that was cut off later is closed as well.
-pub(crate) async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<u64, sqlx::Error> {
+pub async fn close_interrupted(pool: &PgPool, config: &Config) -> Result<u64, sqlx::Error> {
     close(pool, config, None).await
 }
 
@@ -172,7 +172,7 @@ pub(crate) async fn read(
 
 /// Saves the operator's schedule. An enabled schedule first runs one interval after the
 /// save; Run now covers the first result.
-pub(crate) async fn save(
+pub async fn save(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -228,7 +228,7 @@ pub(crate) async fn execute_logged(
     }
 }
 
-pub(crate) async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(pool: PgPool, config: Arc<Config>) {
     let client = match client() {
         Ok(client) => client,
         Err(_) => {

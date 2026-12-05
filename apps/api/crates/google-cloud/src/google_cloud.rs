@@ -2,16 +2,13 @@
 //! every project of an organization it can see, and the first security tests run on a
 //! schedule. Each test records one check per project through the connector contract.
 
-pub(crate) mod auth;
-pub(crate) mod collect;
-pub(crate) mod routes;
-pub(crate) mod rules;
-pub(crate) mod run;
-pub(crate) mod schedule;
-pub(crate) mod source;
-
-#[cfg(test)]
-mod tests;
+pub mod auth;
+pub mod collect;
+pub mod routes;
+pub mod rules;
+pub mod run;
+pub mod schedule;
+pub mod source;
 
 use std::{io, sync::Arc};
 
@@ -35,7 +32,7 @@ pub(crate) const RDP_PROTOCOL_PORTS: &[&str] = &["TCP:3389", "UDP:3389"];
 
 /// Which projects the connector reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Scope {
+pub enum Scope {
     /// The listed projects, for an account with no organization.
     Projects(Vec<String>),
     /// Every active project under the organization that the service account can see.
@@ -44,11 +41,11 @@ pub(crate) enum Scope {
 
 /// Operator parameters of the tests, with the research defaults.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Parameters {
-    pub(crate) max_key_age_days: i64,
-    pub(crate) public_source_ranges: Vec<String>,
+pub struct Parameters {
+    pub max_key_age_days: i64,
+    pub public_source_ranges: Vec<String>,
     /// Buckets served publicly on purpose: listed, not failed.
-    pub(crate) intentionally_public_buckets: Vec<String>,
+    pub intentionally_public_buckets: Vec<String>,
 }
 
 impl Default for Parameters {
@@ -64,11 +61,11 @@ impl Default for Parameters {
     }
 }
 
-pub(crate) struct Config {
-    pub(crate) workspace: String,
-    pub(crate) scope: Scope,
-    pub(crate) credentials: auth::Credentials,
-    pub(crate) parameters: Parameters,
+pub struct Config {
+    pub workspace: String,
+    pub scope: Scope,
+    pub credentials: auth::Credentials,
+    pub parameters: Parameters,
 }
 
 fn list(value: &str) -> Vec<String> {
@@ -106,16 +103,13 @@ impl Config {
     /// start with a half-configured connector. Credentials themselves are read only when a run starts.
     /// Like the other connectors that hold provider credentials, Google Cloud refuses to
     /// configure without shared OIDC sign-in and in public demo mode.
-    pub(crate) fn load(
-        policy: &access::AccessPolicy,
-        shared_oidc: bool,
-    ) -> io::Result<Option<Arc<Self>>> {
+    pub fn load(policy: &access::AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
         Self::from_settings(policy, shared_oidc, |key| {
             setting(&format!("OPEN_COMPLIANCE_GCP_{key}"))
         })
     }
 
-    pub(crate) fn from_settings(
+    pub fn from_settings(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
         read: impl Fn(&str) -> Option<String>,

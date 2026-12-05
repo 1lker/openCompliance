@@ -32,7 +32,7 @@ const ADC_WELL_KNOWN: &str = ".config/gcloud/application_default_credentials.jso
 const ASSERTION_LIFETIME_SECONDS: i64 = 3600;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Credentials {
+pub enum Credentials {
     /// A service account key file on the server.
     KeyFile(PathBuf),
     /// Application Default Credentials impersonating this service account.
@@ -64,7 +64,7 @@ pub(crate) enum CredentialSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AuthError {
+pub enum AuthError {
     /// No usable credential could be read.
     Unreadable,
     /// Google refused the credential or the impersonation.
@@ -74,7 +74,7 @@ pub(crate) enum AuthError {
 }
 
 /// The two tokens one run reads with.
-pub(crate) struct Tokens {
+pub struct Tokens {
     pub(crate) read_only: String,
     pub(crate) platform: String,
 }
@@ -315,7 +315,7 @@ async fn impersonate(
 }
 
 /// Mints the read-only and the platform token for one run.
-pub(crate) async fn tokens(
+pub async fn tokens(
     client: &reqwest::Client,
     credentials: &Credentials,
 ) -> Result<Tokens, AuthError> {

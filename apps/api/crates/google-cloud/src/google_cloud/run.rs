@@ -19,19 +19,19 @@ use crate::connector_contract::{
 
 /// How the run ended, for the run record and health.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Summary {
-    pub(crate) projects: usize,
+pub struct Summary {
+    pub projects: usize,
     /// The first coverage gap seen, if any.
     pub(crate) gap: Option<CoverageReason>,
     /// Whether Google refused the credential before anything was read.
-    pub(crate) refused: bool,
+    pub refused: bool,
     /// Organization scope: the projects the walk listed, when it listed every one of them.
     /// The connection shows these as the projects in scope.
-    pub(crate) listed: Option<Vec<String>>,
+    pub listed: Option<Vec<String>>,
 }
 
 impl Summary {
-    pub(crate) fn complete(&self) -> bool {
+    pub fn complete(&self) -> bool {
         self.gap.is_none() && !self.refused
     }
 
@@ -57,7 +57,7 @@ impl Summary {
 
 /// Why a run stopped without recording how it ended.
 #[derive(Debug)]
-pub(crate) enum RunError {
+pub enum RunError {
     /// The run was closed as incomplete while it read, because its lease ran out. It records
     /// nothing more: the run that replaced it owns the results.
     Closed,
@@ -80,7 +80,7 @@ fn auth_reason(error: AuthError) -> SourceError {
 /// Reads every project with the given source and records the checks. A run that has a record
 /// keeps its lease with each project it records, so another instance can tell it is still
 /// alive; it stops once the run was closed.
-pub(crate) async fn collect_and_record(
+pub async fn collect_and_record(
     pool: &PgPool,
     config: &Config,
     fetch: &impl Fetch,
@@ -186,7 +186,7 @@ async fn record(
 
 /// Runs the tests once for the configured scope and records the run, checks and health.
 /// A run that cannot read records insufficient evidence; it never stops the schedule.
-pub(crate) async fn execute(
+pub async fn execute(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
@@ -247,7 +247,7 @@ pub(crate) async fn execute(
 
 /// Records how the run ended and the health it left. A run that was closed meanwhile
 /// records neither.
-pub(crate) async fn finish(
+pub async fn finish(
     pool: &PgPool,
     config: &Config,
     run_id: i64,

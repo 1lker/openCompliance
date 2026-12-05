@@ -19,13 +19,13 @@ pub(crate) const SQL_ADMIN: &str = "https://sqladmin.googleapis.com/v1";
 const READ_METHODS: &[&str] = &[":getIamPolicy", ":testIamPermissions"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TokenScope {
+pub enum TokenScope {
     ReadOnly,
     Platform,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Request {
+pub enum Request {
     Get {
         url: String,
         scope: TokenScope,
@@ -38,14 +38,14 @@ pub(crate) enum Request {
 }
 
 impl Request {
-    pub(crate) fn url(&self) -> &str {
+    pub fn url(&self) -> &str {
         match self {
             Self::Get { url, .. } | Self::Read { url, .. } => url,
         }
     }
 
     /// Whether the request is one of the reads this connector may send.
-    pub(crate) fn is_read(&self) -> bool {
+    pub fn is_read(&self) -> bool {
         match self {
             Self::Get { .. } => true,
             Self::Read { .. } => {
@@ -58,7 +58,7 @@ impl Request {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SourceError {
+pub enum SourceError {
     /// The service account lacks a permission, or the token was refused.
     PermissionDenied,
     /// The API is not enabled in the project.
@@ -100,7 +100,7 @@ impl SourceError {
 }
 
 /// One read against Google. Tests replace it with recorded responses.
-pub(crate) trait Fetch: Sync {
+pub trait Fetch: Sync {
     fn fetch(&self, request: Request) -> impl Future<Output = Result<Value, SourceError>> + Send;
 }
 
@@ -169,9 +169,9 @@ impl Fetch for Google {
 
 /// What a read returned and what it could not read.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Listing {
-    pub(crate) items: Vec<Value>,
-    pub(crate) gaps: Vec<SourceError>,
+pub struct Listing {
+    pub items: Vec<Value>,
+    pub gaps: Vec<SourceError>,
 }
 
 impl Listing {
@@ -199,7 +199,7 @@ fn marked_incomplete(page: &Value) -> bool {
 
 /// Reads a listing to its last page. A repeated page token ends it with a pagination gap,
 /// and a page Google marks as possibly incomplete adds a gap.
-pub(crate) async fn list_all(
+pub async fn list_all(
     fetch: &impl Fetch,
     url: &str,
     items_key: &str,

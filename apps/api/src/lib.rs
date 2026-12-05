@@ -13,7 +13,6 @@ mod email_domain;
 mod evidence_documents;
 mod external_findings;
 mod framework_packs;
-mod google_cloud;
 mod handoff_package;
 pub mod members;
 mod my_work;
@@ -118,6 +117,13 @@ mod google_routes {
 /// helper and read the records through router-package modules.
 mod azure {
     pub(crate) use open_compliance_azure::azure::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_google_cloud::google_cloud`, with the Google Cloud tests that call handlers
+/// through the router's helper and read the catalogue through a router-package module.
+mod google_cloud {
+    pub(crate) use open_compliance_google_cloud::google_cloud::*;
     #[cfg(test)]
     mod tests;
 }
