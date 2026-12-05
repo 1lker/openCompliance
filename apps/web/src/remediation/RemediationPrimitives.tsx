@@ -120,7 +120,7 @@ export function RemediationTimeline({
                     )}
                     {isVerified && entry.proofCheckId && (
                       <>
-                        {" · "}<Link href={evidenceHref(entry.proofCheckId)} hasUnderline>Later passing check</Link>
+                        {" · "}<Link href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>Later passing check</Link>
                         {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
                       </>
                     )}
