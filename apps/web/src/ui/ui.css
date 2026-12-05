@@ -246,7 +246,7 @@
   align-items: center;
   justify-content: center;
   padding-inline: var(--spacing-1-5);
-  border-radius: var(--radius-element);
+  border-radius: var(--radius-inner);
   background-color: var(--color-background-muted);
   white-space: nowrap;
 }
