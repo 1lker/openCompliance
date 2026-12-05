@@ -403,3 +403,52 @@ test("a retried review keeps its request ID, and a changed review gets a new one
   expect(posted[1]!.requestId).toBe(posted[0]!.requestId);
   expect(posted[2]!.requestId).not.toBe(posted[0]!.requestId);
 });
+
+test("not applicable any more excludes the control with the note as its reason, and an interval moves the schedule", async ({ page }) => {
+  let latest: Control = control;
+  let schedule: ControlReviewSchedule = overdue;
+  await mockControl(page, () => reviewsPage([earlier], schedule));
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [latest], nextBefore: null } }));
+  const posted: components["schemas"]["RecordControlReview"][] = [];
+  await page.route("**/api/controls/12/reviews", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as components["schemas"]["RecordControlReview"];
+    posted.push(body);
+    latest = { ...control, applicability: "excluded", applicabilityRationale: body.note, revision: 3 };
+    schedule = { ...overdue, revision: 3 };
+    const review: ControlReview = {
+      id: "11", revision: 2, outcome: "not_applicable", note: body.note, resultRevision: 3, remediationTaskId: null,
+      reviewedAt: "2026-12-05T09:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+    };
+    return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
+  });
+  const intervals: unknown[] = [];
+  await page.route("**/api/controls/12/review-interval", (route) => {
+    intervals.push(route.request().postDataJSON());
+    schedule = { ...schedule, intervalMonths: 6, dueOn: "2026-05-20", state: "overdue" };
+    return route.fulfill({ json: { access: operator, schedule } });
+  });
+
+  await page.goto("/controls?control=12&revision=2");
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  await reviews.getByRole("button", { name: "Record review" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record review" });
+  await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
+  await drawer.getByLabel("Reason").fill("Releases moved to the vendor's platform, which approves them.");
+  await drawer.getByRole("button", { name: "Record review" }).click();
+  await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
+  expect(posted[0]).toMatchObject({ outcome: "not_applicable", expectedRevision: 2 });
+  expect(posted[0]!.definition).toBeUndefined();
+  await expect(page.getByText("Releases moved to the vendor's platform, which approves them.").first()).toBeVisible();
+
+  await reviews.getByRole("button", { name: "Set interval" }).click();
+  const interval = page.getByRole("dialog", { name: "Set review interval" });
+  await interval.getByRole("spinbutton", { name: /Review every/ }).fill("6");
+  await interval.getByRole("button", { name: "Save interval" }).click();
+  await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
+  expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
+  await expect(reviews.getByText("Every 6 months")).toBeVisible();
+  await expect(reviews.getByRole("button", { name: "Set interval" })).toBeFocused();
+});
