@@ -29275,7 +29275,8 @@
         "type": "object",
         "required": [
           "role",
-          "held"
+          "held",
+          "scope"
         ],
         "properties": {
           "held": {
@@ -29283,8 +29284,22 @@
           },
           "role": {
             "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/EntraRoleScope",
+            "description": "A role scoped to part of the directory still makes the account an administrator there."
           }
         }
+      },
+      "EntraRoleScope": {
+        "type": "string",
+        "description": "What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets\na role only where it is assigned to the whole tenant.",
+        "enum": [
+          "tenant",
+          "administrative_unit",
+          "object",
+          "other"
+        ]
       },
       "EntraRun": {
         "type": "object",
@@ -29292,6 +29307,8 @@
           "startedAt",
           "finishedAt",
           "complete",
+          "coverage",
+          "signInFailure",
           "requested",
           "running"
         ],
@@ -29302,6 +29319,17 @@
               "null"
             ],
             "description": "Whether every part of the tenant was read in full. Empty while running."
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverage",
+                "description": "The coverage of the check the run stored. Empty while running and when it stored none."
+              }
+            ]
           },
           "finishedAt": {
             "type": [
@@ -29317,6 +29345,17 @@
           "running": {
             "type": "boolean",
             "description": "True while the run is unfinished and its lease has not expired."
+          },
+          "signInFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntraSignInFailure",
+                "description": "Why the run got no token, if it got none."
+              }
+            ]
           },
           "startedAt": {
             "type": "string",
@@ -29372,6 +29411,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "EntraSignInFailure": {
+        "type": "string",
+        "description": "Why a run could not get a token. The run keeps it, so the connection says why it read\nnothing.",
+        "enum": [
+          "unreadable",
+          "not_rsa_key",
+          "refused",
+          "unavailable"
+        ]
       },
       "EntraTest": {
         "type": "object",

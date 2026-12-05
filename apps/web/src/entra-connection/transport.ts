@@ -7,6 +7,7 @@ type Schemas = components["schemas"];
 
 export type EntraConnection = Schemas["EntraConnection"];
 export type EntraResult = Schemas["EntraResult"];
+export type EntraRun = Schemas["EntraRun"];
 export type EntraEvidence = Schemas["EntraEvidence"];
 export type EntraAccount = Schemas["EntraAccount"];
 export type EntraRoleHolder = Schemas["EntraRoleHolder"];
@@ -20,6 +21,8 @@ export type EntraEnforcementSource = Schemas["EntraEnforcementSource"];
 export type EntraHolderKind = Schemas["EntraHolderKind"];
 export type EntraReadState = Schemas["EntraReadState"];
 export type EntraRoleHeld = Schemas["EntraRoleHeld"];
+export type EntraRoleScope = Schemas["EntraRoleScope"];
+export type EntraSignInFailure = Schemas["EntraSignInFailure"];
 
 export const ENTRA_CONNECTION_PATH = "/api/connectors/entra";
 
@@ -38,6 +41,8 @@ const isExclusion = oneOf<NonNullable<EntraAccount["excluded"]>>(["disabled", "n
 const isHolderKind = oneOf<EntraHolderKind>(["guest", "service_principal", "not_selected"]);
 const isReadState = oneOf<EntraReadState>(["read", "refused", "unread"]);
 const isRoleHeld = oneOf<EntraRoleHeld>(["active", "eligible", "group"]);
+const isRoleScope = oneOf<EntraRoleScope>(["tenant", "administrative_unit", "object", "other"]);
+const isSignInFailure = oneOf<EntraSignInFailure>(["unreadable", "not_rsa_key", "refused", "unavailable"]);
 
 function isTime(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -68,7 +73,7 @@ function isPart(value: unknown): value is EntraEvidence["capability"] {
 }
 
 function isRoleHolding(value: unknown): value is EntraRoleHolding {
-  return isRecord(value) && typeof value.role === "string" && isRoleHeld(value.held);
+  return isRecord(value) && typeof value.role === "string" && isRoleHeld(value.held) && isRoleScope(value.scope);
 }
 
 function isAccount(value: unknown): value is EntraAccount {
@@ -123,6 +128,8 @@ function isConnection(value: unknown): value is EntraConnection {
     && isOptionalTime(value.nextRunAt)
     && (value.lastRun === null || (isRecord(value.lastRun) && isTime(value.lastRun.startedAt)
       && isOptionalTime(value.lastRun.finishedAt) && isOptionalBoolean(value.lastRun.complete)
+      && (value.lastRun.coverage === null || isCoverage(value.lastRun.coverage))
+      && (value.lastRun.signInFailure === null || isSignInFailure(value.lastRun.signInFailure))
       && typeof value.lastRun.requested === "boolean" && typeof value.lastRun.running === "boolean"))
     && (value.result === null || isResultRecord(value.result));
 }

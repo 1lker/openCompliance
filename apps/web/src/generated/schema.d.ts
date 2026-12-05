@@ -5434,16 +5434,26 @@ export interface components {
         EntraRoleHolding: {
             held: components["schemas"]["EntraRoleHeld"];
             role: string;
+            /** @description A role scoped to part of the directory still makes the account an administrator there. */
+            scope: components["schemas"]["EntraRoleScope"];
         };
+        /**
+         * @description What a role assignment applies to, from its `directoryScopeId`. Conditional Access targets
+         *     a role only where it is assigned to the whole tenant.
+         * @enum {string}
+         */
+        EntraRoleScope: "tenant" | "administrative_unit" | "object" | "other";
         EntraRun: {
             /** @description Whether every part of the tenant was read in full. Empty while running. */
             complete: boolean | null;
+            coverage: null | components["schemas"]["ConnectorCoverage"];
             /** Format: date-time */
             finishedAt: string | null;
             /** @description True when an operator chose Run now. */
             requested: boolean;
             /** @description True while the run is unfinished and its lease has not expired. */
             running: boolean;
+            signInFailure: null | components["schemas"]["EntraSignInFailure"];
             /** Format: date-time */
             startedAt: string;
         };
@@ -5462,6 +5472,12 @@ export interface components {
             /** Format: int32 */
             intervalHours: number;
         };
+        /**
+         * @description Why a run could not get a token. The run keeps it, so the connection says why it read
+         *     nothing.
+         * @enum {string}
+         */
+        EntraSignInFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
         EntraTest: {
             ruleId: string;
             title: string;

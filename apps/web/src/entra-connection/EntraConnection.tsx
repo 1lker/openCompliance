@@ -22,7 +22,7 @@ import EntraPermissions from "./EntraPermissions";
 import EntraResultRegion from "./EntraResultRegion";
 import EntraScheduleDialog from "./EntraScheduleDialog";
 import { notObservedReads } from "./notObserved";
-import type { EntraConnection as Connection, EntraCredentialSource } from "./transport";
+import type { EntraConnection as Connection, EntraCredentialSource, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 
 const credentialLabels: Record<EntraCredentialSource, string> = {
@@ -49,10 +49,23 @@ function LatestRun({ connection }: { connection: Connection }) {
   return (
     <VStack gap={0.5}>
       <Text><DateText value={run.finishedAt} withTime /></Text>
-      <CoverageText coverage={run.complete ? "covered" : "partial"}
-        detail={run.complete ? undefined : "Not every part of the tenant could be read"} />
+      <RunCoverage coverage={run.coverage} />
     </VStack>
   );
+}
+
+/** A finished run's coverage is the coverage of the check it stored; a run that stored none assessed nothing. */
+function RunCoverage({ coverage }: { coverage: EntraRun["coverage"] }) {
+  switch (coverage) {
+    case "complete":
+      return <CoverageText coverage="covered" />;
+    case "partial":
+      return <CoverageText coverage="partial" detail="Not every part of the tenant could be read" />;
+    case "unknown":
+      return <CoverageText coverage="not_assessed" detail="Nothing was read from Microsoft Graph" />;
+    default:
+      return <CoverageText coverage="not_assessed" detail="The run recorded no result" />;
+  }
 }
 
 function ConnectionFacts({ connection }: { connection: Connection }) {

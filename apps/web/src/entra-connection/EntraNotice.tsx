@@ -8,18 +8,34 @@ const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 const INSUFFICIENT = "The result is insufficient evidence, not a failure, and the next run tries again.";
 
-/** Why a run that read nothing from Microsoft Graph read nothing: the credential was refused, or it could not sign in. */
-function nothingRead(health: EntraConnection["health"]) {
-  if (health === "revoked") {
+/**
+ * Why a run that read nothing from Microsoft Graph read nothing: the credential was refused, the
+ * certificate's key is not RSA, or it could not sign in for another reason the run kept.
+ */
+function nothingRead({ health, lastRun }: EntraConnection) {
+  const failure = lastRun?.signInFailure ?? null;
+  if (health === "revoked" || failure === "refused") {
     return {
       title: "Microsoft Entra ID refused the app's credential",
       description: `Nothing was read from Microsoft Graph in the latest run. ${INSUFFICIENT}`,
     };
   }
-  if (health === "degraded") {
+  if (failure === "not_rsa_key") {
+    return {
+      title: "The certificate's private key is not an RSA key",
+      description: "Microsoft's certificate sign-in needs an RSA key, so the latest run could not sign in and read nothing from Microsoft Graph. Create an RSA certificate for the app registration and give the server its PEM file. The result is insufficient evidence, not a failure.",
+    };
+  }
+  if (failure === "unreadable") {
     return {
       title: "Nothing was read from Microsoft Graph",
-      description: `The latest run could not sign in: Microsoft's sign-in endpoint could not be reached, or the server could not read the credential file. ${INSUFFICIENT}`,
+      description: `The latest run could not sign in: the server could not read the credential file. ${INSUFFICIENT}`,
+    };
+  }
+  if (failure === "unavailable") {
+    return {
+      title: "Nothing was read from Microsoft Graph",
+      description: `The latest run could not sign in: Microsoft's sign-in endpoint could not be reached. ${INSUFFICIENT}`,
     };
   }
   return {
@@ -60,7 +76,7 @@ export default function EntraNotice({ connection }: { connection: EntraConnectio
   }
   const { result } = connection;
   if (result?.coverage === "unknown") {
-    const { title, description } = nothingRead(connection.health);
+    const { title, description } = nothingRead(connection);
     return <Banner status="warning" title={title} description={description} />;
   }
   const reads = notObservedReads(result);

@@ -1,5 +1,5 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
@@ -7,7 +7,7 @@ import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
 import type {
   EntraAccount,
@@ -18,12 +18,20 @@ import type {
   EntraRoleHolder,
   EntraRoleHolding,
   EntraRoleHeld,
+  EntraRoleScope,
 } from "./transport";
 
 const heldLabels: Record<EntraRoleHeld, string> = {
   active: "Active",
   eligible: "Eligible through PIM",
   group: "Through a group",
+};
+
+/** A role scoped to part of the directory still makes the account an administrator there; a tenant-wide role needs no words. */
+const scopeLabels: Record<Exclude<EntraRoleScope, "tenant">, string> = {
+  administrative_unit: "Scoped to an administrative unit",
+  object: "Scoped to one directory object",
+  other: "Scoped to part of the directory",
 };
 
 const capabilityLabels: Record<EntraCapability, string> = {
@@ -93,10 +101,13 @@ function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
   return (
     <VStack gap={1} as="ul">
       {roles.map((holding) => (
-        <li key={`${holding.role}:${holding.held}`}>
+        <li key={`${holding.role}:${holding.held}:${holding.scope}`}>
           <VStack gap={0}>
             <Text><bdi>{holding.role}</bdi></Text>
-            <Text type="supporting" color="secondary">{heldLabels[holding.held]}</Text>
+            <Text type="supporting" color="secondary">
+              {heldLabels[holding.held]}
+              {holding.scope !== "tenant" && <> · {scopeLabels[holding.scope]}</>}
+            </Text>
           </VStack>
         </li>
       ))}
@@ -127,14 +138,17 @@ const registeredLabel = (registered: boolean | null) =>
 
 /**
  * MFA capable decides the outcome. In the table, MFA registered, which is weaker, is the line under it,
- * with the methods Microsoft lists, so the six facts of an account fit five columns.
+ * with the methods Microsoft lists, so the six facts of an account fit five columns. Where capability
+ * already says it (not registered, or not observed) and no method is listed, the line is left out.
  */
 function CapabilityCell({ account, withRegistration = false }: { account: EntraAccount; withRegistration?: boolean }) {
-  const { registered, methods } = account;
+  const { capability, registered, methods } = account;
+  const saidByCapability = methods.length === 0
+    && ((capability === "not_registered" && registered === false) || (capability === "not_read" && registered === null));
   return (
     <VStack gap={0.5}>
-      <Text>{capabilityLabels[account.capability]}</Text>
-      {withRegistration && (
+      <Text>{capabilityLabels[capability]}</Text>
+      {withRegistration && !saidByCapability && (
         <Text type="supporting" color="secondary">
           {registeredLabel(registered)}
           {methods.length > 0 && <> · <bdi>{methods.join(", ")}</bdi></>}
@@ -222,7 +236,7 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
         renderCell: (account) => <CapabilityCell account={account} withRegistration />,
       },
       { key: "enforcement", header: "Enforcement", width: proportional(1.5), renderCell: (account) => <EnforcementCell account={account} /> },
-      { key: "outcome", header: "Outcome", width: proportional(1.3), renderCell: (account) => <OutcomeCell account={account} /> },
+      { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (account) => <OutcomeCell account={account} /> },
     ];
   return (
     <Table aria-label="Selected accounts" data={accounts} idKey="objectId" density="compact" dividers="rows"

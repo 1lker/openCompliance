@@ -65,19 +65,19 @@ function account(objectId: string, overrides: Partial<Account>): Account {
 const priya = account("11111111-aaaa-4aaa-8aaa-000000000001", {
   displayName: "Priya Shah",
   userPrincipalName: "priya.shah@northwind.example",
-  roles: [{ role: "Global Administrator", held: "active" }],
+  roles: [{ role: "Global Administrator", held: "active", scope: "tenant" }],
 });
 const marcus = account("11111111-aaaa-4aaa-8aaa-000000000002", {
   displayName: "Marcus Lee",
   userPrincipalName: "marcus.lee@northwind.example",
-  roles: [{ role: "Privileged Role Administrator", held: "active" }],
+  roles: [{ role: "Privileged Role Administrator", held: "active", scope: "tenant" }],
   capability: "registered_not_capable",
   outcome: "failed",
 });
 const elif = account("11111111-aaaa-4aaa-8aaa-000000000003", {
   displayName: "Elif Demir",
   userPrincipalName: "elif.demir@northwind.example",
-  roles: [{ role: "User Administrator", held: "eligible" }],
+  roles: [{ role: "User Administrator", held: "eligible", scope: "tenant" }],
   enforcedBy: "security_defaults",
   policies: [],
 });
@@ -85,7 +85,7 @@ const hannah = account("11111111-aaaa-4aaa-8aaa-000000000004", {
   displayName: "Hannah Brooks",
   userPrincipalName: "hannah.brooks@northwind.example",
   enabled: false,
-  roles: [{ role: "Helpdesk Administrator", held: "active" }],
+  roles: [{ role: "Helpdesk Administrator", held: "active", scope: "tenant" }],
   capability: "not_registered",
   registered: false,
   outcome: "excluded",
@@ -93,7 +93,7 @@ const hannah = account("11111111-aaaa-4aaa-8aaa-000000000004", {
 });
 const samir = account("11111111-aaaa-4aaa-8aaa-000000000005", {
   userPrincipalName: "samir.patel@northwind.example",
-  roles: [{ role: "Security Administrator", held: "group" }],
+  roles: [{ role: "Security Administrator", held: "group", scope: "tenant" }],
   capability: "not_read",
   registered: null,
   outcome: "insufficient_evidence",
@@ -101,7 +101,7 @@ const samir = account("11111111-aaaa-4aaa-8aaa-000000000005", {
 
 /** An account nothing was read for: neither a display name nor a sign-in name. */
 const unreadAccount = account("11111111-aaaa-4aaa-8aaa-000000000006", {
-  roles: [{ role: "Global Administrator", held: "active" }],
+  roles: [{ role: "Global Administrator", held: "active", scope: "tenant" }],
   capability: "not_read",
   registered: null,
   outcome: "insufficient_evidence",
@@ -112,14 +112,14 @@ const unnamedHolder: Holder = {
   objectId: "22222222-bbbb-4bbb-8bbb-000000000004",
   displayName: null,
   kind: "service_principal",
-  roles: [{ role: "Application Administrator", held: "active" }],
+  roles: [{ role: "Application Administrator", held: "active", scope: "tenant" }],
 };
 
 const guest: Holder = {
   objectId: "22222222-bbbb-4bbb-8bbb-000000000001",
   displayName: "Jordan Ellis",
   kind: "guest",
-  roles: [{ role: "Security Reader", held: "active" }],
+  roles: [{ role: "Security Reader", held: "active", scope: "tenant" }],
 };
 
 const otherHolders: Holder[] = [
@@ -128,13 +128,13 @@ const otherHolders: Holder[] = [
     objectId: "22222222-bbbb-4bbb-8bbb-000000000002",
     displayName: "Northwind Provisioning",
     kind: "service_principal",
-    roles: [{ role: "User Administrator", held: "active" }],
+    roles: [{ role: "User Administrator", held: "active", scope: "tenant" }],
   },
   {
     objectId: "22222222-bbbb-4bbb-8bbb-000000000003",
     displayName: "Chloe Martin",
     kind: "not_selected",
-    roles: [{ role: "Reports Reader", held: "group" }],
+    roles: [{ role: "Reports Reader", held: "group", scope: "tenant" }],
   },
 ];
 
@@ -162,7 +162,8 @@ const configured: Connection = {
   schedule: { enabled: true, intervalHours: 24 },
   health: "degraded",
   disconnected: false,
-  lastRun: { startedAt: "2026-12-04T05:59:00Z", finishedAt: readAt, complete: false, requested: false, running: false },
+  lastRun: { startedAt: "2026-12-04T05:59:00Z", finishedAt: readAt, complete: false, coverage: "partial", signInFailure: null,
+    requested: false, running: false },
   nextRunAt: "2026-12-05T06:00:00Z",
   result: {
     result: "failed",
@@ -195,7 +196,8 @@ function withEvidence(overrides: Partial<Evidence>): Connection {
 
 const running: Connection = {
   ...configured,
-  lastRun: { startedAt: "2026-12-05T06:00:00Z", finishedAt: null, complete: null, requested: true, running: true },
+  lastRun: { startedAt: "2026-12-05T06:00:00Z", finishedAt: null, complete: null, coverage: null, signInFailure: null,
+    requested: true, running: true },
   nextRunAt: null,
 };
 
@@ -431,6 +433,96 @@ test("a run that read nothing from Microsoft Graph shows one banner and marks no
     await expect(permissionList(page).locator(attentionMark)).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   }
+});
+
+const nothingRead = (signInFailure: NonNullable<Connection["lastRun"]>["signInFailure"]): Connection => ({
+  ...configured,
+  health: "degraded",
+  lastRun: { ...configured.lastRun!, coverage: "unknown", signInFailure },
+  result: {
+    ...configured.result!,
+    result: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: [],
+    evidence: { ...evidence, accounts: [unreadAccount], otherHolders: [] },
+  },
+});
+
+test("a certificate whose key is not RSA is its own reason, not an unreadable credential file", async ({ page }) => {
+  const { serve } = await openConnection(page, nothingRead("unreadable"));
+  const banner = async () => {
+    await expect(banners(page)).toHaveCount(1);
+    return banners(page).first().innerText();
+  };
+  const unreadable = await banner();
+  serve(nothingRead("not_rsa_key"));
+  await page.reload();
+  await expect(accountsTable(page)).toBeVisible();
+  const notRsa = await banner();
+  expect(notRsa).not.toBe(unreadable);
+  serve(nothingRead("unavailable"));
+  await page.reload();
+  await expect(accountsTable(page)).toBeVisible();
+  expect(new Set([unreadable, notRsa, await banner()]).size).toBe(3);
+});
+
+/** The status a fact of a region shows, without its detail. */
+async function statusOf(region: Locator, label: string) {
+  const labels = await factLabels(region);
+  const mark = region.locator("dl dd").nth(labels.indexOf(label)).locator("[data-status-form]").first();
+  return (await mark.innerText()).split("·")[0].trim();
+}
+
+test("the latest run's coverage is the coverage of the check it stored", async ({ page }) => {
+  const { serve } = await openConnection(page, nothingRead("unavailable"));
+  const result = section(page, "Administrator MFA");
+  // Nothing was read: the latest run is not assessed, as the result is, never partly covered.
+  await expect(accountsTable(page)).toBeVisible();
+  const notAssessed = await statusOf(result, "Coverage");
+  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(notAssessed);
+  // A partial run reads as the partial result does.
+  serve(configured);
+  await page.reload();
+  await expect(accountsTable(page)).toBeVisible();
+  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(await statusOf(result, "Coverage"));
+  // A run that stored no check assessed nothing, whatever an earlier result says.
+  serve({ ...configured, lastRun: { ...configured.lastRun!, complete: true, coverage: null } });
+  await page.reload();
+  await expect(accountsTable(page)).toBeVisible();
+  expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(notAssessed);
+});
+
+test("a role scoped to part of the directory is named as scoped on the account's row", async ({ page }) => {
+  const tenantWide = account("11111111-aaaa-4aaa-8aaa-0000000000b1", {
+    displayName: "Tess Tenant",
+    roles: [{ role: "User Administrator", held: "active", scope: "tenant" }],
+  });
+  const scoped = (id: string, displayName: string, scope: "administrative_unit" | "object") => account(id, {
+    displayName,
+    roles: [{ role: "User Administrator", held: "active", scope }],
+    enforcement: "not_enforced",
+    enforcedBy: null,
+    policies: [],
+    outcome: "failed",
+  });
+  await openConnection(page, withEvidence({
+    accounts: [tenantWide, scoped("11111111-aaaa-4aaa-8aaa-0000000000b2", "Una Unit", "administrative_unit"),
+      scoped("11111111-aaaa-4aaa-8aaa-0000000000b3", "Obi Object", "object")],
+  }));
+  const table = accountsTable(page);
+  const rolesOf = async (name: string) => {
+    const row = rowOf(table, name);
+    const text = await row.getByRole("listitem").first().innerText();
+    return text.split("\n").map((line) => line.trim()).filter(Boolean);
+  };
+  const tess = await rolesOf("Tess Tenant");
+  const unit = await rolesOf("Una Unit");
+  const object = await rolesOf("Obi Object");
+  // The same role, held the same way: each scope reads differently, and a tenant-wide role says no more.
+  expect(unit[0]).toBe(tess[0]);
+  expect(new Set([tess.join(" / "), unit.join(" / "), object.join(" / ")]).size).toBe(3);
+  expect(unit.join(" ").length).toBeGreaterThan(tess.join(" ").length);
+  await expectAccessible(page);
 });
 
 test("a disconnected connector keeps the page to its one banner, and its refused reads stay marked", async ({ page }) => {
@@ -703,14 +795,17 @@ test("shows whether each account is registered for MFA beside whether it is capa
   const headers = await table.getByRole("columnheader").allInnerTexts();
   const capable = headers.indexOf("MFA capable");
   expect(capable).toBeGreaterThanOrEqual(0);
-  const registration = async (name: string) =>
-    (await rowOf(table, name).getByRole("cell").nth(capable).innerText()).split("\n")[1]?.split(" · ")[0];
+  const lines = async (name: string) =>
+    (await rowOf(table, name).getByRole("cell").nth(capable).innerText()).split("\n").map((line) => line.trim()).filter(Boolean);
+  const registration = async (name: string) => (await lines(name))[1]?.split(" · ")[0];
+  // A capable account is shown as registered too, as is a registered one that is not capable.
   const ada = await registration("Ada Strong");
-  const nora = await registration("Nora None");
-  const una = await registration("Una Unseen");
-  // Registered, not registered and not observed are three different facts; a capable account is shown as registered too.
-  expect(new Set([ada, nora, una]).size).toBe(3);
   expect(await registration("Wes Weak")).toBe(ada);
+  // Where capability already says it, the cell never says the same thing twice.
+  for (const name of ["Ada Strong", "Wes Weak", "Nora None", "Una Unseen"]) {
+    const cell = await lines(name);
+    expect(new Set(cell).size, `${name}: ${cell.join(" / ")}`).toBe(cell.length);
+  }
 });
 
 test("from 640 px every column of the accounts table, Outcome last, fits inside the table", async ({ page }) => {
@@ -724,6 +819,14 @@ test("from 640 px every column of the accounts table, Outcome last, fits inside 
   const outcome = await table.getByRole("columnheader", { name: "Outcome", exact: true }).boundingBox();
   expect(outcome).not.toBeNull();
   expect(outcome!.x + outcome!.width).toBeLessThanOrEqual(768);
+  // A status never truncates: the longest result, insufficient evidence, reads in full.
+  const column = (await table.getByRole("columnheader").allInnerTexts()).indexOf("Outcome");
+  const cell = rowOf(table, "samir.patel").getByRole("cell").nth(column);
+  await expect(cell).not.toBeEmpty();
+  const clipped = await cell.evaluate((root) => [...root.querySelectorAll("*")]
+    .filter((element) => element.children.length === 0 && element.textContent?.trim()
+      && element.scrollWidth > element.clientWidth + 1).length);
+  expect(clipped).toBe(0);
 });
 
 test("a Disable schedule that fails says so in an error toast and leaves the schedule on", async ({ page }) => {
@@ -801,8 +904,8 @@ test("fits a 360 px screen with long names and no horizontal scroll", async ({ p
     displayName: "Alexandra Konstantinopoulos-Westmoreland",
     userPrincipalName: "alexandra.konstantinopoulos-westmoreland@northwind-holdings.example",
     roles: [
-      { role: "Privileged Authentication Administrator", held: "eligible" },
-      { role: "Conditional Access Administrator", held: "group" },
+      { role: "Privileged Authentication Administrator", held: "eligible", scope: "tenant" },
+      { role: "Conditional Access Administrator", held: "group", scope: "tenant" },
     ],
     enforcedBy: "conditional_access",
     policies: ["Require multifactor authentication for every administrator role in every region"],
