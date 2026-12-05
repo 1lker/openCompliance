@@ -87,16 +87,19 @@ export function catalogFill(vendor: CatalogVendor): { name: string; service: str
   };
 }
 
-/** The vendors of the catalog that match a search, by name first and then by service or category. */
+/**
+ * The vendors of the catalog that match a search: names that start with it first, then names that contain it, then
+ * vendors whose service or category does. Each group is in alphabetical order.
+ */
 export function searchCatalog(vendors: readonly CatalogVendor[], query: string): CatalogVendor[] {
   const text = query.trim().toLowerCase();
   const sorted = [...vendors].sort((a, b) => a.name.localeCompare(b.name));
   if (text === "") return sorted;
-  const byName = sorted.filter((vendor) => vendor.name.toLowerCase().includes(text));
-  const byNameIds = new Set(byName.map((vendor) => vendor.id));
-  const others = sorted.filter((vendor) => !byNameIds.has(vendor.id)
+  const starts = sorted.filter((vendor) => vendor.name.toLowerCase().startsWith(text));
+  const contains = sorted.filter((vendor) => !starts.includes(vendor) && vendor.name.toLowerCase().includes(text));
+  const describes = sorted.filter((vendor) => !starts.includes(vendor) && !contains.includes(vendor)
     && (vendor.service.toLowerCase().includes(text) || categoryLabels[vendor.category].toLowerCase().includes(text)));
-  return [...byName, ...others];
+  return [...starts, ...contains, ...describes];
 }
 
 function sameName(a: string, b: string): boolean {
