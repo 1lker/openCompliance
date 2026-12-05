@@ -146,6 +146,7 @@ function LastRun({ row }: { row: ConnectorRow }) {
 
 /** The run times: the last complete run, the next one, and the last attempt only when it came after the last complete run. */
 function RunsCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">No runs</Text>;
   if (row.kind !== "inventory") return <LastRun row={row} />;
   const { connector } = row;
   return (
@@ -186,8 +187,14 @@ function shortenReference(reference: string) {
   );
 }
 
-function SecretCell({ connector }: { connector: Connector }) {
-  const { secretReference, previousSecretReference } = connector;
+/**
+ * The secret reference only the inventory reports. A connector this server does not enable has none; one read through its
+ * own page has one this page does not read. DESIGN.md 2.4: a missing value says so, and an unknown one reads `Not available`.
+ */
+function SecretCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "not_enabled") return <Text color="secondary">No secret reference</Text>;
+  if (row.kind === "own") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
+  const { secretReference, previousSecretReference } = row.connector;
   return (
     <VStack gap={0.5}>
       {secretReference.source === "setting" ? (
@@ -252,7 +259,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     key: "secret",
     header: "Secret reference",
     width: proportional(1, { minWidth: layout === "wide" ? 160 : 150 }),
-    renderCell: (row) => row.kind === "inventory" && <SecretCell connector={row.connector} />,
+    renderCell: (row) => <SecretCell row={row} />,
   };
   const runs: TableColumn<ConnectorRow> = {
     key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
