@@ -27629,6 +27629,7 @@
           "disposition",
           "rationale",
           "reviewerMemberId",
+          "reviewer",
           "evidenceRevisionDigest",
           "recordedAt"
         ],
@@ -27648,6 +27649,9 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "reviewerMemberId": {
             "type": "string"
@@ -30017,10 +30021,14 @@
         "required": [
           "id",
           "authorMemberId",
+          "author",
           "note",
           "recordedAt"
         ],
         "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "authorMemberId": {
             "type": "string"
           },
@@ -32609,14 +32617,29 @@
           "kind",
           "taskId",
           "actorMemberId",
+          "actor",
+          "owner",
           "recordedAt"
         ],
         "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "actorMemberId": {
             "type": "string"
           },
           "kind": {
             "$ref": "#/components/schemas/HistoryKind"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "ownerMemberId": {
             "type": [
@@ -37958,9 +37981,11 @@
           "status",
           "prompt",
           "requestedByMemberId",
+          "requestedBy",
           "requestedAt",
           "evidenceRevisionDigest",
-          "responses"
+          "responses",
+          "resolvedBy"
         ],
         "properties": {
           "evidenceRevisionDigest": {
@@ -37982,6 +38007,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "requestedByMemberId": {
             "type": "string"
           },
@@ -37997,6 +38025,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "resolvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "resolvedByMemberId": {
             "type": [
@@ -38796,7 +38834,8 @@
           "controlRevision",
           "scopeEntry",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "controlRevision": {
@@ -38809,6 +38848,9 @@
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -40658,6 +40700,7 @@
           "observedAt",
           "openedAt",
           "assignedAt",
+          "owner",
           "history",
           "historyTruncated"
         ],
@@ -40693,6 +40736,17 @@
           "openedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name; null once the owner has left the workspace."
+              }
+            ]
           },
           "ownerMemberId": {
             "type": [
@@ -41335,7 +41389,8 @@
           "controlRevision",
           "controlTitle",
           "linkedAt",
-          "linkedByMemberId"
+          "linkedByMemberId",
+          "linkedBy"
         ],
         "properties": {
           "controlId": {
@@ -41354,6 +41409,9 @@
           "linkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "linkedByMemberId": {
             "type": "string"
@@ -42289,7 +42347,8 @@
           "checkId",
           "observedAt",
           "verifiedAt",
-          "verifiedBy"
+          "verifiedBy",
+          "verifiedByPerson"
         ],
         "properties": {
           "checkId": {
@@ -42308,6 +42367,10 @@
           },
           "verifiedBy": {
             "type": "string"
+          },
+          "verifiedByPerson": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The member `verified_by` names, by display name."
           }
         }
       },

@@ -136,7 +136,7 @@ pub struct ReplayAcknowledgement {
 #[derive(Serialize, ToSchema)]
 #[serde(untagged)]
 pub enum ReviewMutationResponse {
-    Updated(ReviewResponse),
+    Updated(Box<ReviewResponse>),
     Acknowledged(ReplayAcknowledgement),
 }
 
@@ -506,10 +506,10 @@ async fn mutate(
     tx.commit().await.map_err(database_error)?;
     Ok((
         status,
-        Json(ReviewMutationResponse::Updated(ReviewResponse {
+        Json(ReviewMutationResponse::Updated(Box::new(ReviewResponse {
             review,
             evidence: revision.evidence,
-        })),
+        }))),
     ))
 }
 

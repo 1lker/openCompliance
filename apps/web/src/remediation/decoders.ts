@@ -1,3 +1,4 @@
+import { isPersonOf, optionalPersonOf } from "../people/personRecord";
 import type {
   RemediationHistoryEntry,
   RemediationPage,
@@ -32,6 +33,7 @@ function isVerifiedProof(value: unknown): value is VerifiedProof {
     && isTimestamp(value.observedAt)
     && isTimestamp(value.verifiedAt)
     && isNonEmptyString(value.verifiedBy)
+    && isPersonOf(value.verifiedByPerson, value.verifiedBy)
   );
 }
 
@@ -42,6 +44,7 @@ function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
     return false;
   }
   if (!isOptionalNonEmptyString(value.ownerMemberId)) return false;
+  if (!isPersonOf(value.actor, value.actorMemberId) || optionalPersonOf(value.owner, value.ownerMemberId) === undefined) return false;
   if (!isOptionalNonEmptyString(value.proofRunId) || !isOptionalNonEmptyString(value.proofCheckId)) {
     return false;
   }
@@ -62,6 +65,7 @@ export function normalizeRemediationTask(value: unknown): RemediationTask | null
     || !isTimestamp(value.openedAt)
     || !isTimestamp(value.assignedAt)
     || !isOptionalNonEmptyString(value.ownerMemberId)
+    || optionalPersonOf(value.owner, value.ownerMemberId) === undefined
     || (value.proof !== undefined && value.proof !== null && !isVerifiedProof(value.proof))
     || !Array.isArray(value.history)
     || !value.history.every(isHistoryEntry)
@@ -78,6 +82,7 @@ export function normalizeRemediationTask(value: unknown): RemediationTask | null
     openedAt: value.openedAt,
     assignedAt: value.assignedAt,
     ownerMemberId: value.ownerMemberId ?? null,
+    owner: optionalPersonOf(value.owner, value.ownerMemberId) ?? null,
     proof: value.proof ?? null,
     history: value.history,
     historyTruncated: value.historyTruncated === true,

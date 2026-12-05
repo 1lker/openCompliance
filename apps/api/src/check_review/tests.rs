@@ -375,7 +375,12 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     assert_eq!(closed["status"], "resolved");
     assert_eq!(closed["resolvedByMemberId"], "auditor");
     assert_eq!(closed["resolutionNote"], "Verified the change ticket.");
-    assert_eq!(closed["responses"], json!([note]));
+    let mut as_seen_by_auditor = note.clone();
+    as_seen_by_auditor["author"]
+        .as_object_mut()
+        .unwrap()
+        .remove("active");
+    assert_eq!(closed["responses"], json!([as_seen_by_auditor]));
     assert_eq!(
         call(&app, &resolve_path, &auditor, Some(resolution.clone())).await,
         replay_acknowledgement(&resolution)
@@ -554,3 +559,4 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
 
 mod exceptions;
 mod github_review_logins;
+mod people;
