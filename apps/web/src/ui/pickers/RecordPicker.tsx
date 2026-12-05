@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -290,7 +291,7 @@ export function SelectionTray({
   return (
     <VStack as="section" gap={2} aria-label="Selected items">
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text type="label" weight="semibold">Selected items</Text>
+        <Heading level={4}>Selected items</Heading>
         <Text type="supporting" color="secondary" role="status" aria-live="polite">
           {selectionCountText(count, limit)}
         </Text>

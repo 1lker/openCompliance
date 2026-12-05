@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import {
@@ -292,15 +293,14 @@ export function PersonPicker(props: PersonPickerProps) {
         ? { id: value, label: UNKNOWN_MEMBER_LABEL }
         : null;
   const roleNoun = role ? roleLabels[role].toLowerCase() : "person";
-  const failure = "People could not be loaded. Type again to retry.";
-  const fieldStatus: TypeaheadStatus | undefined = loadError
-    ? { type: "error", message: failure }
-    : nobody
-      ? { type: "warning", message: `No ${roleNoun} members in this workspace yet.` }
-      : status;
+  const failure = "People could not be loaded.";
+  const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
+    ? { type: "warning", message: `No ${roleNoun} members in this workspace yet. Add one in Members.` }
+    : status;
 
+  // One block: a failure and its Retry stay under this field in any row of fields.
   return (
-    <>
+    <VStack gap={2} hAlign="stretch" width={width}>
       <Typeahead<PersonItem>
         ref={input}
         handleRef={menu}
@@ -317,7 +317,7 @@ export function PersonPicker(props: PersonPickerProps) {
         isRequired={isRequired}
         isOptional={isOptional}
         isDisabled={isDisabled}
-        width={width}
+        width={width === undefined ? undefined : "100%"}
         startIcon="search"
         emptySearchText={loadError ? failure : `No ${roleNoun} matches this name`}
         status={fieldStatus}
@@ -349,17 +349,23 @@ export function PersonPicker(props: PersonPickerProps) {
         }}
       />
       {loadError && (
-        <Button
-          label="Retry"
-          variant="secondary"
-          size="sm"
-          isDisabled={isDisabled}
-          onClick={() => {
-            input.current?.focus();
-            menu.current?.open();
-          }}
+        <Banner
+          status="error"
+          role="alert"
+          title={failure}
+          endContent={(
+            <Button
+              label="Retry"
+              variant="secondary"
+              isDisabled={isDisabled}
+              onClick={() => {
+                input.current?.focus();
+                menu.current?.open();
+              }}
+            />
+          )}
         />
       )}
-    </>
+    </VStack>
   );
 }
