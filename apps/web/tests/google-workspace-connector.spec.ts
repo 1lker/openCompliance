@@ -481,8 +481,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
     const startConsentButtons = page.getByRole("button", { name: "Start collection", exact: true });
     await expect(startConsentButtons).toHaveCount(1);
-    await expect(page.locator(".workspace-page-actions").getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
-    await expectMobileTapTargets(page, ".gws-connector-root button, .workspace-page-actions button");
+    await expect(page.locator(".oc-page-header-actions").getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
+    await expectMobileTapTargets(page, ".gws-connector-root button, .oc-page-header-actions button");
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 

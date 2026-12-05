@@ -379,7 +379,8 @@ pub async fn import(
             EvidenceSchedule::default(),
         )?;
         let prefix = format!("import:{adoption_id}:{position}");
-        let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;
+        let control_id =
+            create_control(&mut tx, &member, &definition, &prefix, row.interval).await?;
         for (pack, codes) in &row.mappings {
             map_requirements(
                 &mut tx,
