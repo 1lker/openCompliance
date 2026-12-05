@@ -106,7 +106,7 @@ async function expectNoOverflowAndAccessible(page: Page) {
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("groups signed-in navigation by workflow and restores mobile drawer focus on pointer open + Escape", async ({
+test("groups signed-in navigation by workflow and restores mobile drawer focus on pointer open + Escape", { tag: "@matrix" }, async ({
   page,
 }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));

@@ -194,7 +194,7 @@ async function openMenu(page: Page, provider: string) {
   await page.getByRole("button", { name: `Actions for ${provider}` }).click();
 }
 
-test("lists every enabled connector with its selection, health and last complete run", async ({ page }) => {
+test("lists every enabled connector with its selection, health and last complete run", { tag: "@matrix" }, async ({ page }) => {
   const reads = await openInventory(page, [github, google]);
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
@@ -210,7 +210,7 @@ test("lists every enabled connector with its selection, health and last complete
   await expectAccessible(page);
 });
 
-test("tells a failing connection from a degraded one by the tone of its mark", async ({ page }) => {
+test("tells a failing connection from a degraded one by the tone of its mark", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [{ ...github, health: "failing" }, google]);
   const table = page.getByRole("table", { name: "Connectors" });
   const mark = (provider: string) =>
@@ -222,7 +222,7 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   await expectAccessible(page);
 });
 
-test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", async ({ page }) => {
+test("names the Google Workspace customer account instead of printing Directory IDs, and shortens only the secret directory", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google]);
   const row = page.getByRole("row").filter({ hasText: "Google Workspace" });
   await expect(row).toContainText("Customer account");
@@ -262,7 +262,7 @@ test("says which repository runs collect, and that the rest are only validated",
   await expect(row).not.toContainText("northwind/web-portal");
 });
 
-test("says no run is scheduled while the configured repository is not selected", async ({ page }) => {
+test("says no run is scheduled while the configured repository is not selected", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [{
     ...github,
     resources: ["northwind/web-portal", "northwind/docs"],
@@ -290,7 +290,7 @@ test("names each secret problem in the row", async ({ page }) => {
   expect(new Set(rows).size).toBe(4);
 });
 
-test("validate reports the repository the credential lost and the one it still reaches", async ({ page }) => {
+test("validate reports the repository the credential lost and the one it still reaches", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google]);
   let validated = 0;
   await page.route("**/api/connectors/inventory/github/validate", (route) => {

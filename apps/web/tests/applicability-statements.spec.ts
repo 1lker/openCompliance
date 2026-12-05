@@ -47,7 +47,7 @@ async function sessions(page: Page, session: () => WorkspaceAccess | undefined =
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-test("pins an earlier revision and authors its notes while bulk-adding 93 controls with a canonical retry", async ({ page }) => {
+test("pins an earlier revision and authors its notes while bulk-adding 93 controls with a canonical retry", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page);
   const writes: Create[] = [];
   const catalogCursors: Array<string | null> = [];
@@ -152,7 +152,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   expect(detailCursors).toEqual([null, "64", "34", "4"]);
 });
 
-test("pages statement headers and aborts a previous detail response when another statement opens", async ({ page }) => {
+test("pages statement headers and aborts a previous detail response when another statement opens", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page);
   const earlier = { ...header, id: "47", title: "Earlier statement" };
   const selectedEntry = entry(current, { controlId: current.id, controlRevision: current.revision });
@@ -249,7 +249,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await expect(details.getByRole("button", { name: "Load older statement controls" })).toHaveCount(0);
 });
 
-test("clears statement details on an unreadable older success and blocks restricted reads", async ({ page }) => {
+test("clears statement details on an unreadable older success and blocks restricted reads", { tag: "@matrix" }, async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let reads = 0;
   await sessions(page, () => active);

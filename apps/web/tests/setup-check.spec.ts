@@ -83,7 +83,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows an operator which sign-in, connector and endpoint checks work and what to fix first", async ({ page }) => {
+test("shows an operator which sign-in, connector and endpoint checks work and what to fix first", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
   await page.goto("/?view=setup-check");
@@ -123,7 +123,7 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expectAccessible(page);
 });
 
-test("asks for the certificate to be renewed instead of saying everything works when one item needs attention", async ({ page }) => {
+test("asks for the certificate to be renewed instead of saying everything works when one item needs attention", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(expiring, "open_github_connection") }));
   await page.goto("/?view=setup-check");
@@ -137,7 +137,7 @@ test("asks for the certificate to be renewed instead of saying everything works 
   await expectAccessible(page);
 });
 
-test("lists the setup check last in the operator navigation", async ({ page }) => {
+test("lists the setup check last in the operator navigation", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
   await page.goto("/?view=setup-check");
@@ -154,7 +154,7 @@ test("lists the setup check last in the operator navigation", async ({ page }) =
   await expect(navigation.getByText("success", { exact: true })).toHaveCount(0);
 });
 
-test("runs again on request, keeps the last result when the refresh fails and leads to the first check", async ({ page }) => {
+test("runs again on request, keeps the last result when the refresh fails and leads to the first check", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let requests = 0;
   await page.route(setupCheckPath, (route) => {

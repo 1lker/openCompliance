@@ -331,7 +331,7 @@ async function switchAppearance(page: Page, optionName: string) {
   await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
 }
 
-test("reuses stable requestId across retries, rotates on target/success, separates no-op receipts from history, and verifies later proof", async ({ page }) => {
+test("reuses stable requestId across retries, rotates on target/success, separates no-op receipts from history, and verifies later proof", { tag: "@matrix" }, async ({ page }) => {
   let task: RemediationTask | null = null;
   // Mirrors `github_remediation_assignment_receipts` separately from `github_remediation_history`.
   const receipts = new Map<string, { taskId: string; ownerMemberId: string }>();
@@ -570,7 +570,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expectAccessible(page);
 });
 
-test("renders truncated history notice, retains history after owner removal, and paginates Overview", async ({ page, browserName }) => {
+test("renders truncated history notice, retains history after owner removal, and paginates Overview", { tag: "@matrix" }, async ({ page, browserName }) => {
   const truncatedHistory: RemediationHistoryEntry[] = Array.from({ length: 30 }, (_, idx) => {
     const seq = 31 - idx;
     const second = String(seq % 60).padStart(2, "0");
@@ -808,7 +808,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   expect(evidenceReads).toBe(0);
 });
 
-test("keeps remediation read-only for reviewers without calling operator-only APIs", async ({ page }) => {
+test("keeps remediation read-only for reviewers without calling operator-only APIs", { tag: "@matrix" }, async ({ page }) => {
   const reviewerAccess = { workspaceId: scope.workspaceId, memberId: "auditor-1", role: "reviewer" as const };
   let remediationRequests = 0;
   let scheduleRequests = 0;
@@ -844,7 +844,7 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
   expect(remediationRequests).toBe(0);
 });
 
-test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proof state, and 401 session revalidation", async ({ page }) => {
+test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proof state, and 401 session revalidation", { tag: "@matrix" }, async ({ page }) => {
   let activeAccess = { ...scope, role: "operator" as const };
   let mode: "404" | "500" | "ready" | "409-proof" | "401-recover" | "401-expired" = "404";
   const openTask: RemediationTask = {
@@ -955,7 +955,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
-test("fetches fresh scheduled runs on both reopening proof selection and clicking Refresh without component remount", async ({ page }) => {
+test("fetches fresh scheduled runs on both reopening proof selection and clicking Refresh without component remount", { tag: "@matrix" }, async ({ page }) => {
   let exposeLaterPassingRun = false;
   let task: RemediationTask = {
     id: "201",
@@ -1109,7 +1109,7 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   await expectAccessible(page);
 });
 
-test("distinguishes 5-page capped incomplete remediation and scheduled-run lookups from confirmed absence", async ({ page }) => {
+test("distinguishes 5-page capped incomplete remediation and scheduled-run lookups from confirmed absence", { tag: "@matrix" }, async ({ page }) => {
   const targetTaskOnPage6: RemediationTask = {
     id: "606",
     failureRunId: "44",
@@ -1304,7 +1304,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await expectAccessible(page);
 });
 
-test("recovers cleanly from request timeouts across Overview and Evidence without stranding loading or busy flags", async ({ page }) => {
+test("recovers cleanly from request timeouts across Overview and Evidence without stranding loading or busy flags", { tag: "@matrix" }, async ({ page }) => {
   await page.addInitScript(() => {
     window.__OPEN_COMPLIANCE_REMEDIATION_TIMEOUT_MS__ = 80;
   });
@@ -1558,7 +1558,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   await expectAccessible(page);
 });
 
-test("cancels in-flight pagination and lookup requests cleanly on replacement without stranding busy or loadingOlderRuns flags", async ({ page }) => {
+test("cancels in-flight pagination and lookup requests cleanly on replacement without stranding busy or loadingOlderRuns flags", { tag: "@matrix" }, async ({ page }) => {
   const task201: RemediationTask = {
     id: "201",
     failureRunId: "44",
@@ -1788,7 +1788,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   await expectAccessible(page);
 });
 
-test("ignores outdated 401 session revalidations after a replacement request succeeds across Overview and Evidence", async ({ page }) => {
+test("ignores outdated 401 session revalidations after a replacement request succeeds across Overview and Evidence", { tag: "@matrix" }, async ({ page }) => {
   let task201: RemediationTask = {
     id: "201",
     failureRunId: "44",
@@ -1988,7 +1988,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await expectAccessible(page);
 });
 
-test("distinguishes cached empty scheduled-run snapshots from confirmed-empty results when a fresh run fetch fails", async ({ page }) => {
+test("distinguishes cached empty scheduled-run snapshots from confirmed-empty results when a fresh run fetch fails", { tag: "@matrix" }, async ({ page }) => {
   const task201: RemediationTask = {
     id: "201",
     failureRunId: "44",
@@ -2382,7 +2382,7 @@ async function openTimeline(page: Page, tasks: RemediationTask[]) {
   return timeline;
 }
 
-test("each person in the timeline is one row: the name, the relationship after it, the initials on the name's line", async ({ page }) => {
+test("each person in the timeline is one row: the name, the relationship after it, the initials on the name's line", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("121", marco)]);
   const rows = timeline.locator(".oc-person", { hasText: "Marco Alvarez" });
@@ -2394,7 +2394,7 @@ test("each person in the timeline is one row: the name, the relationship after i
   }
 });
 
-test("a signed-in member in the timeline stays on the name's line with the relationship and You", async ({ page }) => {
+test("a signed-in member in the timeline stays on the name's line with the relationship and You", { tag: "@matrix" }, async ({ page }) => {
   const self = named(scope.memberId);
   const timeline = await openTimeline(page, [unownedTask("124", [{
     kind: "assigned", taskId: "124", actorMemberId: self.id, actor: self,
@@ -2409,7 +2409,7 @@ test("a signed-in member in the timeline stays on the name's line with the relat
   }
 });
 
-test("two people in one timeline entry sit closer together than two entries do", async ({ page }) => {
+test("two people in one timeline entry sit closer together than two entries do", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("125", marco)]);
   const entries = timeline.getByRole("listitem");
@@ -2439,7 +2439,7 @@ test("each timeline entry has three layers at most, and its dates share one supp
   await expect(bodies.nth(2).locator(":scope > *").nth(1)).toContainText("Later passing check");
 });
 
-test("the failed run's own sentence in the timeline is body text, larger than its supporting facts", async ({ page }) => {
+test("the failed run's own sentence in the timeline is body text, larger than its supporting facts", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("127", marco)]);
   const failed = timeline.locator(".remediation-timeline-body").nth(0);
@@ -2452,7 +2452,7 @@ test("the failed run's own sentence in the timeline is body text, larger than it
 /** DESIGN.md 4.8: below 640 px (40rem) the actions of a card fill its width. */
 const narrowBelow = 640;
 
-test("on Overview an open task's action comes after its facts, and fills the row on a narrow screen", async ({ page }) => {
+test("on Overview an open task's action comes after its facts, and fills the row on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
   const owner = named("operator-2");
   await routeOperatorRemediation(page, [{
     ...unownedTask("122", [{
@@ -2477,7 +2477,7 @@ test("on Overview an open task's action comes after its facts, and fills the row
   else expect(action.width).toBeLessThan(content);
 });
 
-test("a card action fills the card below 640 px and keeps its size above it, even in a narrow card", async ({ page }) => {
+test("a card action fills the card below 640 px and keeps its size above it, even in a narrow card", { tag: "@matrix" }, async ({ page }) => {
   await routeOperatorRemediation(page, [unownedTask("123", [])]);
   const ownership = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
     await page.goto(`/?view=evidence&check=${failedCheckId}`);
@@ -2503,7 +2503,7 @@ test("a card action fills the card below 640 px and keeps its size above it, eve
   expect(narrow.action.width).toBeGreaterThan(narrow.heading.width);
 });
 
-test("the first assignment's action keeps its size above 640 px and fills the card below it", async ({ page }) => {
+test("the first assignment's action keeps its size above 640 px and fills the card below it", { tag: "@matrix" }, async ({ page }) => {
   await routeOperatorRemediation(page, []);
   const firstAssignment = (width: number) => page.setViewportSize({ width, height: 900 }).then(async () => {
     await page.goto(`/?view=evidence&check=${failedCheckId}`);
@@ -2523,7 +2523,7 @@ test("the first assignment's action keeps its size above 640 px and fills the ca
   expect(Math.abs(narrow.action.width - narrow.form.width)).toBeLessThanOrEqual(1);
 });
 
-test("the later passing check in a timeline entry is drawn at the size of the supporting line it belongs to", async ({ page }) => {
+test("the later passing check in a timeline entry is drawn at the size of the supporting line it belongs to", { tag: "@matrix" }, async ({ page }) => {
   const marco = person("operator-2", "Marco Alvarez", true);
   const timeline = await openTimeline(page, [selfAssignedAndVerifiedTask("129", marco)]);
   const line = timeline.locator(".remediation-time").filter({ hasText: "Later passing check" });
@@ -2535,7 +2535,7 @@ test("the later passing check in a timeline entry is drawn at the size of the su
   expect(await fontSize(linkText)).toBe(await fontSize(line));
 });
 
-test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", async ({ page }) => {
+test("on Overview an open task's action is a secondary button, drawn as the region's own secondary actions are", { tag: "@matrix" }, async ({ page }) => {
   const owner = named("operator-2");
   await routeOperatorRemediation(page, [{
     ...unownedTask("130", [{

@@ -180,7 +180,7 @@ async function switchAppearance(page: Page, mode: "Light" | "Dark", accent: "Mon
   await expect(drawer).toBeHidden();
 }
 
-test("binds CheckDetail to same-response review evidence and records/revises dispositions in light and dark modes", async ({ page }) => {
+test("binds CheckDetail to same-response review evidence and records/revises dispositions in light and dark modes", { tag: "@matrix" }, async ({ page }) => {
   // Simulate /api/check-summaries returning an out-of-date observation while /review returns the authoritative snapshot.
   const staleListCheck: Check = {
     ...evidenceV1,
@@ -323,7 +323,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expectAccessible(page);
 });
 
-test("enforces follow-up role boundaries, renders superseded threads read-only, and inspects historical snapshots", async ({ page }) => {
+test("enforces follow-up role boundaries, renders superseded threads read-only, and inspects historical snapshots", { tag: "@matrix" }, async ({ page }) => {
   let activeAccess: WorkspaceAccess = reviewerAccess;
   let reviewState = emptyReview(reviewerAccess, digestV1, evidenceV1);
   const createdFollowUpAttempts: Array<Record<string, unknown>> = [];
@@ -744,7 +744,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
   expect(reviewGetCalls).toBe(getsBeforeRetry + 1);
 });
 
-test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card validation, and 403/401 session drift", async ({ page }) => {
+test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card validation, and 403/401 session drift", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, reviewerAccess, [evidenceV1]);
   await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
 
@@ -908,7 +908,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
-test("retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review", async ({ page }) => {
+test("retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review", { tag: "@matrix" }, async ({ page }) => {
   let reviewGetCount = 0;
   let recovered = false;
   let startRefresh!: () => void;
@@ -1046,7 +1046,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   await expectAccessible(page);
 });
 
-test("gates protected evidence behind WorkspacePending on review GET/POST 404 and prevents same-scope 404 loops", async ({ page }) => {
+test("gates protected evidence behind WorkspacePending on review GET/POST 404 and prevents same-scope 404 loops", { tag: "@matrix" }, async ({ page }) => {
   const bundledCheck42: Check = {
     ...evidenceV1,
     bundleAvailable: true,

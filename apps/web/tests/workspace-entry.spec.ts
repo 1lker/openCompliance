@@ -40,7 +40,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 }
 
-test("keeps evidence private until sign-in and opens the real workspace sidebar", async ({ page, baseURL, browserName }, info) => {
+test("keeps evidence private until sign-in and opens the real workspace sidebar", { tag: "@matrix" }, async ({ page, baseURL, browserName }, info) => {
   if (baseURL !== origin) throw new Error("The browser must point at the isolated example origin");
   await page.goto("/");
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });

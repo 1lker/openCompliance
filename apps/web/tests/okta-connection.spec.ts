@@ -138,7 +138,7 @@ function row(page: Page, login: string) {
   return page.getByRole("table", { name: "Okta administrators" }).getByRole("row").filter({ hasText: login });
 }
 
-test("shows enrollment and enforcement apart for each administrator, by login and never by Okta ID", async ({ page }) => {
+test("shows enrollment and enforcement apart for each administrator, by login and never by Okta ID", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -175,7 +175,7 @@ test("shows enrollment and enforcement apart for each administrator, by login an
   await expectAccessible(page);
 });
 
-test("a run missing one scope names it, and the scope list shows which one", async ({ page }) => {
+test("a run missing one scope names it, and the scope list shows which one", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({}, ["okta.policies.read"]) }));
   await page.goto("/okta");
@@ -224,7 +224,7 @@ test("a refused key is named without the API's code, and nothing is shown as rea
   }
 });
 
-test("an account listed without being evaluated fills every column, and the page shows one notice", async ({ page }) => {
+test("an account listed without being evaluated fills every column, and the page shows one notice", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({}, ["okta.policies.read"]) }));
   await page.goto("/okta");
@@ -304,7 +304,7 @@ test("an administrator Okta enrolled through authenticators its factor list does
   await expect(row(page, "aiko.tanaka@northwind.example")).toContainText("Password only");
 });
 
-test("every column of the administrators table, its actions menu included, is within reach", async ({ page }) => {
+test("every column of the administrators table, its actions menu included, is within reach", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/okta");
@@ -344,7 +344,7 @@ test("an administrator's cell says each fact once, and the roster decision shows
   await expect(page.getByRole("table", { name: "Okta administrators" }).getByText("In the roster")).toHaveCount(0);
 });
 
-test("the connection facts are one row at desktop widths", async ({ page }) => {
+test("the connection facts are one row at desktop widths", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/okta");
@@ -368,7 +368,7 @@ test("Run now is a secondary action: a connected connection has no primary", asy
   await expect(page.getByRole("button", { name: "Run now" })).toHaveAttribute("data-variant", "secondary");
 });
 
-test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", async ({ page }) => {
+test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
   let current = connection({ schedule: null, nextRunAt: null });
@@ -436,7 +436,7 @@ test("a disconnected connection cannot turn its schedule on", async ({ page }) =
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
 });
 
-test("the disconnected notice names Connectors in its sentence and keeps its text width", async ({ page }) => {
+test("the disconnected notice names Connectors in its sentence and keeps its text width", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, nextRunAt: null }) }));
   await page.goto("/okta");
@@ -488,7 +488,7 @@ test("Run now after the session ended goes back to sign-in", async ({ page }) =>
   await expect(page.getByRole("region", { name: "Administrator multi-factor authentication" })).toHaveCount(0);
 });
 
-test("a disconnected Okta connection says so, shows no next run and cannot run", async ({ page }) => {
+test("a disconnected Okta connection says so, shows no next run and cannot run", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, nextRunAt: null }) }));
   await page.goto("/okta");
@@ -525,7 +525,7 @@ const complianceManager = {
 } satisfies WorkspaceAccess;
 
 for (const member of [controlOwner, complianceManager]) {
-  test(`a member without workspace administration (${member.presets.join(", ")}) has no Okta view and reads nothing`, async ({ page }) => {
+  test(`a member without workspace administration (${member.presets.join(", ")}) has no Okta view and reads nothing`, { tag: "@matrix" }, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;
     await page.route(`${path}**`, (route) => {
@@ -605,7 +605,7 @@ test("an exclusion is saved with its reason and last day, and can be changed fro
   });
 });
 
-test("the roster takes an administrator in, and an exclusion needs a reason and an expiry", async ({ page }) => {
+test("the roster takes an administrator in, and an exclusion needs a reason and an expiry", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const posts: { url: string; body: Record<string, unknown> }[] = [];
   let current = connection();
@@ -680,7 +680,7 @@ test("Run now while another run holds the org says so without the API's code", a
   await expect(page.getByText("okta_run_in_progress")).toHaveCount(0);
 });
 
-test("an operator whose server has no Okta org sees Not set up and no actions", async ({ page }) => {
+test("an operator whose server has no Okta org sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({ configured: false, org: null, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null, roster: [] }),
@@ -705,7 +705,7 @@ test("reviewers have no Okta view and read nothing", async ({ page }) => {
   expect(reads).toBe(0);
 });
 
-test("the Connectors screen lists Okta, links to its page and shows its key file as the secret reference", async ({ page }) => {
+test("the Connectors screen lists Okta, links to its page and shows its key file as the secret reference", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const okta: Connector = {
     provider: "okta",

@@ -152,7 +152,7 @@ test.describe("Google Workspace scheduled collection contract", () => {
 });
 
 test.describe("Google Workspace scheduled collection screen", () => {
-  test("connects through a consent form that names the encrypted refresh token and the exact scopes, then schedules", async ({
+  test("connects through a consent form that names the encrypted refresh token and the exact scopes, then schedules", { tag: "@matrix" }, async ({
     page,
   }) => {
     let status = googleStatusReply();
@@ -205,7 +205,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("lists roster differences, keeps coverage partial and records an accept or exclude decision with a reason", async ({
+  test("lists roster differences, keeps coverage partial and records an accept or exclude decision with a reason", { tag: "@matrix" }, async ({
     page,
   }) => {
     const newcomer = "114509812345678904001";
@@ -333,7 +333,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(notifications(page).getByText("Administrator excluded.", { exact: true })).toBeVisible();
   });
 
-  test("shows enrollment and enforcement as separate parts of a scheduled run, with the check to open", async ({ page }) => {
+  test("shows enrollment and enforcement as separate parts of a scheduled run, with the check to open", { tag: "@matrix" }, async ({ page }) => {
     await openScreen(page, () => googleStatusReply(connected), () => googleLatestReply(wireRun(failedAdminRun) as never, "verified"));
     const run = page.getByRole("region", { name: "Latest collection", exact: true });
     await expect(run.getByText("Failed", { exact: true })).toBeVisible();
@@ -348,7 +348,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("disconnect asks once, then shows that no token is stored and the schedule stopped", async ({ page }) => {
+  test("disconnect asks once, then shows that no token is stored and the schedule stopped", { tag: "@matrix" }, async ({ page }) => {
     let status = googleStatusReply(connected);
     let disconnects = 0;
     await page.route("**/api/connectors/google-workspace/disconnect", (route) => {
@@ -375,7 +375,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(notifications(page).getByText("Google Workspace disconnected.", { exact: true })).toBeVisible();
   });
 
-  test("a token Google refused keeps the schedule on, offers one way to reconnect and lets an operator turn it off", async ({ page }) => {
+  test("a token Google refused keeps the schedule on, offers one way to reconnect and lets an operator turn it off", { tag: "@matrix" }, async ({ page }) => {
     let status = googleStatusReply({ ...connected, grant: null, health: "revoked" });
     const scheduleBodies: unknown[] = [];
     await page.route("**/api/connectors/google-workspace/schedule", (route) => {
@@ -411,7 +411,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(access.getByRole("button", { name: "Disable schedule", exact: true })).toHaveCount(0);
   });
 
-  test("starts consent only from the header while access is stored or was never given", async ({ page }) => {
+  test("starts consent only from the header while access is stored or was never given", { tag: "@matrix" }, async ({ page }) => {
     let status = googleStatusReply();
     await openScreen(page, () => status);
     const access = page.getByRole("region", { name: "Google access", exact: true });
@@ -429,7 +429,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("reopens an excluded administrator who gained a role and returns an excluded one to the roster with a reason", async ({
+  test("reopens an excluded administrator who gained a role and returns an excluded one to the roster with a reason", { tag: "@matrix" }, async ({
     page,
   }) => {
     const escalated = "114509812345678904001";
@@ -513,7 +513,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     expect(decisions).toEqual([{ decision: "accept", reason: "Now runs the admin console", shownRoles: null }]);
   });
 
-  test("at 360 px each administrator reads as one stacked row with its action inside it", async ({ page }) => {
+  test("at 360 px each administrator reads as one stacked row with its action inside it", { tag: "@matrix" }, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const helpdesk = "114509812345678904001";
     const excluded = {
@@ -587,7 +587,7 @@ test.describe("Google Workspace scheduled collection screen", () => {
     await expect(run.getByText(/0 of 0/)).toHaveCount(0);
   });
 
-  test("says up front that scheduled collection is not set up, and on-demand consent keeps no token", async ({ page }) => {
+  test("says up front that scheduled collection is not set up, and on-demand consent keeps no token", { tag: "@matrix" }, async ({ page }) => {
     await openScreen(page, () => googleStatusReply({ unattended: "not_set_up" }));
     await expect(page.getByText("Scheduled collection is not set up on this server", { exact: true })).toBeVisible();
     await expect(page.getByText(/A server administrator sets OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE/)).toBeVisible();

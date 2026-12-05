@@ -184,7 +184,7 @@ test.describe("each role starts on its own work", () => {
     await expect(page).toHaveURL("/audit-engagements");
   });
 
-  test("a reviewer who landed on My work still reaches Overview from the rail and from My work", async ({ page }) => {
+  test("a reviewer who landed on My work still reaches Overview from the rail and from My work", { tag: "@matrix" }, async ({ page }) => {
     const reads = await routeWorkspace(page, reviewer, { signedIn: false });
     await page.goto("/");
     await page.getByLabel("Access code").fill("a".repeat(64));
@@ -204,7 +204,7 @@ test.describe("each role starts on its own work", () => {
   });
 });
 
-test.describe("one shell for every role", () => {
+test.describe("one shell for every role", { tag: "@matrix" }, () => {
   for (const access of [operator, ...externalRoles]) {
     test(`a ${access.role} gets the rail with the role, Appearance, About and Sign out`, async ({ page }) => {
       await routeWorkspace(page, access);
@@ -249,7 +249,7 @@ test.describe("one shell for every role", () => {
 
 test.describe("navigation per role", () => {
   for (const access of externalRoles) {
-    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, async ({ page }) => {
+    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, { tag: "@matrix" }, async ({ page }) => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const nav = await openNavigation(page);
@@ -341,7 +341,7 @@ test.describe("the denied state waits for the session", () => {
     });
   }
 
-  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", async ({ page }) => {
+  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", { tag: "@matrix" }, async ({ page }) => {
     // The documents route and the checks share the view "evidence", but only the checks are a reviewer's.
     await routeWorkspace(page, reviewer);
     await page.goto("/evidence?section=documents");
@@ -459,7 +459,7 @@ test.describe("sign-in explains how access is obtained", () => {
       expect(await submit.getAttribute("aria-describedby")).toBeNull();
     });
 
-    test(`in ${oidc ? "identity-provider" : "access-code"} mode, the reason sits with the disabled button, not between it and the field`, async ({ page }) => {
+    test(`in ${oidc ? "identity-provider" : "access-code"} mode, the reason sits with the disabled button, not between it and the field`, { tag: "@matrix" }, async ({ page }) => {
       await routeWorkspace(page, reviewer, { signedIn: false, oidc });
       await page.goto("/");
       const form = page.locator("form");
@@ -480,7 +480,7 @@ test.describe("sign-in explains how access is obtained", () => {
   }
 });
 
-test.describe("start screens on a phone", () => {
+test.describe("start screens on a phone", { tag: "@matrix" }, () => {
   for (const access of externalRoles) {
     test(`a ${access.role} works the start screen through the drawer with the keyboard`, async ({ page }) => {
       test.skip(!isCompact(page), "The drawer replaces the rail below 1024 px.");

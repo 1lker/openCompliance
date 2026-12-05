@@ -55,7 +55,7 @@ const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
 // DESIGN.md 1.6: the reason the primary is disabled has its own line above the buttons, so a long one never
 // pushes a button onto a second row. The buttons are one end-aligned row: a ghost Cancel, then the primary.
-test("a form drawer's footer reads the reason on its own line, then Cancel, then the primary at the end", async ({ page }) => {
+test("a form drawer's footer reads the reason on its own line, then Cancel, then the primary at the end", { tag: "@matrix" }, async ({ page }) => {
   const drawer = await openScopeDrawer(page);
   const reason = drawer.getByRole("status").filter({ hasText: "Choose a scope type." });
   const cancel = drawer.getByRole("button", { name: "Cancel", exact: true });
@@ -80,7 +80,7 @@ test("a form drawer's footer reads the reason on its own line, then Cancel, then
 // DESIGN.md 1.6: `wide` is half the viewport but never narrower than 40rem, so on a tablet a wide form keeps room
 // for a record picker's tabs, and it is never narrower than a default drawer. Below the drawer's mobile
 // breakpoint every drawer fills the width.
-test("a wide form drawer is half the viewport, never narrower than 40rem or a default one", async ({ page }) => {
+test("a wide form drawer is half the viewport, never narrower than 40rem or a default one", { tag: "@matrix" }, async ({ page }) => {
   const viewport = page.viewportSize()!.width;
   const fixed = await openScopeDrawer(page);
   // The boxes are fractional (400.00003), so the widths are compared in whole pixels.

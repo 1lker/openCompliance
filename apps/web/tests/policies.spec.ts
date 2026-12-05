@@ -79,7 +79,7 @@ async function open(page: Page) {
   await expect(page.getByRole("heading", { name: draft.title, level: 2 })).toBeFocused();
 }
 
-test("the register shows state, revision in force, owner and next review, with search and a count", async ({ page }) => {
+test("the register shows state, revision in force, owner and next review, with search and a count", { tag: "@matrix" }, async ({ page }) => {
   await fixture(page);
   const table = page.getByRole("table", { name: "Policies" });
   await expect(table.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
@@ -108,7 +108,7 @@ test("an empty register names the next step once", async ({ page }) => {
   await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
 });
 
-test("a record opens with its header strip and shows what changed since the revision in force", async ({ page }) => {
+test("a record opens with its header strip and shows what changed since the revision in force", { tag: "@matrix" }, async ({ page }) => {
   await fixture(page);
   await open(page);
   await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText("Policies");

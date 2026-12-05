@@ -18,7 +18,7 @@ async function visit(page: Page, mode: Appearance, path: string) {
 }
 
 for (const mode of modes) {
-  test.describe(`${mode} mode`, () => {
+  test.describe(`${mode} mode`, { tag: "@matrix" }, () => {
     test.beforeEach(async ({ page }) => mockSession(page));
 
     test("a framework's requirement view shows its monogram before the title, and GitHub's file before the connector that would test it", async ({ page }) => {

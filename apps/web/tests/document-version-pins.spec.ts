@@ -49,7 +49,7 @@ async function mockSession(page: Page, access: typeof operator | typeof reviewer
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
 }
 
-test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", async ({ page }) => {
+test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
   await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));

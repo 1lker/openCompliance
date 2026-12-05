@@ -131,7 +131,7 @@ async function workspaceNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
 }
 
-test("a control owner changes only their own controls and sees no workspace administration", async ({ page }) => {
+test("a control owner changes only their own controls and sees no workspace administration", { tag: "@matrix" }, async ({ page }) => {
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: controlOwner, controls: [ownControl, otherControl], nextBefore: null } }));
@@ -167,7 +167,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   }
 });
 
-test("a contributor who opens a view beyond their work is sent to their work list", async ({ page }) => {
+test("a contributor who opens a view beyond their work is sent to their work list", { tag: "@matrix" }, async ({ page }) => {
   await signedInAs(page, contributor);
   await page.goto("/members");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -229,7 +229,7 @@ async function refuseAndRecord(page: Page, routes: RegExp[]) {
 }
 
 for (const access of [contributor, administrator]) {
-  test(`a member without Overview (${access.presets?.join(", ")}) keeps their session on Evidence`, async ({ page }) => {
+  test(`a member without Overview (${access.presets?.join(", ")}) keeps their session on Evidence`, { tag: "@matrix" }, async ({ page }) => {
     await signedInAs(page, access);
     const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
     await page.goto("/evidence");
@@ -242,7 +242,7 @@ for (const access of [contributor, administrator]) {
 }
 
 for (const access of [contributor, administrator]) {
-  test(`a member without Overview (${access.presets?.join(", ")}) who opens the home path or Overview starts on their work`, async ({ page }) => {
+  test(`a member without Overview (${access.presets?.join(", ")}) who opens the home path or Overview starts on their work`, { tag: "@matrix" }, async ({ page }) => {
     await signedInAs(page, access);
     await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
     const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/]);
@@ -581,7 +581,7 @@ const changeApproval: components["schemas"]["TestCatalogEntry"] = {
   connectorHealth: "configured", state: "never_run", scopes: [],
 };
 
-test("a control owner reads the test catalogue for their automated control", async ({ page }) => {
+test("a control owner reads the test catalogue for their automated control", { tag: "@matrix" }, async ({ page }) => {
   const automated: Control = { ...ownControl, evidenceCadence: "continuous_automated", automatedRule: changeApproval.version };
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
@@ -604,7 +604,7 @@ test("a control owner reads the test catalogue for their automated control", asy
   expect(new Set(reads)).toEqual(new Set(["GET"]));
 });
 
-test("a change of presets alone reaches the open tab at its next session read", async ({ page }) => {
+test("a change of presets alone reaches the open tab at its next session read", { tag: "@matrix" }, async ({ page }) => {
   let current: WorkspaceAccess = {
     ...complianceManager, presets: ["administrator", "compliance_manager"],
     capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
@@ -627,7 +627,7 @@ test("a change of presets alone reaches the open tab at its next session read", 
 
 for (const access of [controlOwner, complianceManager]) {
   test(`a member without workspace administration (${access.presets?.join(", ")}) keeps their session on Setup check and Notifications`,
-    async ({ page }) => {
+    { tag: "@matrix" }, async ({ page }) => {
       await signedInAs(page, access);
       const called = await refuseAndRecord(page, [/\/api\/workspace\/setup-check(?:\?|$)/, /\/api\/notifications(?:\?|$)/]);
       for (const path of ["/setup-check", "/notifications"]) {

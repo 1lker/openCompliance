@@ -82,7 +82,7 @@ async function openHistoricalException(page: Page) {
   return page.getByRole("region", { name: "Historical exception governance", exact: true });
 }
 
-test("links the same verified scheduled retest to the expired historical exception with an exact retry", async ({ page }) => {
+test("links the same verified scheduled retest to the expired historical exception with an exact retry", { tag: "@matrix" }, async ({ page }) => {
   await mockReview(page, operator, true);
   const cursors: Array<string | null> = [];
   await page.route(tasksPath, (route) => {
@@ -162,7 +162,7 @@ test("links the same verified scheduled retest to the expired historical excepti
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("the action of an incomplete retest lookup shows its whole label on a narrow screen", async ({ page }) => {
+test("the action of an incomplete retest lookup shows its whole label on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
   await mockReview(page, operator, true);
   await page.route(tasksPath, (route) => route.fulfill({ json: {
     workspaceId: operator.workspaceId, memberId: operator.memberId,

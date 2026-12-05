@@ -110,7 +110,7 @@ async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: b
   }));
 }
 
-test("activates a shipped pack, lists requirements with no control and maps a control from the requirement", async ({ page }) => {
+test("activates a shipped pack, lists requirements with no control and maps a control from the requirement", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const state = { isoActive: false, mapped: false, writes: [] as unknown[] };
   await mockPackRoutes(page, state);
@@ -194,7 +194,7 @@ test("the list links to what each connector would test", async ({ page }) => {
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveAttribute("href", "/connector-coverage");
 });
 
-test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", async ({ page }) => {
+test("a requirement names the connectors whose tests would provide its evidence, or says it stays manual", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
   await mockConnectorCoverage(page);
@@ -211,7 +211,7 @@ test("a requirement names the connectors whose tests would provide its evidence,
   expect(results.violations).toEqual([]);
 });
 
-test("gives every navigation item its own icon", async ({ page }) => {
+test("gives every navigation item its own icon", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
@@ -314,7 +314,7 @@ test("a failed activation stays in the confirmation, and Try again sends the sam
   await expect(toastCount(page)).toHaveCount(1);
 });
 
-test("opening a form closes a lasting error toast, so the form's own buttons are not covered", async ({ page }) => {
+test("opening a form closes a lasting error toast, so the form's own buttons are not covered", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await failDeactivation(page);
   await page.goto("/?view=frameworks");

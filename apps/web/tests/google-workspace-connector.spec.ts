@@ -436,7 +436,7 @@ test.describe("Google Workspace latest-run contract", () => {
 });
 
 test.describe("Google Workspace Directory operator screen", () => {
-  test("an operator reaches Google Workspace from Connectors, and reviewer, tester and participant are blocked with zero connector reads", async ({
+  test("an operator reaches Google Workspace from Connectors, and reviewer, tester and participant are blocked with zero connector reads", { tag: "@matrix" }, async ({
     page,
   }) => {
     let activeAccess: WorkspaceAccess = operatorAccess;
@@ -558,7 +558,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(page.getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
   });
 
-  test("turns off Start collection and links to Connectors while Google Workspace is disconnected", async ({ page }) => {
+  test("turns off Start collection and links to Connectors while Google Workspace is disconnected", { tag: "@matrix" }, async ({ page }) => {
     let item = connector("google_workspace");
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
@@ -591,7 +591,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("handles disabled consent (shared OIDC off and start 404), displays exact self-hoster settings, and still exports retained runs", async ({
+  test("handles disabled consent (shared OIDC off and start 404), displays exact self-hoster settings, and still exports retained runs", { tag: "@matrix" }, async ({
     page,
     baseURL,
   }) => {
@@ -695,7 +695,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("renders the server's recorded outcome and source coverage independently across Light and Dark modes", async ({
+  test("renders the server's recorded outcome and source coverage independently across Light and Dark modes", { tag: "@matrix" }, async ({
     page,
   }) => {
     let activeRun: NarrowedGoogleRecordedRun = completeFailedRun;
@@ -756,7 +756,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("shows the connection health the API returns on its own, apart from the check result and coverage", async ({
+  test("shows the connection health the API returns on its own, apart from the check result and coverage", { tag: "@matrix" }, async ({
     page,
   }) => {
     let reply = googleLatestReply(null, "not_configured");
@@ -891,7 +891,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectZeroBrowserSecretOrConsentPersistence(page);
   });
 
-  test("enforces 401 sign-in, 403 denied, 404 scope unavailable, and rejects 404/422/tampered exports before saving", async ({
+  test("enforces 401 sign-in, 403 denied, 404 scope unavailable, and rejects 404/422/tampered exports before saving", { tag: "@matrix" }, async ({
     page,
   }) => {
     let sessionStatus: 200 | 401 = 200;

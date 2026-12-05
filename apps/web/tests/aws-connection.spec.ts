@@ -75,7 +75,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-test("shows the account, each test's latest result and the Regions a run could not read", async ({ page }) => {
+test("shows the account, each test's latest result and the Regions a run could not read", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -105,7 +105,7 @@ test("shows the account, each test's latest result and the Regions a run could n
   await expectAccessible(page);
 });
 
-test("Run now starts a run, shows it in progress and shows its results when it ends", async ({ page }) => {
+test("Run now starts a run, shows it in progress and shows its results when it ends", { tag: "@matrix" }, async ({ page }) => {
   // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
   const interval = 15_000;
   await page.clock.install();
@@ -194,7 +194,7 @@ test("a role that cannot be assumed is named, without the API's error code", asy
   await expect(page.getByText("aws_assume_role_failed")).toHaveCount(0);
 });
 
-test("verify names a role in another account, without the API's error code", async ({ page }) => {
+test("verify names a role in another account, without the API's error code", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/verify`, (route) =>
@@ -241,7 +241,7 @@ test("enables and turns off the schedule", async ({ page }) => {
   expect(updates).toEqual([{ intervalHours: 12, enabled: true }, { intervalHours: 12, enabled: false }]);
 });
 
-test("an operator whose server has no AWS account sees Not set up and no actions", async ({ page }) => {
+test("an operator whose server has no AWS account sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({ configured: false, accountId: null, roleName: null, regions: [], health: "not_configured", latestRun: null }),

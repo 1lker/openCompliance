@@ -27,6 +27,8 @@ export default defineConfig({
     viewports.map((viewport) => ({
       name: `${browserName}-${viewport.width}`,
       use: { browserName, viewport },
+      // Chromium at 1440 px runs every test; the other projects run only the tests tagged @matrix (see AGENTS.md).
+      ...(browserName === "chromium" && viewport.width === 1440 ? {} : { grep: /@matrix/ }),
     })),
   ),
 });
