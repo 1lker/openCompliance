@@ -141,7 +141,7 @@ function LastRun({ row }: { row: ConnectorRow }) {
   if (row.kind === "inventory") return <RunTime label="Last complete run" value={row.connector.lastCompleteRunAt} empty="none yet" />;
   if (row.kind !== "own") return null;
   if (row.read.status === "loading") return <Pending />;
-  if (row.read.status === "failed") return <Text type="supporting">{NOT_AVAILABLE}</Text>;
+  if (row.read.status === "failed") return <Text type="supporting">Last run: {NOT_AVAILABLE}</Text>;
   return <RunTime label="Last run" value={row.read.connection.lastRunAt} empty="none yet" />;
 }
 
@@ -167,11 +167,15 @@ function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: Connect
   const display = providerDisplay[row.provider];
   const supporting = supportingText(row);
   const detail = statusDetail(row);
+  // A stacked row whose own read failed says so once, in its status line, so it adds no last run line after it.
+  const unread = row.kind === "own" && row.read.status === "failed";
+  const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
   return (
     <VStack gap={0.5}>
       <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
       {layout === "narrow" ? <StatusMark row={row} reason={supporting} /> : <Text type="supporting">{supporting}</Text>}
-      {layout === "narrow" && detail ? <Text type="supporting">{detail}</Text> : layout !== "wide" && <LastRun row={row} />}
+      {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
+      {lastRun && <LastRun row={row} />}
     </VStack>
   );
 }
