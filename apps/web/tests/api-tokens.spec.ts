@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { notifications } from "./support/toast";
 
 type Row = components["schemas"]["ApiTokenRow"];
@@ -128,7 +129,7 @@ test("an expiry later than the server allows is refused under the field and keep
   const drawer = page.getByRole("dialog", { name: "Create API token", exact: true });
   await drawer.getByRole("textbox", { name: /Name/ }).fill("Quarterly report");
   await drawer.getByRole("button", { name: "Create API token" }).click();
-  await expect(drawer.getByText("Choose a date no later than this server allows.")).toBeVisible();
+  await expect(fieldError(drawer, "Choose a date no later than this server allows.")).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: /Name/ })).toHaveValue("Quarterly report");
   expect(writes).toHaveLength(1);
 });
