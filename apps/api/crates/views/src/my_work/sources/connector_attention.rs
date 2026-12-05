@@ -1,0 +1,45 @@
+use super::super::{Source, WorkAction, WorkKind};
+use crate::access::Role;
+
+/// Connections whose latest recorded health is degraded or revoked, waiting since that health was
+/// recorded. Every operator is asked. A connection that was never set up is not work.
+pub(super) const SOURCE: Source = Source {
+    kind: WorkKind::ConnectorAttention,
+    action: WorkAction::OpenConnection,
+    roles: &[Role::Operator],
+    grouped: false,
+    items,
+};
+
+/// The name each provider's connection page carries.
+const PROVIDER_NAMES: &[(&str, &str)] = &[
+    ("github", "GitHub"),
+    ("google_workspace", "Google Workspace"),
+    ("google_cloud", "Google Cloud"),
+    ("slack", "Slack"),
+    ("email_domain", "Email domains"),
+    ("azure", "Azure"),
+    ("aws", "AWS"),
+];
+
+fn items() -> String {
+    let names = PROVIDER_NAMES
+        .iter()
+        .map(|(provider, name)| format!("WHEN '{provider}' THEN '{name}'"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "SELECT latest.provider AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
+                NULL::text AS evidence_revision_digest,
+                CASE latest.provider {names} ELSE latest.provider END AS title,
+                NULL::text AS detail,NULL::date AS due_on,
+                (latest.recorded_at AT TIME ZONE 'UTC')::date AS waiting_since
+         FROM (
+             SELECT DISTINCT ON (provider) provider,state,recorded_at
+             FROM connector_health_events
+             WHERE workspace_id=$1
+             ORDER BY provider,id DESC
+         ) latest
+         WHERE latest.state IN ('degraded','revoked')"
+    )
+}

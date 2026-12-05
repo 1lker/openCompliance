@@ -577,7 +577,7 @@ fn fixture_groups() -> WorkGroups {
             "kind": "evidence_request", "primaryAction": "upload_evidence", "id": "41",
             "parentId": "7", "revision": 3, "checkId": CHECK_ID,
             "evidenceRevisionDigest": DIGEST, "title": title, "detail": EVIDENCE_TEXT,
-            "dueOn": due_on, "waitingSince": null
+            "dueOn": due_on, "waitingSince": null, "count": 1
         })
     };
     let group =
