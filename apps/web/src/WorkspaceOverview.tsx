@@ -59,8 +59,7 @@ function sourcesLabel(repositoryCount: number, tenantCount: number) {
 }
 
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
-  const { total, passed, failed, insufficientEvidence, repositoryCount, tenantCount, latestCheckedAt, recentChecks } =
-    overview;
+  const { total, passed, failed, insufficientEvidence, repositoryCount, tenantCount, latestCheckedAt } = overview;
   const metrics: MetricSpec[] = [
     {
       label: "Total checks",
@@ -127,50 +126,58 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
         </Panel>
       </Region>
 
-      <Region
-        title="Recent checks"
-        headingId="recent-checks-heading"
-        className="overview-ledger-region"
-        meta={`Showing ${recentChecks.length} of ${total}`}
-        actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
-      >
-        <Panel as="ul" layout="rows" className="overview-ledger">
-          <li className="overview-ledger-header" aria-hidden="true">
-            <Text type="supporting" color="secondary">Check &amp; source</Text>
-            <Text type="supporting" color="secondary">Checked</Text>
-            <Text type="supporting" color="secondary" className="overview-ledger-header-end">Outcome</Text>
-          </li>
-          {recentChecks.map((check) => (
-            <li key={check.id} className="overview-ledger-row">
-              <div className="overview-ledger-primary">
-                <Link
-                  href={evidenceHref(check.id)}
-                  label={`${check.title} ${check.repository}`}
-                  hasUnderline
-                  className="overview-ledger-link"
-                >
-                  {check.title}
-                </Link>
-                <Text
-                  type="supporting"
-                  color="secondary"
-                  className={check.provider === "github" ? "overview-identifier" : undefined}
-                >
-                  <bdi>{check.repository}</bdi>
-                </Text>
-              </div>
-              <div className="overview-ledger-time">
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  <CheckTimestamp value={check.checkedAt} />
-                </Text>
-              </div>
-              <div className="overview-ledger-outcome">
-                <CheckResultBadge result={check.status} />
-              </div>
-            </li>
-          ))}
-        </Panel>
-      </Region>
+      <RecentChecks overview={overview} />
     </VStack>
+  );
+}
+
+/** The latest checks, newest first, each linked to its record on Evidence. */
+export function RecentChecks({ overview }: { overview: Overview }) {
+  const { total, recentChecks } = overview;
+  return (
+    <Region
+      title="Recent checks"
+      headingId="recent-checks-heading"
+      className="overview-ledger-region"
+      meta={`Showing ${recentChecks.length} of ${total}`}
+      actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
+    >
+      <Panel as="ul" layout="rows" className="overview-ledger">
+        <li className="overview-ledger-header" aria-hidden="true">
+          <Text type="supporting" color="secondary">Check &amp; source</Text>
+          <Text type="supporting" color="secondary">Checked</Text>
+          <Text type="supporting" color="secondary" className="overview-ledger-header-end">Outcome</Text>
+        </li>
+        {recentChecks.map((check) => (
+          <li key={check.id} className="overview-ledger-row">
+            <div className="overview-ledger-primary">
+              <Link
+                href={evidenceHref(check.id)}
+                label={`${check.title} ${check.repository}`}
+                hasUnderline
+                className="overview-ledger-link"
+              >
+                {check.title}
+              </Link>
+              <Text
+                type="supporting"
+                color="secondary"
+                className={check.provider === "github" ? "overview-identifier" : undefined}
+              >
+                <bdi>{check.repository}</bdi>
+              </Text>
+            </div>
+            <div className="overview-ledger-time">
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                <CheckTimestamp value={check.checkedAt} />
+              </Text>
+            </div>
+            <div className="overview-ledger-outcome">
+              <CheckResultBadge result={check.status} />
+            </div>
+          </li>
+        ))}
+      </Panel>
+    </Region>
   );
 }

@@ -1,5 +1,9 @@
-import { isCheckId } from "../exception-readiness/transport";
 import { isProgramRecordId } from "../program-scope/transport";
+
+/** A check ID as the API issues them: safe in a path segment and never a dot segment. */
+export function isCheckId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_.-]{1,256}$/.test(value) && value !== "." && value !== "..";
+}
 
 export type ExceptionTarget = { checkId: string; digest: string; exceptionId: string };
 

@@ -567,9 +567,12 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
     return route.fulfill({ json: { access, revisions: [detailControl], nextBefore: null } });
   });
 
+  const scopes = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/program/scope");
   await page.goto("/");
+  await scopes;
   const section = panel(page);
-  await expect(section.getByText("No program scope entries recorded yet.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(section).toHaveCount(0);
   expect(readinessCalls).toBe(0);
 
   mode = "malformed";

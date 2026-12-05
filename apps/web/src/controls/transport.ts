@@ -3,6 +3,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
 import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
+import type { ReviewFilter } from "./reviewFilter";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
@@ -98,10 +99,15 @@ export async function listControls(
   before: string | null,
   signal: AbortSignal,
   evidenceType?: EvidenceTypeFilter,
+  reviewFilter?: ReviewFilter,
 ): Promise<ControlPage> {
   const query = new URLSearchParams();
   if (before) query.set("before", before);
   if (evidenceType) query.set("evidenceCadence", evidenceType);
+  if (reviewFilter) {
+    query.set("owner", reviewFilter.owner);
+    query.set("review", reviewFilter.review);
+  }
   const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
