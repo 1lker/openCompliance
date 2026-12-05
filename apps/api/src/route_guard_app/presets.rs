@@ -135,6 +135,16 @@ fn manual_evidence(workspace: &str, actor: &str, request: &str) -> Value {
         "documentDigest":format!("sha256:{}", "a".repeat(64)),"evidenceOn":"2026-03-14"})
 }
 
+/// One body for every write to a control's evidence items: each route reads the fields it uses.
+fn evidence_item_write(workspace: &str, actor: &str, request: &str) -> Value {
+    json!({"workspaceId":workspace,"memberId":actor,"requestId":request,"expectedRevision":1,
+        "status":"active","name":"Access review export","description":"Who could reach production.",
+        "type":"record","cadence":"when_it_happens","interval":null,"providingRole":"Engineering",
+        "need":"suggested","requiredWhen":null,"rule":null,"notApplicableReason":null,
+        "documentId":"1","version":1,"evidenceOn":"2026-03-14",
+        "libraryItemIds":["background-checks/screening-results"]})
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages_nothing() {
@@ -220,6 +230,46 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         .await,
         wrong_role()
     );
+
+    // The evidence items of a control follow the same reach: added to the control they own, read
+    // on every control, and refused on another owner's.
+    let (status, added) = call(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{own}/evidence-items"),
+        &owner,
+        Some(evidence_item_write(&workspace, "omar", "own-item")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let (status, read) = call(
+        &app,
+        Method::GET,
+        &format!("/api/controls/{other}/evidence-items"),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    for path in [
+        format!("/api/controls/{other}/evidence-items"),
+        format!("/api/controls/{other}/evidence-items/1/revisions"),
+        format!("/api/controls/{other}/evidence-items/1/documents"),
+        format!("/api/controls/{other}/evidence-items/library-changes"),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                Method::POST,
+                &path,
+                &owner,
+                Some(evidence_item_write(&workspace, "omar", "other-item")),
+            )
+            .await,
+            wrong_role(),
+            "{path}"
+        );
+    }
 
     // Connector, member and engagement management, and adding controls, are refused.
     for (method, path) in [

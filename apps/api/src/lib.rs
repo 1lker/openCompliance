@@ -2308,32 +2308,44 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/controls/{id}/evidence-items",
-            route_guard::get(OPERATOR, control_register::evidence_items::list)
-                .post(OPERATOR, control_register::evidence_items::add)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::list,
+            )
+            .post(Members(OWN_CONTROLS), control_register::evidence_items::add)
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-items/library-changes",
             route_guard::get(
-                OPERATOR,
+                Members(OWN_CONTROLS),
                 control_register::evidence_items::read_library_changes,
             )
             .post(
-                OPERATOR,
+                Members(OWN_CONTROLS),
                 control_register::evidence_items::apply_library_changes,
             )
             .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-items/{item}/revisions",
-            route_guard::get(OPERATOR, control_register::evidence_items::revisions)
-                .post(OPERATOR, control_register::evidence_items::revise)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::revisions,
+            )
+            .post(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::revise,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-items/{item}/documents",
-            route_guard::post(OPERATOR, control_register::evidence_items::link_document)
-                .layer(DefaultBodyLimit::max(2 * 1024)),
+            route_guard::post(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::link_document,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
