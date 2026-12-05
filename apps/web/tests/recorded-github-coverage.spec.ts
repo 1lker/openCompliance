@@ -221,7 +221,7 @@ test("a reviewer or demo operator does not fetch recorded source coverage", asyn
   await workspace(page, () => access);
   let reads = 0;
   await page.route(path, (route) => { reads += 1; return route.abort(); });
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
   await expect(coveragePanel(page)).toHaveCount(0);
   access = { ...actor, workspaceId: "demo" };

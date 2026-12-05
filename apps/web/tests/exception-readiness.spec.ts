@@ -282,7 +282,7 @@ test("removes existing exceptions on authorization failure and keeps the dashboa
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
   await expect(readiness).toHaveCount(0);
   access = { ...actor, role: "reviewer" };
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
   await expect(readiness).toHaveCount(0);
   expect(reads).toBe(2);

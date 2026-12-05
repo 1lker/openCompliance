@@ -263,7 +263,7 @@ test("reveals nothing to other roles", async ({ page }) => {
     requested = true;
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByText("Change approval").first()).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(section(page)).toHaveCount(0);

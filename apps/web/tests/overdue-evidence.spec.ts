@@ -298,7 +298,7 @@ test("keeps overdue requests and exact Controls detail private to workspace oper
   await page.route(readiness, (route) => { calls += 1; return route.abort(); });
   await page.route(exactControl, (route) => { calls += 1; return route.abort(); });
   await page.route(exactRequest, (route) => { calls += 1; return route.abort(); });
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   for (const role of ["reviewer", "tester"] as const) {

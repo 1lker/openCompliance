@@ -119,7 +119,7 @@ test.describe("Workflow navigation and path derivations", () => {
       { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
       { title: "Controls & governance", keys: ["vendors"] },
-      { title: "Audits & review", keys: ["engagements", "roadmap"] },
+      { title: "Audits & review", keys: ["engagements"] },
     ]);
 
     const testerGroups = resolveWorkflowNavGroups(
@@ -128,7 +128,7 @@ test.describe("Workflow navigation and path derivations", () => {
     );
     expect(testerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Audits & review", keys: ["findings", "roadmap"] },
+      { title: "Audits & review", keys: ["findings"] },
     ]);
   });
 
