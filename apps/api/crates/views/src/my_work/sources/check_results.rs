@@ -1,11 +1,11 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
+use crate::{needs_attention::OPEN_REMEDIATIONS, route_guard::OWN_CONTROLS};
 
 /// Checks whose latest result failed and that no one is following yet.
 pub(super) const FAILED: Source = Source {
     kind: WorkKind::FailedCheck,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: OWN_CONTROLS,
     grouped: false,
     items: failed,
 };
@@ -14,7 +14,7 @@ pub(super) const FAILED: Source = Source {
 pub(super) const INSUFFICIENT_EVIDENCE: Source = Source {
     kind: WorkKind::InsufficientEvidence,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: OWN_CONTROLS,
     grouped: false,
     items: insufficient_evidence,
 };

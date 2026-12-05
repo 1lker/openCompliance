@@ -1,11 +1,11 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, control_register::current_control_definitions};
+use crate::{control_register::current_control_definitions, route_guard::MANAGE_PROGRAM};
 
 /// Controls whose owner is not a current operator of the workspace. Every operator is asked.
 pub(super) const CONTROLS: Source = Source {
     kind: WorkKind::ControlOwner,
     action: WorkAction::AssignOwner,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: controls,
 };
@@ -14,7 +14,7 @@ pub(super) const CONTROLS: Source = Source {
 pub(super) const RISKS: Source = Source {
     kind: WorkKind::RiskOwner,
     action: WorkAction::AssignOwner,
-    roles: &[Role::Operator],
+    asks: MANAGE_PROGRAM,
     grouped: false,
     items: risks,
 };

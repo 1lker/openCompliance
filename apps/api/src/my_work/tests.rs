@@ -8,7 +8,9 @@ use sqlx::PgPool;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    capabilities::{PRESETS, Preset, UNCHANGED_INTERNAL_MEMBER},
     control_register::tests::{ORIGIN, call, sign_in},
+    route_guard,
 };
 
 mod operator_queue;
@@ -110,16 +112,52 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
     (group.to_owned(), kind.to_owned(), title.to_owned())
 }
 
+/// The kinds of work the member's queue offers, in source order.
+fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
+    let sql = queue_sql(member, Rows::Grouped);
+    SOURCES
+        .iter()
+        .map(|source| source.kind.as_str())
+        .filter(|kind| sql.contains(&format!("'{kind}'")))
+        .collect()
+}
+
 #[test]
-fn every_role_has_work_and_receives_only_the_sources_listed_for_it() {
-    for role in ALL_ROLES {
-        let sql = queue_sql(role, Rows::Grouped);
-        let mut offered = 0;
-        for source in SOURCES {
-            let included = sql.contains(&format!("'{}'", source.kind.as_str()));
-            assert_eq!(included, source.roles.contains(&role));
-            offered += usize::from(included);
-        }
-        assert!(offered > 0);
+fn every_member_has_work_and_receives_only_the_sources_that_ask_them() {
+    let operators = PRESETS
+        .iter()
+        .map(std::slice::from_ref)
+        .chain([UNCHANGED_INTERNAL_MEMBER.as_slice()])
+        .map(|presets| access::Member::new("w", "m", Role::Operator, presets));
+    let externals = ALL_ROLES
+        .into_iter()
+        .filter(|role| *role != Role::Operator)
+        .map(|role| access::Member::new("w", "m", role, &[]));
+    for member in operators.chain(externals) {
+        let offered = offered_kinds(&member);
+        let asking: Vec<&str> = SOURCES
+            .iter()
+            .filter(|source| source.asks.admits(&member))
+            .map(|source| source.kind.as_str())
+            .collect();
+        assert_eq!(offered, asking, "{member:?}");
+        assert!(!offered.is_empty(), "{member:?}");
     }
+}
+
+#[test]
+fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
+    let contributor = access::Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
+    assert_eq!(
+        offered_kinds(&contributor),
+        ["evidence_request", "remediation_task"]
+    );
+    let unchanged = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
+    assert_eq!(
+        offered_kinds(&unchanged).len(),
+        SOURCES
+            .iter()
+            .filter(|source| source.asks.internal != route_guard::Internal::Nobody)
+            .count()
+    );
 }

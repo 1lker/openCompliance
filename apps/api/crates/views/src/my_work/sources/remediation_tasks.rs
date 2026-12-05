@@ -1,5 +1,5 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
+use crate::{needs_attention::OPEN_REMEDIATIONS, route_guard::ASSIGNED_WORK};
 
 /// Remediation tasks the member owns that no passing check has verified yet, with the due date
 /// fixed when the task was recorded (none on GitHub tasks recorded before due dates). A vendor
@@ -7,7 +7,7 @@ use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::RemediationTask,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: ASSIGNED_WORK,
     grouped: false,
     items,
 };

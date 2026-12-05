@@ -1,12 +1,12 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::access::Role;
+use crate::route_guard::APPROVE;
 
 /// Policy revisions submitted for review that no operator has approved or returned yet, waiting
 /// since their submission. Every operator is asked.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyApproval,
     action: WorkAction::ReviewPolicy,
-    roles: &[Role::Operator],
+    asks: APPROVE,
     grouped: false,
     items,
 };

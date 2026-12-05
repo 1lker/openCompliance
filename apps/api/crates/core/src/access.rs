@@ -305,12 +305,6 @@ impl Member {
         }
     }
 
-    /// Whether data kept per role, such as the kinds of work a queue lists, applies to the
-    /// member. Admission to a route comes from its declaration, never from this.
-    pub fn role_in(&self, roles: &[Role]) -> bool {
-        roles.contains(&self.role)
-    }
-
     /// The member's own ID when they read only what is shared with them as a reviewer.
     pub fn reviewer_scope(&self) -> Option<&str> {
         self.is_reviewer().then_some(self.member_id.as_str())

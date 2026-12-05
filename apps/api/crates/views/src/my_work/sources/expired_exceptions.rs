@@ -1,5 +1,5 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, needs_attention::EXPIRED_EXCEPTIONS};
+use crate::{needs_attention::EXPIRED_EXCEPTIONS, route_guard::OWN_CONTROLS};
 
 /// Approved exceptions the operator owns that have expired while their check has not passed and
 /// no retest verified it: the same exceptions Overview lists. The date is the day the exception
@@ -7,7 +7,7 @@ use crate::{access::Role, needs_attention::EXPIRED_EXCEPTIONS};
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExpiredException,
     action: WorkAction::OpenCheck,
-    roles: &[Role::Operator],
+    asks: OWN_CONTROLS,
     grouped: false,
     items,
 };
