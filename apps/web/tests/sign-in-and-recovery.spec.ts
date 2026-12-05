@@ -38,6 +38,7 @@ async function routeWorkspace(page: Page, access?: WorkspaceAccess) {
 const routeFailure = (page: Page) => page.getByRole("alert").filter({
   has: page.getByRole("heading", { level: 2, name: "Could not load this view" }),
 });
+const retryButton = (page: Page) => page.getByRole("main").getByRole("button", { name: "Retry", exact: true });
 
 test.describe("every protected route signs in the same way", () => {
   test("a signed-out visit to the GitHub connection gets the sign-in screen and reads nothing of GitHub", async ({ page }) => {
@@ -132,7 +133,7 @@ test.describe("screens recover without a reload", () => {
     await expect(routeFailure(page)).toBeVisible();
 
     offline = false;
-    await routeFailure(page).getByRole("button", { name: "Retry" }).click();
+    await retryButton(page).click();
     await expect(routeFailure(page)).toHaveCount(0);
     await expect.poll(() => chunkReads).toBeGreaterThan(1);
     await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
@@ -150,12 +151,13 @@ test.describe("screens recover without a reload", () => {
     });
 
     await page.goto("/slack");
-    const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+    const failure = page.getByRole("main").getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
     await expect(failure).toBeVisible();
+    await expect(retryButton(page)).toBeVisible();
     expect(reads).toBe(1);
 
     failing = false;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await retryButton(page).click();
     await expect(page.getByRole("group", { name: "Slack" })).toBeVisible();
     await expect(failure).toHaveCount(0);
     expect(reads).toBe(2);
@@ -170,5 +172,24 @@ test.describe("screens recover without a reload", () => {
     await page.goto("/github");
     await expect(page.getByRole("group", { name: "GitHub connection" })).toBeVisible();
     expect(session.reads).toBe(1);
+  });
+});
+
+test.describe("the desktop rail", { tag: "@matrix" }, () => {
+  test("stays collapsed across a reload once collapsed on this device", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only on a desktop-width screen.");
+    await routeWorkspace(page, operator);
+    await page.goto("/controls");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toHaveCount(0);
+
+    await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+    await page.reload();
+    await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
   });
 });

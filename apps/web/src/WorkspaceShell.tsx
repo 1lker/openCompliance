@@ -15,7 +15,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
@@ -100,6 +100,44 @@ function SidebarToggleIcon({ isCollapsed }: { isCollapsed: boolean }) {
   );
 }
 
+/** This device remembers a collapsed rail across reloads, as it remembers Appearance. */
+const railCollapsedKey = "open-compliance.rail-collapsed";
+
+function readRailCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(railCollapsedKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Collapses the desktop rail before its first paint when this device last left it collapsed, and remembers each change. */
+function useRememberedRailCollapse(active: boolean) {
+  const { isCollapsed, toggle } = useSideNavCollapse();
+  const restored = useRef(false);
+  const restoring = useRef(false);
+  useLayoutEffect(() => {
+    if (!active || restored.current) return;
+    restored.current = true;
+    if (readRailCollapsed() && !isCollapsed) {
+      restoring.current = true;
+      toggle();
+    }
+  }, [active, isCollapsed, toggle]);
+  useEffect(() => {
+    if (!active || !restored.current) return;
+    if (restoring.current) {
+      restoring.current = isCollapsed ? false : restoring.current;
+      return;
+    }
+    try {
+      window.localStorage.setItem(railCollapsedKey, String(isCollapsed));
+    } catch {
+      // Without storage the rail simply opens expanded on the next visit.
+    }
+  }, [active, isCollapsed]);
+}
+
 function RailTopToggle({ onExpandActivate }: { onExpandActivate: () => void }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -127,8 +165,9 @@ function WorkspaceRailHeader({
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
-  const showInlineCollapse =
-    !isCompact && !isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+  const railMode = !isCompact && renderMode !== "drawer" && renderMode !== "drawer-content";
+  const showInlineCollapse = railMode && !isCollapsed;
+  useRememberedRailCollapse(railMode);
 
   useEffect(() => {
     if (!showInlineCollapse || !expandFocusPendingRef.current) return;
