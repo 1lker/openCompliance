@@ -9,7 +9,7 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
-    control_register::{TODAY_UTC, date_overdue, needs_attention::OPERATOR_MEMBER},
+    control_register::{OPERATOR_MEMBER, TODAY_UTC, date_overdue},
     people::{NamesPeople, PersonRef, person_json},
 };
 

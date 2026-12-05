@@ -5,7 +5,7 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, current_control_definitions, date_overdue,
+    OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
     evidence_requests::{self, PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION},
     evidence_schedule::freshness_join,
 };
@@ -129,12 +129,6 @@ pub(crate) struct NeedsAttention {
     as_of: DateTime<Utc>,
     groups: AttentionGroups,
 }
-
-/// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
-pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
-    SELECT 1 FROM workspace_members member
-    WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
-)";
 
 /// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
 /// complete passing run of the subject and no recorded closure. The source's title is the task's
