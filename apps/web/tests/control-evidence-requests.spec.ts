@@ -593,6 +593,7 @@ test("discards a late linked read after Back and preserves the current list and 
 test("closing the review of a submission asks first once its decision was changed", async ({ page }) => {
   await mockWorkspace(page, () => requester, [changed]);
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [submittedRequest], nextBefore: null } }));
+  await page.route(parentPath, (route) => route.fulfill({ json: { access: requester, request: submittedRequest } }));
   const panel = await openRequests(page, changed);
   const open = async () => {
     await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
