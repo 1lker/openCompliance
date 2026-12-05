@@ -1,13 +1,14 @@
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import {
-  assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationTask,
+  assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
 } from "../connector-remediation/transport";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { createRequestId } from "../external-findings/helpers";
@@ -18,11 +19,18 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import type { VendorFinding } from "./transport";
 
-const OPEN_COPY: AssignCopy = {
+/** What the drawers of an item that closes by decision say about the record it was opened from. */
+export type DecisionCopy = AssignCopy & { closeSubtitle: string };
+
+const VENDOR_COPY: DecisionCopy = {
   openTitle: "Open item",
   subtitle: "The owner resolves the vendor finding by the due date.",
   severityDescription: "Sets the default due date, counted from the review date.",
+  closeSubtitle: "No check run can close a vendor finding. Record why it can close.",
 };
+
+/** What the line of a remediation item that closes by decision shows. */
+export type DecisionItem = Pick<RemediationTask, "id" | "status" | "owner" | "unowned" | "severity" | "dueOn" | "overdue" | "closureNote">;
 
 const CLOSE_FAILURE: Record<"conflict" | "failed", string> = {
   conflict: "The item changed since you opened it. Close this panel and try again.",
@@ -48,12 +56,47 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  return (
+    <DecisionRemediation label={finding.title} sourceKind="vendor_finding" sourceId={finding.id}
+      item={finding.remediation} copy={VENDOR_COPY} access={access} linked={linked} onSaved={onSaved}
+      onAccessChange={onAccessChange}>
+      <Text>
+        {finding.title}
+        {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
+      </Text>
+    </DecisionRemediation>
+  );
+}
+
+/**
+ * The remediation item a record opened that closes by an operator's decision (a vendor finding or a
+ * control review): status, owner and due date, or for an operator the action to open one. An open
+ * item can change owner and close with a note. After a save, and when a link names the item, focus
+ * moves to the item's line.
+ */
+export function DecisionRemediation({
+  label, sourceKind, sourceId, item, copy, access, linked, onSaved, onAccessChange, children,
+}: {
+  /** The record's name, for the group's accessible name. */
+  label: string;
+  sourceKind: RemediationSourceKind;
+  sourceId: string;
+  item: DecisionItem | null;
+  copy: DecisionCopy;
+  access: WorkspaceAccess;
+  /** The remediation item a link asked to bring into view. */
+  linked: string | null;
+  onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+  /** The record's own line above the item. */
+  children?: ReactNode;
+}) {
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const line = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
   const operator = access.role === "operator";
-  const item = finding.remediation;
   const open = item?.status === "open";
   const shown = stateOf(item);
   const named = item !== null && item.id === linked;
@@ -68,6 +111,12 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
     if (named) line.current?.focus();
   }, [named]);
 
+  /** A drawer closed without a save: focus goes back to the menu that opened it. */
+  function closeDrawer() {
+    setDrawer(null);
+    menu.current?.focus();
+  }
+
   const authFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       onAccessChange(error);
@@ -78,19 +127,19 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
 
   const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
     try {
-      return await loadDueDates("vendor_finding", finding.id, signal);
+      return await loadDueDates(sourceKind, sourceId, signal);
     } catch (error) {
       authFailure(error);
       return null;
     }
-  }, [authFailure, finding.id]);
+  }, [authFailure, sourceKind, sourceId]);
 
   const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
-    const key = JSON.stringify([finding.id, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    const key = JSON.stringify([sourceKind, sourceId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (request.current?.key !== key) request.current = { key, id: createRequestId() };
     try {
       const task = await assignTask(access, {
-        requestId: request.current.id, sourceKind: "vendor_finding", sourceId: finding.id, ...choice,
+        requestId: request.current.id, sourceKind, sourceId, ...choice,
       });
       request.current = null;
       setSaved(stateOf(task));
@@ -100,35 +149,31 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, finding.id, onSaved, open]);
+  }, [access, authFailure, sourceKind, sourceId, onSaved, open]);
 
   return (
-    <VStack gap={1} role="group" aria-label={finding.title}>
-      <Text>
-        {finding.title}
-        {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
-      </Text>
+    <VStack gap={1} role="group" aria-label={label}>
+      {children}
       {item ? (
         <VStack gap={1}>
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <HStack ref={line} tabIndex={-1} gap={3} vAlign="center" wrap="wrap">
-              <Text type="supporting" color="secondary">Remediation item</Text>
+          <HStack gap={3} vAlign="center" justify="between">
+            <HStack ref={line} tabIndex={-1} gap={4} vAlign="center" wrap="wrap">
               <RemediationStatusText status={item.status} closedByDecision />
-              {open && item.unowned ? (
-                <HStack gap={2} vAlign="center" wrap="wrap">
-                  {item.owner && <Person person={item.owner} secondary="Owner" operator={operator ? false : undefined} />}
-                  <LifecycleText kind="remediation" state="needs_owner" />
+              {item.owner && (
+                <HStack gap={2} vAlign="center">
+                  <Person person={item.owner} operator={open && item.unowned && operator ? false : undefined} />
+                  <Text type="supporting" color="secondary">Owner</Text>
                 </HStack>
-              ) : (
-                <Person person={item.owner} secondary="Owner" />
               )}
+              {open && item.unowned ? <LifecycleText kind="remediation" state="needs_owner" />
+                : !item.owner && <Person person={null} />}
               {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
             </HStack>
             {operator && open && (
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Button label="Change owner" variant="secondary" onClick={() => setDrawer("assign")} />
-                <Button label="Close item" variant="secondary" onClick={() => setDrawer("close")} />
-              </HStack>
+              <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
+                { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
+                { id: "close", label: "Close item", onClick: () => setDrawer("close") },
+              ]} />
             )}
           </HStack>
           {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
@@ -139,11 +184,11 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
         </HStack>
       )}
       {operator && drawer === "assign" && (!item || open) && (
-        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={() => setDrawer(null)}
-          onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={OPEN_COPY} />
+        <AssignTaskDrawer isOpen access={access} task={open ? item : null} onClose={closeDrawer}
+          onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
       )}
       {operator && item && drawer === "close" && (
-        <CloseItemDrawer taskId={item.id} access={access} onClose={() => setDrawer(null)}
+        <CloseItemDrawer taskId={item.id} subtitle={copy.closeSubtitle} access={access} onClose={closeDrawer}
           onAccessChange={onAccessChange}
           onClosed={(closed) => {
             setDrawer(null);
@@ -155,9 +200,10 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
   );
 }
 
-/** Records the decision that closes a vendor finding's item, with a required note. */
-function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: {
+/** Records the decision that closes an item, with a required note. */
+function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccessChange }: {
   taskId: string;
+  subtitle: string;
   access: WorkspaceAccess;
   onClose: () => void;
   onClosed: (task: RemediationTask) => void;
@@ -185,11 +231,11 @@ function CloseItemDrawer({ taskId, access, onClose, onClosed, onAccessChange }: 
   }
 
   return (
-    <FormDrawer title="Close item" subtitle="No check run can close a vendor finding. Record why it can close."
+    <FormDrawer title="Close item" subtitle={subtitle}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
       isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
-        description="Kept with the item and shown on the finding." />
+        description="Kept with the item and shown with it." />
     </FormDrawer>
   );
 }

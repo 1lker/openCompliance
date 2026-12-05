@@ -205,6 +205,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
+          onControlChange={(change) => setControl((current) => current && { ...current, ...change })}
           banner={control.revision > focus.expectedRevision ? (
             <Banner
               status="warning"
