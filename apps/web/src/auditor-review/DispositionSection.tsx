@@ -116,7 +116,7 @@ export function DispositionSection({
               <CheckTimestamp value={review.currentDisposition.recordedAt} />
             </MetadataListItem>
             <MetadataListItem label="Reviewer">
-              {people(review.currentDisposition.reviewerMemberId)}
+              {people(review.currentDisposition.reviewer)}
             </MetadataListItem>
           </MetadataList>
         </div>

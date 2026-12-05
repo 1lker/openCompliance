@@ -11,6 +11,7 @@ use crate::{
     github_approval::{self, ApprovalSnapshot, Outcome, RULE_VERSION},
     github_source::has_required_facts,
     github_store::{self, CaptureLocation},
+    people::{PersonRef, person_sql},
 };
 
 const PAGE_SIZE: usize = 30;
@@ -51,6 +52,8 @@ pub(crate) struct VerifiedProof {
     pub(crate) observed_at: DateTime<Utc>,
     pub(crate) verified_at: DateTime<Utc>,
     pub(crate) verified_by: String,
+    /// The member `verified_by` names, by display name.
+    pub(crate) verified_by_person: PersonRef,
 }
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
@@ -66,7 +69,10 @@ pub(crate) struct HistoryEntry {
     pub(crate) kind: HistoryKind,
     pub(crate) task_id: String,
     pub(crate) actor_member_id: String,
+    pub(crate) actor: PersonRef,
     pub(crate) owner_member_id: Option<String>,
+    #[schema(required = true)]
+    pub(crate) owner: Option<PersonRef>,
     pub(crate) proof_run_id: Option<String>,
     pub(crate) proof_check_id: Option<String>,
     pub(crate) recorded_at: DateTime<Utc>,
@@ -82,6 +88,10 @@ pub struct Task {
     pub(crate) opened_at: DateTime<Utc>,
     pub(crate) assigned_at: DateTime<Utc>,
     pub(crate) owner_member_id: Option<String>,
+    /// The owner by display name; null once the owner has left the workspace.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub(crate) owner: Option<PersonRef>,
     #[sqlx(json(nullable))]
     pub(crate) proof: Option<VerifiedProof>,
     /// Latest 30 task history entries, newest first. The full history is retained.
@@ -98,13 +108,18 @@ pub(crate) struct Page {
     pub(crate) next_before: Option<String>,
 }
 
-const TASK_SELECT: &str = "SELECT task.id::text AS id, task.failure_run_id::text AS failure_run_id,
+const TASK_SELECT: &str = concat!(
+    "SELECT task.id::text AS id, task.failure_run_id::text AS failure_run_id,
             task.failure_check_id, failure.recorded_at AS observed_at, task.opened_at,
-            task.assigned_at, task.owner_member_id,
+            task.assigned_at, task.owner_member_id, ",
+    person_sql!("task.workspace_id", "task.owner_member_id"),
+    " AS owner,
             CASE WHEN proof.id IS NOT NULL THEN jsonb_build_object(
                 'runId', proof.id::text, 'checkId', task.proof_check_id,
                 'observedAt', proof.recorded_at, 'verifiedAt', task.verified_at,
-                'verifiedBy', task.verified_by
+                'verifiedBy', task.verified_by, 'verifiedByPerson', ",
+    person_sql!("task.workspace_id", "task.verified_by"),
+    "
             ) END AS proof,
             history.entries AS history, history.truncated AS history_truncated
      FROM github_remediations task
@@ -115,7 +130,11 @@ const TASK_SELECT: &str = "SELECT task.id::text AS id, task.failure_run_id::text
      CROSS JOIN LATERAL (
          SELECT COALESCE(jsonb_agg(jsonb_build_object(
                     'kind', entry.kind, 'taskId', entry.task_id::text,
-                    'actorMemberId', entry.actor_member_id, 'ownerMemberId', entry.owner_member_id,
+                    'actorMemberId', entry.actor_member_id, 'actor', ",
+    person_sql!("task.workspace_id", "entry.actor_member_id"),
+    ", 'ownerMemberId', entry.owner_member_id, 'owner', ",
+    person_sql!("task.workspace_id", "entry.owner_member_id"),
+    ",
                     'proofRunId', entry.proof_run_id::text, 'proofCheckId', entry.proof_check_id,
                     'recordedAt', entry.recorded_at
                 ) ORDER BY entry.id DESC) - $2::integer, '[]'::jsonb) AS entries,
@@ -128,7 +147,8 @@ const TASK_SELECT: &str = "SELECT task.id::text AS id, task.failure_run_id::text
              ORDER BY id DESC LIMIT ($2 + 1)
          ) entry
      ) history
-     WHERE task.workspace_id = $1";
+     WHERE task.workspace_id = $1"
+);
 
 pub(crate) async fn read(
     tx: &mut Transaction<'_, Postgres>,

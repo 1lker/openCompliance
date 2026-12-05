@@ -1,4 +1,5 @@
 import type { components } from "../generated/schema";
+import type { PersonRecord } from "../ui/Person";
 
 declare global {
   interface Window {
@@ -77,8 +78,8 @@ export interface TimelineEntry {
   kind: "failed_observation" | "assigned" | "verified";
   occurredAt: string;
   summary: string;
-  actorId?: string | null;
-  ownerId?: string | null;
+  actor?: PersonRecord | null;
+  owner?: PersonRecord | null;
   currentOwnerRemoved?: boolean;
   taskId?: string;
   failureCheckId?: string;

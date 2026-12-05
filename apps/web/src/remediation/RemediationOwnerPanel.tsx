@@ -10,8 +10,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
-import { taskOwnerId } from "./selectors";
+import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { taskOwner } from "./selectors";
 import type { RemediationTask } from "./types";
 
 export interface RemediationOwnerPanelProps {
@@ -39,7 +39,7 @@ export function RemediationOwnerPanel({
 }: RemediationOwnerPanelProps) {
   const isVerified = task?.proof != null;
   const ownerRemoved = task !== null && !task.ownerMemberId;
-  const ownerId = task ? taskOwnerId(task) : null;
+  const owner = task ? taskOwner(task) : null;
   const showForm = canAssign && !isVerified && (task === null || editing);
   const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
@@ -80,7 +80,7 @@ export function RemediationOwnerPanel({
                 <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
-                {ownerId && <RemediationOwner memberId={ownerId} viewer={access} left={ownerRemoved} />}
+                {owner && <RemediationPerson person={owner} viewer={access} />}
               </MetadataListItem>
               <MetadataListItem label="Opened">
                 <TabularTimestamp value={task.openedAt} />

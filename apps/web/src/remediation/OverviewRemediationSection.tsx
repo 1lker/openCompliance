@@ -13,9 +13,9 @@ import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
-import { RemediationOwner, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
+import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates, taskOwnerId } from "./selectors";
+import { selectEligibleProofCandidates, taskOwner } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
@@ -162,7 +162,7 @@ export function OverviewRemediationSection({
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
                 const ownerRemoved = !task.ownerMemberId;
-                const ownerId = taskOwnerId(task);
+                const owner = taskOwner(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
                   ? selectEligibleProofCandidates(task, failureRun, runs, checks)
@@ -208,7 +208,7 @@ export function OverviewRemediationSection({
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
                         <VStack gap={0.5}>
-                          {ownerId && <RemediationOwner memberId={ownerId} viewer={access} />}
+                          {owner && <RemediationPerson person={owner} viewer={access} />}
                           {ownerRemoved && (
                             <Text type="supporting" color="secondary">
                               Former operator removed
@@ -240,10 +240,13 @@ export function OverviewRemediationSection({
                           <Text type="supporting" color="secondary">
                             Run <Code color="secondary">{task.proof.runId}</Code>
                           </Text>
-                          <Text type="supporting" color="secondary">
-                            Verified by <Code>{task.proof.verifiedBy}</Code> on{" "}
-                            <TabularTimestamp value={task.proof.verifiedAt} />
-                          </Text>
+                          <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+                            <Text type="supporting" color="secondary">Verified by</Text>
+                            <RemediationPerson person={task.proof.verifiedByPerson} viewer={access} />
+                            <Text type="supporting" color="secondary">
+                              on <TabularTimestamp value={task.proof.verifiedAt} />
+                            </Text>
+                          </HStack>
                         </HStack>
                       </VStack>
                     )}
@@ -254,6 +257,7 @@ export function OverviewRemediationSection({
                         <Spinner label="Loading passing scheduled runs" />
                       ) : (
                         <RemediationProofPanel
+                          viewer={access}
                           failureCheckId={task.failureCheckId}
                           failureRunId={task.failureRunId}
                           observedAt={task.observedAt}
