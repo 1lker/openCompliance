@@ -4,14 +4,15 @@
  * answers is recorded, so a spec fails on a view that reads data these replies do not cover.
  */
 import type { Page } from "@playwright/test";
-import type { Overview, WorkspaceAccess } from "../../src/api";
-import type { components } from "../../src/generated/schema";
+import type { Check, Overview, WorkspaceAccess } from "../../src/api";
+import type { components, paths } from "../../src/generated/schema";
 import { routeChecks } from "./checkRoutes";
 import { coverage } from "./connectorCoverage";
 import { disconnected, routeInventory } from "./connectorInventory";
 import { googleLatestReply, googleStatusReply } from "./google-contract";
 
 type Probe = components["schemas"]["Probe"];
+type ReviewResponse = paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
 export const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
@@ -182,6 +183,29 @@ export const googleWorkspace = {
     latest: googleLatestReply(null, "verified"),
   },
 };
+
+/** One passed check, as the evidence view lists it; the second carries a captured verification bundle. */
+export const evidenceChecks = {
+  plain: {
+    id: "release-approval", title: "Change approval for release 4.2", description: "Every release has an independent approval.",
+    repository: "northwind/dispatch", checkedAt: "2026-12-03T09:00:00Z", status: "passed",
+    rule: "Independent approval is required.", observations: [],
+  } satisfies Check,
+  bundled: {
+    id: "release-approval", title: "Change approval for release 4.2", description: "Every release has an independent approval.",
+    repository: "northwind/dispatch", checkedAt: "2026-12-03T09:00:00Z", status: "passed",
+    rule: "Independent approval is required.", observations: [], bundleAvailable: true,
+  } satisfies Check,
+};
+
+/** Lists one check for the evidence view, and answers the review the opened check shows beside it. */
+export async function routeOpenedCheck(page: Page, check: Check) {
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [check] } }));
+  await page.route("**/api/checks/*/review", (route) => route.fulfill({ json: {
+    ...operator, checkId: check.id, evidenceRevisionDigest: `sha256:${"4e".repeat(32)}`, disposition: "pending_review",
+    currentDisposition: null, dispositionHistory: [], followUps: [], evidence: check,
+  } satisfies ReviewResponse }));
+}
 
 /** What a spec asks the mocks to answer differently from a workspace with nothing set up yet. */
 export type WorkspaceOptions = {

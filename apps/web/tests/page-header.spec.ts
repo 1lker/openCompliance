@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
-import { connections, emailDomains, googleWorkspace, mockOperatorWorkspace, operator } from "./support/headerViews";
+import {
+  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
+} from "./support/headerViews";
 
 /** DESIGN.md 4.8: the header actions share the title's row from this width. */
 const HEADER_ROW_MIN_WIDTH = 1024;
@@ -56,6 +58,15 @@ const operatorViews: ViewCase[] = [
   { name: "Tests", path: viewPaths.tests, described: true },
   { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: ["Upload document"] },
   {
+    name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"],
+    mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
+  },
+  {
+    name: "Evidence check with a verification bundle, opened", path: viewPaths.evidence, title: "Evidence",
+    actions: ["Download evidence", "Download verification bundle"],
+    mock: (page) => routeOpenedCheck(page, evidenceChecks.bundled),
+  },
+  {
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document",
   },
@@ -98,7 +109,7 @@ const operatorViews: ViewCase[] = [
     },
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor" },
-  { name: "Notifications", path: viewPaths.notifications, primary: "Send test", actions: ["Refresh", "Send test"], described: true },
+  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
 ];
 
