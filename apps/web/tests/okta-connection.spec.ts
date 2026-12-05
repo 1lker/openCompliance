@@ -345,8 +345,8 @@ test("a refresh that fails keeps the last result on screen with a warning and Re
   await page.goto("/okta");
   await expect(row(page, "priya.shah@northwind.example")).toBeVisible();
   failing = true;
-  // Coming back to the tab reads the connection again.
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  // Coming back to the window reads the connection again.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const notice = page.getByRole("status").filter({ hasText: "Okta data could not be refreshed" });
   await expect(notice).toContainText("Showing results loaded at");
   await expect(row(page, "priya.shah@northwind.example")).toBeVisible();
