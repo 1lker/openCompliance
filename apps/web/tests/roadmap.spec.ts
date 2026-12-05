@@ -346,28 +346,29 @@ test("matches PR link text and inline status metadata to the supporting type siz
     const supportingPx = Number.parseFloat(getComputedStyle(probe).fontSize);
     probe.remove();
 
-    const textFontSize = (root: Element | null, pattern: RegExp) => {
-      if (!root) return null;
+    const textFontSizes = (root: Element | null) => {
+      if (!root) return [];
+      const found: number[] = [];
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (pattern.test(node.textContent ?? "") && node.parentElement) {
-          return Number.parseFloat(getComputedStyle(node.parentElement).fontSize);
+        if (node.textContent?.trim() && node.parentElement) {
+          found.push(Number.parseFloat(getComputedStyle(node.parentElement).fontSize));
         }
       }
-      return null;
+      return found;
     };
 
     const link = row.querySelector("a");
     return {
       supportingPx,
-      linkPx: textFontSize(link, /PR #42/),
-      statusPx: textFontSize(link?.parentElement ?? null, /Open/),
-      checksPx: textFontSize(link?.parentElement ?? null, /Checks passing/),
+      linkSizes: textFontSizes(link),
+      lineSizes: textFontSizes(link?.parentElement ?? null),
     };
   });
-  expect(typography.linkPx).toBe(typography.supportingPx);
-  expect(typography.statusPx).toBe(typography.supportingPx);
-  expect(typography.checksPx).toBe(typography.supportingPx);
+  expect(typography.linkSizes.length).toBeGreaterThan(0);
+  expect(typography.lineSizes.length).toBeGreaterThan(1);
+  expect(typography.linkSizes).toEqual(typography.linkSizes.map(() => typography.supportingPx));
+  expect(typography.lineSizes).toEqual(typography.lineSizes.map(() => typography.supportingPx));
 });
 
 test("wraps item status under the title on narrow 360 px rows instead of squeezing the description", async ({ page }) => {
