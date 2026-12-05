@@ -47,6 +47,9 @@ COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# The AWS SDK verifies AWS's TLS certificates against the system trust store.
+RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
