@@ -5444,7 +5444,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/entra/runs": {
@@ -5504,7 +5505,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/entra/schedule": {
@@ -5584,7 +5586,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/github": {
@@ -11478,7 +11481,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/reviews": {
@@ -11568,7 +11572,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       },
       "post": {
         "tags": [
@@ -11677,7 +11682,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/revisions": {
