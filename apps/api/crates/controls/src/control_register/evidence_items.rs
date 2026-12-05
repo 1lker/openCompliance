@@ -1145,6 +1145,7 @@ pub struct ApplyEvidenceItemLibraryChanges {
     params(("id" = String, Path, description = "Control ID")),
     request_body = ApplyEvidenceItemLibraryChanges,
     responses(
+        (status = 200, description = "The same request again: the changes still offered", body = EvidenceItemLibraryChanges),
         (status = 201, description = "Chosen items attached or revised; the changes still offered", body = EvidenceItemLibraryChanges),
         (status = 400, description = "Invalid input, an empty choice, or an item the changes do not offer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -1175,6 +1176,42 @@ pub async fn apply_library_changes(
     }
     require_control(&mut tx, &member, id, true).await?;
     let set = shipped::shipped()?;
+    let request_id = &input.binding.request_id;
+    let replayed = sqlx::query_as::<_, (i64, Option<String>)>(
+        "SELECT i.control_id, i.library_item_id
+         FROM control_evidence_item_revisions r
+         JOIN control_evidence_items i ON (i.workspace_id, i.id) = (r.workspace_id, r.item_id)
+         WHERE r.workspace_id = $1 AND r.revised_by_member_id = $2
+           AND left(r.request_id, length($3)) = $3
+           AND substr(r.request_id, length($3) + 1) ~ '^[0-9]+$'
+         ORDER BY i.library_item_id COLLATE \"C\"",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(format!("{request_id}:"))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if !replayed.is_empty() {
+        let same = replayed.len() == input.library_item_ids.len()
+            && replayed
+                .iter()
+                .zip(&input.library_item_ids)
+                .all(|((control, item), chosen)| *control == id && item.as_ref() == Some(chosen));
+        if !same {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        let changes = library_changes(&mut tx, &member, id).await?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(EvidenceItemLibraryChanges {
+                access: member,
+                version: set.version,
+                changes,
+            }),
+        ));
+    }
     if input.version != set.version {
         return Err(api_error(StatusCode::CONFLICT, "library_changed"));
     }
@@ -1189,7 +1226,6 @@ pub async fn apply_library_changes(
                 .ok_or_else(invalid)
         })
         .collect::<Result<_, _>>()?;
-    let request_id = &input.binding.request_id;
     for (position, change) in chosen.into_iter().enumerate() {
         let item_request = format!("{request_id}:{position}");
         match (&change.change, &change.item_id) {

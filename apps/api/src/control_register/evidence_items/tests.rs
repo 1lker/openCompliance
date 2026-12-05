@@ -703,6 +703,25 @@ async fn a_control_adopted_before_its_items_shipped_is_offered_them_and_never_ch
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["libraryItemId"], expected[0]);
     assert_eq!(items[0]["state"], "missing");
+    // The same request again answers the same and adds nothing; another choice under it is refused.
+    let (status, replayed) = call(
+        &f.app,
+        &path,
+        Some(&f.operator),
+        Some(apply("take-one", &[expected[0]])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["changes"], applied["changes"]);
+    let (status, _) = call(
+        &f.app,
+        &path,
+        Some(&f.operator),
+        Some(apply("take-one", &[expected[1]])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(f.items(&control).await.len(), 1);
     let mut stale = apply("take-stale", &[expected[1]]);
     stale["version"] = (set.version + 1).into();
     let (status, _) = call(&f.app, &path, Some(&f.operator), Some(stale)).await;
