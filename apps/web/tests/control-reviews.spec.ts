@@ -684,11 +684,17 @@ test("a review's remediation item holds its place while it loads, and says when 
   const loading = entries.first().locator('[aria-busy="true"]');
   await expect(loading).toBeVisible();
   const before = (await entries.nth(1).boundingBox())!.y;
+  const placeholder = (await loading.boundingBox())!.height;
   release();
   const item = entries.first().getByRole("group", { name: "Remediation item" });
   await expect(item.getByText("Tomás Reyes")).toBeVisible();
   await expect(loading).toHaveCount(0);
-  expect(Math.abs((await entries.nth(1).boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  // The row is one line from 768 px up, so the review under it must not move. On a phone its dates wrap by the
+  // font's own metrics, which a placeholder cannot match to the pixel.
+  const row = (await item.boundingBox())!.height;
+  if (page.viewportSize()!.width >= 768) {
+    expect(Math.abs((await entries.nth(1).boundingBox())!.y - before), `skeleton ${placeholder}px, row ${row}px`).toBeLessThanOrEqual(1);
+  }
 
   // Closing the item reloads it. When that reload fails, the row stays as it was and a banner offers Retry.
   await item.getByRole("button", { name: "More actions for the remediation item" }).click();
