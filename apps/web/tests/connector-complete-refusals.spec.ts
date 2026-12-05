@@ -64,7 +64,7 @@ async function routeConnectorScreen(page: Page, access: WorkspaceAccess) {
     health: "not_configured",
     enterpriseInstallOffered: false,
   }));
-  await page.route("**/api/connectors/google-workspace/latest", count(googleLatestReply(null, "not_configured")));
+  await page.route("**/api/connectors/google-workspace/**", count(googleLatestReply(null, "not_configured")));
   await page.route("**/api/connectors/google-workspace/status", count(googleStatusReply()));
   await routeInventory(page, access, () => [connector("google_workspace")]);
   return () => reads;
