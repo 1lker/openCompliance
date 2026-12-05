@@ -38,18 +38,18 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "okta-admin-mfa",
     record_addressed: true,
     title: "Administrator multi-factor authentication",
-    statement: "Every account in the confirmed Okta administrator roster must have a factor other than a password enrolled, and the Admin Console authentication policy must require two factors for it. Deactivated, suspended and excluded administrators are listed separately.",
+    statement: "Every account in the confirmed Okta administrator roster must have a strong factor enrolled, not a password, security question, email, SMS or voice call, and the Admin Console authentication policy must require two factors for it. Deactivated, suspended and excluded administrators are listed separately.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The administrators of one Okta org: every user who holds an admin role directly or through a group.",
-    how_to_fix: "Enrol every administrator in a factor other than a password, set every rule of the Okta Admin Console authentication policy that allows access to require two factors, and remove admin roles from accounts that are not on the roster.",
+    how_to_fix: "Enrol every administrator in a strong factor, such as Okta Verify or a security key, set every rule of the Okta Admin Console authentication policy that allows access to require two factors, and remove admin roles from accounts that are not on the roster.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Finds every administrator from role assignments, direct and through groups, compares them with the confirmed roster, and for each roster account reads its status, enrolled factors and the Admin Console policy rules that apply to it.",
-        passes_when: "Every active account in the roster has an active factor other than a password and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
-        fails_when: "An active account in the roster has no active factor other than a password, or an Admin Console rule that admits it allows one factor.",
+        passes_when: "Every active account in the roster has an active strong factor and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
+        fails_when: "An active account in the roster has no active strong factor, or an Admin Console rule that admits it allows one factor.",
         insufficient_when: "The roster is empty, a role, group, user, factor or policy listing could not be read in full, a scope was not granted, an administrator is outside the roster, a roster account no longer holds a role, or a rule's verification cannot be decided.",
     }],
 };
@@ -62,8 +62,23 @@ pub(crate) const DEACTIVATED: &str = "DEPROVISIONED";
 pub(crate) const SUSPENDED: &str = "SUSPENDED";
 /// Factor and policy rule status of one in force.
 const ACTIVE: &str = "ACTIVE";
-/// The factor type that is not a second factor.
-const PASSWORD_FACTOR: &str = "password";
+/// The factor types that count as enrolled: IAN-67's "phishing-resistant or strong factor".
+/// Okta's other factor types do not count: a password, a security question (`question`),
+/// email, SMS and voice call (`call`), and any type Okta adds that is not listed here.
+pub const STRONG_FACTOR_TYPES: [&str; 9] = [
+    "push",
+    "signed_nonce",
+    "token:software:totp",
+    "token:hotp",
+    "token:hardware",
+    "token",
+    "webauthn",
+    "u2f",
+    "web",
+];
+/// Authenticator types whose enrollment never counts: a password, a security question, email,
+/// and a phone for SMS or voice call.
+const WEAK_AUTHENTICATOR_TYPES: [&str; 4] = ["password", "security_question", "email", "phone"];
 const ALLOW: &str = "ALLOW";
 const ASSURANCE: &str = "ASSURANCE";
 const SINGLE_FACTOR: &str = "1FA";
@@ -127,6 +142,35 @@ pub struct Factor {
     pub status: String,
 }
 
+impl Factor {
+    /// An active factor of a strong type: it counts as enrolled.
+    pub fn counts(&self) -> bool {
+        self.status == ACTIVE && STRONG_FACTOR_TYPES.contains(&self.factor_type.as_str())
+    }
+}
+
+/// One authenticator enrollment, as Okta Identity Engine lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = OktaAuthenticatorEnrollment)]
+pub struct AuthenticatorEnrollment {
+    /// The authenticator type, such as `app`, `security_key`, `phone` or `password`.
+    pub authenticator_type: String,
+    /// The authenticator, such as `okta_verify` or `okta_password`.
+    #[schema(required = true)]
+    pub key: Option<String>,
+    pub status: String,
+}
+
+impl AuthenticatorEnrollment {
+    /// An active enrollment of a type that is not weak: it may be a strong factor the factor
+    /// list does not show.
+    fn may_count(&self) -> bool {
+        self.status == ACTIVE
+            && !WEAK_AUTHENTICATOR_TYPES.contains(&self.authenticator_type.as_str())
+    }
+}
+
 /// One account's facts as the run read them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -138,10 +182,10 @@ pub struct Account {
     /// The Okta user status, such as `ACTIVE`, `SUSPENDED` or `DEPROVISIONED`.
     pub status: String,
     pub factors: Vec<Factor>,
-    /// Authenticator enrollments, read only when the factor list is empty: the factor list
-    /// shows only factors the user's enrollment policy allows.
+    /// Authenticator enrollments, read only when no factor counts: the factor list shows only
+    /// factors the user's enrollment policy allows.
     #[schema(required = true)]
-    pub authenticator_enrollments: Option<usize>,
+    pub authenticator_enrollments: Option<Vec<AuthenticatorEnrollment>>,
     /// Every group the account belongs to, for the policy rules' people conditions.
     pub group_ids: Vec<String>,
 }
@@ -317,7 +361,7 @@ pub enum Standing {
 pub enum Enrollment {
     Enrolled,
     NotEnrolled,
-    /// No factor is listed but authenticator enrollments exist.
+    /// No factor counts, but an active authenticator enrollment that is not weak exists.
     Undetermined,
 }
 
@@ -349,7 +393,8 @@ pub struct AccountResult {
     pub enrollment: Option<Enrollment>,
     #[schema(required = true)]
     pub enforcement: Option<Enforcement>,
-    /// The first Admin Console rule by priority that admits the account.
+    /// The Admin Console rule that decided enforcement: the first rule by priority that allows
+    /// one factor, else the first that cannot be decided, else the first that admits the account.
     #[schema(required = true)]
     pub applied_rule_id: Option<String>,
     #[schema(required = true)]
@@ -395,14 +440,13 @@ pub struct Assessment {
 }
 
 fn enrollment(account: &Account) -> Enrollment {
-    if account
-        .factors
-        .iter()
-        .any(|factor| factor.status == ACTIVE && factor.factor_type != PASSWORD_FACTOR)
-    {
+    if account.factors.iter().any(Factor::counts) {
         Enrollment::Enrolled
-    } else if account.factors.is_empty()
-        && account.authenticator_enrollments.unwrap_or_default() > 0
+    } else if account
+        .authenticator_enrollments
+        .iter()
+        .flatten()
+        .any(AuthenticatorEnrollment::may_count)
     {
         Enrollment::Undetermined
     } else {
@@ -421,22 +465,20 @@ fn admitting<'a>(policy: &'a AdminConsolePolicy, account: &Account) -> Vec<&'a P
     rules
 }
 
-fn enforcement(rules: &[&PolicyRule]) -> Enforcement {
-    let assurance = |rule: &&&PolicyRule| rule.verification_type.as_deref() == Some(ASSURANCE);
-    if rules
-        .iter()
-        .filter(assurance)
-        .any(|rule| rule.factor_mode.as_deref() == Some(SINGLE_FACTOR))
-    {
-        Enforcement::NotEnforced
-    } else if rules.is_empty()
-        || !rules
-            .iter()
-            .all(|rule| assurance(&rule) && rule.factor_mode.as_deref() == Some(TWO_FACTORS))
-    {
-        Enforcement::Undetermined
+/// Enforcement over the admitting rules, by priority, with the rule that decided it.
+fn enforcement<'a>(rules: &[&'a PolicyRule]) -> (Enforcement, Option<&'a PolicyRule>) {
+    let mode = |rule: &PolicyRule, mode: &str| {
+        rule.verification_type.as_deref() == Some(ASSURANCE)
+            && rule.factor_mode.as_deref() == Some(mode)
+    };
+    if let Some(rule) = rules.iter().find(|rule| mode(rule, SINGLE_FACTOR)) {
+        (Enforcement::NotEnforced, Some(rule))
+    } else if let Some(rule) = rules.iter().find(|rule| !mode(rule, TWO_FACTORS)) {
+        (Enforcement::Undetermined, Some(rule))
+    } else if let Some(rule) = rules.first() {
+        (Enforcement::Enforced, Some(rule))
     } else {
-        Enforcement::Enforced
+        (Enforcement::Undetermined, None)
     }
 }
 
@@ -509,9 +551,10 @@ pub fn assess(inputs: &Inputs) -> Assessment {
     let mut enforcement_part = enrollment_part;
     let mut results = Vec::new();
     let mut unread = false;
+    // Every exclusion in force is listed, whether or not discovery finished.
     let mut ids: BTreeSet<&str> = roster.clone();
     ids.extend(found.keys());
-    ids.extend(exclusions.keys().filter(|id| found.contains_key(*id)));
+    ids.extend(exclusions.keys());
     for id in ids {
         let account = accounts.get(id).copied();
         let roles = found
@@ -572,12 +615,10 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         let enrolled = enrollment(account);
         let (enforced, applied) = match &inputs.policy {
             Some(policy) => {
-                let rules = admitting(policy, account);
+                let (enforced, rule) = enforcement(&admitting(policy, account));
                 (
-                    enforcement(&rules),
-                    rules
-                        .first()
-                        .map(|rule| (rule.id.clone(), rule.name.clone())),
+                    enforced,
+                    rule.map(|rule| (rule.id.clone(), rule.name.clone())),
                 )
             }
             None => (Enforcement::Undetermined, None),
@@ -662,7 +703,7 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
             "enrollment",
             "Multi-factor enrollment",
             assessment.enrollment,
-            "have a factor other than a password enrolled",
+            "have a strong factor enrolled",
         ),
         part(
             "enforcement",
@@ -732,19 +773,46 @@ fn account_detail(account: &AccountResult) -> String {
             .collect();
         format!("holds {}", roles.join(", "))
     };
-    let enrolled = match account.enrollment {
-        Some(Enrollment::Enrolled) => "enrolled",
-        Some(Enrollment::NotEnrolled) => "not enrolled",
-        Some(Enrollment::Undetermined) | None => "not decided",
+    let factors = if account.factor_types.is_empty() {
+        "no active factor".to_owned()
+    } else {
+        format!("active factors {}", account.factor_types.join(", "))
     };
-    let enforced = match account.enforcement {
-        Some(Enforcement::Enforced) => "enforced",
-        Some(Enforcement::NotEnforced) => "not enforced",
-        Some(Enforcement::Undetermined) | None => "not decided",
+    let standing = match account.standing {
+        Standing::Evaluated => {
+            let enrolled = match account.enrollment {
+                Some(Enrollment::Enrolled) => "enrolled",
+                Some(Enrollment::NotEnrolled) => "not enrolled",
+                Some(Enrollment::Undetermined) | None => "not decided",
+            };
+            let enforced = match account.enforcement {
+                Some(Enforcement::Enforced) => "enforced",
+                Some(Enforcement::NotEnforced) => "not enforced",
+                Some(Enforcement::Undetermined) | None => "not decided",
+            };
+            let rule = match &account.applied_rule_name {
+                Some(rule) => format!(", decided by the Admin Console rule {rule}"),
+                None => String::new(),
+            };
+            format!("Multi-factor enrollment is {enrolled} and enforcement is {enforced}{rule}.")
+        }
+        Standing::Deactivated | Standing::Suspended => {
+            "Listed and not evaluated: the account is not active.".to_owned()
+        }
+        Standing::Excluded => match &account.exclusion {
+            Some(exclusion) => format!(
+                "Excluded until the end of {} UTC: {}. Not evaluated.",
+                exclusion.expires_on.format("%-d %b %Y"),
+                exclusion.reason
+            ),
+            None => "Excluded. Not evaluated.".to_owned(),
+        },
+        Standing::OutsideRoster => {
+            "Not evaluated until an operator adds it to the roster or excludes it.".to_owned()
+        }
+        Standing::Unread => "Not evaluated: Okta returned no account.".to_owned(),
     };
-    format!(
-        "Status {status}; {held}. Multi-factor enrollment is {enrolled} and enforcement is {enforced}."
-    )
+    format!("Status {status}; {held}; {factors}. {standing}")
 }
 
 /// The stored record of one run: its inputs, what the rule established and the check.

@@ -10,8 +10,8 @@ use tokio::time::Instant;
 use super::{
     client::{AccessToken, Okta, array, value},
     rules::{
-        Account, AdminConsolePolicy, Administrator, Factor, GROUPS_SCOPE, POLICIES_SCOPE,
-        PolicyRule, ROLES_SCOPE, RoleGrant, SourceError, USERS_SCOPE,
+        Account, AdminConsolePolicy, Administrator, AuthenticatorEnrollment, Factor, GROUPS_SCOPE,
+        POLICIES_SCOPE, PolicyRule, ROLES_SCOPE, RoleGrant, SourceError, USERS_SCOPE,
     },
 };
 
@@ -62,7 +62,13 @@ struct FactorItem {
 }
 
 #[derive(Deserialize)]
-struct Enrollment {}
+struct Enrollment {
+    #[serde(rename = "type")]
+    authenticator_type: String,
+    #[serde(default)]
+    key: Option<String>,
+    status: String,
+}
 
 #[derive(Deserialize)]
 struct Policy {
@@ -344,16 +350,26 @@ impl Okta {
         if user.id != id {
             return Err(SourceError::InvalidResponse);
         }
-        let factors: Vec<FactorItem> = self
-            .list(
+        let factors: Vec<Factor> = self
+            .list::<FactorItem>(
                 &format!("/api/v1/users/{id}/factors"),
                 &[],
                 array,
                 token,
                 deadline,
             )
-            .await?;
-        let authenticator_enrollments = if factors.is_empty() {
+            .await?
+            .into_iter()
+            .map(|factor| Factor {
+                factor_type: factor.factor_type,
+                status: factor.status,
+            })
+            .collect();
+        // The factor list shows only factors the enrollment policy allows, so with no factor that
+        // counts the authenticator enrollments are read too.
+        let authenticator_enrollments = if factors.iter().any(Factor::counts) {
+            None
+        } else {
             let enrollments: Vec<Enrollment> = self
                 .list(
                     &format!("/api/v1/users/{id}/authenticator-enrollments"),
@@ -363,9 +379,16 @@ impl Okta {
                     deadline,
                 )
                 .await?;
-            Some(enrollments.len())
-        } else {
-            None
+            Some(
+                enrollments
+                    .into_iter()
+                    .map(|enrollment| AuthenticatorEnrollment {
+                        authenticator_type: enrollment.authenticator_type,
+                        key: enrollment.key,
+                        status: enrollment.status,
+                    })
+                    .collect(),
+            )
         };
         let groups: Vec<Group> = self
             .list(
@@ -380,13 +403,7 @@ impl Okta {
             user_id: user.id,
             login: user.profile.and_then(|profile| profile.login),
             status: user.status,
-            factors: factors
-                .into_iter()
-                .map(|factor| Factor {
-                    factor_type: factor.factor_type,
-                    status: factor.status,
-                })
-                .collect(),
+            factors,
             authenticator_enrollments,
             group_ids: groups.into_iter().map(|group| group.id).collect(),
         }))
