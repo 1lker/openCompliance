@@ -33,7 +33,7 @@ test.describe("Workflow navigation", () => {
       "overview",
     );
     expect(demoOpGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Monitoring & evidence", keys: ["overview", "evidence"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "connectors"] },
       { title: "Audits & review", keys: ["engagements", "findings"] },
     ]);
 
