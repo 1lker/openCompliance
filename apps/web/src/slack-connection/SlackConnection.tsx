@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -39,6 +40,8 @@ const PLAN_NAMES: Record<string, string> = {
   not_enterprise: "Free, Pro or Business+",
 };
 
+const returned = CONNECTOR_RETURNS.slack;
+
 /** Why an install that came back from Slack did not connect, by the reason the server names. */
 const INSTALL_ERRORS: Record<string, string> = {
   slack_install_cancelled: "Slack install cancelled",
@@ -47,6 +50,9 @@ const INSTALL_ERRORS: Record<string, string> = {
   slack_exchange_failed: "Slack did not finish the install. Connect again",
   slack_unavailable: "Slack did not answer. Connect again",
   slack_token_refused: "Slack refused the install. Connect again",
+  [returned.sessionEnded]: sessionEndedMessage(returned),
+  [returned.roleNotAllowed]: roleNotAllowedMessage(returned),
+  slack_origin_refused: "Slack could not be connected from that page. Connect again from this screen",
 };
 const INSTALL_FAILED = "Slack not connected. Connect again";
 
@@ -166,7 +172,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
 
   useEffect(() => {
     if (!installError) return;
-    toast.failed(INSTALL_ERRORS[installError] ?? INSTALL_FAILED);
+    toast.failed(ownReason(INSTALL_ERRORS, installError) ?? INSTALL_FAILED);
     onInstallErrorShown?.();
   }, [installError, onInstallErrorShown, toast]);
 

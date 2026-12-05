@@ -10,6 +10,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::route_guard::{Cause, Refusal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -466,6 +467,17 @@ fn install_refused(code: &str) -> Response {
     Redirect::to(&format!("{SCREEN}?{INSTALL_ERROR}={code}")).into_response()
 }
 
+/// The guard's refusal of the install's completion, which the browser submits as a page: back to
+/// the Slack screen with what stopped it, as the handler's own refusals do.
+pub fn install_not_allowed(refusal: Refusal) -> Response {
+    install_refused(match refusal.cause() {
+        Cause::SessionEnded => "slack_session_ended",
+        Cause::RoleNotAllowed => "slack_role_not_allowed",
+        Cause::OriginNotAllowed => "slack_origin_refused",
+        Cause::Unavailable => "slack_not_connected",
+    })
+}
+
 // Slack's redirect is a top-level cross-site navigation, which cannot carry the Strict session
 // cookie. A same-origin form submission restores the session the install is bound to.
 #[utoipa::path(get, path = "/api/connectors/slack/callback", operation_id = "returnSlackInstall",
@@ -512,9 +524,7 @@ pub async fn callback(
 #[utoipa::path(post, path = "/api/connectors/slack/complete", operation_id = "completeSlackInstall",
     request_body(content = Callback, content_type = "application/x-www-form-urlencoded"),
     responses(
-        (status = 303, description = "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access or the request origin was refused")))]
+        (status = 303, description = "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page")))]
 pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,

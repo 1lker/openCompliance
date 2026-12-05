@@ -14867,6 +14867,13 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
+            /** @description Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Expired or invalid consent */
             400: {
                 headers: {
@@ -14874,14 +14881,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required; or a current session is required */
+            /** @description Sign-in required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Origin refused; or the route does not admit the member's role */
+            /** @description The member's role stopped admitting the connection while it was made; nothing was stored */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15766,22 +15773,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page */
             303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
