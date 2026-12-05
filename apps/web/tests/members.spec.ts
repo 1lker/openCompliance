@@ -169,10 +169,6 @@ test("operators change an operator's presets from the row menu", async ({ page }
   await mockDirectory(page, [owner, omar, tester], writes);
   await page.goto("/?view=members");
 
-  await openMenu(page, "Tess Tester");
-  await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
   await openMenu(page, "Omar Haddad");
   await page.getByRole("menuitem", { name: "Change presets" }).click();
   const dialog = page.getByRole("dialog", { name: "Change presets for Omar Haddad" });
@@ -187,6 +183,11 @@ test("operators change an operator's presets from the row menu", async ({ page }
     presets: ["control_owner", "contributor"], requestId,
   } });
   await expect(page.getByRole("button", { name: "Actions for Omar Haddad" })).toBeFocused();
+
+  // An external member holds no presets.
+  await openMenu(page, "Tess Tester");
+  await expect(page.getByRole("menuitem", { name: "Change role" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Change presets" })).toHaveCount(0);
 });
 
 test("operators change a role in place and focus returns to the row menu", async ({ page }) => {

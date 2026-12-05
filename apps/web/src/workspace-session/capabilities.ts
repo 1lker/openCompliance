@@ -15,9 +15,9 @@ const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const sati
  * from the session, and the requirement from the route.
  */
 export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
-  "my-work": { route: "GET /api/my-work", requires: "any_internal_member" },
-  overview: { route: "GET /api/overview", requires: "contribution:own_controls" },
-  evidence: { route: "GET /api/check-summaries", requires: "contribution:own_controls" },
+  "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
+  overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
+  evidence: { route: "GET /api/check-summaries", requires: "contribution:own_controls | reviewer | tester" },
   github: { route: "GET /api/connectors/github", requires: "workspace_administration:workspace" },
   "google-workspace": { route: "GET /api/connectors/google-workspace/status", requires: "workspace_administration:workspace" },
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
@@ -27,13 +27,13 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
-  tests: { route: "GET /api/test-catalog", requires: "program_management:workspace" },
-  engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace" },
-  findings: { route: "GET /api/external-findings", requires: "program_management:workspace" },
+  tests: { route: "GET /api/test-catalog", requires: "program_management:workspace | reviewer" },
+  engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
+  findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
-  vendors: { route: "GET /api/vendors", requires: "program_management:workspace" },
+  vendors: { route: "GET /api/vendors", requires: "program_management:workspace | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
@@ -63,18 +63,22 @@ export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 
 /**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement
- * the contract names. An external member is never internal, so only `any_internal_member` and
- * capability requirements are answered here; a session without capabilities hides nothing and
- * leaves the refusal to the API.
+ * the contract names: any of its ` | ` alternatives. External roles in it never admit an
+ * internal member, and external members keep their own role rules, so only `any_internal_member`
+ * and capability alternatives are answered here. A session without capabilities hides nothing
+ * and leaves the refusal to the API.
  */
 export function meets(access: WorkspaceAccess, requires: string): boolean {
   if (access.role !== "operator") return false;
-  if (requires === "any_internal_member") return true;
   const held = access.capabilities;
-  if (held === undefined) return true;
-  const [capability, reach] = requires.split(":");
-  const needed = REACH_ORDER.indexOf(reach as Reach);
-  return held.some((grant) => grant.capability === capability && REACH_ORDER.indexOf(grant.reach) >= needed);
+  return requires.split(" | ").some((alternative) => {
+    if (alternative === "any_internal_member") return true;
+    const [capability, reach] = alternative.split(":");
+    if (reach === undefined) return false;
+    if (held === undefined) return true;
+    const needed = REACH_ORDER.indexOf(reach as Reach);
+    return held.some((grant) => grant.capability === capability && REACH_ORDER.indexOf(grant.reach) >= needed);
+  });
 }
 
 /** An internal member whose capabilities do not reach the view's first read. */
