@@ -4,7 +4,7 @@ import { ControlApiError, ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import {
   addMember, changeRole, deactivateMember, listMembers, reissueCode,
-  type MemberChange, type MemberDirectory, type MemberRole, type MemberRow, type NewMember,
+  type MemberChange, type MemberDirectory, type MemberPreset, type MemberRole, type MemberRow, type NewMember,
 } from "./transport";
 
 export type MembersStatus = "loading" | "ready" | "error" | "unavailable";
@@ -113,8 +113,9 @@ export function useMembers(access: WorkspaceAccess, onAccessChange: (error?: Api
       (signal, requestId) => addMember(access, input, requestId, signal)),
     reissue: (memberId: string) => mutate(JSON.stringify(["code", memberId]),
       (signal, requestId) => reissueCode(access, memberId, requestId, signal)),
-    changeRole: (memberId: string, role: MemberRole) => mutate(JSON.stringify(["role", memberId, role]),
-      (signal, requestId) => changeRole(access, memberId, role, requestId, signal)),
+    changeRole: (memberId: string, role: MemberRole, presets: readonly MemberPreset[] = []) =>
+      mutate(JSON.stringify(["role", memberId, role, presets]),
+        (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal)),
     deactivate: (memberId: string) => mutate(JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
   };

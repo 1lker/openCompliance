@@ -8,9 +8,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { memberRoles, type MemberRow, type SignInMethod } from "./transport";
+import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
-export type MemberAction = "role" | "code" | "deactivate";
+export type MemberAction = "role" | "presets" | "code" | "deactivate";
 
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
@@ -123,6 +123,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
         alignment="end"
         items={[
           { label: "Change role", onClick: () => onAction(member, "role") },
+          ...(member.role === "operator" ? [{ label: "Change presets", onClick: () => onAction(member, "presets") }] : []),
           ...(method === "accessCode"
             ? [{ label: "Issue new sign-in code", onClick: () => onAction(member, "code") }]
             : []),
@@ -139,8 +140,13 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     {
       key: "role",
       header: "Role",
-      width: pixel(112),
-      renderCell: (member) => <Text>{member.role ? memberRoles[member.role] : "None"}</Text>,
+      width: proportional(1, { minWidth: 160 }),
+      renderCell: (member) => (
+        <VStack gap={0}>
+          <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
+          {member.role === "operator" && member.presets?.length ? <Text type="supporting">{presetLabels(member.presets)}</Text> : null}
+        </VStack>
+      ),
     },
     {
       key: "status",
