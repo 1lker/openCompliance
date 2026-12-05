@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+use open_compliance_core::api_tokens::{self, Scope, Settings};
+
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    api_tokens::{self, Scope, Settings},
     assignment_members::PAGE_SIZE,
     members::types::{DISPLAY_NAME_MAX_CHARS, bounded_text},
     people::{PersonRef, person_json},

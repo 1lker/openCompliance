@@ -531,7 +531,7 @@ pub async fn guard(
     state.access.require_private_mode()?;
     let presented = presented(headers).map_err(TokenRefusal::failure)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let stored = found(&mut *tx, &presented, admission.write)
+    let stored = found(&mut tx, &presented, admission.write)
         .await
         .map_err(TokenRefusal::failure)?;
     if let Some(lapse) = stored.lapse() {
