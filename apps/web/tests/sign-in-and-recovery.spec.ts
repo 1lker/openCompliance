@@ -119,7 +119,7 @@ test.describe("every protected route signs in the same way", () => {
   });
 });
 
-test.describe("screens recover without a reload", () => {
+test.describe("screens recover from a dropped connection or a server error", () => {
   test("a screen whose code failed to load comes back with Retry once the connection returns", async ({ page }) => {
     await routeWorkspace(page, operator);
     let offline = true;
