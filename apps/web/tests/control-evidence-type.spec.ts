@@ -497,6 +497,8 @@ test("keeps an overdue control listed when a save is refused as missing but its 
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect.poll(() => server.historyReads).toBeGreaterThan(0);
   await form.getByRole("button", { name: "Cancel" }).click();
+  // The typed objective was never saved, so the form asks before it closes.
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
   await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
