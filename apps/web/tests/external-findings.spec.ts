@@ -492,6 +492,7 @@ test("tester records original report then retest with validation, requestId stab
   // Switching findings clears report form cleanly, and 409 original_report_already_recorded refreshes into retest state.
   await page.getByLabel(/Report summary/i).fill("Unsaved draft");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
