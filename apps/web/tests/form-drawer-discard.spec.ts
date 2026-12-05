@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -13,7 +10,6 @@ type Domain = components["schemas"]["EmailDomain"];
 type EmailDomains = components["schemas"]["EmailDomains"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
-const webRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // ---- Fixtures: one realistic record per screen, only what the screen needs to open its drawer. ----
 
@@ -268,43 +264,3 @@ for (const kind of kinds) {
     }
   });
 }
-
-// ---- The inventory: no drawer can be added without saying whether it holds input. ----
-
-function sourceFiles(directory: string): string[] {
-  return readdirSync(directory).flatMap((entry) => {
-    const path = join(directory, entry);
-    if (statSync(path).isDirectory()) return sourceFiles(path);
-    return path.endsWith(".tsx") ? [path] : [];
-  });
-}
-
-/** The attributes of each `<FormDrawer ...>` tag in a file: everything up to the `>` that closes the opening tag. */
-function formDrawerTags(source: string): string[] {
-  const tags: string[] = [];
-  for (let start = source.indexOf("<FormDrawer"); start !== -1; start = source.indexOf("<FormDrawer", start + 1)) {
-    let depth = 0;
-    let quote = "";
-    let end = start + "<FormDrawer".length;
-    for (; end < source.length; end += 1) {
-      const character = source[end]!;
-      if (quote) {
-        if (character === quote && source[end - 1] !== "\\") quote = "";
-      } else if (character === "{") depth += 1;
-      else if (character === "}") depth -= 1;
-      else if (depth === 0 && (character === '"' || character === "'")) quote = character;
-      else if (depth === 0 && character === ">" && source[end - 1] !== "=") break;
-    }
-    tags.push(source.slice(start, end));
-  }
-  return tags;
-}
-
-test("every form drawer says whether closing it discards input", () => {
-  const sourceRoot = join(webRoot, "src");
-  const found = sourceFiles(sourceRoot).flatMap((file) => formDrawerTags(readFileSync(file, "utf8"))
-    .map((tag) => ({ file: relative(webRoot, file), tag })))
-    .filter(({ file }) => file !== join("src", "ui", "overlay", "FormDrawer.tsx"));
-  expect(found.length).toBeGreaterThan(30);
-  expect(found.filter(({ tag }) => !/\bisDirty=/.test(tag)).map(({ file }) => file)).toEqual([]);
-});

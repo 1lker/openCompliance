@@ -136,6 +136,14 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
     ? "Enter the organization as it appears in its GitHub address."
     : trimmedName === "" ? "Enter a name for the App." : undefined;
 
+  /** Closing the drawer leaves nothing behind: it opens again as it did the first time. */
+  function close() {
+    setEditing(false);
+    setOwner("");
+    setName(DEFAULT_NAME);
+    setError(undefined);
+  }
+
   async function submit() {
     setBusy(true);
     setError(undefined);
@@ -153,7 +161,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
       <HStack><Button label="Create GitHub App" variant="primary" onClick={() => setEditing(true)} /></HStack>
       {editing && (
         <FormDrawer title="Create GitHub App" subtitle="GitHub opens with the permissions filled in. Review them there and create the App."
-          onClose={() => setEditing(false)} onSubmit={() => void submit()} submitLabel="Continue to GitHub"
+          onClose={close} onSubmit={() => void submit()} submitLabel="Continue to GitHub"
           isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
           <TextInput label="Organization" isOptional value={owner} onChange={setOwner} isDisabled={busy}
             description="The organization login from github.com/<organization>. Leave empty to create the App on your personal account." />

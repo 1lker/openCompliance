@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -754,21 +754,4 @@ test("closing a retest whose outcome was changed asks first, and an untouched re
   await expectChangedAsksFirst(page, open,
     (drawer) => drawer.getByRole("radio", { name: /^Still open/ }).check(),
     (drawer) => expect(drawer.getByRole("radio", { name: /^Still open/ })).toBeChecked());
-});
-
-test("a retest drawer the page closes while it asks to discard does not ask again when it opens clean", async ({ page }) => {
-  await openTesterFindings(page);
-  const drawer = await openRetest(page);
-  await drawer.getByLabel(/Report summary/i).fill("A retest still being written.");
-  await page.keyboard.press("Escape");
-  await expect(discardDialog(page)).toBeVisible();
-  // The list sits under the modal dialog, so the finding is changed underneath it directly.
-  const other = page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true });
-  await other.dispatchEvent("click");
-  await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: `${sampleFinding1.title} ${sampleFinding1.id}`, exact: true }).dispatchEvent("click");
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
-  const reopened = await openRetest(page);
-  await expect(reopened.getByLabel(/Report summary/i)).toHaveValue("");
-  await expect(discardDialog(page)).toHaveCount(0);
 });

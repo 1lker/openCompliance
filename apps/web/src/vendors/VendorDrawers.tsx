@@ -39,6 +39,8 @@ import {
 } from "./transport";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
+const OPENING_DISPOSITION: DataDisposition = "deleted";
 
 /** DateInput takes only a calendar date; anything else shows an empty field. */
 function dateValue(value: string | null | undefined): DateInputProps["value"] {
@@ -177,7 +179,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     () => onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`));
   }
   const createdId = useRef<string | null>(null);
-  const isDirty = (Object.keys(opened) as (keyof VendorFields)[]).some((key) => fields[key] !== opened[key])
+  const isDirty = (Object.keys(opened) as (keyof VendorFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
     || reason !== (vendor?.dpaExemptionReason ?? "");
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
@@ -304,7 +306,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   const [picker, setPicker] = useState<"report" | "questionnaire" | "certificate" | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
-  const [decision, setDecision] = useState<ReviewDecision>("continue");
+  const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
   const [notes, setNotes] = useState("");
   const [finding, setFinding] = useState("");
   const [riskId, setRiskId] = useState("");
@@ -338,7 +340,7 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
       findings: finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : [],
     }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
   }
-  const isDirty = reviewedOn !== today || report !== null || questionnaire !== null || certificateName !== ""
+  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaire !== null || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== "";
   function choose(choice: DocumentVersionChoice) {
     if (picker === "questionnaire") setQuestionnaire(choice);
@@ -402,7 +404,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [endedOn, setEndedOn] = useState<string | null>(today);
-  const [disposition, setDisposition] = useState<DataDisposition>("deleted");
+  const [disposition, setDisposition] = useState<DataDisposition>(OPENING_DISPOSITION);
   const [confirmation, setConfirmation] = useState("");
   const [confirming, setConfirming] = useState(false);
   const write = useWrite(onAccessChange);
@@ -410,7 +412,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   return (
     <>
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
-        isDirty={endedOn !== today || confirmation !== ""} onClose={onClose}
+        isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
         <RadioList label="Your data" value={disposition} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
