@@ -183,11 +183,13 @@ export function selectAssignableFailures(
 
 /**
  * The person who owns the task. When the owner left the workspace the task no longer names
- * them, so this is the owner of the latest assignment in the retained history (newest first).
+ * them, so this is the owner of the latest assignment in the retained history (newest first),
+ * marked as having left: a member who joined again does not own the task again.
  */
 export function taskOwner(task: RemediationTask): PersonRecord | null {
   if (task.owner) return task.owner;
-  return task.history.find((entry) => entry.kind === "assigned" && entry.owner)?.owner ?? null;
+  const former = task.history.find((entry) => entry.kind === "assigned" && entry.owner)?.owner;
+  return former ? { ...former, active: false } : null;
 }
 
 export function buildTimelineFromHistory(
