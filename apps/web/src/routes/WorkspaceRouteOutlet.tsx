@@ -21,7 +21,8 @@ export class ViewRestrictedError extends Error {
 
 /**
  * The shared denied state for a view the current role may not open: it names the role's start screen as that screen's
- * title reads and links to it. A member who is not an operator is told who can change their role.
+ * title reads and links to it. A member who is not an operator is told who can change their role. The sentence is
+ * running text, so its link keeps the line instead of growing to a touch target.
  */
 export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
   const start = roleStartView(access);
@@ -31,11 +32,11 @@ export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
       role="alert"
       title={<Heading level={2}>View unavailable</Heading>}
       description={(
-        <>
+        <span>
           Your role in this workspace does not include this view.
           {access.role !== "operator" && " An operator of this workspace can change your role."}{" "}
           <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>
-        </>
+        </span>
       )}
     />
   );
