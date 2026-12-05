@@ -214,7 +214,8 @@ for (const view of operatorViews) {
     await expect(heading).toBeVisible();
     if (view.title) await expect(heading).toHaveText(view.title);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole("status", { name: /^Loading (?!the starter set)/ })).toHaveCount(0);
+    // A loading status is announced by its text; the role has no accessible name to filter by.
+    await expect(page.getByRole("status").filter({ hasText: /^Loading (?!the starter set)/ })).toHaveCount(0);
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unanswered, `${view.name} reads only data this spec answers`).toEqual([]);
