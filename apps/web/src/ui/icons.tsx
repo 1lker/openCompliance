@@ -34,6 +34,7 @@ import {
   Plug,
   Replace,
   Settings,
+  Shapes,
   ShieldAlert,
   ShieldCheck,
   Stamp,
@@ -92,6 +93,7 @@ const ocIcons = {
   "oc:sent": <MailCheck {...iconProps} />,
   "oc:queued": <Hourglass {...iconProps} />,
   "oc:notSent": <MailMinus {...iconProps} />,
+  "oc:markFallback": <Shapes {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;
