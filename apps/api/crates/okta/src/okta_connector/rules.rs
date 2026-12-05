@@ -149,13 +149,17 @@ impl Factor {
     /// An active factor that proves possession of a device or key, or reaches the person by SMS
     /// or voice call: it counts as enrolled.
     pub fn counts(&self) -> bool {
-        self.status == ACTIVE
-            && (POSSESSION_FACTOR_TYPES.contains(&self.factor_type.as_str()) || self.by_telephone())
+        self.status == ACTIVE && counted_type(&self.factor_type)
     }
 
     fn by_telephone(&self) -> bool {
         TELEPHONE_FACTOR_TYPES.contains(&self.factor_type.as_str())
     }
+}
+
+/// A factor type that counts as enrolled while it is active.
+fn counted_type(factor_type: &str) -> bool {
+    POSSESSION_FACTOR_TYPES.contains(&factor_type) || TELEPHONE_FACTOR_TYPES.contains(&factor_type)
 }
 
 /// One authenticator enrollment, as Okta Identity Engine lists it.
@@ -182,6 +186,12 @@ impl AuthenticatorEnrollment {
     fn may_count(&self) -> bool {
         self.status == ACTIVE
             && !WEAK_AUTHENTICATOR_TYPES.contains(&self.authenticator_type.as_str())
+    }
+
+    /// An active enrollment beside a phone that may prove possession, such as Okta Verify or a
+    /// security key.
+    fn may_count_beside_phone(&self) -> bool {
+        self.may_count() && self.authenticator_type != PHONE_AUTHENTICATOR_TYPE
     }
 }
 
@@ -505,6 +515,11 @@ fn sms_or_voice_only(account: &Account) -> bool {
         .peekable();
     if counted.peek().is_none() {
         phone_enrolled(account)
+            && !account
+                .authenticator_enrollments
+                .iter()
+                .flatten()
+                .any(AuthenticatorEnrollment::may_count_beside_phone)
     } else {
         counted.all(Factor::by_telephone)
     }
@@ -835,6 +850,22 @@ fn account_detail(account: &AccountResult) -> String {
         "no active factor".to_owned()
     } else {
         format!("active factors {}", account.factor_types.join(", "))
+    };
+    // Enrolled with no factor that counts: an active phone among the authenticator enrollments
+    // decided it.
+    let factors = if account.enrollment == Some(Enrollment::Enrolled)
+        && !account
+            .factor_types
+            .iter()
+            .any(|factor_type| counted_type(factor_type))
+    {
+        if account.factor_types.is_empty() {
+            "an active phone authenticator enrollment".to_owned()
+        } else {
+            format!("{factors} and an active phone authenticator enrollment")
+        }
+    } else {
+        factors
     };
     let standing = match account.standing {
         Standing::Evaluated => {
