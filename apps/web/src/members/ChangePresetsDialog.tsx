@@ -50,7 +50,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
           {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap" justify="end">
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label="Change presets" isLoading={busy} isDisabled={busy} />
+            <Button type="submit" label="Change presets" variant="primary" isLoading={busy} isDisabled={busy} />
           </HStack>
         </VStack>
       </form>

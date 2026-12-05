@@ -40,10 +40,8 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       <VStack gap={0.5} style={{ minWidth: 0 }}>
         <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>
           <bdi>{name}</bdi>{isSelf && " · You"}
-          {isNarrow && <Text weight="normal"> · {member.role ? memberRoles[member.role] : "No role"}</Text>}
+          {isNarrow && <Text weight="normal"> · {narrowRole(member)}</Text>}
         </Text>
-        {isNarrow && member.role === "operator" && member.presets?.length
-          ? <Text type="supporting">{presetLabels(member.presets)}</Text> : null}
         {member.contactEmail && <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{member.contactEmail}</Text>}
         {showId && <Text type="supporting" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Text>}
         {isNarrow && (
@@ -61,6 +59,12 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       </VStack>
     </HStack>
   );
+}
+
+/** The role on a narrow row's first line: an operator's presets name what they do. */
+function narrowRole(member: MemberRow) {
+  if (!member.role) return "No role";
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
 }
 
 /** Active is on; an ended membership is a plain word with the day it ended. */
