@@ -131,7 +131,7 @@ test("a control owner changes only their own controls and sees no workspace admi
 
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
-  for (const hidden of ["Members", "Connectors", "Audit engagements"]) {
+  for (const hidden of ["Members", "Connectors", "GitHub connection", "Audit engagements"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 });
