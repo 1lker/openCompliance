@@ -1248,9 +1248,10 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
+    // A role the routes do not admit is refused by the route guard's one rule.
     for (member, role, refused) in [
         ("tester", Role::Tester, StatusCode::FORBIDDEN),
-        ("participant", Role::Participant, StatusCode::NOT_FOUND),
+        ("participant", Role::Participant, StatusCode::FORBIDDEN),
     ] {
         let cookie = session(
             &test.pool,
