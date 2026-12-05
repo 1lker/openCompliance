@@ -664,3 +664,17 @@ test("an Azure schedule change reads as its own event, not as unnamed activity",
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
+
+test("a Microsoft Entra ID schedule change reads as its own event, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const changed = {
+    ...first, id: "9007199254740999", kind: "entra_schedule_configured", memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
+  await page.goto("/activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("listitem")).toContainText("Microsoft Entra ID schedule updated");
+  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
+});

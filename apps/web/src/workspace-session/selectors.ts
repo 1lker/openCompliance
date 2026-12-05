@@ -27,6 +27,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "email-domains"
     || requestedView === "azure"
     || requestedView === "aws"
+    || requestedView === "entra"
     || requestedView === "setup-check"
     || requestedView === "connectors"
     || requestedView === "notifications"
@@ -44,7 +45,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
-    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
+    || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage";
 }
 
@@ -96,12 +97,24 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
     || (access.role === "reviewer" && (view === "findings" || view === "github"))
   );
+}
+
+/**
+ * The view a role starts on after sign-in, and the one its denied state leads back to: the member's own
+ * work queue, or the list that holds their work where the queue is closed. The operator keeps Overview.
+ */
+export function roleStartView(
+  access: WorkspaceAccess,
+): "overview" | "my-work" | "engagements" | "findings" | "assigned-policies" {
+  if (access.role === "operator") return "overview";
+  if (!isRoleRestricted(access, "my-work")) return "my-work";
+  return access.role === "reviewer" ? "engagements" : access.role === "tester" ? "findings" : "assigned-policies";
 }
 
 export function isRouteRestricted(

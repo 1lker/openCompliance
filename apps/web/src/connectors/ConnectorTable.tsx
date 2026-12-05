@@ -72,6 +72,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   github: ({ resources }) => (resources.length === 0 ? "No repository selected" : count(resources.length, "repository", "repositories")),
   google_workspace: ({ resources }) => (resources.length > 0 ? "Customer account" : providerDisplay.google_workspace.resources),
   azure: ({ resources }) => count(resources.length, "subscription", "subscriptions"),
+  entra: ({ resources }) => count(resources.length, "tenant", "tenants"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
 };

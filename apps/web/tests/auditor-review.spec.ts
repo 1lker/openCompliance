@@ -132,7 +132,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   if (!compact) {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
-    await expect(sidebar.locator(".workspace-identity-workspace")).toHaveText("approval-example");
+    await expect(sidebar.getByText("approval-example")).toHaveCount(0);
     await expect(sidebar.locator(".workspace-identity-name")).toHaveText(role);
     await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
     await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
@@ -145,7 +145,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer.locator(".workspace-identity-workspace")).toHaveText("approval-example");
+  await expect(drawer.getByText("approval-example")).toHaveCount(0);
   await expect(drawer.locator(".workspace-identity-name")).toHaveText(role);
   await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);

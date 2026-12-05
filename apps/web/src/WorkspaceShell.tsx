@@ -1,6 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MobileNavToggle } from "@astryxdesign/core/MobileNav";
 import {
@@ -14,7 +13,7 @@ import {
 } from "@astryxdesign/core/SideNav";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
+import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import AboutButton from "./about/AboutButton";
@@ -26,6 +25,8 @@ import {
   publicViewKeys,
   resolveWorkflowNavGroups,
   roleLabels,
+  startHref,
+  viewIcons,
   viewLabel,
   views,
   workflowNavGroups,
@@ -180,10 +181,10 @@ function WorkspaceRailDock({
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
   const primaryLabel = displayName ?? roleLabel;
-  const monogram = workspaceMonogram(displayName ?? access.workspaceId);
+  const monogram = workspaceMonogram(primaryLabel);
 
   if (compactRail) {
-    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace ? "Example workspace" : access.workspaceId]
+    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace && "Example workspace"]
       .filter(Boolean)
       .join(" · ");
     return (
@@ -222,13 +223,7 @@ function WorkspaceRailDock({
             <bdi>{primaryLabel}</bdi>
           </Text>
           {displayName && <Text type="supporting">{roleLabel}</Text>}
-          {isExampleWorkspace ? (
-            <ExampleWorkspaceTag />
-          ) : (
-            <Text type="supporting" className="workspace-identity-workspace">
-              <bdi>{access.workspaceId}</bdi>
-            </Text>
-          )}
+          {isExampleWorkspace && <ExampleWorkspaceTag />}
         </VStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
@@ -239,6 +234,27 @@ function WorkspaceRailDock({
           {signOutControl}
         </HStack>
       </VStack>
+    </VStack>
+  );
+}
+
+/** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
+function PublicRailDock({ appearanceMenu, collapsedAppearanceMenu }: { appearanceMenu: ReactNode; collapsedAppearanceMenu: ReactNode }) {
+  const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
+  if (isCollapsed && !isInDrawer) {
+    return (
+      <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
+        {collapsedAppearanceMenu}
+        <AboutButton layout="collapsed" />
+      </VStack>
+    );
+  }
+  return (
+    <VStack gap={0.5} className="workspace-rail-dock workspace-rail-utilities" data-in-drawer={isInDrawer ? "true" : undefined}>
+      <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
+      <AboutButton layout="rail" />
     </VStack>
   );
 }
@@ -290,76 +306,92 @@ export default function WorkspaceShell({
 
   const navGroups = access ? resolveWorkflowNavGroups(access, view) : [];
   const publicLinks = publicViewKeys.map((key) => ({
+    key,
     label: views[key].label,
     href: views[key].href,
     isSelected: view === key,
   }));
   const roleLabel = access ? roleLabels[access.role] : undefined;
-  const headingHref = access?.role === "tester" ? views.findings.href : "/";
+  const headingHref = access ? startHref(access) : "/";
 
-  const signedInSideNav =
-    access && roleLabel ? (
-      <SideNav
-        aria-label="Workspace navigation"
-        className="workspace-sidebar"
-        collapsible={!isCompact ? { hasButton: false } : false}
-        header={
-          <WorkspaceRailHeader
-            isCompact={isCompact}
-            headingHref={headingHref}
-            expandFocusPendingRef={expandFocusPendingRef}
+  const sideNav = (
+    <SideNav
+      aria-label="Workspace navigation"
+      className="workspace-sidebar"
+      collapsible={!isCompact ? { hasButton: false } : false}
+      header={
+        <WorkspaceRailHeader
+          isCompact={isCompact}
+          headingHref={headingHref}
+          expandFocusPendingRef={expandFocusPendingRef}
+        />
+      }
+      topContent={
+        !isCompact ? (
+          <RailTopToggle
+            onExpandActivate={() => {
+              expandFocusPendingRef.current = true;
+            }}
           />
-        }
-        topContent={
-          !isCompact ? (
-            <RailTopToggle
-              onExpandActivate={() => {
-                expandFocusPendingRef.current = true;
-              }}
+        ) : undefined
+      }
+      footer={access && roleLabel ? (
+        <WorkspaceRailDock
+          access={access}
+          roleLabel={roleLabel}
+          appearanceMenu={railAppearanceMenu ?? appearanceMenu}
+          collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
+          signOutControl={signOutControl}
+          collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
+          roleSwitchMenu={roleSwitchMenu}
+          collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
+        />
+      ) : (
+        <PublicRailDock
+          appearanceMenu={railAppearanceMenu ?? appearanceMenu}
+          collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
+        />
+      )}
+    >
+      {!access && publicLinks.map((link) => (
+        <SideNavItem
+          key={link.href}
+          label={link.label}
+          href={link.href}
+          icon={viewIcons[link.key]}
+          isSelected={link.isSelected}
+          className="workspace-sidebar-link"
+          onClick={onNavigate}
+        />
+      ))}
+      {navGroups.map((group, index) => (
+        <SideNavSection
+          key={group.id}
+          title={group.title}
+          className={
+            index === 0
+              ? "workspace-sidebar-section"
+              : "workspace-sidebar-section workspace-sidebar-section-grouped"
+          }
+        >
+          {group.items.map((item) => (
+            <SideNavItem
+              key={item.href}
+              label={item.label}
+              href={item.href}
+              icon={item.icon}
+              isSelected={item.isSelected}
+              className="workspace-sidebar-link"
+              onClick={onNavigate}
             />
-          ) : undefined
-        }
-        footer={
-          <WorkspaceRailDock
-            access={access}
-            roleLabel={roleLabel}
-            appearanceMenu={railAppearanceMenu ?? appearanceMenu}
-            collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
-            signOutControl={signOutControl}
-            collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
-            roleSwitchMenu={roleSwitchMenu}
-            collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
-          />
-        }
-      >
-        {navGroups.map((group, index) => (
-          <SideNavSection
-            key={group.id}
-            title={group.title}
-            className={
-              index === 0
-                ? "workspace-sidebar-section"
-                : "workspace-sidebar-section workspace-sidebar-section-grouped"
-            }
-          >
-            {group.items.map((item) => (
-              <SideNavItem
-                key={item.href}
-                label={item.label}
-                href={item.href}
-                icon={item.icon}
-                isSelected={item.isSelected}
-                className="workspace-sidebar-link"
-                onClick={onNavigate}
-              />
-            ))}
-          </SideNavSection>
-        ))}
-      </SideNav>
-    ) : undefined;
+          ))}
+        </SideNavSection>
+      ))}
+    </SideNav>
+  );
 
-  const signedInCompactTopNav =
-    access && isCompact ? (
+  const compactTopNav =
+    isCompact ? (
       <TopNav
         className="evidence-topbar workspace-compact-topbar"
         heading={
@@ -385,40 +417,20 @@ export default function WorkspaceShell({
       />
     ) : undefined;
 
-  const publicTopNav = !access ? (
-    <TopNav
-      className="evidence-topbar"
-      heading={<TopNavHeading heading="Open Compliance" />}
-      centerContent={
-        <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
-          {publicLinks.map((link) => (
-            <TopNavItem key={link.href} {...link} onClick={onNavigate} />
-          ))}
-        </HStack>
-      }
-      endContent={appearanceMenu}
-    />
-  ) : undefined;
-
   const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
 
   return (
     <AppShell
-      className={access ? "signed-workspace" : undefined}
-      height={access ? "fill" : "auto"}
-      variant={access ? "elevated" : "section"}
-      mobileNav={
-        access
-          ? { breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }
-          : false
-      }
-      sideNav={signedInSideNav}
-      topNav={access ? signedInCompactTopNav : publicTopNav}
+      className="signed-workspace"
+      height="fill"
+      variant="elevated"
+      mobileNav={{ breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
+      sideNav={sideNav}
+      topNav={compactTopNav}
     >
-      <VStack gap={access ? 5 : 6} className="evidence-page">
+      <VStack gap={5} className="evidence-page">
         <PageWithHeader header={hasOwnHeader ? undefined : { title, description }}>
           {actions && <PageHeaderActions>{actions}</PageHeaderActions>}
-          {!access && <Divider />}
           {children}
         </PageWithHeader>
       </VStack>
