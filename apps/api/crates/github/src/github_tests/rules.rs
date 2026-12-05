@@ -195,8 +195,8 @@ pub const CATALOG: [CatalogRule; 9] = [
             version: CODE_OWNER_REVIEW.version,
             checks: "Whether code owner review is required on the default branch by classic protection or an active pull request rule, and whether a CODEOWNERS file exists in .github/, the root or docs/ on that branch.",
             passes_when: "Code owner review is required and a CODEOWNERS file exists.",
-            fails_when: "Code owner review is not required, or it is required and no CODEOWNERS file exists.",
-            insufficient_when: "Branch protection, the rules for the branch or the repository contents could not be read, for example because the GitHub App has not been granted Administration (read) or Contents (read).",
+            fails_when: "Code owner review is not required, or no CODEOWNERS file exists. The test fails when no CODEOWNERS file exists, even if review settings could not be read.",
+            insufficient_when: "A CODEOWNERS file exists, or the repository contents could not be read, and branch protection or the rules for the branch could not be read either, for example because the GitHub App has not been granted Administration (read) or Contents (read).",
         }],
     },
     CatalogRule {

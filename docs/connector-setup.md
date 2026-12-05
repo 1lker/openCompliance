@@ -29,7 +29,7 @@ In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New Git
 | Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
 | Organization: Administration | Read-only | Organization requires two-factor authentication |
 
-No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure.
+No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
 
 ### Install the App and set the connection
 
