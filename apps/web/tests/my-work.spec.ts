@@ -490,7 +490,7 @@ test("asks a signed-out visitor to sign in and requests no queue", async ({ page
   expect(requested).toBe(false);
 });
 
-test("an Okta connection that needs attention is named Okta and opens the Okta screen", async ({ page }) => {
+test("an Okta connection that needs attention is named Okta and opens the Okta screen", { tag: "@matrix" }, async ({ page }) => {
   await routeSession(page, operator, async () => ({
     status: 200,
     json: queue(operator, {
