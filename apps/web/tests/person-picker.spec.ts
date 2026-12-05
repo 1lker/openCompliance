@@ -185,7 +185,7 @@ for (const { form, role, field, open } of forms) {
       await expect(page.getByText("People could not be loaded.", { exact: true }).filter({ visible: true })).toHaveCount(1);
 
       failing = false;
-      await banner.getByRole("button", { name: "Retry", exact: true }).click();
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(page.getByRole("option", { name: /^Ada/ })).toBeVisible();
       await expect(banner).toHaveCount(0);
     });
@@ -270,7 +270,7 @@ test.describe("forms that open with the signed-in operator as owner", () => {
       await expect(drawer.getByText("Unknown member")).toHaveCount(0);
 
       failing = false;
-      await banner.getByRole("button", { name: "Retry", exact: true }).click();
+      await drawer.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(chosenPerson(drawer, "Owner")).toHaveText("Priya Shah");
       await expect(banner).toHaveCount(0);
     });

@@ -87,6 +87,8 @@ const table = (drawer: Locator) => drawer.getByRole("table");
 const rows = (drawer: Locator) => table(drawer).getByRole("checkbox");
 const tray = (drawer: Locator) => drawer.getByLabel("Selected items", { exact: true });
 const tokens = (drawer: Locator) => tray(drawer).getByRole("listitem");
+// The count line is the tray's one live region; the count button inside it carries a status of its own, which is empty.
+const trayCount = (drawer: Locator) => tray(drawer).getByRole("status").filter({ hasText: /\d+ of \d+ selected$/ });
 
 test("finds one of 1,000 checks by its title or its identifier within the shared loading budget", async ({ page }) => {
   // The clock starts at the press that opens the drawer, so a slow open counts against the budget.
@@ -129,7 +131,7 @@ test("selects twenty records with the keyboard alone and lists them in the tray"
   for (let n = 1; n <= 20; n += 1) {
     await expect(drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true })).toBeFocused();
     await page.keyboard.press("Space");
-    await expect(tray(drawer).getByRole("status")).toHaveText(`${n} of ${LIMIT} selected`);
+    await expect(trayCount(drawer)).toHaveText(`${n} of ${LIMIT} selected`);
     if (n < 20) await page.keyboard.press("Tab");
   }
   await showTrayItems(drawer);
@@ -172,7 +174,7 @@ test("creates an engagement with twenty checks chosen by search and filter", asy
   await search.press("Enter");
   await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0102");
   for (let n = 0; n < 10; n += 1) await rows(drawer).nth(n).check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`20 of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`20 of ${LIMIT} selected`);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(20);
 
@@ -225,12 +227,12 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const selectAll = drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ });
   await selectAll.check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${MOCK_PAGE_SIZE} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE} of ${LIMIT} selected`);
 
   await drawer.getByRole("button", { name: "Load more checks" }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await selectAll.check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
 
@@ -275,16 +277,16 @@ test("pinned documents count against the limit with the checks", async ({ page }
   await page.getByRole("option", { name: control.title }).click();
   await documents.locator(".engagements-picker-row").filter({ hasText: documentPin.documentTitle })
     .getByRole("button", { name: "Select" }).click();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`1 of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
 
   await drawer.getByRole("checkbox", { name: /^Select all \d+ shown$/ }).check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${MOCK_PAGE_SIZE + 1} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE + 1} of ${LIMIT} selected`);
   await drawer.getByRole("button", { name: "Load more checks" }).click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   for (let n = MOCK_PAGE_SIZE + 1; n < LIMIT; n += 1) {
     await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
   }
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT} of ${LIMIT} selected`);
   await expect(drawer.getByRole("checkbox", { name: `Change approval ${number(LIMIT)}`, exact: true })).toBeDisabled();
 });
 
@@ -345,7 +347,7 @@ test("a tick still waiting for its revision holds its place against the limit an
   await takenBack.uncheck();
   await expect(takenBack).not.toBeChecked();
   release();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${LIMIT - 1} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${LIMIT - 1} of ${LIMIT} selected`);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT - 1);
   await expect(tokens(drawer).filter({ hasText: "Change approval 0003" })).toHaveCount(0);
@@ -366,11 +368,11 @@ test("select-all clears the rows shown when they do not all fit, instead of stan
   }
   await more.click();
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 3);
-  await expect(tray(drawer).getByRole("status")).toHaveText(`${MOCK_PAGE_SIZE + 5} of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`${MOCK_PAGE_SIZE + 5} of ${LIMIT} selected`);
   // Forty-five unticked rows are shown and twenty fit: the box clears the thirty ticked rows shown.
   await expect(selectAll).toBeEnabled();
   await selectAll.click();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`0 of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`0 of ${LIMIT} selected`);
   await expect(selectAll).not.toBeChecked();
 });
 
@@ -394,7 +396,7 @@ test("a check ticked, taken back, ticked and taken back again while its revision
   await answered;
   // Both reads have ended. A later tick is then the only item chosen.
   await drawer.getByRole("checkbox", { name: "Change approval 0004", exact: true }).check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`1 of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
   await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(1);
   await expect(tokens(drawer).first()).toContainText("Change approval 0004");
@@ -405,20 +407,16 @@ test("the tray sits in the drawer footer above the button and never takes room f
   const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   for (const n of [1, 2, 3]) await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
-  await expect(tray(drawer).getByRole("status")).toHaveText(`3 of ${LIMIT} selected`);
+  await expect(trayCount(drawer)).toHaveText(`3 of ${LIMIT} selected`);
 
-  // The form scrolls and the footer does not: the tray is in the footer, whatever part of the form is shown.
-  const scrolls = await tray(drawer).evaluate((element) => {
-    const dialog = element.closest('dialog, [role="dialog"]');
-    for (let node = element.parentElement; node && node !== dialog; node = node.parentElement) {
-      const { overflowY } = getComputedStyle(node);
-      if (overflowY === "auto" || overflowY === "scroll") return true;
-    }
-    return false;
-  });
-  expect(scrolls).toBe(false);
+  // The form scrolls and the footer does not: the tray stays where it is, whatever part of the form is shown.
+  const restingBox = await tray(drawer).boundingBox();
+  await drawer.getByRole("heading", { name: "Pin evidence selections" }).scrollIntoViewIfNeeded();
+  await expect(tray(drawer)).toBeInViewport();
   await drawer.getByLabel("Engagement title").scrollIntoViewIfNeeded();
   await expect(tray(drawer)).toBeInViewport();
+  const scrolledBox = await tray(drawer).boundingBox();
+  expect(Math.round(scrolledBox!.y)).toBe(Math.round(restingBox!.y));
   const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
   const [trayBox, submitBox] = [await tray(drawer).boundingBox(), await submit.boundingBox()];
   expect(trayBox!.y + trayBox!.height).toBeLessThanOrEqual(submitBox!.y);
@@ -430,7 +428,7 @@ test("the tray is one line of tokens and shows only its count, which opens the l
   const count = tray(drawer).getByRole("button", { name: /^\d+ of \d+ selected$/ });
   for (let n = 1; n <= 20; n += 1) {
     await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
-    await expect(tray(drawer).getByRole("status")).toHaveText(`${n} of ${LIMIT} selected`);
+    await expect(trayCount(drawer)).toHaveText(`${n} of ${LIMIT} selected`);
     if ((await count.count()) === 0) {
       // Every token is on the one line.
       await expect(tokens(drawer)).toHaveCount(n);
