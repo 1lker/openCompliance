@@ -23,10 +23,11 @@ pub mod import;
 pub mod library;
 pub mod updates;
 
-/// Startup checks for starter controls: the shipped library must be valid, and the import size
-/// setting, when present, must be usable.
+/// Startup checks for starter controls: the shipped library and evidence item set must be valid,
+/// and the import size setting, when present, must be usable.
 pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     library::require_valid()?;
+    super::evidence_items::shipped::require_valid()?;
     import::configure()
 }
 

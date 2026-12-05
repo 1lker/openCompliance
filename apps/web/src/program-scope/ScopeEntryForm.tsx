@@ -24,7 +24,8 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
   const [kind, setKind] = useState<string | undefined>(editing?.kind);
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
-  const [inScopeFrom, setInScopeFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [inScopeFrom, setInScopeFrom] = useState(today);
   const [submitted, setSubmitted] = useState(false);
   const input = normalizeScopeDefinition(kind, name, description);
   const title = editing ? `Edit ${editing.name}` : "Add scope entry";
@@ -38,9 +39,11 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
 
   const missing = !kind ? "Choose a scope type." : !input ? "Enter a name and a description."
     : !dayValid ? "Choose the first day in scope." : "";
+  const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
+    || (editing === undefined && inScopeFrom !== today);
   return (
     <FormDrawer title={title} onClose={close} onSubmit={submit} submitLabel={editing ? "Save revision" : "Save scope entry"}
-      isSubmitting={busy} disabledReason={missing || undefined} error={error || undefined}>
+      isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined} error={error || undefined}>
       {editing && <Text type="supporting">Saves revision {editing.revision + 1}. Earlier revisions stay in the history.</Text>}
       <Selector label="Scope type" options={scopeOptions} value={kind} onChange={setKind} isRequired
         isDisabled={busy || editing !== undefined} width="100%"

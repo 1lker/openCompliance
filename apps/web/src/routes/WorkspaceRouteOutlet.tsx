@@ -5,6 +5,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
+import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
+import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -19,19 +21,24 @@ export class ViewRestrictedError extends Error {
   }
 }
 
-/** The shared denied state for a view the current role may not open. */
-export function ViewUnavailable({ access }: { access: WorkspaceAccess }) {
+/**
+ * The shared denied state for a view the current role may not open. A member sent back from a connector
+ * they cannot connect reads which one, and who to ask.
+ */
+export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; refused?: ConnectorReturn }) {
   const tester = access.role === "tester";
+  const back = (
+    <Link href={tester ? views.findings.href : views.overview.href} hasUnderline>
+      {tester ? "Go to external findings" : "Back to overview"}
+    </Link>
+  );
+  if (refused) return <ConnectorRefusedBanner returned={refused} back={back} />;
   return (
     <EmptyState
       title="View unavailable"
       description="This view is not available for your current workspace role."
       headingLevel={2}
-      actions={
-        <Link href={tester ? views.findings.href : views.overview.href} hasUnderline>
-          {tester ? "Go to external findings" : "Back to overview"}
-        </Link>
-      }
+      actions={back}
     />
   );
 }

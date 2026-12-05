@@ -233,7 +233,7 @@ function CloseItemDrawer({ taskId, subtitle, access, onClose, onClosed, onAccess
   return (
     <FormDrawer title="Close item" subtitle={subtitle}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
-      disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
+      isDirty={note !== ""} disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}>
       <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy}
         description="Kept with the item and shown with it." />
     </FormDrawer>

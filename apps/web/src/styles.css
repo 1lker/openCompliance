@@ -133,11 +133,6 @@ html, body {
   unicode-bidi: plaintext;
 }
 
-.roadmap-content {
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-
 @media (width < 48rem) {
   .workspace-nav-links {
     max-inline-size: calc(100vi - var(--spacing-4));

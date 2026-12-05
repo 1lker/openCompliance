@@ -54,12 +54,13 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
     onSubmit(result.input);
   }
 
+  const isDirty = (Object.keys(emptyDraft) as (keyof MemberDraft)[]).some((field) => draft[field] !== emptyDraft[field]);
   return (
     <FormDrawer isOpen={isOpen} title="Add member"
       subtitle={method === "accessCode"
         ? "They sign in with a one-time code you share with them."
         : "They sign in through your identity provider."}
-      onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} error={error || undefined} formRef={form}>
+      onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
         isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
       <TextInput label="Member ID" value={draft.memberId} onChange={update("memberId")} onBlur={check("memberId")} isRequired

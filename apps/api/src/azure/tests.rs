@@ -2353,6 +2353,7 @@ mod routes {
             None,
             settings,
             None,
+            None,
             operator.clone(),
         );
         let Json(coverage) = serving(&state.access, Method::GET, "/connector-coverage", call)
@@ -2436,6 +2437,35 @@ mod routes {
             coverage_of(&read_part, KEY_VAULT_RECOVERABLE.id)["covers"],
             true
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_does_not_count_an_azure_test_for_a_subscription_no_run_has_read() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        let first = settings_reading(&workspace, &[SUBSCRIPTION]);
+        let claim = requested(&pool, &first).await;
+        let results = run::collect(&compliant(), &first, None).await.unwrap();
+        run::record_run(&pool, &first, &claim, &results, false)
+            .await
+            .unwrap();
+        let seen = azure_coverage(&state, Some(Extension(first.clone())), &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+        }
+
+        // A second subscription joins the configuration before any run reads it: the first
+        // subscription's results do not stand for it.
+        let both = settings_reading(&workspace, &[SUBSCRIPTION, OTHER_SUBSCRIPTION]);
+        let seen = azure_coverage(&state, Some(Extension(both)), &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], false, "{test}");
+            assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+        }
     }
 
     #[tokio::test]

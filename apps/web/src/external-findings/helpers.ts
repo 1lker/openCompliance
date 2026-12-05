@@ -40,6 +40,9 @@ export type RequestCache = {
   requestId: string;
 };
 
+/** The outcome a retest drawer opens with. */
+export const DEFAULT_RETEST_OUTCOME: RetestOutcome = "resolved";
+
 export const RETEST_OUTCOMES: ReadonlyArray<{
   value: RetestOutcome;
   label: string;

@@ -255,10 +255,16 @@ export default function ControlDefinitionForm({
     }
   }
 
+  const isDirty = title !== (initial?.title ?? "") || objective !== (initial?.objective ?? "") || scope !== (initial?.scope ?? "")
+    || ownerMemberId !== (initial?.ownerActive ? initial.ownerMemberId : "")
+    || applicability !== (initial?.applicability ?? "applicable") || rationale !== (initial?.applicabilityRationale ?? "")
+    || reviewDate !== initial?.nextReviewOn || cadence !== (initial?.evidenceCadence ?? null)
+    || rule !== (initial?.automatedRule ?? null) || interval !== (initial?.evidenceInterval ?? null)
+    || graceDays !== (initial?.evidenceGraceDays ?? null) || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
   const heading = initial ? "Edit control definition" : "New control definition";
   return (
     <FormDrawer title={heading} onClose={onCancel} onSubmit={() => void (conflict ? loadLatest() : submit())}
-      submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy}
+      submitLabel={conflict ? "Load latest revision" : initial ? "Save revision" : "Save control"} isSubmitting={busy} isDirty={isDirty}
       error={error && !problem ? error : undefined} onFormChange={() => setError("")}>
       <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
         status={fieldStatus(problem, "title")} />
