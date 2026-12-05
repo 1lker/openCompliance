@@ -46,9 +46,12 @@ function Revisions({ access, controlId, item, onAccessError }: {
               description={(
                 <VStack gap={1}>
                   <HStack gap={1.5} vAlign="center" wrap="wrap">
-                    <Person person={revision.revisedBy} />
+                    <HStack gap={1.5} vAlign="center">
+                      <Person person={revision.revisedBy} />
+                      <Text type="supporting" aria-hidden>·</Text>
+                    </HStack>
                     <Text type="supporting">
-                      · <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
+                      <DateText value={revision.revisedAt} withTime /> · Revision {revision.revision}
                     </Text>
                   </HStack>
                   {revision.notApplicableReason && <Text dir="auto">Reason: {revision.notApplicableReason}</Text>}

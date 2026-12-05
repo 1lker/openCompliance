@@ -85,8 +85,11 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
           </VStack>
           {item.status === "not_applicable" && (
             <HStack gap={1.5} vAlign="center" wrap="wrap" paddingInlineStart={2}>
-              <Person person={item.revisedBy} />
-              <Text type="supporting">· <DateText value={item.revisedAt} /></Text>
+              <HStack gap={1.5} vAlign="center">
+                <Person person={item.revisedBy} />
+                <Text type="supporting" aria-hidden>·</Text>
+              </HStack>
+              <Text type="supporting">Marked not applicable <DateText value={item.revisedAt} /></Text>
             </HStack>
           )}
           {item.latestDocument && (
