@@ -228,15 +228,30 @@ Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as abo
 
 ### Runs, schedule and results
 
-Open **AWS account** in the evidence workspace as an operator. **Run now** runs every test once. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role, cannot list Regions or does not finish within the 180-second run lease records every test as insufficient evidence, and the schedule carries on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
+Open **AWS account** in the evidence workspace as an operator. **Run now** starts a run of every test; the screen shows the run in progress and its results when it ends. One run reads the account at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role or cannot list Regions records every test as insufficient evidence; a run that reaches the end of its 180-second run lease records the tests not finished by then as insufficient evidence. The schedule carries on either way. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
 
 The root user and password policy tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those three tests record insufficient evidence; every other test keeps its result.
+
+### The tests and their starter controls
+
+| Test | Starter controls |
+| --- | --- |
+| S3 Block Public Access for the account | Data masking and leakage prevention, Access control rules |
+| CloudTrail logging in every selected Region | Logging and monitoring |
+| Root user MFA | Two-step verification for administrators, Privileged access restricted |
+| No root access keys | Privileged access restricted, Authentication standard |
+| IAM password policy | Authentication standard |
+| GuardDuty in every selected Region | Logging and monitoring |
+| EBS encryption by default | Encryption in transit and at rest |
+| IAM Access Analyzer in every selected Region | Data masking and leakage prevention |
+| AWS Config recorder in every selected Region | Configuration and operating procedures, Asset inventory, Logging and monitoring |
+| Security Hub in every selected Region | Configuration and operating procedures, Logging and monitoring |
 
 ### Check it works
 
 1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. **Setup check** shows the AWS account as reachable.
 2. Open **AWS account** and choose **Verify connection**. It assumes the role, confirms the account, lists the Regions a run reads and probes every permission. Every permission should show as granted.
-3. Choose **Run now**. Each test shows its latest result: passed, failed, insufficient evidence or not applicable, with the Regions that could not be read.
+3. Choose **Run now**. When the run ends, each test shows its latest result: passed, failed, insufficient evidence or not applicable, with the Regions that could not be read.
 4. Open a result to read its check with its observations, or find the checks under **Evidence** and in **Tests**, where each AWS test lists the controls and framework requirements it supports.
 5. Set a schedule so the tests keep running.
 
