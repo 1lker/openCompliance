@@ -1,0 +1,11 @@
+//! The Google Workspace connector: consent, the directory screen and roster, collection and its
+//! schedule. It uses `core`, `connectors` and the Google Workspace client.
+
+pub mod google_routes;
+pub mod google_schedule;
+
+use open_compliance_connectors::{connector_contract, connector_inventory};
+use open_compliance_core::{
+    ApiError, ApiFailure, AppState, access, api_error, config, limits, oidc_store, people,
+    server_secret, valid_id,
+};

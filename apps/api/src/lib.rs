@@ -1,46 +1,26 @@
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
-mod azure;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
-mod checks;
-mod collection_catch_up;
-mod connector_contract;
 mod connector_coverage;
-mod connector_inventory;
 mod connector_inventory_routes;
 mod connector_record;
 mod control_register;
 mod deployment_check;
-mod email_domain;
 mod evidence_documents;
 mod external_findings;
 mod framework_packs;
-mod github_inventory;
-mod github_remediation;
-mod github_remediation_store;
-mod github_repositories;
-mod github_routes;
-mod github_schedule;
-mod github_schedule_store;
-mod github_store;
-mod github_window_store;
-mod google_cloud;
-mod google_routes;
-mod google_schedule;
 mod handoff_package;
-mod members;
+pub mod members;
 mod my_work;
 mod needs_attention;
 mod notifications;
 mod oidc_routes;
-mod portable_bundle;
 mod remediation_tasks;
 mod route_guard_app;
 mod setup_check;
-mod slack_connector;
 mod test_catalog;
 mod test_catalog_routes;
 mod test_catalog_view;
@@ -65,7 +45,100 @@ mod people {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_connectors::connector_contract`, with the contract tests that need the
+/// router's test helpers.
+mod connector_contract {
+    pub(crate) use open_compliance_connectors::connector_contract::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_connectors::connector_inventory`, with the inventory tests that hand the
+/// router a GitHub connection.
+mod connector_inventory {
+    pub(crate) use open_compliance_connectors::connector_inventory::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_github::github_repositories`, with the selection tests that hand the router a
+/// GitHub connection.
+mod github_repositories {
+    pub(crate) use open_compliance_github::github_repositories::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_github::github_routes`, with the GitHub route tests that hand the router a
+/// GitHub connection, and their harness other modules' tests use.
+mod github_routes {
+    pub(crate) use open_compliance_github::github_routes::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::access::AccessPolicy,
+        crate::github_transport::AppCredentials, crate::github_transport::GitHubTransport,
+        crate::github_transport::Repository, crate::github_transport::SourceError,
+        crate::github_transport::WindowCaptures, crate::github_window_store, axum::Json,
+        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, chrono::DateTime,
+        chrono::Utc, std::num::NonZeroU64, std::time::Duration,
+    };
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_github::github_schedule`, with the catch-up tests that hand the router a
+/// GitHub connection.
+mod github_schedule {
+    pub(crate) use open_compliance_github::github_schedule::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::collection_catch_up::CatchUpSettings,
+        crate::collection_catch_up::Step, crate::collection_catch_up::WindowCollector,
+        crate::github_approval::Outcome, crate::github_routes::Connection,
+        crate::github_schedule_store as schedules, crate::github_schedule_store::Scope,
+        crate::github_window_store as windows, axum::Json, axum::http::StatusCode,
+        chrono::DateTime, chrono::Utc, std::time::Duration,
+    };
+    #[cfg(test)]
+    mod catch_up_tests;
+}
 
+/// `open_compliance_google::google_routes`, with the Google Workspace tests that drive the router
+/// with a connector configuration of their own or call handlers through the router's helper.
+mod google_routes {
+    pub(crate) use open_compliance_google::google_routes::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, axum::Extension, axum::Form, axum::Json,
+        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, axum::http::header,
+    };
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_azure::azure`, with the Azure tests that call handlers through the router's
+/// helper and read the records through router-package modules.
+mod azure {
+    pub(crate) use open_compliance_azure::azure::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_google_cloud::google_cloud`, with the Google Cloud tests that call handlers
+/// through the router's helper and read the catalogue through a router-package module.
+mod google_cloud {
+    pub(crate) use open_compliance_google_cloud::google_cloud::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_email_domain::email_domain`, with the email domain tests that hand the router a
+/// DNS resolver of their own.
+mod email_domain {
+    pub(crate) use open_compliance_email_domain::email_domain::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_slack::slack_connector`, with the Slack tests that call handlers through the
+/// router's helper, and the fake Slack other modules' tests use.
+mod slack_connector {
+    pub(crate) use open_compliance_slack::slack_connector::*;
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -94,10 +167,19 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
+use open_compliance_connectors::checks;
+#[cfg(test)]
+use open_compliance_connectors::collection_catch_up;
 use open_compliance_core::{
     access, api_core, config, evidence_store, limits, oidc_provider, route_guard, server_secret,
 };
+use open_compliance_github::{
+    github_inventory, github_remediation, github_remediation_store, github_store, portable_bundle,
+};
+#[cfg(test)]
+use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
+use open_compliance_google::google_schedule;
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
@@ -110,7 +192,7 @@ use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
 };
-use route_guard_app::app;
+pub use route_guard_app::app;
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
 

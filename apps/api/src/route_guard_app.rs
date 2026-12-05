@@ -13,7 +13,7 @@ use crate::route_guard::{ADMISSION, Admission, Requirement, writes};
 
 /// The application's router. Every API route in it comes from `api_routes`, so each one has a
 /// declared requirement; no other code builds a router.
-pub(crate) fn app(state: AppState, web_dist: &Path) -> Router {
+pub fn app(state: AppState, web_dist: &Path) -> Router {
     crate::api_routes(&state.access).into_app(state, web_dist)
 }
 
