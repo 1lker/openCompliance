@@ -446,7 +446,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
-            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework}>{pack.name}</Mark>} className="starter-option"
+            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>} className="starter-option"
               description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>

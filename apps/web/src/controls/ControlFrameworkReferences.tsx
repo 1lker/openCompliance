@@ -39,7 +39,7 @@ function RequirementRow({ requirement }: { requirement: ControlRequirement }) {
     </HStack>
   );
   return (
-    <ListItem label={<Mark kind="framework" id={framework}>{packName}</Mark>} description={(
+    <ListItem label={<Mark kind="framework" id={framework} inline>{packName}</Mark>} description={(
       <VStack gap={1}>
         {packActive
           ? <Link href={packHref({ origin, framework, edition }, requirementIdentifier)} hasUnderline>{name}</Link>

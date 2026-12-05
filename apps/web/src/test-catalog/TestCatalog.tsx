@@ -30,15 +30,17 @@ function Requirements({ entry }: { entry: TestCatalogEntry }) {
   return (
     <VStack gap={1}>
       {requirementsByFramework(entry.requirements).map((group) => (
-        <Text type="body" key={group.key}>
-          <Text type="supporting" color="secondary">{group.name}</Text>{" "}
-          {group.codes.map((requirement, index) => (
-            <span key={requirement.identifier}>
-              {index > 0 && ", "}
-              <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
-            </span>
-          ))}
-        </Text>
+        <Mark key={group.key} kind="framework" id={group.framework}>
+          <Text type="body">
+            <Text type="supporting" color="secondary">{group.name}</Text>{" "}
+            {group.codes.map((requirement, index) => (
+              <span key={requirement.identifier}>
+                {index > 0 && ", "}
+                <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
+              </span>
+            ))}
+          </Text>
+        </Mark>
       ))}
     </VStack>
   );
