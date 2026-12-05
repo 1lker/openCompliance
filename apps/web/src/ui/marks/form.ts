@@ -1,13 +1,13 @@
 import {
   connectorMarks as shippedConnectorMarks, frameworkMarks as shippedFrameworkMarks, markAssets as shippedMarkAssets,
-  type ConnectorMark, type FrameworkMark, type MarkAsset, type MarkKind,
+  type ConnectorMark, type ConnectorTile, type FrameworkMark, type MarkAsset, type MarkKind,
 } from "./manifest";
 
 /** What is drawn before the name. `fallback` is an id the manifest does not know, or a file it cannot draw. */
 export type MarkForm =
   | { form: "file"; assets: { asset: MarkAsset; url: string }[] }
   | { form: "monogram"; text: string }
-  | { form: "name-only" }
+  | { form: "tile"; tile: ConnectorTile }
   | { form: "fallback" };
 
 /** The decisions and files `resolveMarkForm` reads. The release's own are the default. */
@@ -35,11 +35,11 @@ export function drawableAssets<T extends { theme: MarkAsset["theme"] }>(assets: 
  * never a broken image and never a row with no mark in one appearance.
  */
 export function resolveMarkForm(kind: MarkKind, id: string, urls: Readonly<Record<string, string>>, manifest: MarkManifest = shipped): MarkForm {
-  const marks: Record<string, { decision: string; text?: string }> = kind === "framework" ? manifest.frameworkMarks : manifest.connectorMarks;
+  const marks: Record<string, { decision: string; text?: string; tile?: ConnectorTile }> = kind === "framework" ? manifest.frameworkMarks : manifest.connectorMarks;
   const mark = Object.hasOwn(marks, id) ? marks[id] : undefined;
   if (!mark) return { form: "fallback" };
   if (mark.decision === "monogram" && mark.text) return { form: "monogram", text: mark.text };
-  if (mark.decision === "name-only") return { form: "name-only" };
+  if (mark.decision === "tile" && mark.tile) return { form: "tile", tile: mark.tile };
   const listed = drawableAssets(manifest.markAssets.filter((asset) => asset.kind === kind && asset.id === id));
   const assets = (listed ?? []).map((asset) => ({ asset, url: urls[`./assets/${asset.file}`] }));
   const drawn = assets.filter((item): item is { asset: MarkAsset; url: string } => typeof item.url === "string");

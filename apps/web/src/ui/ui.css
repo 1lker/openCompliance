@@ -207,8 +207,10 @@
 
 /*
  * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a gray
- * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
- * black and white versions are both in the page and the appearance shows one.
+ * fill with no border, so it never adds a frame inside a Panel. A connector's mark is a square slot of the step,
+ * so every connector name in a list starts at the same place: a tile fills it, and a file sits centred inside it
+ * one token step smaller. A file is drawn as the owner made it; an owner's black and white versions are both in
+ * the page and the appearance shows one.
  */
 .oc-mark {
   min-inline-size: 0;
@@ -238,6 +240,7 @@
 }
 
 .oc-mark-tile,
+.oc-mark-slot,
 .oc-mark-image {
   box-sizing: border-box;
   flex: none;
@@ -273,9 +276,28 @@
   padding-inline: 0;
 }
 
+.oc-mark-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .oc-mark-image {
   display: block;
   inline-size: auto;
+}
+
+.oc-mark-slot .oc-mark-image {
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.oc-mark-slot.oc-mark-md .oc-mark-image {
+  block-size: var(--spacing-4);
+}
+
+.oc-mark-slot.oc-mark-lg .oc-mark-image {
+  block-size: var(--spacing-5);
 }
 
 .oc-mark-image[data-appearance="dark"],

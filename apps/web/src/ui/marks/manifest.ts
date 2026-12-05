@@ -18,16 +18,19 @@ type Provenance = {
 /** A framework's mark is always our own text tile: no framework owner grants its mark to a tool like this one. */
 export type FrameworkMark = Provenance & { decision: "monogram"; text: string };
 
+/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace or mail domains. */
+export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail";
+
 /**
- * A connector shows the owner's file (`file`, listed in `markAssets`) or its name alone (`name-only`).
- * `researchDecision` is the research's own word for it; `nameOnlyReason` says why the name stands alone
- * where the research would allow a file.
+ * A connector shows the owner's file (`file`, listed in `markAssets`) or our own tile (`tile`), and always has
+ * the tile's glyph (`tile`) so withdrawing a file is one word. `researchDecision` is the research's own word for
+ * the owner's rules, which stays `name-only` where no file may be shown.
  */
 export type ConnectorMark = Provenance & {
-  decision: "file" | "name-only";
+  decision: "file" | "tile";
+  tile: ConnectorTile;
   researchId: string;
   researchDecision: "use-official-mark" | "use-monochrome-mark" | "name-only";
-  nameOnlyReason?: string;
 };
 
 export type MarkKind = "framework" | "connector";
@@ -244,6 +247,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
 export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
   github: {
     decision: "file",
+    tile: "code",
     researchId: "github",
     researchDecision: "use-monochrome-mark",
     owner: "GitHub, Inc. (a Microsoft subsidiary)",
@@ -253,7 +257,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   google_workspace: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "directory",
     researchId: "google-workspace",
     researchDecision: "name-only",
     owner: "Google LLC",
@@ -263,7 +268,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   google_cloud: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "google-cloud",
     researchDecision: "name-only",
     owner: "Google LLC",
@@ -273,7 +279,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   slack: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "chat",
     researchId: "slack",
     researchDecision: "name-only",
     owner: "Slack Technologies, LLC (a Salesforce company)",
@@ -283,7 +290,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   email_domain: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "mail",
     researchId: "email-domain",
     researchDecision: "name-only",
     owner: "none (no external brand)",
@@ -293,7 +301,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   azure: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "azure",
     researchDecision: "name-only",
     owner: "Microsoft Corporation",
@@ -303,7 +312,8 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     checkedOn: "2026-12-04",
   },
   aws: {
-    decision: "name-only",
+    decision: "tile",
+    tile: "cloud",
     researchId: "aws",
     researchDecision: "name-only",
     owner: "Amazon Technologies, Inc. / Amazon Web Services, Inc. (Amazon.com, Inc. group)",
