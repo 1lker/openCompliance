@@ -108,12 +108,15 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
       {vm.refusal && !action && (
         <Banner status="error" role="alert" collapsible={false}
           title={vm.refusal.length === 1 ? "A placeholder is still in this draft." : `${vm.refusal.length} placeholders are still in this draft.`}
-          description="It cannot be submitted for review until each one is replaced. Replace them in a new draft revision, then submit again."
-          endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />}>
-          <List aria-label="Placeholders still in the draft">
-            {vm.refusal.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
-          </List>
-        </Banner>
+          description={(
+            <VStack gap={2}>
+              <Text as="p">It cannot be submitted for review until each one is replaced. Replace them in a new draft revision, then submit again.</Text>
+              <List aria-label="Placeholders still in the draft">
+                {vm.refusal.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
+              </List>
+            </VStack>
+          )}
+          endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />} />
       )}
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
       <VStack gap={3}>

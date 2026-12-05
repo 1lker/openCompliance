@@ -265,24 +265,21 @@ test("submitting a draft that still has placeholders is refused and the server's
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   const refusal = page.getByRole("alert").filter({ hasText: "still in this draft" });
   await expect(refusal).toContainText("2 placeholders are still in this draft.");
-  const listed = refusal.getByRole("list", { name: "Placeholders still in the draft" });
-  await expect(listed.getByRole("listitem")).toHaveText(["[Policy Owner]", "[Security Contact]"]);
+  await expect(refusal.getByRole("list", { name: "Placeholders still in the draft" }).getByRole("listitem"))
+    .toHaveText(["[Policy Owner]", "[Security Contact]"]);
   expect(submits).toHaveLength(1);
   await expect(page.getByText("submitted for review")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Submit for review", exact: true })).toBeEnabled();
-  await refusal.getByRole("button", { name: "New draft revision" }).click();
+  await page.getByRole("button", { name: "New draft revision", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "New draft revision" })).toBeVisible();
   await expect(refusal).toHaveCount(0);
 });
 
-test("a template list the server refuses opens no way to create a draft", async ({ page }) => {
+test("a member the server refuses the templates is shown no way to create a draft", async ({ page }) => {
   const { creates } = await fixture(page, { refused: true });
-  await expect(requiredTable(page)).toContainText("Incident response plan");
+  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use template" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Start from template", exact: true }).click();
-  const dialog = drawer(page);
-  await expect(dialog.getByText("Could not load the templates.")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Create draft", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Start from template" })).toHaveCount(0);
   expect(creates).toEqual([]);
 });
 
