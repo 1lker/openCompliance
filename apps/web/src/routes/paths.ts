@@ -16,7 +16,8 @@ export const viewPaths = {
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
   members: "/members",
-  "api-tokens": "/api-tokens",
+  // Not "/api-tokens": the dev server, and any proxy that routes by prefix, sends a path that starts with "/api" to the API.
+  "api-tokens": "/tokens",
   activity: "/activity",
   github: "/github",
   "my-work": "/my-work",
