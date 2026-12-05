@@ -211,9 +211,27 @@
  * so every connector name in a list starts at the same place: a tile fills it, and a file sits centred inside it
  * one token step smaller. A file is drawn as the owner made it; an owner's black and white versions are both in
  * the page and the appearance shows one.
+ *
+ * The mark is level with the first line of its name, so a name that wraps continues beside it and the mark never
+ * sits at the middle of the block. The mark and the name share their first baseline. A mark has no text of its
+ * own, so each one carries a strut: an empty line, in the type of the name beside it, centred in the mark. The
+ * baseline of that line lies where the name's own baseline lies in its line, so the middle of the mark lies on
+ * the middle of the name's first line whatever the name is wrapped in: a link's touch target, a heading's line
+ * or a cell. A body name is in the type the mark inherits; a title is in a heading's type, which the mark takes
+ * from the heading it holds.
  */
 .oc-mark {
   min-inline-size: 0;
+}
+
+.oc-mark[data-size="lg"] {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--text-heading-2-leading);
+}
+
+.oc-mark[data-size="lg"]:has(h1) {
+  font-size: var(--text-heading-1-size);
+  line-height: var(--text-heading-1-leading);
 }
 
 /*
@@ -228,6 +246,7 @@
  * may break anywhere, which only ever happens to a word wider than the room beside the mark.
  */
 .oc-mark-name {
+  align-self: baseline;
   flex: 1 1 0;
   max-inline-size: 100%;
   overflow-wrap: break-word;
@@ -244,6 +263,17 @@
 .oc-mark-image {
   box-sizing: border-box;
   flex: none;
+}
+
+.oc-mark-tile,
+.oc-mark-slot {
+  align-self: baseline;
+}
+
+.oc-mark-tile::before,
+.oc-mark-slot::before {
+  content: "\200b";
+  content: "\200b" / "";
 }
 
 .oc-mark-md {
