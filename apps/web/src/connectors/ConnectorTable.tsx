@@ -69,7 +69,14 @@ function count(total: number, one: string, many: string) {
  * so one added to `INVENTORY_PROVIDERS` fails the type check until it says what it reads.
  */
 const selectionText: Record<InventoryProvider, (connector: Connector) => string> = {
-  github: ({ resources }) => (resources.length === 0 ? "No repository selected" : count(resources.length, "repository", "repositories")),
+  github: ({ resources, collectedResource }) => {
+    if (resources.length === 0) return "No repository selected";
+    if (!collectedResource) return count(resources.length, "repository", "repositories");
+    if (!collectedResource.selected) return `${count(resources.length, "repository", "repositories")}, validated only`;
+    const collected = collectedResource.resource.toLowerCase();
+    const others = resources.filter((resource) => resource.toLowerCase() !== collected).length;
+    return others > 0 ? `${collectedResource.resource} collected, ${others} validated only` : `${collectedResource.resource} collected`;
+  },
   google_workspace: ({ resources }) => (resources.length > 0 ? "Customer account" : providerDisplay.google_workspace.resources),
   azure: ({ resources }) => count(resources.length, "subscription", "subscriptions"),
   entra: ({ resources }) => count(resources.length, "tenant", "tenants"),
@@ -99,7 +106,7 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
     return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
   }
   if (row.read.status === "failed") {
-    return <Text>{NOT_AVAILABLE}{reason && <Text color="secondary"> · {reason}</Text>}</Text>;
+    return <Text color="secondary">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
   }
   return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
 }
@@ -111,6 +118,9 @@ function statusDetail(row: ConnectorRow): ReactNode {
   const { connector } = row;
   if (connector.secretProblem) return secretProblemTexts[connector.secretProblem];
   if (connector.disconnected) return <DisconnectedBy connector={connector} />;
+  if (connector.collectedResource?.selected === false) {
+    return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
+  }
   if (connector.health === "disconnected") return undefined;
   return inventoryHealth[connector.health].detail ?? (connector.lastRunCoverage === "incomplete" ? "Last run incomplete" : undefined);
 }
@@ -247,11 +257,13 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   const runs: TableColumn<ConnectorRow> = {
     key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
   };
-  // Only a connector the inventory reports has a secret reference and actions, so with none the two columns would be empty.
+  // Only a connector the inventory reports has a secret reference and actions, and only one that is enabled has runs, so a
+  // column none of the rows fills is left out.
   const connected = rows.some((row) => row.kind === "inventory");
+  const ran = rows.some((row) => row.kind !== "not_enabled");
   const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
     : layout === "medium" ? [identity, health, ...(connected ? [secret, actions] : [])]
-      : [identity, health, runs, ...(connected ? [secret, actions] : [])];
+      : [identity, health, ...(ran ? [runs] : []), ...(connected ? [secret, actions] : [])];
   return (
     <VStack isScrollable maxWidth="100%">
       <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"

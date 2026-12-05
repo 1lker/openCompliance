@@ -177,7 +177,7 @@ test("lists every enabled connector with its selection, health and last complete
   const reads = await openInventory(page, [github, google]);
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
-  await expect(table.getByRole("row").filter({ hasText: "GitHub" })).toContainText("2 repositories");
+  await expect(table.getByRole("row").filter({ hasText: "GitHub" })).toContainText("northwind/payments-api");
   // A healthy connection is on; a degraded one asks for attention.
   const healthForm = (provider: string) =>
     table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
@@ -229,6 +229,30 @@ test("shows a next run only while the configured repository is selected", async 
   }, google]);
   await expect(nextRun).toBeVisible();
   await expect(nextRun.locator("time")).toHaveCount(0);
+});
+
+test("says which repository runs collect, and that the rest are only validated", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  const row = page.getByRole("row").filter({ hasText: "GitHub" });
+  await expect(row).toContainText("northwind/payments-api");
+  await expect(row).toContainText(/collected/i);
+  await expect(row).toContainText(/1 validated only/);
+  // The other repository is counted, not listed: the GitHub screen names it.
+  await expect(row).not.toContainText("northwind/web-portal");
+});
+
+test("says no run is scheduled while the configured repository is not selected", async ({ page }) => {
+  await openInventory(page, [{
+    ...github,
+    resources: ["northwind/web-portal", "northwind/docs"],
+    collectedResource: { resource: "northwind/payments-api", selected: false },
+    nextRunAt: null,
+  }, google]);
+  const row = page.getByRole("row").filter({ hasText: "GitHub" });
+  await expect(row).toContainText("northwind/payments-api");
+  await expect(row).toContainText(/not selected/);
+  await expect(row).toContainText(/no run is scheduled/);
+  await expect(row).not.toContainText(/collected/i);
 });
 
 test("names each secret problem in the row", async ({ page }) => {
