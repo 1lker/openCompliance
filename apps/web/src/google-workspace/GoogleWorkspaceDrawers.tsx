@@ -55,6 +55,7 @@ export function ConsentDrawer({
       subtitle="Google asks you to approve read-only access, then the first collection runs."
       submitLabel="Continue to Google"
       isSubmitting={busy}
+      isDirty={false}
       error={error || undefined}
       onSubmit={onContinue}
       onClose={onClose}

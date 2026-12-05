@@ -35,7 +35,8 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
   return (
     <FormDrawer title={initial ? "New draft revision" : "New policy"} size="wide"
       subtitle={initial ? `Saves revision ${initial.revision + 1} of this policy` : "Saves revision 1 as a draft"}
-      submitLabel="Save draft" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}>
+      submitLabel="Save draft" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}
+      isDirty={title !== (initial?.title ?? "") || content !== (initial?.content ?? "") || changeClass !== undefined || reason !== ""}>
       <TextInput label="Policy title" value={title} onChange={setTitle} isDisabled={busy}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
       <TextArea label="Policy text" value={content} onChange={setContent} rows={12} isDisabled={busy}

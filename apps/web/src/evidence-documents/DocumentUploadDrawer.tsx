@@ -137,6 +137,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     <FormDrawer isOpen={isOpen} title={heading}
       subtitle={target?.kind === "version" ? target.title : "Stored privately with its SHA-256 hash."}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={isVersion ? "Upload version" : "Upload document"} isSubmitting={busy}
+      isDirty={file !== null || title !== "" || classification !== "internal" || ownerMemberId !== access.memberId}
       disabledReason={submitted && missing ? missing : undefined} error={error ?? undefined}>
       <FileInput
         label="File"
