@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,7 +8,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import type { RemediationTask } from "./types";
 
@@ -71,35 +69,21 @@ export function RemediationOwnerPanel({
         {task && !editing && (
           <VStack gap={3}>
             <MetadataList label={{ position: "top" }} orientation="horizontal">
-              <MetadataListItem label="Recorded check outcome">
-                <CheckResultBadge result="failed" />
+              <MetadataListItem label="Owner">
+                <RemediationPerson person={task.owner ?? null} viewer={access} />
               </MetadataListItem>
               <MetadataListItem label="Remediation status">
                 <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
-              <MetadataListItem label="Owner">
-                <RemediationPerson person={task.owner ?? null} viewer={access} />
-              </MetadataListItem>
-              <MetadataListItem label="Opened">
-                <TabularTimestamp value={task.openedAt} />
-              </MetadataListItem>
               <MetadataListItem label="Assigned">
                 <TabularTimestamp value={task.assignedAt} />
-              </MetadataListItem>
-              <MetadataListItem label="Task ID">
-                <Code color="secondary" className="remediation-code-wrap">{task.id}</Code>
               </MetadataListItem>
             </MetadataList>
 
             {ownerRemoved && (
-              <VStack gap={1} className="remediation-plan-block">
-                <Text type="supporting" weight="semibold" color="secondary">
-                  Retained remediation history
-                </Text>
-                <Text as="p" type="supporting" color="secondary" className="remediation-plan-text">
-                  The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
-                </Text>
-              </VStack>
+              <Text as="p" type="supporting" color="secondary" className="remediation-plan-text">
+                The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
+              </Text>
             )}
           </VStack>
         )}

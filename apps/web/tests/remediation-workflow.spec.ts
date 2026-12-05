@@ -696,7 +696,7 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(owner.filter({ hasNotText: "Left the workspace" })).toHaveCount(0);
   // Nobody owns the task now: the Owner slot says so, and the timeline keeps naming Dana.
   await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(1);
-  await expect(remediation.getByText("Retained remediation history")).toBeVisible();
+  await expect(remediation.getByText(/no longer owns this task/)).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
   await expect(remediation.getByText("Dana Okafor").first()).toBeVisible();
@@ -2174,7 +2174,7 @@ test("the Ownership card does not say a former owner who rejoined is out of the 
   const ownership = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
     has: page.getByRole("heading", { name: "Ownership", exact: true }),
   });
-  await expect(ownership.getByText("Retained remediation history")).toBeVisible();
+  await expect(ownership.getByText(/no longer owns this task/)).toBeVisible();
   // He is a member again; only the task has no owner.
   await expect(ownership).not.toContainText("no longer a workspace member");
   await expect(ownership).not.toContainText("Left the workspace");
