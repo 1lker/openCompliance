@@ -111,7 +111,7 @@ pub(crate) struct Requirement {
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestScopeState)]
 pub(crate) struct ScopeState {
-    target_id: String,
+    pub(crate) target_id: String,
     target_name: String,
     result: CheckStatus,
     rule_version: String,

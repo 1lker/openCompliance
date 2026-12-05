@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::{FromRow, PgConnection};
 
-use super::{ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, assemble};
+use super::{
+    ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, assemble,
+    scopes::Configured,
+};
 use crate::{
     access::Member,
     connector_contract::{CoverageReason, CoverageState},
@@ -88,11 +91,13 @@ async fn count(
 }
 
 /// What the test catalog holds for every rule: the connector's health, the newest run that read
-/// its whole scope, and whether the latest result of any scope did.
+/// its whole scope, and whether the latest result of every scope the connector reads now did. A
+/// scope taken out of the configuration is left out.
 async fn progress(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,
+    configured: &Configured,
     rules: &[CatalogRule],
     library: &'static Library,
 ) -> Result<Vec<Progress>, sqlx::Error> {
@@ -101,15 +106,16 @@ async fn progress(
         .entries
         .iter()
         .map(|entry| {
-            let read_whole_scope = entry
+            let scopes: Vec<&ScopeState> = entry
                 .scopes
                 .iter()
-                .any(|scope| scope.coverage == CoverageState::Complete);
-            let partial: Vec<&ScopeState> = if read_whole_scope {
-                Vec::new()
-            } else {
-                entry.scopes.iter().collect()
-            };
+                .filter(|scope| configured.holds(entry.provider, &scope.target_id))
+                .collect();
+            let partial: Vec<&ScopeState> = scopes
+                .iter()
+                .copied()
+                .filter(|scope| scope.coverage != CoverageState::Complete)
+                .collect();
             let partial_reasons: Vec<CoverageReason> = partial
                 .iter()
                 .flat_map(|scope| scope.coverage_reasons.iter().copied())
@@ -121,12 +127,11 @@ async fn progress(
                 rule_id: entry.rule_id,
                 provider: entry.provider,
                 health: entry.connector_health,
-                last_complete_run_at: entry
-                    .scopes
+                last_complete_run_at: scopes
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)
                     .max(),
-                read_whole_scope,
+                read_whole_scope: !scopes.is_empty() && partial.is_empty(),
                 partial_reasons,
                 partial_run_reason,
             }
@@ -155,6 +160,7 @@ pub(crate) async fn read(
     connection: &mut PgConnection,
     member: Member,
     sources: &Sources,
+    configured: &Configured,
     rules: &'static [CatalogRule],
     library: &'static Library,
 ) -> Result<Coverage, sqlx::Error> {
@@ -163,7 +169,7 @@ pub(crate) async fn read(
         reviewer: None,
     };
     let packs = active_packs(connection, viewer.workspace).await?;
-    let progress = progress(connection, viewer, sources, rules, library).await?;
+    let progress = progress(connection, viewer, sources, configured, rules, library).await?;
     let controls = controls(connection, viewer, rules, library).await?;
     let Assembled { connectors, codes } = assemble(rules, library, &packs, &progress, controls);
     let mut frameworks = Vec::with_capacity(packs.len());

@@ -8,8 +8,13 @@ use serde_json::{Value, json};
 use super::{ActivePack, Assembled, ConnectorState, Progress, assemble};
 use crate::{
     access::{self, Role},
+    aws_connector::{
+        self,
+        rules::{CATALOG_GUARDDUTY, CATALOG_ROOT_MFA},
+    },
     connector_contract::{
-        Provider, RuleIdentity,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Outcome, Provider,
+        RuleIdentity, Target,
         health::{self, HealthChange, HealthState},
         store as checks,
     },
@@ -968,9 +973,42 @@ async fn a_slack_test_counts_only_while_its_latest_run_read_the_whole_scope() {
     assert_eq!(framework(&view, SOC2.0)["covered"], reached.len());
 }
 
+/// The repositories the GitHub App installation of the test schedule covers, selected by an
+/// operator.
+async fn select_repositories(pool: &sqlx::PgPool, workspace: &str, repositories: &[i64]) {
+    for repository in repositories {
+        sqlx::query(
+            "INSERT INTO github_repositories
+                 (workspace_id, installation_id, repository_id, full_name, accessible, decision,
+                  decided_name, decided_at)
+             VALUES ($1, 2, $2::bigint, 'northwind/' || $2::bigint::text, true, 'selected',
+                     'northwind/' || $2::bigint::text, '2026-11-01T00:00:00Z')",
+        )
+        .bind(workspace)
+        .bind(repository)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// An operator takes the repository out of scope.
+async fn leave_out_of_scope(pool: &sqlx::PgPool, workspace: &str, repository: i64) {
+    sqlx::query(
+        "UPDATE github_repositories
+         SET decision = 'out_of_scope', reason = 'Experiments', decided_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND repository_id = $2::bigint",
+    )
+    .bind(workspace)
+    .bind(repository)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn one_scope_read_in_full_is_enough_and_a_test_counts_nothing_once_no_scope_was() {
+async fn a_github_test_counts_only_when_every_selected_repository_read_its_whole_window() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
     let app = app(&pool, Some(&workspace));
@@ -978,6 +1016,7 @@ async fn one_scope_read_in_full_is_enough_and_a_test_counts_nothing_once_no_scop
     activate(&app, &operator, &workspace, SOC2, true).await;
     adopt_starter_set(&app, &operator, &workspace, &[SOC2]).await;
     schedule_github(&pool, &workspace).await;
+    select_repositories(&pool, &workspace, &[77, 78]).await;
 
     // Repository 77's latest run read its whole window; repository 78's was rate limited.
     repository_run(&pool, &workspace, 1, 77, "2026-11-20T09:05:00Z", None).await;
@@ -994,18 +1033,49 @@ async fn one_scope_read_in_full_is_enough_and_a_test_counts_nothing_once_no_scop
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     let test = test_of(&view, "github", GITHUB);
     assert_eq!(connector(&view, "github")["state"], "degraded");
+    assert_eq!(test["covers"], false);
+    assert_eq!(test["partialRunReason"], "source_rate_limited");
+    assert!(test["lastCompleteRunAt"].is_string());
+    assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+
+    // Repository 78 is read whole on its next run: both repositories did, so the test counts.
+    repository_run(&pool, &workspace, 3, 78, "2026-11-21T09:06:00Z", None).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
     assert_eq!(framework(&view, SOC2.0)["covered"], 2);
 
-    // Repository 77's next run was partial too: no scope was read whole, so nothing counts and
-    // the recorded reason is given.
+    // Repository 78's run after that stopped at the page limit, and the test stops counting.
+    // Once the repository is out of scope it no longer holds the count back.
     repository_run(
         &pool,
         &workspace,
-        3,
+        4,
+        78,
+        "2026-11-22T09:06:00Z",
+        Some("source_page_limit"),
+    )
+    .await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(test["covers"], false);
+    assert_eq!(test["partialRunReason"], "source_page_limit");
+    leave_out_of_scope(&pool, &workspace, 78).await;
+    let (_, view) = get(&app, ENDPOINT, &operator).await;
+    let test = test_of(&view, "github", GITHUB);
+    assert_eq!(test["covers"], true);
+    assert_eq!(test["partialRunReason"], Value::Null);
+    assert_eq!(framework(&view, SOC2.0)["covered"], 2);
+
+    // Repository 77's next run was partial too: no repository was read whole, so nothing
+    // counts and the recorded reason is given.
+    repository_run(
+        &pool,
+        &workspace,
+        5,
         77,
-        "2026-11-21T09:05:00Z",
+        "2026-11-23T09:05:00Z",
         Some("source_page_limit"),
     )
     .await;
@@ -1014,6 +1084,114 @@ async fn one_scope_read_in_full_is_enough_and_a_test_counts_nothing_once_no_scop
     assert_eq!(test["covers"], false);
     assert!(test["partialRunReason"].is_string());
     assert_eq!(framework(&view, SOC2.0)["covered"], 0);
+}
+
+/// One result of an AWS test of `account`, as a run records it.
+async fn record_aws_result(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    rule: RuleIdentity,
+    account: &str,
+    coverage: Coverage,
+) {
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: account.to_owned(),
+                name: format!("AWS account {account}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["eu-west-1".to_owned(), "us-east-1".to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "aws-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage,
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for AWS account {account}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The coverage a deployment that reads AWS account `account` shows the operator.
+async fn aws_coverage(
+    pool: &sqlx::PgPool,
+    operator: &str,
+    workspace: &str,
+    account: &str,
+) -> Value {
+    let values = BTreeMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", account.to_owned()),
+    ]);
+    let config = aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
+        .unwrap()
+        .unwrap();
+    let deployment = app(pool, None).layer(axum::Extension(config));
+    let (status, view) = get(&deployment, ENDPOINT, operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_aws_test_counts_only_while_its_configured_account_read_every_region() {
+    const OLD_ACCOUNT: &str = "111122223333";
+    const NEW_ACCOUNT: &str = "444455556666";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Aws, HealthState::Verified).await;
+    let (guardduty, root) = (CATALOG_GUARDDUTY.rule, CATALOG_ROOT_MFA.rule);
+    let test = |view: &Value, rule: RuleIdentity| test_of(view, "aws", rule.id).clone();
+
+    // The old account was read in every Region by both tests.
+    for rule in [guardduty, root] {
+        record_aws_result(&pool, &workspace, rule, OLD_ACCOUNT, Coverage::complete()).await;
+    }
+    let view = aws_coverage(&pool, &operator, &workspace, OLD_ACCOUNT).await;
+    assert_eq!(test(&view, guardduty)["covers"], true);
+    assert_eq!(test(&view, root)["covers"], true);
+
+    // The deployment now reads the new account, where one Region could not be read for the
+    // GuardDuty test: it does not count, and the old account's complete result does not stand
+    // in for it.
+    record_aws_result(&pool, &workspace, root, NEW_ACCOUNT, Coverage::complete()).await;
+    record_aws_result(
+        &pool,
+        &workspace,
+        guardduty,
+        NEW_ACCOUNT,
+        Coverage::interrupted(true, CoverageReason::RateLimit),
+    )
+    .await;
+    let view = aws_coverage(&pool, &operator, &workspace, NEW_ACCOUNT).await;
+    assert_eq!(test(&view, guardduty)["covers"], false);
+    assert_eq!(
+        test(&view, guardduty)["partialReasons"],
+        json!(["rate_limit"])
+    );
+    assert_eq!(test(&view, root)["covers"], true);
+
+    // The new account's partial result does not hold back a deployment that reads the old one.
+    let view = aws_coverage(&pool, &operator, &workspace, OLD_ACCOUNT).await;
+    assert_eq!(test(&view, guardduty)["covers"], true);
+    assert_eq!(test(&view, guardduty)["partialReasons"], json!([]));
 }
 
 #[tokio::test]
