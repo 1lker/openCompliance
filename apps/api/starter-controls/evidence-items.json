@@ -2394,7 +2394,7 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organisation has 250 or more persons, or its processing is likely to result in a risk, is not occasional, or includes special-category or criminal data (Art. 30(5))"
+   "requiredWhen": "the organisation employs 250 or more persons, or its processing is likely to result in a risk to the rights and freedoms of data subjects, is not occasional, or includes special-category or criminal-conviction data (Art. 30(5))"
   },
   {
    "id": "processing-records/records-of-processing-processor",
@@ -2405,7 +2405,7 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organisation has 250 or more persons, or its processing is likely to result in a risk, is not occasional, or includes special-category or criminal data (Art. 30(5))"
+   "requiredWhen": "the organisation employs 250 or more persons, or its processing is likely to result in a risk to the rights and freedoms of data subjects, is not occasional, or includes special-category or criminal-conviction data (Art. 30(5))"
   },
   {
    "id": "processing-records/record-exemption-assessment",
