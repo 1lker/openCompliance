@@ -41,6 +41,20 @@ const validCoverageReasons = new Set<string>([
   "unconfirmed_roster",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
+type Grant = components["schemas"]["Grant"];
+const validPresets = new Set<string>([
+  "administrator", "compliance_manager", "control_owner", "contributor",
+] satisfies components["schemas"]["Preset"][]);
+const validCapabilities = new Set<string>([
+  "workspace_administration", "program_management", "contribution", "approval",
+] satisfies Grant["capability"][]);
+const validReaches = new Set<string>(["assigned_work", "own_controls", "workspace"] satisfies Grant["reach"][]);
+
+function isGrant(value: unknown): value is Grant {
+  return isRecord(value)
+    && typeof value.capability === "string" && validCapabilities.has(value.capability)
+    && typeof value.reach === "string" && validReaches.has(value.reach);
+}
 
 export function isConnectorHealth(value: unknown): value is ConnectorHealth {
   return typeof value === "string" && validHealth.has(value as ConnectorHealth);
@@ -66,11 +80,22 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   ) {
     throw new Error("Invalid workspace session payload");
   }
+  const { presets, capabilities } = value;
+  if (
+    (presets !== undefined
+      && (!Array.isArray(presets) || !presets.every((preset) => typeof preset === "string" && validPresets.has(preset))))
+    || (capabilities !== undefined && (!Array.isArray(capabilities) || !capabilities.every(isGrant)))
+  ) {
+    throw new Error("Invalid workspace session payload");
+  }
 
   return {
     workspaceId: value.workspaceId,
     memberId: value.memberId,
     role: value.role as WorkspaceAccess["role"],
+    // An internal member's presets and what they grant, so views hide what they may not do.
+    ...(presets !== undefined && { presets: presets as WorkspaceAccess["presets"] }),
+    ...(capabilities !== undefined && { capabilities: capabilities as Grant[] }),
   };
 }
 
