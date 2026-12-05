@@ -35,7 +35,7 @@ const FORMAT_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum AnswerType {
+pub(crate) enum AnswerType {
     ShortText,
     YesNo,
     YesNoNa,
@@ -47,21 +47,21 @@ pub enum AnswerType {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct QuestionOption {
+pub(crate) struct QuestionOption {
     id: String,
     label: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ConditionOperator {
+pub(crate) enum ConditionOperator {
     Eq,
     In,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(untagged)]
-pub enum ConditionValue {
+pub(crate) enum ConditionValue {
     Single(String),
     List(Vec<String>),
 }
@@ -94,7 +94,7 @@ impl ConditionValue {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct QuestionCondition {
+pub(crate) struct QuestionCondition {
     field: String,
     operator: ConditionOperator,
     value: ConditionValue,
@@ -103,7 +103,7 @@ pub struct QuestionCondition {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct QuestionSource {
+pub(crate) struct QuestionSource {
     title: String,
     url: String,
     date_read: String,
@@ -111,7 +111,7 @@ pub struct QuestionSource {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct QuestionDomain {
+pub(crate) struct QuestionDomain {
     id: String,
     title: String,
     description: String,
@@ -119,7 +119,7 @@ pub struct QuestionDomain {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReviewQuestion {
+pub(crate) struct ReviewQuestion {
     id: String,
     domain: String,
     text: String,
@@ -139,7 +139,7 @@ pub struct ReviewQuestion {
 /// The vendor review question set as shipped.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct QuestionSet {
+pub(crate) struct QuestionSet {
     format_version: u32,
     generated_on: String,
     tiering_rule_version: u32,
