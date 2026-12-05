@@ -275,7 +275,7 @@ async function boxOf(locator: Locator) {
   return box!;
 }
 
-test("an unconfigured connection says it is not set up and lists the permissions it would need", async ({ page }) => {
+test("an unconfigured connection says it is not set up and lists the permissions it would need", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, notConfigured);
   await expectNotSetUp(page.getByRole("group", { name: "Microsoft Entra ID connection" }), { isOperator: true });
   const list = page.getByRole("list", { name: "Microsoft Entra ID permissions" });
@@ -285,7 +285,7 @@ test("an unconfigured connection says it is not set up and lists the permissions
   await expectAccessible(page);
 });
 
-test("shows each selected account by name with its roles, capability and enforcement kept apart", async ({ page }) => {
+test("shows each selected account by name with its roles, capability and enforcement kept apart", { tag: "@matrix" }, async ({ page }) => {
   const { reads } = await openConnection(page, configured);
   const table = accountsTable(page);
   await expect(table.getByRole("row")).toHaveCount(6);
@@ -352,7 +352,7 @@ test("the result keeps the outcome, coverage and the two MFA counts as separate 
   await expect(result.locator("dl").getByRole("link")).toHaveCount(0);
 });
 
-test("a read the tenant refused is marked on its own permission, with one banner, and is not a failure", async ({ page }) => {
+test("a read the tenant refused is marked on its own permission, with one banner, and is not a failure", { tag: "@matrix" }, async ({ page }) => {
   const { serve } = await openConnection(page, configured);
   const result = page.getByRole("region", { name: "Administrator MFA" });
   const refusals: { permission: string; licence: string; overrides: Partial<Evidence> }[] = [
@@ -400,7 +400,7 @@ test("a read the tenant refused is marked on its own permission, with one banner
   await expect(permissionList(page).locator(attentionMark)).toHaveCount(0);
 });
 
-test("a run that read nothing from Microsoft Graph shows one banner and marks no single read", async ({ page }) => {
+test("a run that read nothing from Microsoft Graph shows one banner and marks no single read", { tag: "@matrix" }, async ({ page }) => {
   const noRun = (health: Connection["health"]): Connection => ({
     ...configured,
     health,
@@ -448,7 +448,7 @@ const nothingRead = (signInFailure: NonNullable<Connection["lastRun"]>["signInFa
   },
 });
 
-test("a certificate whose key is not RSA is its own reason, not an unreadable credential file", async ({ page }) => {
+test("a certificate whose key is not RSA is its own reason, not an unreadable credential file", { tag: "@matrix" }, async ({ page }) => {
   const { serve } = await openConnection(page, nothingRead("unreadable"));
   const banner = async () => {
     await expect(banners(page)).toHaveCount(1);
@@ -492,7 +492,7 @@ test("the latest run's coverage is the coverage of the check it stored", async (
   expect(await statusOf(scheduleRegion(page), "Latest run")).toBe(notAssessed);
 });
 
-test("a role scoped to part of the directory is named as scoped on the account's row", async ({ page }) => {
+test("a role scoped to part of the directory is named as scoped on the account's row", { tag: "@matrix" }, async ({ page }) => {
   const tenantWide = account("11111111-aaaa-4aaa-8aaa-0000000000b1", {
     displayName: "Tess Tenant",
     roles: [{ role: "User Administrator", held: "active", scope: "tenant" }],
@@ -525,7 +525,7 @@ test("a role scoped to part of the directory is named as scoped on the account's
   await expectAccessible(page);
 });
 
-test("a disconnected connector keeps the page to its one banner, and its refused reads stay marked", async ({ page }) => {
+test("a disconnected connector keeps the page to its one banner, and its refused reads stay marked", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, {
     ...withEvidence({ eligibleAssignments: "refused", conditionalAccess: "refused" }),
     disconnected: true,
@@ -592,7 +592,7 @@ test("shows the connection facts and the schedule beside the result", async ({ p
   await expect(connection.locator("time")).toHaveCount(0);
 });
 
-test("every region's facts are one horizontal list of at most five", async ({ page }) => {
+test("every region's facts are one horizontal list of at most five", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, configured);
   expect(await factLabels(section(page, "Connection"))).toEqual([
     "Connection", "Tenant", "Application", "Signs in with", "Accounts selected",
@@ -613,7 +613,7 @@ test("every region's facts are one horizontal list of at most five", async ({ pa
   }
 });
 
-test("has no primary action and runs again from the result region", async ({ page }) => {
+test("has no primary action and runs again from the result region", { tag: "@matrix" }, async ({ page }) => {
   const { reads, serve } = await openConnection(page, configured);
   let started = 0;
   await page.route("**/api/connectors/entra/runs", (route) => {
@@ -678,7 +678,7 @@ test("a run that is under way when the screen opens keeps the earlier result and
   await expect(rowOf(accountsTable(page), "Priya Shah")).toBeVisible();
 });
 
-test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
+test("a disconnected connector says the schedule stopped and cannot run", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, { ...configured, schedule: null, disconnected: true, nextRunAt: null });
   await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
@@ -688,7 +688,7 @@ test("a disconnected connector says the schedule stopped and cannot run", async 
   await expectAccessible(page);
 });
 
-test("an operator enables the schedule from a day's interval, edits it and disables it, all through a menu and a dialog", async ({ page }) => {
+test("an operator enables the schedule from a day's interval, edits it and disables it, all through a menu and a dialog", { tag: "@matrix" }, async ({ page }) => {
   const { reads } = await openConnection(page, { ...configured, schedule: null, nextRunAt: null });
   const saved: unknown[] = [];
   await page.route("**/api/connectors/entra/schedule", (route) => {
@@ -808,7 +808,7 @@ test("shows whether each account is registered for MFA beside whether it is capa
   }
 });
 
-test("from 640 px every column of the accounts table, Outcome last, fits inside the table", async ({ page }) => {
+test("from 640 px every column of the accounts table, Outcome last, fits inside the table", { tag: "@matrix" }, async ({ page }) => {
   test.skip(isNarrowScreen(page), "Below 640 px the table is one stacked column");
   // A tablet is the narrowest screen that shows the columns.
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -898,7 +898,7 @@ test("an account or holder with no name is labelled as unread, without an avatar
   await expect(rowOf(holders, "Jordan Ellis").locator(".oc-person")).toHaveCount(1);
 });
 
-test("fits a 360 px screen with long names and no horizontal scroll", async ({ page }) => {
+test("fits a 360 px screen with long names and no horizontal scroll", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const long = account("33333333-cccc-4ccc-8ccc-000000000001", {
     displayName: "Alexandra Konstantinopoulos-Westmoreland",
@@ -917,7 +917,7 @@ test("fits a 360 px screen with long names and no horizontal scroll", async ({ p
   await expectAccessible(page);
 });
 
-test("the heading-row actions end the row, and take the full width under the heading on a narrow screen", async ({ page }) => {
+test("the heading-row actions end the row, and take the full width under the heading on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
   const { serve } = await openConnection(page, configured);
   const narrow = isNarrowScreen(page);
   const result = section(page, "Administrator MFA");
@@ -959,7 +959,7 @@ test("the heading-row actions end the row, and take the full width under the hea
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 1440);
 });
 
-test("is in the navigation for an operator and not for a reviewer", async ({ page }) => {
+test("is in the navigation for an operator and not for a reviewer", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, configured);
   const operatorNavigation = await openNavigation(page);
   await expect(operatorNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveAttribute("href", "/entra");

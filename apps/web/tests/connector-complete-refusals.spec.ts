@@ -168,7 +168,7 @@ for (const connection of connections) {
       });
     }
 
-    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", async ({ page }) => {
+    test("heads a participant's page with the connector they were turned away from, and marks none of their own views", { tag: "@matrix" }, async ({ page }) => {
       await routeSession(page, participant, { oidc: true });
       await routeConnectorScreen(page, participant);
       await page.goto(returnedPath(connection, connection.roleNotAllowed));

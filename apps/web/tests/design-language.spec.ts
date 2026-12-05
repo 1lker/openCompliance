@@ -186,7 +186,7 @@ test.describe("About", () => {
   });
 });
 
-test("About opens from the participant's account area", async ({ page }) => {
+test("About opens from the participant's account area", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => route.fulfill({
