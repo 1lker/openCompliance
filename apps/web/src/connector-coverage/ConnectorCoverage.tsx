@@ -1,11 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ConnectorList from "./ConnectorList";
 import ConnectorPeek from "./ConnectorPeek";
@@ -48,7 +48,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   const selected = coverage.connectors.find((connector) => connector.provider === opened);
   return (
     <VStack gap={6}>
-      <Text type="supporting">What each connector would test and which of your framework requirements that covers.</Text>
+      <PageHeaderDescription>What each connector would test and which of your framework requirements that covers.</PageHeaderDescription>
       {status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh connector coverage."
           endContent={<Button label="Retry" variant="secondary" onClick={reload} />} />

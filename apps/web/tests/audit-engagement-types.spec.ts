@@ -332,3 +332,127 @@ test("a past period offers a retired entry that was in scope then, not one that 
   const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
   expect(created).toMatchObject({ periodFrom: "2026-01-01", periodUntil: "2026-07-01", scopeEntryIds: ["21"] });
 });
+
+test("a refusal after an entry is retired on its first day says it was in scope on no day, not dates before it began", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
+  const entry = scopeRegisterEntry({ id: "23", name: "Same-day sandbox", description: "Added in error", inScopeFrom: "2026-02-10" });
+  // Another operator retires the entry on its first day after this form loaded it as in scope with no end date.
+  let retired = false;
+  await page.route("**/api/program/scope*", (route) => route.fulfill({ json: { access, nextBefore: null, entries: [entry] } }));
+  await page.route("**/api/audit-engagements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    expect(retired).toBe(true);
+    // The period starts on the retirement day, so the register counts no day of it in scope for a period that begins that day.
+    return route.fulfill({
+      status: 409,
+      json: {
+        error: "scope_entry_not_in_scope",
+        scopeEntries: [{ id: "23", kind: "system", name: "Same-day sandbox", inScope: [{ inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }] }],
+      },
+    });
+  });
+  await page.goto("/?view=engagements");
+
+  await page.getByRole("button", { name: "Create engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("FY2026 SOC 2 Type II");
+  await choose(page, /^Audit type/, /^SOC 2 Type 2/);
+  await drawer.getByLabel("Audit period start").fill("2026-02-10");
+  await drawer.getByLabel("Audit period end").fill("2026-07-01");
+  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
+  await expect(page.getByRole("option", { name: /^Same-day sandbox/ })).toContainText("In scope 10 Feb 2026 – no end date");
+  await page.keyboard.press("Escape");
+
+  await choose(page, /^Program scope/, /^Same-day sandbox/);
+  await choose(page, /^Policies/, /^Change management/);
+  await drawer.getByLabel("Access starts").fill("2026-07-06");
+  await drawer.getByLabel("Access ends").fill("2026-09-30");
+  retired = true;
+  await drawer.getByRole("button", { name: "Create engagement" }).click();
+  const scopeField = drawer.getByRole("combobox", { name: /^Program scope/ });
+  await expect(scopeField).toHaveAccessibleDescription(/Same-day sandbox \(in scope on no day\)/);
+  await expect(scopeField).not.toHaveAccessibleDescription(/Never in scope/);
+  await expect(scopeField).not.toHaveAccessibleDescription(/9 Feb 2026/);
+});
+
+test("the picker describes a re-entered entry by its latest period without calling the entry never in scope", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  const access = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" };
+  // The register lists the latest period (re-entered 1 Jun 2026 and retired the same day); an earlier period held all of 2025.
+  const entry = { ...scopeRegisterEntry({ id: "24", name: "Billing service", description: "Invoicing", inScopeFrom: "2026-06-01" }), status: "retired", retiredOn: "2026-06-01" };
+  const periods = [{ inScopeFrom: "2025-01-01", retiredOn: "2026-01-01" }, { inScopeFrom: "2026-06-01", retiredOn: "2026-06-01" }];
+  const reads: string[] = [];
+  // The register's rule: an entry is offered when one of its periods held a day of the audit period.
+  await page.route("**/api/program/scope*", (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const from = url.searchParams.get("periodFrom")!;
+    const until = url.searchParams.get("periodUntil")!;
+    const held = periods.some((period) => period.inScopeFrom < until && period.retiredOn > from && period.retiredOn > period.inScopeFrom);
+    return route.fulfill({ json: { access, nextBefore: null, entries: held ? [entry] : [] } });
+  });
+  await page.goto("/?view=engagements");
+
+  await page.getByRole("button", { name: "Create engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await choose(page, /^Audit type/, /^SOC 2 Type 2/);
+  await drawer.getByLabel("Audit period start").fill("2025-01-01");
+  await drawer.getByLabel("Audit period end").fill("2026-01-01");
+  await drawer.getByRole("combobox", { name: /^Program scope/ }).click();
+  const option = page.getByRole("option", { name: /^Billing service/ });
+  await expect(option).toContainText("0 days in scope (retired 1 Jun 2026)");
+  await expect(option).not.toContainText("Never in scope");
+  await expect(option).not.toContainText("In scope 0 days");
+  expect(reads).toContain(`?${new URLSearchParams({ periodFrom: "2025-01-01", periodUntil: "2026-01-01" })}`);
+});
+
+test("the engagement names a scope entry that never held a day, and leaves out such a stretch beside real ones", async ({ page }) => {
+  const [engagement] = reviewerEngagements(1);
+  Object.assign(engagement!, {
+    assuranceType: "iso27001_stage2", lifecycle: "fieldwork", periodFrom: "2026-01-01", periodUntil: "2026-07-01",
+    scopeEntries: [
+      { id: "31", kind: "system", name: "Same-day sandbox", inScope: [{ inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }] },
+      {
+        id: "32", kind: "system", name: "Billing test",
+        inScope: [{ inScopeFrom: "2026-01-05", retiredOn: "2026-01-05" }, { inScopeFrom: "2026-03-01", retiredOn: null }],
+      },
+    ],
+  });
+  await mockReviewerWorld(page, [engagement!]);
+  await page.goto("/?view=engagements");
+
+  const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
+  await expect(scope).toHaveCount(2);
+  await expect(scope.nth(0)).toContainText("Never in scope (retired 10 Feb 2026)");
+  await expect(scope.nth(0)).not.toContainText("In scope Never");
+  await expect(scope.nth(1)).toContainText("In scope 1 Mar 2026 – no end date");
+  await expect(scope.nth(1)).not.toContainText("Never in scope");
+  await expect(scope.nth(1).locator('time[datetime="2026-01-04"]')).toHaveCount(0);
+});
+
+test("the engagement names an entry that never held a day once, with its newest retirement, however often it was added and retired", async ({ page }) => {
+  const [engagement] = reviewerEngagements(1);
+  Object.assign(engagement!, {
+    assuranceType: "iso27001_stage2", lifecycle: "fieldwork", periodFrom: "2026-01-01", periodUntil: "2026-07-01",
+    scopeEntries: [
+      {
+        id: "33", kind: "system", name: "Twice added",
+        inScope: [{ inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }, { inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }],
+      },
+      {
+        id: "34", kind: "system", name: "Added again later",
+        inScope: [{ inScopeFrom: "2026-02-10", retiredOn: "2026-02-10" }, { inScopeFrom: "2026-03-01", retiredOn: "2026-03-01" }],
+      },
+    ],
+  });
+  await mockReviewerWorld(page, [engagement!]);
+  await page.goto("/?view=engagements");
+
+  const scope = page.getByRole("list", { name: "Program scope entries" }).getByRole("listitem");
+  await expect(scope).toHaveCount(2);
+  await expect(scope.nth(0)).toHaveText(/^Twice added\s*Never in scope \(retired 10 Feb 2026\)$/);
+  await expect(scope.nth(1)).toHaveText(/^Added again later\s*Never in scope \(retired 1 Mar 2026\)$/);
+});

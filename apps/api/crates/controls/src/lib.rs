@@ -21,6 +21,7 @@ use open_compliance_core::{
     limits, oidc_provider, page_cursor, people, route_guard, valid_id,
 };
 use open_compliance_email_domain::email_domain;
+use open_compliance_entra::entra;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};
 use open_compliance_github_client::github_approval;
 use open_compliance_google_cloud::google_cloud;

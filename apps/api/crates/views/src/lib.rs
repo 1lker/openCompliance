@@ -21,6 +21,7 @@ use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, capabilities, config, oidc_provider,
     page_cursor, people, route_guard,
 };
+use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;

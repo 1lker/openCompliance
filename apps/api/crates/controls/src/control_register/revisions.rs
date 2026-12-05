@@ -142,7 +142,9 @@ pub async fn append(
     // Read revisions after acquiring the row lock so a waiting writer sees the committed head.
     let input = &request.input;
     if let Some(saved) = by_revision_request(&mut tx, &member, id, &input.request_id).await? {
-        if saved.revision - 1 != request.expected_revision {
+        if saved.revision - 1 != request.expected_revision
+            || review_recorded(&mut tx, &member, id, saved.revision).await?
+        {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
         return finish_write(tx, member, saved, &input.definition, StatusCode::OK).await;
@@ -191,6 +193,19 @@ pub(super) async fn insert_revision(
         .evidence
         .require_assignee(&mut *connection, &member.workspace_id)
         .await?;
+    insert_revision_row(connection, member, id, revision, definition, request_id).await
+}
+
+/// Appends a revision of a control whose row the caller has locked, without checking the people
+/// it names: for a caller that keeps them as recorded.
+pub(super) async fn insert_revision_row(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<(), ApiFailure> {
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
@@ -206,6 +221,47 @@ pub(super) async fn insert_revision(
     .await
     .map_err(access::unavailable)?;
     Ok(())
+}
+
+/// Whether the member already recorded a revision of control `id` under `request_id`.
+pub(super) async fn request_recorded(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    request_id: &str,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM program_control_revisions
+                        WHERE workspace_id=$1 AND control_id=$2 AND revised_by_member_id=$3
+                          AND request_id=$4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// Whether a review recorded revision `revision` of control `id`: such a revision is no edit to
+/// replay.
+async fn review_recorded(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM program_control_reviews
+                        WHERE workspace_id=$1 AND control_id=$2 AND result_revision=$3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 pub(crate) async fn current_revision(

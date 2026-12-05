@@ -129,6 +129,13 @@ mod aws_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_entra::entra`, with the Microsoft Entra ID tests that call handlers through
+/// the router's helper.
+mod entra {
+    pub(crate) use open_compliance_entra::entra::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -641,7 +648,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::read,
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
-        aws_connector::routes::configure_schedule
+        aws_connector::routes::configure_schedule,
+        entra::routes::read,
+        entra::routes::run_now,
+        entra::routes::configure_schedule,
+        control_register::reviews::list,
+        remediation_tasks::control_reviews::record,
+        control_register::reviews::set_interval
     ),
     components(schemas(
         Health,
@@ -960,6 +973,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
+    let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra_schedule = entra
+        .clone()
+        .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1008,6 +1025,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = aws {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = entra {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -1040,6 +1060,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = aws_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = entra_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1380,6 +1404,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER),
                 aws_connector::routes::configure_schedule,
             ),
+        )
+        .route(
+            "/connectors/entra",
+            route_guard::get(OPERATOR, entra::routes::read),
+        )
+        .route(
+            "/connectors/entra/runs",
+            route_guard::post(OPERATOR, entra::routes::run_now),
+        )
+        .route(
+            "/connectors/entra/schedule",
+            route_guard::put(OPERATOR, entra::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/inventory",
@@ -1807,6 +1844,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(Members(OWN_CONTROLS), control_register::revisions::list)
                 .post(Members(OWN_CONTROLS), control_register::revisions::append)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/reviews",
+            route_guard::get(OPERATOR, control_register::reviews::list)
+                .post(OPERATOR, remediation_tasks::control_reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/review-interval",
+            route_guard::put(OPERATOR, control_register::reviews::set_interval)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls/{id}/evidence-links",

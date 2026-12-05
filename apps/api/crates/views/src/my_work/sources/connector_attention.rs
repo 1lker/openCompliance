@@ -20,6 +20,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("email_domain", "Email domains"),
     ("azure", "Azure"),
     ("aws", "AWS"),
+    ("entra", "Microsoft Entra ID"),
 ];
 
 fn items() -> String {

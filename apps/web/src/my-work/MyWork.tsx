@@ -92,9 +92,16 @@ function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
 }
 
+/** A remediation item opened from a record rather than a check opens that record. */
+function recordItemLabel(item: WorkItem): string | undefined {
+  return item.kind === "remediation_task" && !item.checkId && item.parentId ? "Open item" : undefined;
+}
+
 function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
   if (opensTaskInPlace(item, access)) return "Open task";
-  return isGroupedRow(item) ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction]) : actionLabels[item.primaryAction];
+  return isGroupedRow(item)
+    ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
+    : recordItemLabel(item) ?? actionLabels[item.primaryAction];
 }
 
 /** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
@@ -138,14 +145,20 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
+/** The view a remediation task's record opens in: its check's, its control's (a control review names a revision), its vendor's or a finding's. */
+function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "findings" {
+  if (item.checkId) return "evidence";
+  if (!item.parentId) return "findings";
+  return item.revision !== null ? "controls" : "vendors";
+}
+
 /**
- * A remediation task whose check, vendor or finding the member cannot open is done in a drawer over the queue: it shows the
- * check and takes the fix, so the row never leads to a view that would refuse them. A task with neither a check nor a vendor
+ * A remediation task whose check, control, vendor or finding the member cannot open is done in a drawer over the queue: it shows
+ * the check and takes the fix, so the row never leads to a view that would refuse them. A task with no check and no parent
  * is an external finding's.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
-  return item.kind === "remediation_task" && !isGroupedRow(item)
-    && lacksViewCapability(access, item.checkId ? "evidence" : item.parentId ? "vendors" : "findings");
+  return item.kind === "remediation_task" && !isGroupedRow(item) && lacksViewCapability(access, taskRecordView(item));
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {

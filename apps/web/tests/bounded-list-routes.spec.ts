@@ -33,6 +33,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
   "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
+  "/api/connectors/entra": "the permissions are the fixed set the release reads with; the accounts are the ones the server's settings select, which every run reads in full; the other holders are the tenant's directory role holders, which every run reads in full",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
   "/api/overview": "recent checks are the latest five",

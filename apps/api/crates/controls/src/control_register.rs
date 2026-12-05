@@ -32,6 +32,26 @@ pub const BODY_LIMIT: usize = 32 * 1024;
 /// owner who no longer may leaves the control without an owner.
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
+/// SQL: `value` for the current revision of control `c` shown as `snapshot`, and `older` (null when
+/// not given) for an older one.
+macro_rules! current_revision_sql {
+    ($value:literal) => {
+        current_revision_sql!($value, "NULL")
+    };
+    ($value:literal, $older:literal) => {
+        concat!(
+            "CASE WHEN snapshot.revision = (
+                 SELECT COALESCE(max(head.revision), 1) FROM program_control_revisions head
+                 WHERE (head.workspace_id, head.control_id) = (c.workspace_id, c.id)
+             ) THEN ",
+            $value,
+            " ELSE ",
+            $older,
+            " END"
+        )
+    };
+}
+
 /// The columns of a control (`c`) at a revision (`snapshot`), with whether its owner may still
 /// own it.
 fn control_fields() -> String {
@@ -47,6 +67,15 @@ fn control_fields() -> String {
         "
            ) AS owner_active, ",
         concat!(
+            // The review schedule belongs to the control as it stands, so only its current
+            // revision carries it; an older revision keeps the next review date it recorded.
+            current_revision_sql!("c.review_interval_months"),
+            " AS review_interval_months, ",
+            current_revision_sql!(
+                "program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)",
+                "(snapshot.definition->>'nextReviewOn')::date"
+            ),
+            " AS review_due_on, ",
             person_sql!("c.workspace_id", "snapshot.definition->>'ownerMemberId'"),
             " AS owner, ",
             person_sql!("c.workspace_id", "snapshot.revised_by_member_id"),
@@ -193,6 +222,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod reviews;
 pub mod revisions;
 pub mod scope_links;
 pub mod starter_controls;
@@ -291,6 +321,13 @@ struct Control {
     /// The evidence assignee by display name, when the control names one.
     #[sqlx(json(nullable))]
     evidence_assignee: Option<PersonRef>,
+    /// Months between reviews; null when the control has none, and on an older revision.
+    review_interval_months: Option<i32>,
+    /// UTC day the next review is due: with a review interval, the latest review's day plus the
+    /// interval; otherwise the day the latest review set, or the next review date the definition
+    /// stores. Null when the latest review left the date empty: the control has no next review. An
+    /// older revision shows the next review date it recorded.
+    review_due_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -352,7 +389,7 @@ pub async fn list(
     }
     let definition = format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})");
     let cadence = evidence_schedule::cadence_of(&definition);
-    let next_review = format!("({definition}->>'nextReviewOn')::date");
+    let next_review = reviews::review_due_on("c.workspace_id", "c.id", &definition);
     let review_state = date_state(&next_review, "$7::int");
     let control_fields = control_fields();
     let mut controls = sqlx::query_as::<_, Control>(&format!(
@@ -441,7 +478,7 @@ pub async fn create(
         &CONTROL_OWNERS,
     )
     .await?;
-    let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
+    let created = insert_control(&mut tx, &member, definition, &input.request_id, None).await?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
@@ -461,12 +498,14 @@ pub async fn create(
     finish_write(tx, member, control, definition, status).await
 }
 
-/// Records a control at revision 1. Returns None when the member already used the request ID.
+/// Records a control at revision 1, with the review interval a starter control declares (none for
+/// a control made by hand). Returns None when the member already used the request ID.
 async fn insert_control(
     connection: &mut PgConnection,
     member: &Member,
     definition: &ControlDefinition,
     request_id: &str,
+    review_interval_months: Option<i32>,
 ) -> Result<Option<i64>, ApiFailure> {
     definition
         .evidence
@@ -477,8 +516,8 @@ async fn insert_control(
             (workspace_id, title, objective, scope, owner_member_id, applicability,
              applicability_rationale, next_review_on, created_by_member_id, request_id,
              evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id,
-             automated_rule)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+             automated_rule, review_interval_months)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -496,6 +535,7 @@ async fn insert_control(
     .bind(definition.evidence.grace_days())
     .bind(definition.evidence.assignee())
     .bind(definition.evidence.automated_rule())
+    .bind(review_interval_months)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)

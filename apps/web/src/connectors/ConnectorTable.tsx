@@ -114,6 +114,12 @@ function AwsSelection({ connector }: { connector: Connector }) {
   );
 }
 
+/** The one tenant an Entra connection reads; its screen names it and the accounts. */
+function EntraTenant({ connector }: { connector: Connector }) {
+  const count = connector.resources.length;
+  return <Text>{count === 1 ? "1 tenant" : `${count} tenants`}</Text>;
+}
+
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
@@ -122,6 +128,7 @@ function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNa
       {connector.provider === "github" ? <GitHubRepositories connector={connector} />
         : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
         : connector.provider === "aws" ? <AwsSelection connector={connector} />
+        : connector.provider === "entra" ? <EntraTenant connector={connector} />
           : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>

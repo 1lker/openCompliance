@@ -325,6 +325,109 @@ async fn starter_adoption_creates_mapped_controls_once_and_records_not_adopted()
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_adopted_or_imported_control_takes_the_review_interval_it_declares() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    // One entry of each review interval the library declares, so the list stays on one page.
+    let mut entries: Vec<&str> = Vec::new();
+    let mut seen = Vec::new();
+    for id in offered(&soc2) {
+        let interval = shipped()
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap()
+            .review_interval;
+        if !seen.contains(&interval.months()) {
+            seen.push(interval.months());
+            entries.push(id);
+        }
+    }
+    assert!(entries.len() >= 2, "{entries:?}");
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "adopt-intervals", &soc2, &entries)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, imported) = call(
+        &app,
+        IMPORTS,
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"import-intervals",
+            "ownerMemberId":"operator","format":"json","content":json!({"formatVersion":1,"controls":[
+                {"title":"Imported backup rota","objective":"Back up production data","scope":"Production","reviewInterval":"quarterly"},
+                {"title":"Imported access check","objective":"Review access","scope":"All systems","reviewInterval":"Half-yearly"}
+            ]}).to_string()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    // A control made by hand has no interval until an operator sets one.
+    let (status, made) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"by-hand",
+            "title":"Made by hand","objective":"Written by an operator","scope":"Everything",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2031-01-15"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+
+    let (_, listed) = call(&app, "/api/controls", Some(&operator), None).await;
+    let controls = listed["controls"].as_array().unwrap();
+    assert_eq!(controls.len(), entries.len() + 3);
+    let months_of = |title: &str| {
+        controls
+            .iter()
+            .find(|control| control["title"] == title)
+            .unwrap_or_else(|| panic!("no control titled {title}"))["reviewIntervalMonths"]
+            .clone()
+    };
+    for id in &entries {
+        let entry = shipped()
+            .entries
+            .iter()
+            .find(|entry| entry.id == *id)
+            .unwrap();
+        assert_eq!(
+            months_of(&entry.title),
+            json!(entry.review_interval.months()),
+            "{id}"
+        );
+    }
+    assert_eq!(months_of("Imported backup rota"), json!(3));
+    assert_eq!(months_of("Imported access check"), json!(6));
+    assert_eq!(months_of("Made by hand"), Value::Null);
+    // The first review is still one interval from today, as before: the control stores that date.
+    let adopted = created["adoption"]["created"].as_array().unwrap()[0]["controlId"]
+        .as_str()
+        .unwrap();
+    let (_, page) = call(
+        &app,
+        &format!("/api/controls/{adopted}/reviews"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        page["schedule"]["dueOn"],
+        controls
+            .iter()
+            .find(|control| control["id"] == adopted)
+            .unwrap()["nextReviewOn"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn starter_adoption_fails_whole_when_one_mapping_cannot_be_recorded() {
     let (pool, app) = setup().await;
     let workspace = access::random_token().unwrap();

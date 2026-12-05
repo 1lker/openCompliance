@@ -9,7 +9,7 @@ use super::constants::{
 };
 use crate::{
     access::{self, Member},
-    control_register::{TODAY_UTC, date_overdue, member_admitted},
+    control_register::{LATEST_CONTROL_REVISION, TODAY_UTC, date_overdue, member_admitted},
     people::{NamesPeople, PersonRef, person_json},
     route_guard::{ASSIGNED_WORK, Admits},
 };
@@ -57,6 +57,8 @@ pub enum SourceKind {
     ExternalFinding,
     /// A finding recorded in a vendor review.
     VendorFinding,
+    /// A control review that found the control needs work.
+    ControlReview,
 }
 
 impl SourceKind {
@@ -67,7 +69,7 @@ impl SourceKind {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
             Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
-            Self::VendorFinding => ClosedBy::Decision,
+            Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
         }
     }
 }
@@ -353,6 +355,18 @@ pub const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
 /// The unique index that gives a vendor finding at most one task, ever.
 pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
 
+/// The unique index that gives a control review at most one task, ever.
+pub const ONE_TASK_PER_CONTROL_REVIEW: &str = "remediation_tasks_one_per_control_review";
+
+/// SQL: the current title of the control the review `review` belongs to.
+pub fn reviewed_control_title(review: &str) -> String {
+    format!(
+        "(SELECT COALESCE(latest.definition->>'title', c.title) FROM program_controls c
+          {LATEST_CONTROL_REVISION}
+          WHERE (c.workspace_id, c.id) = ({review}.workspace_id, {review}.control_id))"
+    )
+}
+
 /// SQL: the task a vendor finding `finding` opened, as [`FindingRemediation`] JSON, or SQL null
 /// when it opened none. `$1` is the workspace.
 pub fn finding_remediation_json(finding: &str) -> String {
@@ -376,11 +390,12 @@ fn task_select() -> String {
     format!(
         "SELECT task.id::text AS id, task.source_kind,
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
-                COALESCE(subject.title, finding.title, vendor_finding.title, task.source_id) AS title,
+                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, task.source_id) AS title,
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
-                         vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', task.opened_at) AS failed_at,
+                         vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
+                         task.opened_at) AS failed_at,
                 COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
@@ -443,6 +458,9 @@ fn task_select() -> String {
            ON (vendor_finding.workspace_id, vendor_finding.remediation_task_id) = (task.workspace_id, task.id)
          LEFT JOIN vendor_reviews vendor_review
            ON (vendor_review.workspace_id, vendor_review.id) = (vendor_finding.workspace_id, vendor_finding.review_id)
+         LEFT JOIN program_control_reviews control_review
+           ON task.source_kind = 'control_review'
+          AND (control_review.workspace_id, control_review.id::text) = (task.workspace_id, task.source_id)
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
@@ -452,6 +470,7 @@ fn task_select() -> String {
         actor = person_json("$1", "entry.actor_member_id"),
         entry_owner = person_json("$1", "entry.owner_member_id"),
         overdue = date_overdue("task.due_on"),
+        control_title = reviewed_control_title("control_review"),
     )
 }
 
@@ -594,6 +613,20 @@ async fn source(
                  WHERE finding.workspace_id = $1 AND finding.id = $2::bigint"
             );
             vendor_finding.as_str()
+        }
+        // A review that found the control needs work, discovered on the review day; it opens one
+        // task, and a closed task stays closed.
+        SourceKind::ControlReview => {
+            source.parse::<i64>().map_err(|_| Error::NotFound)?;
+            "SELECT review.id::text, (review.reviewed_at AT TIME ZONE 'UTC')::date, NULL::text,
+                    review.outcome = 'needs_work' AND NOT EXISTS (
+                        SELECT 1 FROM remediation_tasks task
+                        WHERE (task.workspace_id, task.source_kind, task.source_id)
+                            = (review.workspace_id, 'control_review', review.id::text)
+                          AND task.verified_at IS NOT NULL)
+             FROM program_control_reviews review
+             WHERE review.workspace_id = $1 AND review.id = $2::bigint
+             FOR SHARE OF review"
         }
     };
     let (subject, discovered_on, first_failure, eligible) =
@@ -785,7 +818,10 @@ pub(crate) async fn open(
             .map_err(|error| match &error {
                 // A finding that already has its one item, closed, is not eligible for another.
                 sqlx::Error::Database(database)
-                    if database.constraint() == Some(ONE_TASK_PER_VENDOR_FINDING) =>
+                    if matches!(
+                        database.constraint(),
+                        Some(ONE_TASK_PER_VENDOR_FINDING | ONE_TASK_PER_CONTROL_REVIEW)
+                    ) =>
                 {
                     Error::NotEligible
                 }
