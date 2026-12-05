@@ -111,7 +111,7 @@ async function expectRoleBadgeAndLinks(
   forbiddenLinks: string[],
 ) {
   const nav = await openNavigation(page);
-  await expect(nav.getByText(workspaceId, { exact: true })).toBeVisible();
+  await expect(nav.getByText(workspaceId, { exact: true })).toHaveCount(0);
   await expect(nav.getByText(roleLabel, { exact: true })).toBeVisible();
   for (const label of expectedLinks) {
     await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
