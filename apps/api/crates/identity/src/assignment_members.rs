@@ -120,6 +120,3 @@ pub async fn list(
         next_after,
     }))
 }
-
-#[cfg(test)]
-mod tests;

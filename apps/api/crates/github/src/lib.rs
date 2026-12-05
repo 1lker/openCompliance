@@ -21,6 +21,3 @@ use open_compliance_core::{
     valid_id,
 };
 use open_compliance_github_client::{github_approval, github_source, github_transport};
-
-#[cfg(test)]
-use open_compliance_api::{app, members};

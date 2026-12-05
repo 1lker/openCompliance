@@ -22,7 +22,3 @@ open-compliance-google-workspace.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tower.workspace = true
-url.workspace = true
-open-compliance-api.workspace = true
-open-compliance-migrations.workspace = true

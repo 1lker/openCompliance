@@ -25,6 +25,3 @@ use open_compliance_github::{github_remediation_store, github_store, github_test
 use open_compliance_github_client::github_approval;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_slack::slack_connector;
-
-#[cfg(test)]
-use open_compliance_api::{app, members};

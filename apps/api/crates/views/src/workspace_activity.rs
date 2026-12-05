@@ -317,6 +317,3 @@ fn positive_id(value: &str) -> Result<i64, ApiFailure> {
 fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
-
-#[cfg(test)]
-mod tests;

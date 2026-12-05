@@ -8,6 +8,3 @@ pub mod connector_inventory;
 
 use open_compliance_core::{ApiFailure, AppState, access, api_error, config, people, valid_id};
 use open_compliance_github_client::{github_approval, github_transport};
-
-#[cfg(test)]
-use open_compliance_api::{app, members};

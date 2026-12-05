@@ -2681,11 +2681,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "open-compliance-api",
  "open-compliance-core",
  "open-compliance-github-client",
  "open-compliance-google-workspace",
- "open-compliance-migrations",
  "rustix",
  "serde",
  "serde_json",
@@ -2693,9 +2691,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
- "tower",
  "tracing",
- "url",
  "utoipa",
 ]
 
@@ -2705,7 +2701,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "open-compliance-api",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-connectors",
@@ -2715,7 +2710,6 @@ dependencies = [
  "open-compliance-github-client",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
- "open-compliance-migrations",
  "open-compliance-slack",
  "reqwest",
  "serde",
@@ -2724,7 +2718,6 @@ dependencies = [
  "similar",
  "sqlx",
  "tokio",
- "tower",
  "tracing",
  "url",
  "utoipa",
@@ -2780,7 +2773,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "open-compliance-api",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-github-client",
@@ -2792,7 +2784,6 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
- "tower",
  "tracing",
  "utoipa",
 ]
@@ -2874,16 +2865,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "open-compliance-api",
  "open-compliance-core",
- "open-compliance-migrations",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
- "tokio",
- "tower",
- "url",
  "utoipa",
 ]
 
@@ -2935,7 +2921,6 @@ dependencies = [
  "chrono",
  "hmac 0.12.1",
  "lettre",
- "open-compliance-api",
  "open-compliance-audit",
  "open-compliance-aws",
  "open-compliance-azure",
@@ -2945,7 +2930,6 @@ dependencies = [
  "open-compliance-github",
  "open-compliance-google",
  "open-compliance-google-cloud",
- "open-compliance-migrations",
  "open-compliance-remediation",
  "reqwest",
  "serde",
@@ -2953,7 +2937,6 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "tokio",
- "tower",
  "tracing",
  "url",
  "utoipa",
