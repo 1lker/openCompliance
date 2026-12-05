@@ -271,13 +271,26 @@ for (const { label, access, roster } of railWorkspaces) {
 function tomlTable(manifest: string, table: string): string[] | null {
   const lines = manifest.split(/\r?\n/).map((line) => line.trim());
   const isHeader = (line: string) => /^\[\[?[^\]]+\]\]?\s*(#.*)?$/.test(line);
-  const start = lines.findIndex((line) => isHeader(line) && line.replace(/\s*#.*$/, "") === `[${table}]`);
+  const start = lines.findIndex((line) => isHeader(line) && withoutComment(line) === `[${table}]`);
   if (start < 0) return null;
   const end = lines.findIndex((line, index) => index > start && isHeader(line));
   return lines
     .slice(start + 1, end < 0 ? undefined : end)
-    .map((line) => line.replace(/\s#.*$/, ""))
-    .filter((line) => line !== "" && !line.startsWith("#"));
+    .map(withoutComment)
+    .filter((line) => line !== "");
+}
+
+/** One TOML line without its comment: everything from the first `#` outside a quoted string, and the whitespace before it. */
+function withoutComment(line: string): string {
+  let quote: string | null = null;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quote === '"' && char === "\\") index += 1;
+    else if (quote !== null && char === quote) quote = null;
+    else if (quote === null && (char === '"' || char === "'")) quote = char;
+    else if (quote === null && char === "#") return line.slice(0, index).trimEnd();
+  }
+  return line;
 }
 
 /** The license a manifest's `[package]` declares: its own string, or "workspace" when it inherits the workspace's. */
