@@ -511,6 +511,41 @@ test("a participant who opens the Okta address sees View unavailable and the way
   expect(reads).toBe(0);
 });
 
+const controlOwner = {
+  ...operator, memberId: "omar-haddad", presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+} satisfies WorkspaceAccess;
+const complianceManager = {
+  ...operator, memberId: "mia-chen", presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
+
+for (const member of [controlOwner, complianceManager]) {
+  test(`a member without workspace administration (${member.presets.join(", ")}) has no Okta view and reads nothing`, async ({ page }) => {
+    await mockSession(page, member);
+    let reads = 0;
+    await page.route(`${path}**`, (route) => {
+      reads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+    await page.goto("/okta");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+    const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
+    if (narrow) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const navigation = narrow
+      ? page.getByRole("dialog", { name: "Navigation", exact: true })
+      : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Okta", exact: true })).toHaveCount(0);
+    expect(reads).toBe(0);
+  });
+}
+
 test("an account whose result the screen cannot read is a load failure, not a broken page", async ({ page }) => {
   await mockSession(page, operator);
   const broken = run();

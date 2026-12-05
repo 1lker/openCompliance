@@ -402,6 +402,13 @@ async fn an_okta_connection_that_needs_attention_is_named_okta() {
     let item = &body["groups"]["waiting"]["items"][0];
     assert_eq!(item["primaryAction"], "open_connection");
     assert_eq!(item["title"], "Okta");
+
+    // Only workspace administration is asked for the connection.
+    let marta = sign_in(&pool, &app, &workspace, "marta-ruiz", Role::Operator).await;
+    set_presets(&pool, &workspace, "marta-ruiz", "compliance_manager").await;
+    let (status, body) = call(&app, MY_WORK, Some(&marta), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(rows(&body, "waiting").is_empty(), "{body}");
 }
 
 #[tokio::test]

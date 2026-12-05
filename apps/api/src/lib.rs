@@ -1446,19 +1446,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/okta",
-            route_guard::get(OPERATOR, okta_connector::routes::read),
+            route_guard::get(Members(ADMINISTER), okta_connector::routes::read),
         )
         .route(
             "/connectors/okta/runs",
-            route_guard::post(OPERATOR, okta_connector::routes::run_now),
+            route_guard::post(Members(ADMINISTER), okta_connector::routes::run_now),
         )
         .route(
             "/connectors/okta/schedule",
-            route_guard::post(OPERATOR, okta_connector::routes::configure_schedule),
+            route_guard::post(
+                Members(ADMINISTER),
+                okta_connector::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/okta/roster/{userId}",
-            route_guard::post(OPERATOR, okta_connector::routes::decide),
+            route_guard::post(Members(ADMINISTER), okta_connector::routes::decide),
         )
         .route(
             "/connectors/inventory",
