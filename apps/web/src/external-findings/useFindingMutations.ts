@@ -358,7 +358,7 @@ export function useFindingMutations({
     },
     reportForm: {
       isOpen: reportDrawerOpen,
-      setOpen: setReportDrawerOpen,
+      setOpen: (open: boolean) => { if (open) setReportDrawerOpen(true); else resetReportForm(); },
       isRetest,
       latestReport,
       assessedOn,

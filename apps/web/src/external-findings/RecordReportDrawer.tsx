@@ -73,6 +73,7 @@ export function RecordReportDrawer({
         ? `Appends revision ${latestReport.revisionNumber + 1}.`
         : "Records revision 1 with outcome Finding confirmed."}
       onClose={() => onOpenChange(false)} onSubmit={() => void onSubmit()} submitLabel="Record evidence" isSubmitting={busy}
+      isDirty={assessedOn !== "" || file !== null || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}>
       {isRetest && (
         <RadioList

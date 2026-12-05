@@ -71,13 +71,14 @@ function options<T extends string>(labels: Record<T, string>) {
   return (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 }
 
-function Shell({ task, subtitle, busy, error, missing, onClose, onSubmit, children }: {
-  task: VendorTask; subtitle?: string; busy: boolean; error: string | null; missing: string | null;
+function Shell({ task, subtitle, busy, error, missing, isDirty, onClose, onSubmit, children }: {
+  task: VendorTask; subtitle?: string; busy: boolean; error: string | null; missing: string | null; isDirty: boolean;
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
     <FormDrawer title={titles[task]} subtitle={subtitle} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
-      submitLabel={submitLabels[task]} isSubmitting={busy} disabledReason={missing ?? undefined} error={error ?? undefined}>
+      submitLabel={submitLabels[task]} isSubmitting={busy} isDirty={isDirty} disabledReason={missing ?? undefined}
+      error={error ?? undefined}>
       {children}
     </FormDrawer>
   );
@@ -137,7 +138,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
   access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
   onSaved: (vendorId: string, message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
-  const [fields, setFields] = useState<VendorFields>(() => ({
+  const [opened] = useState<VendorFields>(() => ({
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
     ownerMemberId: vendor?.ownerMemberId ?? access.memberId,
@@ -149,6 +150,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     dpaReference: vendor?.dpaReference ?? null,
     dpaSignedOn: vendor?.dpaSignedOn ?? null,
   }));
+  const [fields, setFields] = useState<VendorFields>(opened);
   const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
   const write = useWrite(onAccessChange);
   const set = <K extends keyof VendorFields>(key: K) => (value: VendorFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
@@ -175,9 +177,11 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     () => onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`));
   }
   const createdId = useRef<string | null>(null);
+  const isDirty = (Object.keys(opened) as (keyof VendorFields)[]).some((key) => fields[key] !== opened[key])
+    || reason !== (vendor?.dpaExemptionReason ?? "");
   return (
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Changes revision ${vendor.revision}` : undefined}
-      busy={write.busy} error={write.error} missing={missing} onClose={onClose} onSubmit={submit}>
+      busy={write.busy} error={write.error} missing={missing} isDirty={isDirty} onClose={onClose} onSubmit={submit}>
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={write.busy} />
       <AssignmentMemberSelector access={access} role="operator" label="Owner" value={fields.ownerMemberId}
@@ -214,9 +218,10 @@ export function TierDrawer({ access, vendor, tiering, onClose, onSaved, onAccess
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const write = useWrite(onAccessChange);
   const missing = tiering.questions.some((question) => !answers[question.id]) ? "Answer every question." : null;
+  const isDirty = tiering.questions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   return (
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
-      error={write.error} missing={missing} onClose={onClose}
+      error={write.error} missing={missing} isDirty={isDirty} onClose={onClose}
       onSubmit={() => { if (!missing) void write.run((requestId, signal) => changeVendor(access, vendor, "tier", requestId, { answers }, signal), () => onSaved(`Tier set for ${vendor.name}.`)); }}>
       <Text type="supporting" color="secondary">
         The tier is the highest of the data shared and your answers. It sets the review interval and what a review must examine.
@@ -244,7 +249,8 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
-    <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing} onClose={onClose}
+    <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+      isDirty={approvedOn !== today || conditions !== "" || reason !== ""} onClose={onClose}
       onSubmit={() => {
         if (missing) return;
         void write.run((requestId, signal) => changeVendor(access, vendor, "approval", requestId, {
@@ -265,7 +271,7 @@ export function StartUseDrawer({ access, vendor, onClose, onSaved, onAccessChang
 }) {
   const write = useWrite(onAccessChange);
   return (
-    <Shell task="use" subtitle={vendor.name} busy={write.busy} error={write.error} missing={null} onClose={onClose}
+    <Shell task="use" subtitle={vendor.name} busy={write.busy} error={write.error} missing={null} isDirty={false} onClose={onClose}
       onSubmit={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(`${vendor.name} is in use.`))}>
       <Text>The vendor was approved and the organisation now depends on it.</Text>
     </Shell>
@@ -332,6 +338,8 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
       findings: finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : [],
     }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
   }
+  const isDirty = reviewedOn !== today || report !== null || questionnaire !== null || certificateName !== ""
+    || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== "";
   function choose(choice: DocumentVersionChoice) {
     if (picker === "questionnaire") setQuestionnaire(choice);
     else if (picker === "certificate") setCertificateDocument(choice);
@@ -341,7 +349,8 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
   }
   return (
     <>
-      <Shell task="review" subtitle={vendor.name} busy={write.busy} error={banner} missing={missing} onClose={onClose} onSubmit={submit}>
+      <Shell task="review" subtitle={vendor.name} busy={write.busy} error={banner} missing={missing} isDirty={isDirty}
+        onClose={onClose} onSubmit={submit}>
         {rule && required.length > 0 && (
           <Text type="supporting" color="secondary">
             {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
@@ -400,7 +409,8 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
-      <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing} onClose={onClose}
+      <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
+        isDirty={endedOn !== today || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
         <RadioList label="Your data" value={disposition} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>

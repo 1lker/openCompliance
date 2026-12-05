@@ -74,12 +74,18 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const [limit, setLimit] = useState("");
   const [enterprise, setEnterprise] = useState(false);
   const [ssoEnforcesMfa, setSsoEnforcesMfa] = useState(false);
+  const opened = {
+    interval: String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS),
+    limit: connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins),
+    enterprise: enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)),
+    ssoEnforcesMfa: connection?.ssoEnforcesMfa ?? false,
+  };
   useEffect(() => {
     if (!isOpen) return;
-    setInterval(String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS));
-    setLimit(connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins));
-    setEnterprise(enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)));
-    setSsoEnforcesMfa(connection?.ssoEnforcesMfa ?? false);
+    setInterval(opened.interval);
+    setLimit(opened.limit);
+    setEnterprise(opened.enterprise);
+    setSsoEnforcesMfa(opened.ssoEnforcesMfa);
   }, [isOpen, mode, connection, enterpriseOffered]);
   const enterprisePath = installing ? enterprise : (connection?.enterpriseInstall ?? false);
   const hours = Number(interval.trim());
@@ -90,6 +96,8 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     <FormDrawer isOpen={isOpen} title={mode === "schedule" ? "Edit schedule" : mode === "reconnect" ? "Reconnect Slack" : "Connect Slack"}
       subtitle="The tests read the member list only. Slack states no number for owners and admins, so set the limit you accept."
       onClose={onClose} isSubmitting={busy} submitLabel={installing ? "Continue to Slack" : "Save schedule"}
+      isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
+        || ssoEnforcesMfa !== opened.ssoEnforcesMfa}
       disabledReason={reason} error={error || undefined}
       onSubmit={() => {
         if (reason || busy) return;
