@@ -50,6 +50,7 @@ pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
+    aws: &AwsConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -167,23 +168,31 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // AWS reads as configured once a run or verification of this workspace recorded health.
-    let recorded = health::current(tx, workspace, Provider::Aws)
+    // AWS reads as configured once a run or verification of this workspace recorded health, and
+    // only where the deployment configures an account for this workspace.
+    let aws_configured = aws
+        .as_ref()
+        .is_some_and(|Extension(config)| config.workspace() == workspace);
+    let aws = if aws_configured {
+        let recorded = health::current(tx, workspace, Provider::Aws)
+            .await
+            .map_err(access::unavailable)?;
+        match connector_inventory::collection_state(
+            tx,
+            workspace,
+            Provider::Aws,
+            recorded != HealthState::NotConfigured,
+        )
         .await
-        .map_err(access::unavailable)?;
-    let aws = match connector_inventory::collection_state(
-        tx,
-        workspace,
-        Provider::Aws,
-        recorded != HealthState::NotConfigured,
-    )
-    .await
-    .map_err(access::unavailable)?
-    {
-        CollectionState::Connected => recorded,
-        CollectionState::NotConfigured | CollectionState::Disconnected => {
-            HealthState::NotConfigured
+        .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => recorded,
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
         }
+    } else {
+        HealthState::NotConfigured
     };
     let aws_interval_hours = if aws != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
@@ -231,11 +240,20 @@ pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        &aws,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -266,6 +284,7 @@ pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -274,7 +293,15 @@ pub async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        &aws,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),

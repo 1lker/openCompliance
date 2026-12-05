@@ -39,6 +39,7 @@ pub async fn read(
         &state,
         &google_cloud,
         azure.clone(),
+        &aws,
         &mut tx,
         &member.workspace_id,
     )
