@@ -233,6 +233,3 @@ fn store_error(error: store::Error) -> ApiFailure {
         store::Error::Storage(error) => access::unavailable(error),
     }
 }
-
-#[cfg(test)]
-mod tests;

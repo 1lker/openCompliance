@@ -33,8 +33,3 @@ open-compliance-google-cloud.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-remediation.workspace = true
 open-compliance-audit.workspace = true
-
-[dev-dependencies]
-tower.workspace = true
-open-compliance-api.workspace = true
-open-compliance-migrations.workspace = true

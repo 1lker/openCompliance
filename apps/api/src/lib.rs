@@ -154,9 +154,14 @@ mod control_register {
     #[cfg(test)]
     pub(crate) mod tests;
 }
-/// `open_compliance_controls::external_findings`, holding its report file module.
+/// `open_compliance_controls::external_findings`, with the finding tests that drive the router,
+/// and its report file module.
 mod external_findings {
     pub(crate) use open_compliance_controls::external_findings::*;
+    #[cfg(test)]
+    use {crate::AppState, crate::access, crate::access::Role};
+    #[cfg(test)]
+    mod tests;
     /// `open_compliance_controls::external_findings::report_files`, with the report file tests that
     /// hand the router upload limits of their own and open the database the way the CLI does.
     pub(crate) mod report_files {
@@ -232,12 +237,14 @@ mod audit_engagement {
     #[cfg(test)]
     mod tests;
 }
-/// `open_compliance_audit::handoff_package`, with the package tests that hand the router a signing
-/// secret of their own, and the helpers other modules' tests use.
+/// `open_compliance_audit::handoff_package`, with the router with package signing set up that
+/// other modules' route tests use.
 mod handoff_package {
     pub(crate) use open_compliance_audit::handoff_package::*;
     #[cfg(test)]
-    pub(crate) mod tests;
+    mod signed_app;
+    #[cfg(test)]
+    pub(crate) use signed_app::signed_app;
 }
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
@@ -280,6 +287,35 @@ mod connector_coverage {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_connectors::checks`, with the check tests that drive the router.
+mod checks {
+    pub(crate) use open_compliance_connectors::checks::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_github::github_remediation`, with the remediation tests that drive the router.
+mod github_remediation {
+    pub(crate) use open_compliance_github::github_remediation::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_identity::assignment_members`, with the member picker tests that drive the
+/// router.
+mod assignment_members {
+    pub(crate) use open_compliance_identity::assignment_members::*;
+    #[cfg(test)]
+    use {crate::AppState, crate::access, crate::access::Role, axum::http::StatusCode};
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_views::workspace_activity`, with the activity tests that drive the router.
+mod workspace_activity {
+    pub(crate) use open_compliance_views::workspace_activity::*;
+    #[cfg(test)]
+    use {crate::AppState, crate::access, axum::http::StatusCode};
+    #[cfg(test)]
+    mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -308,7 +344,6 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
-use open_compliance_connectors::checks;
 #[cfg(test)]
 use open_compliance_connectors::collection_catch_up;
 #[cfg(test)]
@@ -317,17 +352,15 @@ use open_compliance_controls::connector_record;
 #[cfg(test)]
 use open_compliance_core::server_secret;
 use open_compliance_core::{access, api_core, config, evidence_store, oidc_provider, route_guard};
-use open_compliance_github::{github_inventory, github_remediation, github_store, portable_bundle};
+use open_compliance_github::{github_inventory, github_store, portable_bundle};
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_transport};
 use open_compliance_google::google_schedule;
-use open_compliance_identity::{assignment_members, oidc_routes};
+use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
-use open_compliance_views::{
-    connector_inventory_routes, needs_attention, test_catalog_routes, workspace_activity,
-};
+use open_compliance_views::{connector_inventory_routes, needs_attention, test_catalog_routes};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

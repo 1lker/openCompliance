@@ -77,7 +77,7 @@ async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (S
         .is_some_and(|value| value == "application/zip");
     let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
     if package {
-        return (status, crate::handoff_package::tests::unpack(&bytes));
+        return (status, crate::handoff_package::test_support::unpack(&bytes));
     }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
@@ -175,7 +175,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         oidc: None,
         github: None,
     };
-    let app = crate::handoff_package::tests::signed_app(state.clone(), Path::new("unused"));
+    let app = crate::handoff_package::signed_app(state.clone(), Path::new("unused"));
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
     let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
@@ -189,7 +189,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         None,
     )
     .await;
-    let public_demo = crate::handoff_package::tests::signed_app(
+    let public_demo = crate::handoff_package::signed_app(
         AppState {
             access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
             ..state
@@ -605,7 +605,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "attachment; filename=open-compliance-audit-handoff.zip"
     );
     let bytes = to_bytes(exported.into_body(), 128 * 1024).await.unwrap();
-    let handoff = crate::handoff_package::tests::unpack(&bytes);
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
     assert_eq!(handoff["formatVersion"], 1);
     assert_eq!(handoff["engagement"]["id"], id);
     assert_eq!(handoff["engagement"]["periodFrom"], "2026-01-10");
@@ -659,7 +659,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     .await;
     assert_eq!(repeated.status(), StatusCode::OK);
     let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
-    assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
+    assert_eq!(
+        crate::handoff_package::test_support::unpack(&repeated),
+        handoff
+    );
     for (cookie, actor, refused) in [
         (&outsider, "outsider", &hidden),
         (&legacy, "legacy", &hidden),
@@ -840,7 +843,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
         .await
         .unwrap();
     let workspace = access::random_token().unwrap();
-    let app = crate::handoff_package::tests::signed_app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -920,7 +923,7 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     let bytes = to_bytes(exported.into_body(), DOWNLOAD_LIMIT)
         .await
         .unwrap();
-    let handoff = crate::handoff_package::tests::unpack(&bytes);
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
     assert_eq!(
         handoff["checks"][0]["evidence"]["observations"]
             .as_array()
@@ -946,7 +949,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
-    let app = crate::handoff_package::tests::signed_app(
+    let app = crate::handoff_package::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -1250,7 +1253,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         let result = send(&app, &export, Some(&auditor), Some(binding.clone())).await;
         assert_eq!(result.status(), StatusCode::OK);
         let bytes = to_bytes(result.into_body(), 128 * 1024).await.unwrap();
-        crate::handoff_package::tests::unpack(&bytes)
+        crate::handoff_package::test_support::unpack(&bytes)
     };
     let handoff = read_handoff().await;
     assert_eq!(

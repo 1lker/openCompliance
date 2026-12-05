@@ -7,5 +7,10 @@ pub mod manifest;
 pub mod package;
 pub mod routes;
 pub mod signing;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod verify;
 pub mod zip;
+
+#[cfg(test)]
+mod tests;

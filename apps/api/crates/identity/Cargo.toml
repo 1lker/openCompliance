@@ -14,10 +14,3 @@ sha2.workspace = true
 sqlx.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
-
-[dev-dependencies]
-tokio.workspace = true
-tower.workspace = true
-url.workspace = true
-open-compliance-api.workspace = true
-open-compliance-migrations.workspace = true

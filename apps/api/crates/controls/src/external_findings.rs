@@ -658,6 +658,3 @@ fn not_found() -> ApiFailure {
 fn conflict(reason: &'static str) -> ApiFailure {
     api_error(StatusCode::CONFLICT, reason)
 }
-
-#[cfg(test)]
-mod tests;

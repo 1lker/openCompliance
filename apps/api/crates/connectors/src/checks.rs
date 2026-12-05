@@ -363,6 +363,3 @@ pub async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
 }
 
 pub mod export;
-
-#[cfg(test)]
-mod tests;
