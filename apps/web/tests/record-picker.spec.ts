@@ -167,9 +167,9 @@ test("warns in the row and in the tray about a record outside the period before 
     if (request.method() === "POST" && new URL(request.url()).pathname === "/api/audit-engagements") posts.push(request.url());
   });
   const { drawer } = await openPicker(page);
-  const row = table(drawer).getByRole("row").filter({ has: drawer.getByRole("checkbox", { name: early.title, exact: true }) });
+  const row = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox", { name: early.title, exact: true }) });
   await expect(row).toContainText("outside period");
-  const inPeriod = table(drawer).getByRole("row").filter({ has: drawer.getByRole("checkbox", { name: seeded[0]!.title, exact: true }) });
+  const inPeriod = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[0]!.title, exact: true }) });
   await expect(inPeriod).toContainText("in period");
   await expect(inPeriod).not.toContainText("outside period");
 

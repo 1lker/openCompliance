@@ -124,20 +124,41 @@ export function useCreateEngagementCandidates({
     return () => controller.abort();
   }, [access, onAuthFailure]);
 
-  /** Resolves each check's current revision and selects it, one after another, keeping the order given. */
+  /**
+   * Resolves each check's current revision and selects it, one after another, keeping the order given. Every
+   * check waiting for its revision reads as ticked from the start, so a select-all never looks half done.
+   */
   const selectChecks = useCallback(
     async (checks: readonly CheckSummary[]) => {
       const signal = controllerRef.current?.signal;
       if (!signal || signal.aborted) return;
       const digests = { ...checkState.digests };
-      for (const check of checks) {
-        if (selections.some((entry) => entry.kind === "check" && entry.checkId === check.id)) continue;
+      const chosen = checks.filter(
+        (check) => !selections.some((entry) => entry.kind === "check" && entry.checkId === check.id),
+      );
+      const waiting = new Set(chosen.filter((check) => !digests[check.id]).map((check) => check.id));
+      const release = (error?: string) => {
+        const done = new Set(waiting);
+        waiting.clear();
+        setCheckState((prev) => ({
+          ...prev,
+          resolvingIds: prev.resolvingIds.filter((id) => !done.has(id)),
+          ...(error ? { error } : {}),
+        }));
+      };
+      if (waiting.size > 0) {
+        setCheckState((prev) => ({
+          ...prev,
+          resolvingIds: [...prev.resolvingIds, ...[...waiting].filter((id) => !prev.resolvingIds.includes(id))],
+          error: undefined,
+        }));
+      }
+      for (const check of chosen) {
         const cachedDigest = digests[check.id];
         if (cachedDigest) {
           onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest }, check.title);
           continue;
         }
-        setCheckState((prev) => ({ ...prev, resolvingIds: [...prev.resolvingIds, check.id], error: undefined }));
         try {
           const review = await loadOperatorCheckReview(check.id, withRequestTimeout(signal));
           if (signal.aborted) return;
@@ -146,10 +167,12 @@ export function useCreateEngagementCandidates({
             || review.memberId !== access.memberId
             || review.role !== access.role
           ) {
+            release();
             onAuthFailure();
             return;
           }
           digests[check.id] = review.evidenceRevisionDigest;
+          waiting.delete(check.id);
           setCheckState((prev) => ({
             ...prev,
             resolvingIds: prev.resolvingIds.filter((id) => id !== check.id),
@@ -163,14 +186,11 @@ export function useCreateEngagementCandidates({
         } catch (error: unknown) {
           if (signal.aborted) return;
           if (isAuthError(error)) {
+            release();
             onAuthFailure(error);
             return;
           }
-          setCheckState((prev) => ({
-            ...prev,
-            resolvingIds: prev.resolvingIds.filter((id) => id !== check.id),
-            error: `Could not select ${check.title}. Your other choices are kept.`,
-          }));
+          release(`Could not select ${check.title}. Your other choices are kept.`);
           return;
         }
       }
