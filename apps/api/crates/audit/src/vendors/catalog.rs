@@ -590,7 +590,9 @@ mod tests {
         for (path, value) in cases {
             let mut broken = base.clone();
             set(&mut broken["vendors"][index], path, value);
-            let error = parse(&broken.to_string()).expect_err(path);
+            let Err(error) = parse(&broken.to_string()) else {
+                panic!("{path} must stop startup");
+            };
             assert!(error.contains(&id), "{path}: {error}");
         }
 
