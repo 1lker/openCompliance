@@ -179,6 +179,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             onChange={setOwnerMemberId}
             onAuthFailure={onAccessChange}
             isRequired
+            status={submitted && ownerProblem ? { type: "error", message: ownerProblem } : undefined}
             isDisabled={busy}
             width="100%"
           />
