@@ -501,6 +501,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
 }
 
 mod exception_retest;
+mod people;
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
