@@ -140,11 +140,13 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
           <TextArea label="Reason" description="Why this evidence does not apply to the control. Auditors read it."
             value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
           {error && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
-            {missing && <Text type="supporting" color="secondary">Enter the reason.</Text>}
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label="Mark not applicable" isLoading={busy} isDisabled={busy || missing} />
-          </HStack>
+          <VStack gap={2}>
+            {missing && <Text type="supporting" role="status">Enter the reason.</Text>}
+            <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
+              <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
+              <Button type="submit" label="Mark not applicable" isLoading={busy} isDisabled={busy || missing} />
+            </HStack>
+          </VStack>
         </VStack>
       </form>
     </Dialog>
