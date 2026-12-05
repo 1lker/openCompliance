@@ -71,9 +71,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                 <FormLayout defaultOptionality="required">
                   <DateInput label="First day out of scope (UTC)" presentation="native" format={formatDate} isRequired isDisabled={busy}
                     value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
-                    description={retiredOn === entry.inScopeFrom
-                      ? `UTC, first excluded day. Retiring on ${formatDate(entry.inScopeFrom)} leaves this period with no days in scope.`
-                      : `UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
+                    description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
                     status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
                   <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
                     status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
