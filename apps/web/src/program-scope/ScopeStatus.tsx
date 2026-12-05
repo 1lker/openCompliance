@@ -21,8 +21,20 @@ export function ScopeLifecycle({ entry }: { entry: Pick<ScopeRegisterEntry, "sta
   return <LifecycleText kind="scope" state={entry.status} date={day ?? undefined} />;
 }
 
+/** Whether a period retired on or before its start day, leaving no days in scope. */
+export function retiredWithoutInScopeDays(from: string, retiredOn: string | null): retiredOn is string {
+  return retiredOn !== null && retiredOn <= from;
+}
+
 /** In-scope dates of a period, with the last in-scope day when it is retired; inherits the surrounding text style. */
 export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: string | null }) {
+  if (retiredWithoutInScopeDays(from, retiredOn)) {
+    return (
+      <span>
+        Never in scope (retired <ScopeDay value={retiredOn} />)
+      </span>
+    );
+  }
   return (
     <span>
       <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
@@ -32,5 +44,8 @@ export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: strin
 
 /** The same in-scope dates as plain text, for an option description or a field message. */
 export function scopeDatesText(from: string, retiredOn: string | null) {
+  if (retiredWithoutInScopeDays(from, retiredOn)) {
+    return `Never in scope (retired ${formatDate(retiredOn)})`;
+  }
   return `${formatDate(from)} – ${retiredOn ? formatDate(lastInScopeDay(retiredOn)) : "no end date"}`;
 }
