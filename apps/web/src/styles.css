@@ -126,28 +126,12 @@ html, body {
 }
 
 @media (width < 48rem) {
-  .workspace-nav-links {
-    max-inline-size: calc(100vi - var(--spacing-4));
-  }
-
-  .evidence-topbar .astryx-top-nav-item {
-    padding-inline: var(--spacing-1-5);
-  }
-
   .evidence-detail-sheet {
     padding: var(--spacing-4);
   }
 }
 
 @media (min-width: 48rem) {
-  .participant-top-actions {
-    flex-wrap: nowrap;
-  }
-
-  .participant-top-actions > * {
-    flex: 0 0 auto;
-  }
-
   .evidence-page {
     padding-inline: var(--spacing-6);
   }
