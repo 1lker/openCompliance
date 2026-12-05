@@ -358,6 +358,9 @@ test("no schedule runs until an operator enables it; once on, Edit and Disable s
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, intervalHours: 12, enabled: true }]);
   await expect(facts).toContainText("Every 12 hours");
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  // The menu sits beside Run now in the header at the same height.
+  const runHeight = (await page.getByRole("button", { name: "Run now" }).boundingBox())?.height;
+  expect((await menu.boundingBox())?.height).toBe(runHeight);
 
   await menu.click();
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
