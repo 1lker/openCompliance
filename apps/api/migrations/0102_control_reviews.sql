@@ -41,26 +41,35 @@ CREATE INDEX program_control_reviews_recent
     ON program_control_reviews (workspace_id, control_id, reviewed_at DESC, id DESC);
 
 -- The only definition of when a control's next review is due, or null when it has none: with a
--- review interval, the UTC day of its latest review plus the interval; without one, the day its
--- latest review set (null when that review left the date empty), or when no review set one, the next
--- review date its definition stores.
+-- review interval, the UTC day of its latest review plus the interval; without one, the day the
+-- latest review that decided it set (null when that review left the date empty), or when no review
+-- decided it, the next review date its definition stores. A review that leaves the date out decides
+-- nothing, so the date an earlier review set stands.
 CREATE FUNCTION program_control_review_due_on(workspace text, control bigint, stored date)
 RETURNS date LANGUAGE sql STABLE AS $$
     SELECT CASE
         WHEN schedule.review_interval_months IS NOT NULL AND latest.id IS NOT NULL
             THEN ((latest.reviewed_at AT TIME ZONE 'UTC')::date
                   + make_interval(months => schedule.review_interval_months))::date
-        WHEN latest.sets_next_review THEN latest.next_review_on
+        WHEN decided.id IS NOT NULL THEN decided.next_review_on
         ELSE stored
     END
     FROM program_controls schedule
     LEFT JOIN LATERAL (
-        SELECT review.id, review.reviewed_at, review.sets_next_review, review.next_review_on
+        SELECT review.id, review.reviewed_at
         FROM program_control_reviews review
         WHERE (review.workspace_id, review.control_id) = (schedule.workspace_id, schedule.id)
         ORDER BY review.reviewed_at DESC, review.id DESC
         LIMIT 1
     ) latest ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT review.id, review.next_review_on
+        FROM program_control_reviews review
+        WHERE (review.workspace_id, review.control_id) = (schedule.workspace_id, schedule.id)
+          AND review.sets_next_review
+        ORDER BY review.reviewed_at DESC, review.id DESC
+        LIMIT 1
+    ) decided ON TRUE
     WHERE (schedule.workspace_id, schedule.id) = (workspace, control)
 $$;
 
