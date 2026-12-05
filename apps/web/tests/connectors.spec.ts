@@ -395,6 +395,22 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
 });
 
+test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", async ({ page }) => {
+  await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
+  const table = page.getByRole("table", { name: "Connectors" });
+  const rows = table.getByRole("row");
+  await expect(rows).toHaveCount(1 + contractProviders.length);
+  const headers = await table.getByRole("columnheader").allInnerTexts();
+  for (let row = 1; row <= contractProviders.length; row += 1) {
+    const cells = rows.nth(row).getByRole("cell");
+    await expect(cells).toHaveCount(headers.length);
+    // Actions hold controls, not a value: a connector with no action has none to show.
+    for (const [column, header] of headers.entries()) {
+      if (header !== "Actions") await expect(cells.nth(column), `${header}, row ${row}`).not.toHaveText(/^\s*$/);
+    }
+  }
+});
+
 test("every connector in the contract has a row, and the rail links to none of them", async ({ page }) => {
   await openInventory(page, [github, google]);
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
