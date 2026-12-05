@@ -301,9 +301,19 @@ const FIXED_BY: &str = "CASE WHEN task.source_kind = 'connector_check'
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
 /// SQL: whether the task `task` is still open; connector tasks close at their proving run.
-pub(crate) const TASK_OPEN: &str =
-    "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
+pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
     OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
+
+/// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
+/// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
+/// target. `$1` is the workspace.
+pub fn follows_check(check: &str) -> String {
+    format!(
+        "(task.failure_check_id = {check}
+          OR (task.source_kind = 'review_disposition' AND task.source_id = {check})
+          OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check})))"
+    )
+}
 
 /// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
 /// the subject key.
@@ -433,13 +443,12 @@ pub(crate) async fn list(
     };
     let mut tasks = sqlx::query_as::<_, RemediationTask>(&format!(
         "{} AND ($2::bigint IS NULL OR task.id < $2)
-           AND ($4::text IS NULL OR task.failure_check_id = $4
-                OR (task.source_kind = 'review_disposition' AND task.source_id = $4)
-                OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, $4)))
+           AND ($4::text IS NULL OR {follows})
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
          ORDER BY task.id DESC LIMIT $3",
-        task_select()
+        task_select(),
+        follows = follows_check("$4"),
     ))
     .bind(workspace)
     .bind(before)

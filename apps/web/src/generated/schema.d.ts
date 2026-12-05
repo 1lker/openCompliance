@@ -10059,7 +10059,7 @@ export interface components {
          */
         WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention";
         /**
-         * @description The groups of the queue, in the order the web lists them.
+         * @description The groups of the queue, by the time state of their work.
          * @enum {string}
          */
         WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
