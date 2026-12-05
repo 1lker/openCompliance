@@ -99,7 +99,7 @@ export function RemediationOwnerPanel({
                   Retained remediation history
                 </Text>
                 <Text as="p" type="supporting" color="secondary" className="remediation-plan-text">
-                  The previously assigned operator is no longer a workspace member. Recorded assignment history, timestamps, and verification proof remain preserved.
+                  The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
                 </Text>
               </VStack>
             )}
