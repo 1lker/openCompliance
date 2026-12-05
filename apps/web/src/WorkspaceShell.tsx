@@ -35,6 +35,7 @@ import {
   workflowNavGroups,
   type View,
 } from "./workspace-nav";
+import { useDocumentTitle } from "./ui/documentTitle";
 import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
@@ -421,6 +422,7 @@ export default function WorkspaceShell({
     ) : undefined;
 
   const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
+  useDocumentTitle(title);
 
   const provider = providerOfScreen(workspaceHref(view));
   const mark: MarkRef | undefined = provider ? { kind: "connector", id: provider } : undefined;
