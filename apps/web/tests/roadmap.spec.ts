@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 
 const planPath = "**/roadmap.json";
@@ -8,6 +8,8 @@ const linkedTitle = "Verify exported evidence";
 const repository = "1lker/openCompliance";
 const pullRequestURL = `https://github.com/${repository}/pull/42`;
 const secondPullRequestURL = `https://github.com/${repository}/pull/43`;
+/** A pull request link on a roadmap row; it opens GitHub in a new tab, and its name says so. */
+const pullRequestLink = (scope: Locator | Page, number: number) => scope.getByRole("link", { name: new RegExp(`^PR #${number}\\b.*new tab`) });
 const plan = {
   repository,
   milestones: [
@@ -126,7 +128,7 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
   const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
   await expect(linked.getByText("Planned", { exact: true })).toBeVisible();
   await expect(linked.getByText("Open", { exact: true })).toBeVisible();
-  await expect(linked.getByRole("link", { name: "PR #42", exact: true })).toHaveAttribute("href", pullRequestURL);
+  await expect(pullRequestLink(linked, 42)).toHaveAttribute("href", pullRequestURL);
   await expect(linked.getByText(/Checks failing/)).toBeVisible();
   const completion = page.getByRole("progressbar", { name: "Roadmap completion", exact: true });
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
@@ -140,7 +142,7 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
   await expect(linked.getByText("Merged", { exact: true })).toBeVisible();
   await expect(linked.getByText("Planned", { exact: true })).toBeVisible();
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
-  await expect(page.getByRole("link", { name: "PR #43", exact: true })).toHaveAttribute("href", secondPullRequestURL);
+  await expect(pullRequestLink(page, 43)).toHaveAttribute("href", secondPullRequestURL);
   await expect(page.getByText("GitHub status is current.", { exact: true })).toBeVisible();
   expect(documentNavigations).toBe(1);
 });
@@ -168,8 +170,8 @@ test("shows related drafts on one roadmap item without counting the item twice",
   } }));
   await page.goto(roadmapURL);
   const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
-  await expect(linked.getByRole("link", { name: "PR #42", exact: true })).toHaveAttribute("href", pullRequestURL);
-  await expect(linked.getByRole("link", { name: "PR #44", exact: true })).toHaveAttribute("href", relatedURL);
+  await expect(pullRequestLink(linked, 42)).toHaveAttribute("href", pullRequestURL);
+  await expect(pullRequestLink(linked, 44)).toHaveAttribute("href", relatedURL);
   await expect(linked.getByRole("link")).toHaveCount(2);
   await expect(page.getByText("GitHub status is current.", { exact: true })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Roadmap completion", exact: true }))
@@ -192,7 +194,7 @@ test("retains the last usable snapshot and focused link when the feed becomes em
   await expect(linked.getByText("Merged", { exact: true })).toBeVisible();
   await expect(linked.getByText("Planned", { exact: true })).toBeVisible();
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
-  const prLink = linked.getByRole("link", { name: "PR #42", exact: true });
+  const prLink = pullRequestLink(linked, 42);
   await prLink.focus();
   await expect(prLink).toBeFocused();
 
@@ -240,8 +242,8 @@ test("shows bundled pull request links and stops polling when the live feed retu
   await expect(page.getByText("GitHub status unavailable. Showing the roadmap plan.", { exact: true })).toBeVisible();
 
   const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
-  const pr42 = linked.getByRole("link", { name: "PR #42", exact: true });
-  const pr44 = linked.getByRole("link", { name: "PR #44", exact: true });
+  const pr42 = pullRequestLink(linked, 42);
+  const pr44 = pullRequestLink(linked, 44);
   await expect(pr42).toHaveAttribute("href", pullRequestURL);
   await expect(pr42).toHaveAttribute("target", "_blank");
   await expect(pr42).toHaveAttribute("rel", "noopener noreferrer");
@@ -250,7 +252,7 @@ test("shows bundled pull request links and stops polling when the live feed retu
   await expect(pr44).toHaveAttribute("rel", "noopener noreferrer");
 
   const reviewItem = page.getByRole("listitem").filter({ hasText: "Share findings with a reviewer" });
-  const pr43 = reviewItem.getByRole("link", { name: "PR #43", exact: true });
+  const pr43 = pullRequestLink(reviewItem, 43);
   await expect(pr43).toHaveAttribute("href", secondPullRequestURL);
   await expect(pr43).toHaveAttribute("target", "_blank");
   await expect(pr43).toHaveAttribute("rel", "noopener noreferrer");
@@ -291,7 +293,7 @@ test("pauses live polling while the page is hidden and opens live pull request l
 
   await page.goto(roadmapURL);
   const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
-  const pr42 = linked.getByRole("link", { name: "PR #42", exact: true });
+  const pr42 = pullRequestLink(linked, 42);
   await expect(pr42).toHaveAttribute("href", pullRequestURL);
   await expect(pr42).toHaveAttribute("target", "_blank");
   await expect(pr42).toHaveAttribute("rel", "noopener noreferrer");
@@ -336,7 +338,7 @@ test("matches PR link text and inline status metadata to the supporting type siz
 
   await page.goto(roadmapURL);
   const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
-  await expect(linked.getByRole("link", { name: "PR #42", exact: true })).toBeVisible();
+  await expect(pullRequestLink(linked, 42)).toBeVisible();
   await expect(linked.getByText("Open", { exact: true })).toBeVisible();
 
   const typography = await linked.evaluate((row) => {
