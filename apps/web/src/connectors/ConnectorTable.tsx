@@ -89,14 +89,9 @@ function GitHubRepositories({ connector }: { connector: Connector }) {
   );
 }
 
-/** Google Workspace reads one customer account; its administrator roster is confirmed on the connector's own screen. */
+/** Google Workspace reads one customer account; its administrator roster is on the screen its name opens. */
 function GoogleSelection({ connector }: { connector: Connector }) {
-  return (
-    <VStack gap={0.5}>
-      {connector.resources.length > 0 && <Text>Customer account</Text>}
-      <Text type="supporting" color="secondary">Administrator roster on the Google Workspace screen</Text>
-    </VStack>
-  );
+  return connector.resources.length > 0 ? <Text>Customer account</Text> : null;
 }
 
 /** Azure subscriptions are counted here; the Azure connection screen names each one. */
