@@ -531,7 +531,7 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   await expect(form.getByRole("button", { name: "Choose collection window", exact: true })).toBeEnabled();
 });
 
-test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", async ({ page }) => {
+test("handles source changes, aborted race responses, candidate removals, and backend submit conflicts cleanly", { tag: "@matrix" }, async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   let controlsVersion = 1;
   let includeRecord501 = true;

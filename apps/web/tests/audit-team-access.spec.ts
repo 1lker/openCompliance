@@ -16,7 +16,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 }
 
-test("operator creates an engagement in a drawer with an access window and a lead chosen by name", async ({ page }) => {
+test("operator creates an engagement in a drawer with an access window and a lead chosen by name", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   await page.goto("/?view=engagements");
@@ -131,7 +131,7 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await expectAccessible(page);
 });
 
-test("a reviewer with no display name reads Name not set in the team, its menu, the remove dialog and both pickers, never as the ID", async ({ page }) => {
+test("a reviewer with no display name reads Name not set in the team, its menu, the remove dialog and both pickers, never as the ID", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   const unnamed = "rev-7c21a9";
   const unassigned = "rev-5e10b2";
@@ -182,7 +182,7 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
   await expect(page.getByRole("option", { name: unassigned, exact: true })).toHaveCount(0);
 });
 
-test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", async ({ page }) => {
+test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", { tag: "@matrix" }, async ({ page }) => {
   await mockReviewerWorld(page, reviewerEngagements(1));
   await page.goto("/?view=engagements");
   await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
@@ -323,7 +323,7 @@ test("activity names the engagement, the reviewer and the recorded reason of an 
   await expectAccessible(page);
 });
 
-test("a reviewer whose access ended is told why at sign-in", async ({ page }) => {
+test("a reviewer whose access ended is told why at sign-in", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({
     status: 401,
     json: {

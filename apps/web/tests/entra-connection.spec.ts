@@ -749,7 +749,7 @@ test("an operator enables the schedule from a day's interval, edits it and disab
   expect(reads()).toBe(1);
 });
 
-test("shows whether each account is registered for MFA beside whether it is capable, with the methods registered", async ({ page }) => {
+test("shows whether each account is registered for MFA beside whether it is capable, with the methods registered", { tag: "@matrix" }, async ({ page }) => {
   const strong = account("11111111-aaaa-4aaa-8aaa-0000000000a1", {
     displayName: "Ada Strong",
     capability: "capable",

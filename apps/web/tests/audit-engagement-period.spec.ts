@@ -144,7 +144,7 @@ test("the list shows the server's governing date and names every record by its t
     .toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("a refused submit marks the row, summarises once and keeps the operator's input", async ({ page }) => {
+test("a refused submit marks the row, summarises once and keeps the operator's input", { tag: "@matrix" }, async ({ page }) => {
   await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
@@ -162,7 +162,7 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(row).toBeFocused();
 });
 
-test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {
+test("removing a refused record updates the refusal instead of leaving a dead action", { tag: "@matrix" }, async ({ page }) => {
   await setUp(page);
   await openForm(page);
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
