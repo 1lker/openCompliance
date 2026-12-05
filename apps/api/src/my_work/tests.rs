@@ -146,6 +146,52 @@ fn every_member_has_work_and_receives_only_the_sources_that_ask_them() {
 }
 
 #[test]
+fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them() {
+    let owner = access::Member::new("w", "m", Role::Operator, &[Preset::ControlOwner]);
+    assert_eq!(
+        offered_kinds(&owner),
+        ["control_review", "evidence_request", "remediation_task"]
+    );
+}
+
+#[test]
+fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admits() {
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let routes = crate::api_routes(&policy);
+    let requirement = |method: &str, path: &str| {
+        routes
+            .declared()
+            .iter()
+            .find(|route| route.method.as_str() == method && route.path == path)
+            .and_then(|route| route.requirement.admits())
+            .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
+    };
+    // A failed or insufficient check is followed up by a remediation task; an expired exception
+    // by a new exception or a remediation task.
+    for (kind, method, path) in [
+        (WorkKind::FailedCheck, "POST", "/remediations"),
+        (WorkKind::InsufficientEvidence, "POST", "/remediations"),
+        (
+            WorkKind::ExpiredException,
+            "POST",
+            "/checks/{id}/exceptions",
+        ),
+        (WorkKind::ExpiredException, "POST", "/remediations"),
+    ] {
+        let source = SOURCES
+            .iter()
+            .find(|source| source.kind.as_str() == kind.as_str())
+            .unwrap();
+        assert_eq!(
+            source.asks,
+            requirement(method, path),
+            "{} asks whom {method} {path} admits",
+            kind.as_str()
+        );
+    }
+}
+
+#[test]
 fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
     let contributor = access::Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
     assert_eq!(

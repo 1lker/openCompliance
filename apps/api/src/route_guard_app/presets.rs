@@ -659,3 +659,359 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
         .unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
+/// test derives its expectations from each route's declaration, so these rows are what fails
+/// when a declaration admits a preset it should not.
+const PINNED_ANSWERS: [(Preset, &str, &str, StatusCode); 4] = [
+    (
+        Preset::Administrator,
+        "GET",
+        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
+        StatusCode::FORBIDDEN,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
+        StatusCode::NOT_FOUND,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
+        StatusCode::FORBIDDEN,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent",
+        StatusCode::FORBIDDEN,
+    ),
+];
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn each_preset_gets_the_pinned_answer_on_each_pinned_route() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let mut cookies = std::collections::HashMap::new();
+    let mut failures = Vec::new();
+    for (preset, method, uri, expected) in PINNED_ANSWERS {
+        let name = format!("{preset:?}").to_lowercase();
+        if !cookies.contains_key(&preset) {
+            let cookie =
+                sign_in_as(&pool, &app, &workspace, &name, Role::Operator, &[preset]).await;
+            cookies.insert(preset, cookie);
+        }
+        let method = Method::from_bytes(method.as_bytes()).unwrap();
+        let answer = call(&app, method.clone(), uri, &cookies[&preset], None).await;
+        let refused_alike = expected != StatusCode::FORBIDDEN || answer == wrong_role();
+        if answer.0 != expected || !refused_alike {
+            failures.push(format!("{preset:?} {method} {uri}: {answer:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// An evidence document version recorded straight in the store, for a fix to name.
+async fn stored_document(pool: &PgPool, workspace: &str, request: &str) -> i64 {
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+             (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Access review export', 'internal', 'priya', 'priya', $2) RETURNING id",
+    )
+    .bind(workspace)
+    .bind(request)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+             (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+              file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, $3, 12, 'application/pdf', 'access-review.pdf', 'priya', $4)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind("c".repeat(64))
+    .bind(request)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// A remediation task of an external finding, owned by `owner`; returns its ID.
+async fn remediation_task(pool: &PgPool, workspace: &str, owner: &str) -> String {
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on)
+         VALUES ($1, 'external_finding', $2, $3, 'priya', 'priya', 'high', '2030-01-02',
+                 '2030-01-02')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(format!("finding-{owner}"))
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_contributor_fixes_their_own_task_and_answers_their_own_request_only() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let cara = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "cara",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "dan",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let own = remediation_task(&pool, &workspace, "cara").await;
+    let others = remediation_task(&pool, &workspace, "dan").await;
+    let document = stored_document(&pool, &workspace, "fix-document").await;
+    let fix = |task: &str| {
+        (
+            format!("/api/remediations/{task}/fix"),
+            json!({"workspaceId":workspace,"memberId":"cara","documentId":document.to_string(),
+                "documentVersion":1}),
+        )
+    };
+
+    // Another member's task is refused before it is read; their own closes with the document.
+    let (path, body) = fix(&others);
+    assert_eq!(
+        call(&app, Method::POST, &path, &cara, Some(body)).await,
+        wrong_role()
+    );
+    let (path, body) = fix(&own);
+    let (status, fixed) = call(&app, Method::POST, &path, &cara, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["owner"]["id"], "cara", "{fixed}");
+    let (status, every) = call(&app, Method::GET, "/api/remediations", &manager, None).await;
+    assert_eq!(status, StatusCode::OK, "{every}");
+    let still_open: Vec<&str> = every["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|task| task["status"] == "open")
+        .map(|task| task["owner"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(still_open, ["dan"], "{every}");
+
+    // The evidence request assigned to them takes their submission.
+    let control = control(&app, &workspace, ("priya", &manager), "priya").await;
+    let requests = format!("/api/controls/{control}/evidence-requests");
+    let (status, asked) = call(
+        &app,
+        Method::POST,
+        &requests,
+        &manager,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"priya","requestId":"ask-cara",
+            "expectedRevision":1,"assigneeMemberId":"cara",
+            "prompt":"Upload the March access review export.","dueOn":"2030-01-02"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    let request = asked["request"]["id"].as_str().unwrap();
+    let (status, submitted) = call(
+        &app,
+        Method::POST,
+        &format!("{requests}/{request}/submit"),
+        &cara,
+        Some(
+            json!({"workspaceId":workspace,"memberId":"cara","requestId":"answer",
+            "submission":{"kind":"record","title":"March access review",
+                "documentReference":"access-review-export",
+                "documentDigest":format!("sha256:{}", "b".repeat(64)),"evidenceOn":"2026-03-10"}}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_compliance_manager_alone_approves_and_publishes_a_policy() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "ada",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let mia = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "mia",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let actor =
+        |request: &str| json!({"workspaceId":workspace,"memberId":"mia","requestId":request});
+    let mut creation = actor("policy");
+    creation["title"] = json!("Access control policy");
+    creation["content"] = json!("Review privileged access every quarter.");
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/api/program/policies",
+        &mia,
+        Some(creation),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let revisions = format!(
+        "/api/program/policies/{}/revisions",
+        created["revision"]["policyId"].as_str().unwrap()
+    );
+    let mut review = actor("review");
+    review["decision"] = json!("approved");
+    review["reason"] = json!("Ready for the workspace.");
+    review["singleOperator"] = json!(true);
+    let (status, reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("{revisions}/1/review"),
+        &mia,
+        Some(review),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let (status, published) = call(
+        &app,
+        Method::POST,
+        &format!("{revisions}/1/publish"),
+        &mia,
+        Some(actor("publication")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{published}");
+}
+
+/// Sets a member's presets as an administrator's change would.
+async fn change_presets(pool: &PgPool, workspace: &str, member: &str, presets: &[Preset]) {
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    for (member, preset) in [
+        ("omar", Preset::ControlOwner),
+        ("ada", Preset::Administrator),
+        ("cara", Preset::Contributor),
+    ] {
+        sign_in_as(&pool, &app, &workspace, member, Role::Operator, &[preset]).await;
+    }
+    let owned = control(&app, &workspace, ("priya", &manager), "omar").await;
+    let owner_active = || async {
+        let (status, listed) = call(&app, Method::GET, "/api/controls", &manager, None).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        listed["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|control| control["id"] == owned.as_str())
+            .unwrap()["ownerActive"]
+            .clone()
+    };
+    let missing_owner = || async {
+        let (status, work) = call(&app, Method::GET, "/api/my-work", &manager, None).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+            .into_iter()
+            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+            .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
+    };
+    assert_eq!(owner_active().await, json!(true));
+    assert!(!missing_owner().await);
+
+    // An owner who can no longer change their control leaves it without an owner.
+    change_presets(&pool, &workspace, "omar", &[Preset::Contributor]).await;
+    assert_eq!(owner_active().await, json!(false));
+    assert!(missing_owner().await);
+
+    // A member who could not open the request is not asked for evidence; a contributor is.
+    let requests = format!("/api/controls/{owned}/evidence-requests");
+    let ask = |assignee: &str| {
+        Some(json!({"workspaceId":workspace,"memberId":"priya",
+            "requestId":format!("ask-{assignee}"),"expectedRevision":1,
+            "assigneeMemberId":assignee,"prompt":"Upload the March access review export.",
+            "dueOn":"2030-01-02"}))
+    };
+    assert_eq!(
+        call(&app, Method::POST, &requests, &manager, ask("ada")).await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"evidence_request_assignee_role_not_allowed"})
+        )
+    );
+    let (status, asked) = call(&app, Method::POST, &requests, &manager, ask("cara")).await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    assert_eq!(asked["request"]["assigneeActive"], true, "{asked}");
+
+    // A remediation task whose owner could not fix it reads as unowned.
+    remediation_task(&pool, &workspace, "ada").await;
+    remediation_task(&pool, &workspace, "cara").await;
+    let (status, tasks) = call(&app, Method::GET, "/api/remediations", &manager, None).await;
+    assert_eq!(status, StatusCode::OK, "{tasks}");
+    let mut unowned: Vec<(String, bool)> = tasks["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| {
+            (
+                task["owner"]["id"].as_str().unwrap().to_owned(),
+                task["unowned"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    unowned.sort();
+    assert_eq!(
+        unowned,
+        [("ada".to_owned(), true), ("cara".to_owned(), false)],
+        "{tasks}"
+    );
+}

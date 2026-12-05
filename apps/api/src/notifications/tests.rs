@@ -465,6 +465,59 @@ async fn a_collection_alert_for_incomplete_runs_notifies_operators_once() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_collection_alert_reaches_only_members_who_administer_the_workspace() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (port, received) = fake_smtp().await;
+    let config = config(Some(port), None);
+    let workspace = unique("notify-administrators");
+    let address = |member: &str| format!("{member}.{workspace}@northwind.example");
+    for (member, preset) in [
+        ("ada", "administrator"),
+        ("mia", "compliance_manager"),
+        ("omar", "control_owner"),
+        ("cara", "contributor"),
+    ] {
+        self::member(
+            &pool,
+            &workspace,
+            member,
+            Role::Operator,
+            Some(&address(member)),
+        )
+        .await;
+        sqlx::query(
+            "UPDATE workspace_members SET presets = ARRAY[$3::member_preset]
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&workspace)
+        .bind(member)
+        .bind(preset)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+         VALUES ($1, 'github', 'consecutive_incomplete_runs', 3, 2, 'source_timeout')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
+    deliver(&pool, &config, &workspace).await;
+    let recipients: Vec<&str> = ["ada", "mia", "omar", "cara"]
+        .into_iter()
+        .filter(|member| !received_by(&received, &address(member)).is_empty())
+        .collect();
+    assert_eq!(recipients, ["ada"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn unreachable_smtp_is_logged_retried_a_bounded_number_of_times_and_the_app_keeps_working() {
     let _serial = SERIAL.lock().await;
     let pool = pool().await;
