@@ -80,7 +80,7 @@ test("shows the account, each test's latest result and the Regions a run could n
     reads += 1;
     return route.fulfill({ json: connection() });
   });
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   await expect(page.getByRole("heading", { name: "AWS account", level: 1 })).toBeVisible();
   const connectionRegion = page.getByRole("region", { name: "Connection" });
   await expect(connectionRegion).toContainText("111122223333");
@@ -111,7 +111,7 @@ test("runs the tests now and shows the run the API returns", async ({ page }) =>
     posts.push(route.request().postDataJSON());
     return route.fulfill({ json: connection({ tests: [awsTest("aws-root-mfa", "The root user has MFA", "passed")] }) });
   });
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   const row = page.getByRole("list", { name: "AWS tests" }).getByRole("listitem");
   await expect(row).toContainText("Not run");
   await page.getByRole("button", { name: "Run now" }).click();
@@ -134,7 +134,7 @@ test("verify names the permissions the role is missing", async ({ page }) => {
     health: "degraded",
   } as AwsVerification;
   await page.route(`${path}/verify`, (route) => route.fulfill({ json: verification }));
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   await page.getByRole("button", { name: "Verify connection" }).click();
   const warning = page.getByRole("status").filter({ hasText: "1 permission is missing" });
   await expect(warning).toContainText("guardduty:ListDetectors");
@@ -145,7 +145,7 @@ test("a role that cannot be assumed is named, without the API's error code", asy
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/verify`, (route) =>
     route.fulfill({ status: 502, json: { error: "aws_assume_role_failed" } }));
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   await page.getByRole("button", { name: "Verify connection" }).click();
   const alert = page.getByRole("alert").filter({ hasText: "The role could not be assumed" });
   await expect(alert).toBeVisible();
@@ -165,7 +165,7 @@ test("enables and turns off the schedule", async ({ page }) => {
     schedule = { intervalHours: update.intervalHours, enabled: update.enabled, nextRunAt: update.enabled ? nextRun : null };
     return route.fulfill({ json: connection({ schedule }) });
   });
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   const region = page.getByRole("region", { name: "Schedule" });
   await expect(region).toContainText("Not scheduled");
   await region.getByRole("button", { name: "Enable schedule" }).click();
@@ -188,7 +188,7 @@ test("an operator whose server has no AWS account sees Not set up and no actions
   await page.route(path, (route) => route.fulfill({
     json: connection({ configured: false, accountId: null, roleName: null, regions: [], health: "not_configured", latestRun: null }),
   }));
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   await expectNotSetUp(page.getByRole("group", { name: "AWS account" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
   await expectAccessible(page);
@@ -201,7 +201,7 @@ test("reviewers have no AWS view and read nothing", async ({ page }) => {
     reads += 1;
     return route.fulfill({ status: 403, json: { error: "forbidden" } });
   });
-  await page.goto("/?view=aws");
+  await page.goto("/aws");
   await expect(page.getByRole("link", { name: "AWS account", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
   expect(reads).toBe(0);
