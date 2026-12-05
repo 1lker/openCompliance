@@ -8262,6 +8262,15 @@ export interface components {
             /** @description The title of the finding the report belongs to. */
             title: string;
         };
+        /** @description The text still carries a placeholder of a starter policy template. */
+        PlaceholdersNotFilled: {
+            error: string;
+            /**
+             * @description The placeholders still in the text, as the template wrote them, in the order they first
+             *     appear.
+             */
+            placeholders: string[];
+        };
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
@@ -25896,6 +25905,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description An approval of a draft that still carries a placeholder of a starter policy template; nothing was recorded */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceholdersNotFilled"];
+                };
+            };
             /** @description Policy review could not be saved */
             500: {
                 headers: {
@@ -25986,6 +26004,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The draft still carries a placeholder of a starter policy template; nothing was submitted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceholdersNotFilled"];
                 };
             };
             /** @description Submission could not be saved */

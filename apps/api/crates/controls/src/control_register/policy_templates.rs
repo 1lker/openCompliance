@@ -147,6 +147,28 @@ pub fn shipped() -> Result<&'static PolicyTemplateLibrary, ApiFailure> {
     })
 }
 
+/// The placeholders of the shipped starter templates that `content` still carries, in the order
+/// they first appear. Text the operator typed in square brackets is not a placeholder: only the
+/// strings a template declares are.
+pub fn unfilled_placeholders(content: &str) -> Result<Vec<String>, ApiFailure> {
+    let mut found: Vec<(usize, &str)> = shipped()?
+        .templates
+        .iter()
+        .flat_map(|template| &template.placeholders)
+        .filter_map(|placeholder| {
+            content
+                .find(placeholder.as_str())
+                .map(|at| (at, placeholder.as_str()))
+        })
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    Ok(found
+        .into_iter()
+        .map(|(_, placeholder)| placeholder.to_owned())
+        .collect())
+}
+
 pub(crate) fn parse(content: &str) -> Result<PolicyTemplateLibrary, Vec<String>> {
     let library = library::require_valid().map_err(|error| vec![error.to_string()])?;
     validate(deserialize(content)?, library, catalogue::all())
@@ -925,5 +947,56 @@ mod tests {
             message.contains(&format!("{id}: invalid source entry")),
             "{message}"
         );
+    }
+
+    fn unfilled(content: &str) -> Vec<String> {
+        let Ok(found) = unfilled_placeholders(content) else {
+            panic!("the shipped templates must load");
+        };
+        found
+    }
+
+    #[test]
+    fn unfilled_placeholders_lists_each_one_still_in_the_text_in_the_order_it_appears() {
+        let set = shipped_set();
+        let template = &set.templates[0];
+        assert_eq!(unfilled(&template.content), {
+            let mut order: Vec<(usize, &String)> = template
+                .placeholders
+                .iter()
+                .map(|placeholder| {
+                    (
+                        template.content.find(placeholder.as_str()).unwrap(),
+                        placeholder,
+                    )
+                })
+                .collect();
+            order.sort();
+            order
+                .into_iter()
+                .map(|(_, placeholder)| placeholder.clone())
+                .collect::<Vec<_>>()
+        });
+        let text = "Acme Ltd, effective [Effective Date], reviewed [Review Interval - set by the operator]; \
+            see [literal text] and [Effective Date] again.";
+        assert_eq!(
+            unfilled(text),
+            [
+                "[Effective Date]",
+                "[Review Interval - set by the operator]"
+            ]
+        );
+    }
+
+    #[test]
+    fn unfilled_placeholders_is_empty_once_every_placeholder_is_replaced() {
+        let set = shipped_set();
+        for template in &set.templates {
+            let mut filled = template.content.clone();
+            for placeholder in &template.placeholders {
+                filled = filled.replace(placeholder.as_str(), "Northwind");
+            }
+            assert_eq!(unfilled(&filled), Vec::<String>::new(), "{}", template.id);
+        }
     }
 }

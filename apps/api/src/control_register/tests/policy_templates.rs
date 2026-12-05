@@ -157,3 +157,193 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     assert!(password_content.contains("allow a maximum of at least 64 characters"));
     assert!(password_content.contains("not a cap"));
 }
+
+/// The template's placeholders in the order they first appear in its text, as a refusal lists them.
+fn placeholders_in_order(template: &Value) -> Vec<String> {
+    let content = template["content"].as_str().unwrap();
+    let mut found: Vec<(usize, String)> = template["placeholders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|placeholder| {
+            let placeholder = placeholder.as_str().unwrap();
+            (content.find(placeholder).unwrap(), placeholder.to_owned())
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .map(|(_, placeholder)| placeholder)
+        .collect()
+}
+
+fn fill(content: &str, placeholders: &[String]) -> String {
+    placeholders
+        .iter()
+        .fold(content.to_owned(), |text, placeholder| {
+            text.replace(placeholder.as_str(), "Northwind")
+        })
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_draft_with_template_placeholders_is_saved_but_neither_submitted_nor_approved() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let (status, catalog) = call(&app, TEMPLATES, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let template = catalog["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|template| template["id"] == "incident-response-policy")
+        .unwrap();
+    let title = template["title"].as_str().unwrap();
+    let content = template["content"].as_str().unwrap();
+    let listed = placeholders_in_order(template);
+    assert!(listed.len() > 1);
+
+    let create = json!({"workspaceId": workspace, "memberId": "operator", "requestId": "from-template",
+        "title": title, "content": content});
+    let (status, created) = call(&app, POLICIES, Some(&operator), Some(create)).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "a draft with placeholders is saved: {created}"
+    );
+    let id = created["revision"]["policyId"].as_str().unwrap();
+    let history = format!("{POLICIES}/{id}/revisions");
+    let action = |revision: u32, action: &str| format!("{history}/{revision}/{action}");
+    let submission = |request: &str| json!({"workspaceId": workspace, "memberId": "operator", "requestId": request});
+    let approval = |request: &str, decision: &str| {
+        json!({"workspaceId": workspace, "memberId": "operator",
+        "requestId": request, "decision": decision, "reason": "Reviewed.", "singleOperator": decision == "approved"})
+    };
+    let refused = (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        json!({"error": "policy_has_placeholders", "placeholders": listed}),
+    );
+
+    assert_eq!(
+        call(
+            &app,
+            &action(1, "submit"),
+            Some(&operator),
+            Some(submission("submit-one"))
+        )
+        .await,
+        refused,
+        "submitting names every placeholder left"
+    );
+    assert_eq!(
+        call(
+            &app,
+            &action(1, "review"),
+            Some(&operator),
+            Some(approval("approve-one", "approved"))
+        )
+        .await,
+        refused,
+        "approving a draft that was never submitted is refused the same way"
+    );
+    let (_, detail) = call(&app, &format!("{POLICIES}/{id}"), Some(&operator), None).await;
+    assert_eq!(detail["currentRevision"]["state"], "draft");
+    assert!(detail["currentRevision"]["submission"].is_null());
+    assert!(detail["currentRevision"]["review"].is_null());
+
+    let (status, returned) = call(
+        &app,
+        &action(1, "review"),
+        Some(&operator),
+        Some(approval("changes-one", "changes_requested")),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "only an approval is refused: {returned}"
+    );
+
+    let revise = |revision: u32, request: &str, text: String| {
+        json!({"workspaceId": workspace, "memberId": "operator",
+        "requestId": request, "expectedRevision": revision, "title": title, "content": text, "changeClass": "material"})
+    };
+    let (almost, rest) = listed.split_at(listed.len() - 1);
+    let (status, second) = call(
+        &app,
+        &history,
+        Some(&operator),
+        Some(revise(1, "draft-two", fill(content, almost))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(
+        call(
+            &app,
+            &action(2, "submit"),
+            Some(&operator),
+            Some(submission("submit-two"))
+        )
+        .await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error": "policy_has_placeholders", "placeholders": rest})
+        ),
+        "a placeholder filled is no longer listed"
+    );
+
+    let (status, third) = call(
+        &app,
+        &history,
+        Some(&operator),
+        Some(revise(2, "draft-three", fill(content, &listed))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{third}");
+    let (status, submitted) = call(
+        &app,
+        &action(3, "submit"),
+        Some(&operator),
+        Some(submission("submit-three")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    assert_eq!(submitted["revision"]["state"], "in_review");
+    let (status, replay) = call(
+        &app,
+        &action(3, "submit"),
+        Some(&operator),
+        Some(submission("submit-three")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    let (status, approved) = call(
+        &app,
+        &action(3, "review"),
+        Some(&operator),
+        Some(approval("approve-three", "approved")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    assert_eq!(approved["revision"]["state"], "approved");
+}
