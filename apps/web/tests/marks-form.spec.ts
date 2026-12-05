@@ -7,7 +7,7 @@ const provenance = {
   checkedOn: "2026-12-05",
 };
 const fileDecision: ConnectorMark = { ...provenance, decision: "file", researchId: "github", researchDecision: "use-monochrome-mark" };
-const asset = (file: string, theme: MarkAsset["theme"], id = "github"): MarkAsset => ({ ...provenance, file, kind: "connector", id, theme });
+const asset = (file: string, theme: MarkAsset["theme"], id = "github"): MarkAsset => ({ ...provenance, file, kind: "connector", id, theme, width: 98, height: 96 });
 const light = asset("mark-black.svg", "light");
 const dark = asset("mark-white.svg", "dark");
 const any = asset("mark-any.svg", "any");

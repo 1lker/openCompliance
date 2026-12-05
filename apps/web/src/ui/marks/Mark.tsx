@@ -20,7 +20,7 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
   switch (mark.form) {
     case "file":
       return mark.assets.map(({ asset, url }) => (
-        <img key={asset.file} src={url} alt="" className={`oc-mark-image oc-mark-${size}`} data-appearance={asset.theme} />
+        <img key={asset.file} src={url} alt="" width={asset.width} height={asset.height} className={`oc-mark-image oc-mark-${size}`} data-appearance={asset.theme} />
       ));
     case "monogram":
       return (

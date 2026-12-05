@@ -37,13 +37,16 @@ export type MarkRef = { kind: MarkKind; id: string };
 
 /**
  * One file in `./assets`. `theme` is the appearance it is drawn in: an owner that offers a black and a white
- * version gets one entry for each, and `any` is a file that reads on both.
+ * version gets one entry for each, and `any` is a file that reads on both. `width` and `height` are the file's own
+ * view box, so the image has its place before the file arrives and the name beside it does not move.
  */
 export type MarkAsset = Provenance & {
   file: string;
   kind: MarkKind;
   id: string;
   theme: "light" | "dark" | "any";
+  width: number;
+  height: number;
 };
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
@@ -320,6 +323,8 @@ export const markAssets: MarkAsset[] = [
     kind: "connector",
     id: "github",
     theme: "light",
+    width: 98,
+    height: 96,
     owner: github.owner,
     sourceUrl: github.sourceUrl,
     guidelinesUrl: github.guidelinesUrl,
@@ -331,6 +336,8 @@ export const markAssets: MarkAsset[] = [
     kind: "connector",
     id: "github",
     theme: "dark",
+    width: 98,
+    height: 96,
     owner: github.owner,
     sourceUrl: github.sourceUrl,
     guidelinesUrl: github.guidelinesUrl,

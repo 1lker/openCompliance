@@ -220,11 +220,31 @@ for (const { mode, os, shows } of appearances) {
     // Drawn at the file's own proportions (its view box, 98 by 96), with no filter and no fade.
     const viewBox = /viewBox="0 0 (\d+) (\d+)"/.exec(file.toString("utf8"));
     expect(viewBox).not.toBeNull();
+    const listed = markAssets.find((asset) => asset.file === published.name);
+    expect({ width: listed?.width, height: listed?.height }).toEqual({ width: Number(viewBox?.[1]), height: Number(viewBox?.[2]) });
     expect(shown.box.width / shown.box.height).toBeCloseTo(Number(viewBox?.[1]) / Number(viewBox?.[2]), 2);
     expect(shown.filter).toBe("none");
     expect(shown.opacity).toBe("1");
   });
 }
+
+test("the name beside GitHub's file stays where it is while the file is still arriving", async ({ page }) => {
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/github-invertocat-.*\.svg/, async (route) => {
+    await arrived;
+    await route.continue();
+  });
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
+  await open(page, "light", "/?view=connectors");
+  const name = page.getByRole("table", { name: "Connectors" }).getByText("GitHub", { exact: true });
+  await expect(name).toBeVisible();
+  const waiting = await name.boundingBox();
+  release();
+  await expect(page.getByRole("table", { name: "Connectors" }).locator("img:visible")).toHaveJSProperty("complete", true);
+  const arrivedAt = await name.boundingBox();
+  expect(arrivedAt?.x).toBeCloseTo(waiting?.x ?? -1, 0);
+});
 
 test("at 768 px in dark mode the framework tile and GitHub's white file draw before their names", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
