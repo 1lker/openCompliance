@@ -372,9 +372,11 @@ async fn an_adopted_or_imported_control_takes_the_review_interval_it_declares() 
         &app,
         "/api/controls",
         Some(&operator),
-        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"by-hand",
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"by-hand",
             "title":"Made by hand","objective":"Written by an operator","scope":"Everything",
-            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2031-01-15"})),
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2031-01-15"}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{made}");

@@ -1066,7 +1066,10 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
         listed["controls"][0].clone()
     };
     assert_eq!(read().await["state"], "overdue");
-    assert_eq!(my_overdue_controls(&app, &owner).await, vec![control.clone()]);
+    assert_eq!(
+        my_overdue_controls(&app, &owner).await,
+        vec![control.clone()]
+    );
 
     // A review that says nothing about the date keeps the date the control reads.
     let kept = record_review(
@@ -1099,13 +1102,7 @@ async fn a_review_sets_or_clears_the_next_review_of_a_control_without_an_interva
     assert_eq!(revision_count(&app, &owner, &control).await, 1);
 
     // An exact retry returns the saved review; the same request ID with another date is refused.
-    let (status, replay) = call(
-        &app,
-        &reviews,
-        Some(&owner),
-        Some(set.clone()),
-    )
-    .await;
+    let (status, replay) = call(&app, &reviews, Some(&owner), Some(set.clone())).await;
     assert_eq!(
         (status, &replay["review"]),
         (StatusCode::OK, &recorded["review"])
