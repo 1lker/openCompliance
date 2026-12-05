@@ -7,12 +7,13 @@ export const operator = { workspaceId: "northwind", memberId: "priya-shah", role
 
 /**
  * Opens the engagement form on its check picker with a workspace that has no engagements, one
- * possible reviewer and no external findings. The caller routes the checks before calling.
+ * possible reviewer and no external findings. The caller routes the checks before calling. Every
+ * check is dated 1 Dec 2026, inside the period entered here, unless `dates` gives it another day.
  */
-export async function openCheckPicker(page: Page, checkIds: readonly string[]) {
+export async function openCheckPicker(page: Page, checkIds: readonly string[], dates: Record<string, string> = {}) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await mockPeriodPreview(page, Object.fromEntries(
-    checkIds.map((id) => [id, { date: "2026-12-01", kind: "checked" }]),
+    checkIds.map((id) => [id, { date: dates[id] ?? "2026-12-01", kind: "checked" }]),
   ));
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {

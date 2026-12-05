@@ -44,21 +44,8 @@ async function openPicker(page: Page) {
       dispositionHistory: [], followUps: [], evidence: seeded.find((check) => check.id === id),
     } });
   });
-  await openCheckPicker(page, seeded.map((check) => check.id));
-  // The period the spec enters runs from 1 Nov 2026; the early check is dated in October.
-  await page.unroute("**/api/audit-engagements/period-preview");
-  await page.route("**/api/audit-engagements/period-preview", async (route) => {
-    const body = route.request().postDataJSON() as { records: Array<{ checkId?: string }> };
-    await route.fulfill({ json: { access: operator, records: body.records.map((record) => {
-      const outside = record.checkId === early.id;
-      return {
-        record,
-        status: outside ? "outside_period" : "in_period",
-        governingDate: outside ? "2026-10-20" : "2026-12-01",
-        governingDateKind: "checked",
-      };
-    }) } });
-  });
+  // The period the helper enters runs from 1 Nov 2026; the early check is dated in October.
+  await openCheckPicker(page, seeded.map((check) => check.id), { [early.id]: "2026-10-20" });
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   return { drawer, reads };
 }
@@ -212,7 +199,7 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   const beyond = drawer.getByRole("checkbox", { name: "Change approval 0051", exact: true });
   await expect(beyond).toBeDisabled();
   await expect(selectAll).toBeDisabled();
-  await expect(drawer.getByText(`The limit of ${LIMIT} is reached. Remove an item to add another.`).first()).toBeVisible();
+  await expect(drawer.getByText(`The limit of ${LIMIT} is reached. Remove an item to add another.`).filter({ visible: true })).toHaveCount(1);
 
   await tray(drawer).getByRole("button", { name: /Change approval 0050/ }).click();
   await expect(beyond).toBeEnabled();

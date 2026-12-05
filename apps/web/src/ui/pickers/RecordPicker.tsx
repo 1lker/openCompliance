@@ -173,6 +173,10 @@ export function RecordPicker({
           if (text === "") onSearch("");
         }}
         onEnter={() => onSearch(draft.trim())}
+        onKeyDown={(event) => {
+          // The picker sits inside its host's form: Enter searches and never submits that form.
+          if (event.key === "Enter") event.preventDefault();
+        }}
       />
       {filters.length > 0 && (
         <HStack gap={2} wrap="wrap">
