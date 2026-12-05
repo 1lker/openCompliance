@@ -81,7 +81,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   await expect(page.getByRole("alert").filter({ hasText: "GitHub is unavailable. Try again later." })).toBeVisible();
 });
 
-test("uses the exact checkpoint reported by a conflict on a fresh page", async ({ page }) => {
+test("uses the exact checkpoint reported by a conflict on a fresh page", { tag: "@matrix" }, async ({ page }) => {
   await page.clock.setFixedTime(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
   const checkpoint = "2026-11-24T08:20:14.123456Z";
