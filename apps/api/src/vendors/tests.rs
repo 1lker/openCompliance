@@ -1531,4 +1531,5 @@ async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_t
     assert_eq!(ids(&page["vendors"]), [vendors[0]["id"].as_str().unwrap()]);
 }
 
+mod catalog;
 mod remediation;
