@@ -9,15 +9,22 @@ ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_che
 ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
     CHECK (provider IN ('github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'okta'));
 
--- The schedule of the Okta check of a workspace and the lease of the run in progress. The
--- interval is the deployment setting the last claim used. Run now takes the lease through the
--- same row. Every claim raises claim_fence, and only the run holding the newest claim may record.
+-- The schedule of the Okta check of a workspace, as an operator saved it, and the lease of the run
+-- in progress. No scheduled run starts until an operator enables the schedule. Run now takes the
+-- lease through the same row, so a workspace that never saved a schedule has a row with no
+-- interval. Every claim raises claim_fence, and only the run holding the newest claim may record.
 CREATE TABLE okta_check_schedules (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    interval_hours integer NOT NULL CHECK (interval_hours BETWEEN 1 AND 168),
-    next_due_at timestamptz NOT NULL,
+    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
+    enabled boolean NOT NULL DEFAULT false,
+    next_due_at timestamptz,
     lease_until timestamptz,
-    claim_fence bigint NOT NULL DEFAULT 0
+    claim_fence bigint NOT NULL DEFAULT 0,
+    updated_by_member_id text,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL)
+       AND (interval_hours IS NULL) = (updated_by_member_id IS NULL)),
+    CHECK (interval_hours IS NOT NULL OR NOT enabled)
 );
 
 -- One run of the administrator multi-factor check: its outcome, the check it recorded and the
@@ -87,4 +94,4 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'google_cloud_schedule_configured', 'email_domain_added', 'email_domain_removed',
     'email_domain_schedule_changed', 'audit_engagement_assurance_set', 'azure_schedule_configured',
     'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured', 'okta_collected',
-    'okta_roster_changed'));
+    'okta_roster_changed', 'okta_schedule_configured'));

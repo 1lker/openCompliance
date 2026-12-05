@@ -265,7 +265,7 @@ pub(crate) async fn run_times(
                     AS last_complete_run_at,
                 (SELECT complete FROM okta_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
                     AS last_run_complete,
-                (SELECT next_due_at FROM okta_check_schedules WHERE workspace_id = $1)
+                (SELECT next_due_at FROM okta_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }
     };

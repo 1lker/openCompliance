@@ -217,7 +217,7 @@ pub(crate) async fn sources(
     };
     let okta_interval_hours = if okta != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM okta_check_schedules WHERE workspace_id = $1",
+            "SELECT interval_hours FROM okta_check_schedules WHERE workspace_id = $1 AND enabled",
         )
         .bind(workspace)
         .fetch_optional(&mut **tx)

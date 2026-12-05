@@ -1,7 +1,8 @@
 //! Okta connector: an API service app signs in with a private key JWT and reads, with read-only
 //! scopes, who holds an admin role, their factors and the Admin Console policy. The
-//! administrator multi-factor rule runs daily and on demand over the operator-confirmed roster,
-//! and every run keeps a receipt that replays offline.
+//! administrator multi-factor rule runs on the schedule an operator enables for the workspace and
+//! on demand, over the operator-confirmed roster, and every run keeps a receipt that replays
+//! offline.
 
 pub mod client;
 pub mod collect;
@@ -29,7 +30,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
     connector_inventory,
@@ -40,18 +41,8 @@ const ORG_URL: &str = "OPEN_COMPLIANCE_OKTA_ORG_URL";
 const CLIENT_ID: &str = "OPEN_COMPLIANCE_OKTA_CLIENT_ID";
 const PRIVATE_KEY_FILE: &str = "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE";
 const KEY_ID: &str = "OPEN_COMPLIANCE_OKTA_KEY_ID";
-const INTERVAL: &str = "OPEN_COMPLIANCE_OKTA_INTERVAL_HOURS";
 /// Every Okta setting, as Setup check names them.
-pub const SETTINGS: [&str; 6] = [
-    WORKSPACE,
-    ORG_URL,
-    CLIENT_ID,
-    PRIVATE_KEY_FILE,
-    KEY_ID,
-    INTERVAL,
-];
-/// The cadence IAN-67 sets for the check: daily, plus on demand.
-pub const DEFAULT_INTERVAL_HOURS: i32 = 24;
+pub const SETTINGS: [&str; 5] = [WORKSPACE, ORG_URL, CLIENT_ID, PRIVATE_KEY_FILE, KEY_ID];
 /// The longest Okta ID the connector accepts: the length `valid_id` in core accepts.
 pub(crate) const MAX_ID_LENGTH: usize = 64;
 /// The Activity event of a run an operator started.
@@ -65,7 +56,6 @@ pub struct Config {
     client_id: String,
     key_file: PathBuf,
     key_id: Option<String>,
-    interval_hours: i32,
     okta: Okta,
 }
 
@@ -109,10 +99,6 @@ impl Config {
     /// Where the private key is read from; the key itself stays in memory only.
     pub fn key_file(&self) -> String {
         self.key_file.display().to_string()
-    }
-
-    pub fn interval_hours(&self) -> i32 {
-        self.interval_hours
     }
 
     /// Reads the settings at startup. `None` when no Okta setting is present. A connector that
@@ -169,17 +155,6 @@ impl Config {
                     .ok_or_else(|| invalid(KEY_ID, "must be the key ID Okta shows for the key"))?,
             ),
         };
-        let interval_hours = match read(INTERVAL) {
-            None => DEFAULT_INTERVAL_HOURS,
-            Some(hours) => hours
-                .trim()
-                .parse::<i32>()
-                .ok()
-                .filter(|hours| INTERVAL_HOURS.contains(hours))
-                .ok_or_else(|| {
-                    invalid(INTERVAL, "must be a whole number of hours from 1 to 168")
-                })?,
-        };
         let org = origin.host_str().unwrap_or_default().to_owned();
         let okta = Okta::new(origin).map_err(|_| io::Error::other("no HTTPS client for Okta"))?;
         Ok(Some(Arc::new(Self {
@@ -188,7 +163,6 @@ impl Config {
             client_id,
             key_file,
             key_id,
-            interval_hours,
             okta,
         })))
     }
@@ -202,7 +176,6 @@ impl Config {
             client_id: "0oanorthwind0service".to_owned(),
             key_file,
             key_id: Some("northwind-key-1".to_owned()),
-            interval_hours: DEFAULT_INTERVAL_HOURS,
             okta: Okta::new(origin).unwrap(),
         })
     }
@@ -558,28 +531,19 @@ pub async fn run_logged(
 const TAKE: &str = "claim_fence = okta_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when a run is due and no run holds the lease. A workspace
-/// with no row yet is due at once.
-pub async fn claim_due(
-    pool: &PgPool,
-    workspace: &str,
-    interval_hours: i32,
-) -> Result<Option<Claim>, sqlx::Error> {
+/// Claims the workspace's schedule when an operator enabled it, a run is due and no run holds the
+/// lease: it moves the next due time one interval on and takes the lease, so another server does
+/// not run it too. A workspace whose schedule was never enabled is never due.
+pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
-        "INSERT INTO okta_check_schedules
-             (workspace_id, interval_hours, next_due_at, lease_until, claim_fence)
-         VALUES ($2, $3, statement_timestamp() + make_interval(hours => $3),
-                 statement_timestamp() + make_interval(secs => $1), 1)
-         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}, interval_hours = $3,
-             next_due_at = statement_timestamp() + make_interval(hours => $3)
-         WHERE okta_check_schedules.next_due_at <= statement_timestamp()
-           AND (okta_check_schedules.lease_until IS NULL
-                OR okta_check_schedules.lease_until <= statement_timestamp())
+        "UPDATE okta_check_schedules
+         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
+           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .bind(interval_hours)
     .fetch_optional(pool)
     .await?
     .map(|fence| Claim {
@@ -588,18 +552,15 @@ pub async fn claim_due(
     }))
 }
 
-/// Takes the lease for a run the operator asked for, in the caller's transaction. None while
-/// another run holds it. The next scheduled run keeps its time.
+/// Takes the lease for a run the operator asked for, with or without a saved schedule, in the
+/// caller's transaction. None while another run holds it. The next scheduled run keeps its time.
 pub async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
-    interval_hours: i32,
 ) -> Result<Option<Claim>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, i64>(&format!(
-        "INSERT INTO okta_check_schedules
-             (workspace_id, interval_hours, next_due_at, lease_until, claim_fence)
-         VALUES ($2, $3, statement_timestamp() + make_interval(hours => $3),
-                 statement_timestamp() + make_interval(secs => $1), 1)
+        "INSERT INTO okta_check_schedules (workspace_id, lease_until, claim_fence)
+         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
          WHERE okta_check_schedules.lease_until IS NULL
             OR okta_check_schedules.lease_until <= statement_timestamp()
@@ -607,7 +568,6 @@ pub async fn claim_now(
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .bind(interval_hours)
     .fetch_optional(connection)
     .await?
     .map(|fence| Claim {
@@ -641,14 +601,14 @@ async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sql
     Ok(())
 }
 
-/// Runs the check whenever the schedule is due. A failed run is recorded and the schedule
-/// carries on; nothing here turns it off.
+/// Runs the check whenever the operator's schedule is due. A failed run is recorded and the
+/// schedule carries on; only an operator turns it off.
 pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
         let deadline = deadline();
-        match claim_due(&pool, &config.workspace, config.interval_hours).await {
+        match claim_due(&pool, &config.workspace).await {
             Ok(Some(claim)) => {
                 run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
             }

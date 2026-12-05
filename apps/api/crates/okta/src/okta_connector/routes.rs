@@ -1,5 +1,5 @@
-//! Operator routes of the Okta connection: read its state and latest run, run the check now,
-//! and decide who belongs in the administrator roster.
+//! Operator routes of the Okta connection: read its state and latest run, run the check now, set
+//! its schedule, and decide who belongs in the administrator roster.
 
 use std::sync::Arc;
 
@@ -26,6 +26,7 @@ use crate::{
     connector_contract::{
         Provider,
         health::{self, HealthState},
+        schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
     limits::FOLLOW_UP_TEXT_LIMIT,
@@ -57,6 +58,29 @@ pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
 pub struct OperatorRequest {
     workspace_id: String,
     member_id: String,
+}
+
+/// The activity event an operator's schedule change records.
+pub const SCHEDULE_CONFIGURED: &str = "okta_schedule_configured";
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = OktaScheduleRequest)]
+pub struct ScheduleRequest {
+    workspace_id: String,
+    member_id: String,
+    interval_hours: i32,
+    enabled: bool,
+}
+
+/// The workspace's schedule as an operator saved it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaSchedule)]
+pub struct Schedule {
+    enabled: bool,
+    /// Hours between scheduled runs.
+    interval_hours: i32,
 }
 
 /// A roster decision for one account.
@@ -129,9 +153,11 @@ pub struct Connection {
     /// True when the connector was disconnected on the Connectors screen: scheduled runs are
     /// stopped and Run now is refused until it is reconnected.
     disconnected: bool,
-    /// Hours between scheduled runs.
+    /// Null until an operator saves a schedule; no scheduled run starts before an operator
+    /// enables it.
     #[schema(required = true)]
-    interval_hours: Option<i32>,
+    schedule: Option<Schedule>,
+    /// Null while the schedule is off or the connector is disconnected.
     #[schema(required = true)]
     next_run_at: Option<DateTime<Utc>>,
     /// Whether a run is in progress; its result replaces the latest run when it ends.
@@ -179,7 +205,7 @@ async fn read_connection(
             org: None,
             health: HealthState::NotConfigured,
             disconnected: false,
-            interval_hours: None,
+            schedule: None,
             next_run_at: None,
             running: false,
             scopes: SCOPE_PURPOSES
@@ -199,13 +225,22 @@ async fn read_connection(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
-    let schedule = sqlx::query_as::<_, (DateTime<Utc>, bool)>(
-        "SELECT next_due_at, COALESCE(lease_until > statement_timestamp(), false)
+    let row = sqlx::query_as::<_, (Option<i32>, bool, Option<DateTime<Utc>>, bool)>(
+        "SELECT interval_hours, enabled, next_due_at,
+                COALESCE(lease_until > statement_timestamp(), false)
          FROM okta_check_schedules WHERE workspace_id = $1",
     )
     .bind(&workspace)
     .fetch_optional(&mut **tx)
     .await?;
+    let running = row.is_some_and(|(_, _, _, running)| running);
+    let next_due = row.and_then(|(_, enabled, next, _)| next.filter(|_| enabled));
+    let schedule = row.and_then(|(interval_hours, enabled, _, _)| {
+        interval_hours.map(|interval_hours| Schedule {
+            enabled,
+            interval_hours,
+        })
+    });
     let disconnected = connector_inventory::collection_state(tx, &workspace, Provider::Okta, true)
         .await?
         == CollectionState::Disconnected;
@@ -270,9 +305,9 @@ async fn read_connection(
         org: Some(config.org().to_owned()),
         health,
         disconnected,
-        interval_hours: Some(config.interval_hours()),
-        next_run_at: schedule.map(|(next, _)| next).filter(|_| !disconnected),
-        running: schedule.is_some_and(|(_, running)| running),
+        schedule,
+        next_run_at: next_due.filter(|_| !disconnected),
+        running,
         scopes,
         latest_run,
         roster: roster::entries(tx, &workspace).await?,
@@ -332,7 +367,7 @@ pub async fn run_now(
     let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta).await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id, config.interval_hours())
+    let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "okta_run_in_progress"))?;
@@ -354,6 +389,81 @@ pub async fn run_now(
         .await;
     });
     Ok((StatusCode::ACCEPTED, Json(connection)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/okta/schedule",
+    operation_id = "scheduleOktaCheck",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "The schedule is saved; the connection with it", body = Connection),
+        (status = 400, description = "Invalid request or schedule interval", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Role, member or request origin was refused", body = ApiError),
+        (status = 404, description = "No Okta org is connected to this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)", body = ApiError),
+        (status = 500, description = "The schedule could not be saved", body = ApiError)
+    )
+)]
+pub async fn configure_schedule(
+    State(state): State<AppState>,
+    okta: Okta,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_schedule_interval",
+        ));
+    }
+    if payload.enabled {
+        connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta)
+            .await?;
+    }
+    sqlx::query(
+        "INSERT INTO okta_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, $2, $3, statement_timestamp(), $4)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             interval_hours = EXCLUDED.interval_hours,
+             enabled = EXCLUDED.enabled,
+             next_due_at = CASE
+                 WHEN okta_check_schedules.enabled AND EXCLUDED.enabled
+                 THEN least(okta_check_schedules.next_due_at,
+                            statement_timestamp() + make_interval(hours => EXCLUDED.interval_hours))
+                 ELSE statement_timestamp()
+             END,
+             updated_by_member_id = EXCLUDED.updated_by_member_id,
+             updated_at = statement_timestamp()",
+    )
+    .bind(&member.workspace_id)
+    .bind(payload.interval_hours)
+    .bind(payload.enabled)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        SCHEDULE_CONFIGURED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
 }
 
 #[utoipa::path(

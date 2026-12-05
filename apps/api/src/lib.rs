@@ -634,6 +634,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::configure_schedule,
         okta_connector::routes::read,
         okta_connector::routes::run_now,
+        okta_connector::routes::configure_schedule,
         okta_connector::routes::decide
     ),
     components(schemas(
@@ -1380,6 +1381,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/okta/runs",
             route_guard::post(OPERATOR, okta_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/okta/schedule",
+            route_guard::post(OPERATOR, okta_connector::routes::configure_schedule),
         )
         .route(
             "/connectors/okta/roster/{userId}",
