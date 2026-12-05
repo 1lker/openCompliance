@@ -102,7 +102,7 @@ function connection(overrides: Partial<OktaConnection> = {}, missing: string[] =
     org: "northwind.okta.com",
     health: "verified",
     disconnected: false,
-    intervalHours: 24,
+    schedule: { enabled: true, intervalHours: 24 },
     nextRunAt: "2026-12-06T09:00:00Z",
     running: false,
     scopes: scopes.map(([scope, purpose]) => ({ scope, purpose, granted: !missing.includes(scope) })),
@@ -321,6 +321,71 @@ test("Run now is a secondary action: a connected connection has no primary", asy
   await expect(page.getByRole("button", { name: "Run now" })).toHaveAttribute("data-variant", "secondary");
 });
 
+test("no schedule runs until an operator enables it; once on, Edit and Disable schedule are in the menu", async ({ page }) => {
+  await mockSession(page, operator);
+  const posts: unknown[] = [];
+  let current = connection({ schedule: null, nextRunAt: null });
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route(`${path}/schedule`, (route) => {
+    const body = route.request().postDataJSON() as { intervalHours: number; enabled: boolean };
+    posts.push(body);
+    current = {
+      ...current,
+      schedule: { enabled: body.enabled, intervalHours: body.intervalHours },
+      nextRunAt: body.enabled ? "2026-12-05T21:00:00Z" : null,
+    };
+    return route.fulfill({ json: current });
+  });
+  await page.goto("/okta");
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("Off");
+  await expect(facts).toContainText("Not scheduled");
+  const menu = page.getByRole("button", { name: "Okta connection actions" });
+  await expect(menu).toHaveCount(0);
+
+  const enable = page.getByRole("button", { name: "Enable schedule" });
+  await expect(enable).toHaveAttribute("data-variant", "secondary");
+  await enable.click();
+  const dialog = page.getByRole("dialog", { name: "Enable schedule" });
+  const interval = dialog.getByLabel("Interval (hours)");
+  await expect(interval).toHaveValue("24");
+  await interval.fill("169");
+  await expect(dialog.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+  await interval.fill("12");
+  await dialog.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(notifications(page).getByText("Schedule saved")).toBeVisible();
+  expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, intervalHours: 12, enabled: true }]);
+  await expect(facts).toContainText("Every 12 hours");
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit schedule" });
+  await expect(edit.getByLabel("Interval (hours)")).toHaveValue("12");
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit).toBeHidden();
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(notifications(page).getByText("Schedule turned off")).toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual({ workspaceId: operator.workspaceId, memberId: operator.memberId, intervalHours: 12, enabled: false });
+  await expect(facts).toContainText("Off");
+  await expect(facts).toContainText("Not scheduled");
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+});
+
+test("a disconnected connection cannot turn its schedule on", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, schedule: null, nextRunAt: null }) }));
+  await page.goto("/okta");
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+});
+
 test("the disconnected notice names Connectors in its sentence and keeps its text width", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, nextRunAt: null }) }));
@@ -527,11 +592,12 @@ test("Run now while another run holds the org says so without the API's code", a
 test("an operator whose server has no Okta org sees Not set up and no actions", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
-    json: connection({ configured: false, org: null, health: "not_configured", intervalHours: null, nextRunAt: null, latestRun: null, roster: [] }),
+    json: connection({ configured: false, org: null, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null, roster: [] }),
   }));
   await page.goto("/okta");
   await expectNotSetUp(page.getByRole("group", { name: "Okta" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await expectAccessible(page);
 });
 

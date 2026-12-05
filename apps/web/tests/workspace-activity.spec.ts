@@ -665,7 +665,7 @@ test("an Azure schedule change reads as its own event, not as unnamed activity",
   await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
 
-test("an Okta run and an Okta roster decision read as their own events, not as unnamed activity", async ({ page }) => {
+test("an Okta run, roster decision and schedule change read as their own events, not as unnamed activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const okta = (id: string, kind: string) => ({
     ...first, id, kind, memberId: operator.memberId,
@@ -673,9 +673,10 @@ test("an Okta run and an Okta roster decision read as their own events, not as u
   });
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
     okta("9007199254740997", "okta_collected"), okta("9007199254740996", "okta_roster_changed"),
+    okta("9007199254740995", "okta_schedule_configured"),
   ], nextBefore: null } }));
   await page.goto("/activity");
   const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });
