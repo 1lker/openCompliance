@@ -170,7 +170,7 @@ export function DecisionRemediation({
               {open && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
             </HStack>
             {operator && open && (
-              <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
+              <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" size="sm" items={[
                 { id: "assign", label: "Change owner", onClick: () => setDrawer("assign") },
                 { id: "close", label: "Close item", onClick: () => setDrawer("close") },
               ]} />

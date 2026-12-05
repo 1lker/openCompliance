@@ -123,7 +123,7 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, onClo
           {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap" justify="end">
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label="Save interval" isLoading={busy} isDisabled={busy || Boolean(invalid)} />
+            <Button type="submit" label="Save interval" variant="primary" isLoading={busy} isDisabled={busy || Boolean(invalid)} />
           </HStack>
         </VStack>
       </form>
