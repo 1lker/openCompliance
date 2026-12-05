@@ -458,6 +458,8 @@ const INSTALLATION_ID: u64 = 2;
 
 #[derive(Default)]
 struct GitHub {
+    /// The account the installation is on, as GitHub describes it.
+    account: Value,
     /// The permissions the installation's owner has accepted.
     accepted: BTreeMap<String, String>,
     /// Paths answered with a status instead of their fixture.
@@ -486,6 +488,7 @@ struct Synthetic(Arc<Mutex<GitHub>>);
 impl Synthetic {
     fn new(accepted: &[&str]) -> Self {
         Self(Arc::new(Mutex::new(GitHub {
+            account: json!({"id": 9001, "login": "northwind", "type": "Organization"}),
             accepted: accepted
                 .iter()
                 .map(|permission| ((*permission).to_owned(), "read".to_owned()))
@@ -554,11 +557,12 @@ impl Synthetic {
     }
 }
 
-async fn installation(State(source): State<Synthetic>) -> Json<Value> {
-    let accepted = source.with(|github| github.accepted.clone());
+async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Json<Value> {
+    let (account, accepted) =
+        source.with(|github| (github.account.clone(), github.accepted.clone()));
     Json(json!({
-        "id": INSTALLATION_ID,
-        "account": {"id": 9001, "login": "northwind", "type": "Organization"},
+        "id": id,
+        "account": account,
         "permissions": accepted,
     }))
 }
@@ -736,6 +740,14 @@ fn private_key() -> Vec<u8> {
 async fn serve(
     source: &Synthetic,
 ) -> (GitHubTransport, AppCredentials, tokio::task::JoinHandle<()>) {
+    serve_installation(source, INSTALLATION_ID).await
+}
+
+/// The synthetic GitHub, with credentials for the installation `installation`.
+async fn serve_installation(
+    source: &Synthetic,
+    installation: u64,
+) -> (GitHubTransport, AppCredentials, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let routes = source.clone().router();
@@ -744,7 +756,7 @@ async fn serve(
     });
     let credentials = AppCredentials::new(
         NonZeroU64::MIN,
-        NonZeroU64::new(INSTALLATION_ID).unwrap(),
+        NonZeroU64::new(installation).unwrap(),
         &private_key(),
     )
     .unwrap();
@@ -1551,4 +1563,162 @@ async fn selected_repository_targets_use_the_immutable_id() {
         assert_eq!(result.collection().target.name, "northwind/payments-api");
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// Organization results and the installation they were read from
+// ---------------------------------------------------------------------------------------
+
+/// The installation the deployment's connection moves to: on the personal account below.
+const PERSONAL_INSTALLATION: u64 = 3;
+
+/// Selects the synthetic repository in `installation` too, under the workspace's scope entry.
+async fn select_repository_in(pool: &sqlx::PgPool, workspace: &str, installation: u64) {
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, archived,
+              observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
+         SELECT $1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
+                statement_timestamp(), 'selected', scope.id, 'operator', statement_timestamp(),
+                'northwind/payments-api'
+         FROM program_scope_entries scope WHERE scope.workspace_id = $1
+         ORDER BY scope.id LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(i64::try_from(installation).unwrap())
+    .bind(i64::try_from(REPOSITORY).unwrap())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The router of the same deployment once its connection uses `installation` instead.
+async fn moved_to(
+    test: &Harness,
+    source: &Synthetic,
+    installation: u64,
+) -> (Router, tokio::task::JoinHandle<()>) {
+    let (transport, credentials, server) = serve_installation(source, installation).await;
+    let connection =
+        Connection::fixture_without_repository(test.workspace.clone(), credentials, transport);
+    let state = AppState {
+        github: Some(Arc::new(connection)),
+        ..test.state.clone()
+    };
+    (crate::app(state, FsPath::new("unused")), server)
+}
+
+/// The GitHub test `rule` in the connector coverage view.
+fn covered<'a>(view: &'a Value, rule: &str) -> &'a Value {
+    view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "github")
+        .and_then(|github| {
+            github["tests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|test| test["ruleId"] == rule)
+        })
+        .unwrap_or_else(|| panic!("{rule} is missing: {view}"))
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn an_organization_result_stops_counting_once_the_connection_reads_another_account() {
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+    let organization_rule = rules::ORGANIZATION_TWO_FACTOR.id;
+    let repository_rule = rules::BRANCH_PROTECTED.id;
+    // A complete run on the organization's installation: the organization test counts.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["organization"]["targetId"], "9001");
+    let (status, view) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(covered(&view, organization_rule)["covers"], true, "{view}");
+
+    // The deployment moves to an installation on a personal account, where the repository is
+    // selected too. Nothing has run since: the repository test still counts on its own complete
+    // result, and the organization test, which was read from the earlier account, does not.
+    source.with(|github| {
+        github.account = json!({"id": 4242, "login": "priya-shah", "type": "User"});
+    });
+    select_repository_in(&test.pool, &test.workspace, PERSONAL_INSTALLATION).await;
+    let (moved, server) = moved_to(&test, &source, PERSONAL_INSTALLATION).await;
+    let (status, view) = call(
+        &moved,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(covered(&view, repository_rule)["covers"], true, "{view}");
+    let organization = covered(&view, organization_rule);
+    assert_eq!(organization["covers"], false, "{organization}");
+    // It has not been read for this account: no complete run and no partial read to name.
+    assert_eq!(
+        organization["lastCompleteRunAt"],
+        Value::Null,
+        "{organization}"
+    );
+    assert_eq!(organization["partialReasons"], json!([]), "{organization}");
+    let (status, report) = call(
+        &moved,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["organization"], Value::Null, "{report}");
+
+    // A run on the personal account never runs the organization rule, and changes nothing.
+    let (status, report) = call(
+        &moved,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/tests/run",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["organization"], Value::Null, "{report}");
+    let (_, view) = call(
+        &moved,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(covered(&view, organization_rule)["covers"], false, "{view}");
+
+    // The earlier account's result stays recorded, and counts again once the connection is back.
+    let (status, view) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(covered(&view, organization_rule)["covers"], true, "{view}");
+    server.abort();
+    test.server.abort();
 }
