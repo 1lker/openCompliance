@@ -1,25 +1,134 @@
 //! Framework pack data format, shared by shipped packs and operator imports.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
+/// The format version of a pack read from CSV, which holds only identifiers, titles and parents.
 pub(crate) const FORMAT_VERSION: u32 = 1;
+/// The newest format version. Version 2 adds the source's own edition, what the source says about
+/// each requirement, and the mark that tells a parent requirement from a section.
+pub(crate) const LATEST_FORMAT_VERSION: u32 = 2;
 pub const IDENTIFIER_MAX: usize = 64;
 pub const EDITION_MAX: usize = 32;
 const TITLE_MAX: usize = 160;
 const NOTE_MAX: usize = 2000;
 const CSV_HEADER: [&str; 3] = ["identifier", "title", "parent"];
 
+/// The JSON shape a field's value must have before its content is checked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Shape {
+    Count,
+    Text,
+    Flag,
+    Date,
+    TextList,
+    List,
+}
+
+impl Shape {
+    fn fits(self, value: &Value) -> bool {
+        match self {
+            Self::Count => value.as_u64().is_some(),
+            Self::Text => value.is_string(),
+            Self::Flag => value.is_boolean(),
+            Self::Date => value
+                .as_str()
+                .is_some_and(|date| date.parse::<NaiveDate>().is_ok()),
+            Self::TextList => value
+                .as_array()
+                .is_some_and(|items| items.iter().all(Value::is_string)),
+            Self::List => value.is_array(),
+        }
+    }
+}
+
+/// A field the format names: its key, the first format version that has it, the shape of its
+/// value, and whether a file must give it.
+#[derive(Debug)]
+pub(crate) struct Field {
+    pub(crate) name: &'static str,
+    since: u32,
+    shape: Shape,
+    required: bool,
+}
+
+impl Field {
+    pub(crate) const fn required(name: &'static str, since: u32, shape: Shape) -> Self {
+        Self {
+            name,
+            since,
+            shape,
+            required: true,
+        }
+    }
+
+    pub(crate) const fn optional(name: &'static str, since: u32, shape: Shape) -> Self {
+        Self {
+            name,
+            since,
+            shape,
+            required: false,
+        }
+    }
+}
+
+/// Every field of a pack file.
+const PACK_FIELDS: &[Field] = &[
+    Field::required("formatVersion", 1, Shape::Count),
+    Field::required("framework", 1, Shape::Text),
+    Field::required("name", 1, Shape::Text),
+    Field::required("edition", 1, Shape::Text),
+    Field::optional("sourceEdition", 2, Shape::Text),
+    Field::required("sourceNote", 1, Shape::Text),
+    Field::required("licenceNote", 1, Shape::Text),
+    Field::optional("legacyFramework", 1, Shape::Text),
+    Field::optional("requiredPolicies", 1, Shape::List),
+    Field::required("requirements", 1, Shape::List),
+];
+
+/// Every field of a requirement. The fields from version 2 after `section` are the
+/// [`RequirementDetails`].
+const REQUIREMENT_FIELDS: &[Field] = &[
+    Field::required("identifier", 1, Shape::Text),
+    Field::required("title", 1, Shape::Text),
+    Field::optional("parent", 1, Shape::Text),
+    Field::optional("description", 1, Shape::Text),
+    Field::optional("section", 2, Shape::Flag),
+    Field::optional("appliesFrom", 2, Shape::Date),
+    Field::optional("appliesFromAnnexI", 2, Shape::Date),
+    Field::optional("effectiveMandatoryFrom", 2, Shape::Date),
+    Field::optional("amendedBy", 2, Shape::Text),
+    Field::optional("amendedFrom", 2, Shape::Date),
+    Field::optional("role", 2, Shape::Text),
+    Field::optional("entityScope", 2, Shape::Text),
+    Field::optional("riskClass", 2, Shape::Text),
+    Field::optional("kind", 2, Shape::Text),
+    Field::optional("level", 2, Shape::Text),
+    Field::optional("criticalityLevel", 2, Shape::Text),
+    Field::optional("maturityLevels", 2, Shape::TextList),
+    Field::optional("baselines", 2, Shape::TextList),
+    Field::optional("specificationType", 2, Shape::Text),
+    Field::optional("oscalId", 2, Shape::Text),
+];
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct PackFile {
     pub(crate) format_version: u32,
     pub(crate) framework: String,
     pub(crate) name: String,
     pub(crate) edition: String,
+    /// The edition as the source names it, where `edition` is a shorter key for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) source_edition: Option<String>,
     pub(crate) source_note: String,
     pub(crate) licence_note: String,
     /// Free-text citation framework whose references this pack can resolve.
@@ -33,7 +142,7 @@ pub(crate) struct PackFile {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct RequirementEntry {
     pub(crate) identifier: String,
     pub(crate) title: String,
@@ -41,10 +150,100 @@ pub(crate) struct RequirementEntry {
     pub(crate) parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) description: Option<String>,
+    /// `true` when the item only groups requirements, `false` when it is a requirement controls
+    /// map to even though other requirements sit under it. Unsaid, an item is a section exactly
+    /// when it is the parent of another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) section: Option<bool>,
+    #[serde(flatten)]
+    pub(crate) details: RequirementDetails,
 }
 
-/// One validation problem. `line` is the 1-based CSV line when the pack came from CSV,
-/// otherwise the 1-based requirement position.
+/// What a pack's source says about a requirement: from when and to whom it applies, how the
+/// source classifies it, and the source's own references. Values are kept as the source writes
+/// them; a list of values in one text stays one text.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RequirementDetails {
+    /// The date the requirement starts to apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applies_from: Option<NaiveDate>,
+    /// The date it starts to apply to the products the source's Annex I lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applies_from_annex_i: Option<NaiveDate>,
+    /// The date it becomes mandatory, where the source gives one apart from `appliesFrom`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    effective_mandatory_from: Option<NaiveDate>,
+    /// The act that amended the requirement, as the source cites it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    amended_by: Option<String>,
+    /// The date the amended text applies from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    amended_from: Option<NaiveDate>,
+    /// Who the requirement applies to, in the source's terms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role: Option<String>,
+    /// Which entities the requirement applies to, in the source's terms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    entity_scope: Option<String>,
+    /// The risk or obligation class the requirement applies to, in the source's terms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    risk_class: Option<String>,
+    /// The source's name for this kind of item, such as a control or a control enhancement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    /// The source's level for the requirement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    level: Option<String>,
+    /// The source's criticality level for the requirement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    criticality_level: Option<String>,
+    /// The maturity levels the requirement belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    maturity_levels: Option<Vec<String>>,
+    /// The baselines the requirement belongs to; empty when it belongs to none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baselines: Option<Vec<String>>,
+    /// Whether the source makes the item required or addressable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    specification_type: Option<String>,
+    /// The source's machine-readable identifier for the requirement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    oscal_id: Option<String>,
+}
+
+impl RequirementDetails {
+    pub(crate) fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+
+    /// The text values with their field names.
+    fn texts(&mut self) -> [(&'static str, &mut Option<String>); 9] {
+        [
+            ("amendedBy", &mut self.amended_by),
+            ("role", &mut self.role),
+            ("entityScope", &mut self.entity_scope),
+            ("riskClass", &mut self.risk_class),
+            ("kind", &mut self.kind),
+            ("level", &mut self.level),
+            ("criticalityLevel", &mut self.criticality_level),
+            ("specificationType", &mut self.specification_type),
+            ("oscalId", &mut self.oscal_id),
+        ]
+    }
+
+    /// The list values with their field names.
+    fn lists(&mut self) -> [(&'static str, &mut Option<Vec<String>>); 2] {
+        [
+            ("maturityLevels", &mut self.maturity_levels),
+            ("baselines", &mut self.baselines),
+        ]
+    }
+}
+
+/// One validation problem. `line` is the 1-based CSV line when the pack came from CSV, otherwise
+/// the 1-based position of the requirement, or of the policy in `requiredPolicies`. `identifier`
+/// is the requirement the problem is about, or the policy when it is about a policy entry itself.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PackProblem {
@@ -53,6 +252,10 @@ pub(crate) struct PackProblem {
     pub(crate) line: Option<usize>,
     #[schema(required = true)]
     pub(crate) identifier: Option<String>,
+    /// The field the problem is in, as the file names it. A field of a `requiredPolicies` entry
+    /// starts with `requiredPolicies.`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) field: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
@@ -60,6 +263,24 @@ pub(crate) struct PackProblem {
 pub(crate) enum ProblemCode {
     MalformedFile,
     UnsupportedFormatVersion,
+    /// The format names no field by this name.
+    UnknownField,
+    /// The field belongs to a later format version than the file declares.
+    FieldNotInFormatVersion,
+    /// A field the format requires is missing.
+    MissingField,
+    /// The field's value has the wrong shape or content.
+    InvalidField,
+    /// A required policy's `need` is not one the format names.
+    UnknownPolicyNeed,
+    /// Two required policies name the same policy or the same starter control.
+    DuplicatePolicy,
+    /// A required policy names a starter control the library does not hold.
+    UnknownStarterControl,
+    /// A required policy names a requirement the pack does not hold.
+    UnknownPolicyRequirement,
+    /// A required policy names a section, which controls, and so policies, cannot answer.
+    PolicyNamesSection,
     InvalidFramework,
     InvalidEdition,
     InvalidName,
@@ -88,7 +309,33 @@ impl PackProblem {
             code,
             line,
             identifier: identifier.map(str::to_owned),
+            field: None,
         }
+    }
+
+    /// The same problem, naming the field it is in.
+    pub(crate) fn in_field(mut self, field: &str) -> Self {
+        self.field = Some(field.to_owned());
+        self
+    }
+}
+
+/// The problem as one line for logs and test failures: the rule, then the field, the requirement
+/// or policy, and its position.
+impl fmt::Display for PackProblem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let code = serde_json::to_value(self.code).unwrap_or_default();
+        write!(formatter, "{}", code.as_str().unwrap_or("problem"))?;
+        if let Some(field) = &self.field {
+            write!(formatter, " in field {field}")?;
+        }
+        if let Some(identifier) = &self.identifier {
+            write!(formatter, " of {identifier}")?;
+        }
+        if let Some(line) = self.line {
+            write!(formatter, " at position {line}")?;
+        }
+        Ok(())
     }
 }
 
@@ -100,8 +347,10 @@ pub struct ValidPack {
 }
 
 impl ValidPack {
-    /// Requirements users can map controls to: every entry that is not a section (a parent of another entry).
-    pub(crate) fn requirement_count(&self) -> i64 {
+    /// Identifiers of the requirements users can map controls to: every entry that is not a
+    /// section. An entry is a section when the pack marks it so, or when the pack leaves it
+    /// unmarked and it is the parent of another entry.
+    pub(crate) fn mappable(&self) -> HashSet<&str> {
         let parents: HashSet<&str> = self
             .file
             .requirements
@@ -111,19 +360,124 @@ impl ValidPack {
         self.file
             .requirements
             .iter()
-            .filter(|requirement| !parents.contains(requirement.identifier.as_str()))
-            .count() as i64
+            .filter(|requirement| {
+                !requirement
+                    .section
+                    .unwrap_or_else(|| parents.contains(requirement.identifier.as_str()))
+            })
+            .map(|requirement| requirement.identifier.as_str())
+            .collect()
+    }
+
+    /// How many requirements users can map controls to.
+    pub(crate) fn requirement_count(&self) -> i64 {
+        self.mappable().len() as i64
     }
 }
 
+/// Where the fields of one JSON object sit in a pack file, for the problems found in them.
+#[derive(Clone, Copy)]
+pub(crate) struct Place<'a> {
+    pub(crate) line: Option<usize>,
+    pub(crate) identifier: Option<&'a str>,
+    /// Put before each field name, such as `requiredPolicies.`.
+    pub(crate) prefix: &'static str,
+}
+
+/// Problems with the fields of one JSON object: a field the format does not name, a field of a
+/// later format version, a value of the wrong shape, and a required field that is missing. A
+/// `null` value of an optional field counts as absent.
+pub(crate) fn field_problems(
+    object: &Map<String, Value>,
+    fields: &[Field],
+    version: u32,
+    place: Place<'_>,
+) -> Vec<PackProblem> {
+    let problem = |code: ProblemCode, name: &str| {
+        PackProblem::new(code, place.line, place.identifier)
+            .in_field(&format!("{}{name}", place.prefix))
+    };
+    let mut problems = Vec::new();
+    for (name, value) in object {
+        match fields.iter().find(|field| field.name == name) {
+            None => problems.push(problem(ProblemCode::UnknownField, name)),
+            Some(field) if field.since > version => {
+                problems.push(problem(ProblemCode::FieldNotInFormatVersion, name));
+            }
+            Some(field) if !(field.shape.fits(value) || (value.is_null() && !field.required)) => {
+                problems.push(problem(ProblemCode::InvalidField, name));
+            }
+            Some(_) => {}
+        }
+    }
+    for field in fields {
+        if field.required && field.since <= version && !object.contains_key(field.name) {
+            problems.push(problem(ProblemCode::MissingField, field.name));
+        }
+    }
+    problems
+}
+
+/// Reads a pack file. Every field must be one the file's format version names, with a value of
+/// the right shape; only then are the requirements themselves checked.
 pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
-    let file: PackFile = serde_json::from_str(text).map_err(|error| {
+    let value: Value = serde_json::from_str(text).map_err(|error| {
         vec![PackProblem::new(
             ProblemCode::MalformedFile,
             Some(error.line()),
             None,
         )]
     })?;
+    let Value::Object(object) = &value else {
+        return Err(vec![PackProblem::new(
+            ProblemCode::MalformedFile,
+            None,
+            None,
+        )]);
+    };
+    let version = match object.get("formatVersion").and_then(Value::as_u64) {
+        Some(version) if (1..=u64::from(LATEST_FORMAT_VERSION)).contains(&version) => {
+            version as u32
+        }
+        _ => {
+            return Err(vec![
+                PackProblem::new(ProblemCode::UnsupportedFormatVersion, None, None)
+                    .in_field("formatVersion"),
+            ]);
+        }
+    };
+    let top = Place {
+        line: None,
+        identifier: None,
+        prefix: "",
+    };
+    let mut problems = field_problems(object, PACK_FIELDS, version, top);
+    if let Some(Value::Array(requirements)) = object.get("requirements") {
+        for (index, requirement) in requirements.iter().enumerate() {
+            let line = Some(index + 1);
+            match requirement {
+                Value::Object(requirement) => problems.extend(field_problems(
+                    requirement,
+                    REQUIREMENT_FIELDS,
+                    version,
+                    Place {
+                        line,
+                        identifier: requirement.get("identifier").and_then(Value::as_str),
+                        prefix: "",
+                    },
+                )),
+                _ => problems.push(
+                    PackProblem::new(ProblemCode::InvalidField, line, None)
+                        .in_field("requirements"),
+                ),
+            }
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let file: PackFile = serde_json::from_value(value)
+        .map_err(|_| vec![PackProblem::new(ProblemCode::MalformedFile, None, None)])?;
     validate(file, None)
 }
 
@@ -161,6 +515,8 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             title,
             parent: (!parent.is_empty()).then(|| parent.to_owned()),
             description: None,
+            section: None,
+            details: RequirementDetails::default(),
         });
         row_lines.push(line);
     }
@@ -173,6 +529,7 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             framework: header.framework,
             name: header.name,
             edition: header.edition,
+            source_edition: None,
             source_note: header.source_note,
             licence_note: header.licence_note,
             legacy_framework: None,
@@ -275,29 +632,39 @@ pub(crate) fn validate(
 ) -> Result<ValidPack, Vec<PackProblem>> {
     let mut problems = Vec::new();
     let line_of = |index: usize| Some(csv_lines.map_or(index + 1, |lines| lines[index]));
-    if file.format_version != FORMAT_VERSION {
-        problems.push(PackProblem::new(
+    let pack_problem =
+        |code: ProblemCode, field: &str| PackProblem::new(code, None, None).in_field(field);
+    if !(1..=LATEST_FORMAT_VERSION).contains(&file.format_version) {
+        problems.push(pack_problem(
             ProblemCode::UnsupportedFormatVersion,
-            None,
-            None,
+            "formatVersion",
         ));
     }
     file.framework = file.framework.trim().to_ascii_lowercase();
     if !slug(&file.framework, IDENTIFIER_MAX) {
-        problems.push(PackProblem::new(ProblemCode::InvalidFramework, None, None));
+        problems.push(pack_problem(ProblemCode::InvalidFramework, "framework"));
     }
     file.edition = file.edition.trim().to_ascii_lowercase();
     if !slug(&file.edition, EDITION_MAX) {
-        problems.push(PackProblem::new(ProblemCode::InvalidEdition, None, None));
+        problems.push(pack_problem(ProblemCode::InvalidEdition, "edition"));
     }
     match text(&file.name, TITLE_MAX) {
         Some(name) => file.name = name,
-        None => problems.push(PackProblem::new(ProblemCode::InvalidName, None, None)),
+        None => problems.push(pack_problem(ProblemCode::InvalidName, "name")),
     }
-    for note in [&mut file.source_note, &mut file.licence_note] {
+    if let Some(edition) = &file.source_edition {
+        match text(edition, NOTE_MAX) {
+            Some(value) => file.source_edition = Some(value),
+            None => problems.push(pack_problem(ProblemCode::InvalidField, "sourceEdition")),
+        }
+    }
+    for (field, note) in [
+        ("sourceNote", &mut file.source_note),
+        ("licenceNote", &mut file.licence_note),
+    ] {
         match text(note, NOTE_MAX) {
             Some(value) => *note = value,
-            None => problems.push(PackProblem::new(ProblemCode::InvalidNote, None, None)),
+            None => problems.push(pack_problem(ProblemCode::InvalidNote, field)),
         }
     }
     if file
@@ -305,56 +672,57 @@ pub(crate) fn validate(
         .as_deref()
         .is_some_and(|framework| !matches!(framework, "soc2" | "iso27001"))
     {
-        problems.push(PackProblem::new(
+        problems.push(pack_problem(
             ProblemCode::UnknownLegacyFramework,
-            None,
-            None,
+            "legacyFramework",
         ));
     }
     if file.requirements.is_empty() {
-        problems.push(PackProblem::new(ProblemCode::NoRequirements, None, None));
+        problems.push(pack_problem(ProblemCode::NoRequirements, "requirements"));
     }
 
     let mut seen = HashSet::new();
     for (index, requirement) in file.requirements.iter_mut().enumerate() {
-        let identifier = requirement.identifier.as_str();
-        if !identifier_shape(identifier) {
-            problems.push(PackProblem::new(
-                ProblemCode::InvalidIdentifier,
-                line_of(index),
-                Some(identifier),
-            ));
-        } else if !seen.insert(identifier.to_owned()) {
-            problems.push(PackProblem::new(
-                ProblemCode::DuplicateIdentifier,
-                line_of(index),
-                Some(identifier),
-            ));
+        let identifier = requirement.identifier.clone();
+        let problem = |code: ProblemCode, field: &str| {
+            PackProblem::new(code, line_of(index), Some(&identifier)).in_field(field)
+        };
+        if !identifier_shape(&identifier) {
+            problems.push(problem(ProblemCode::InvalidIdentifier, "identifier"));
+        } else if !seen.insert(identifier.clone()) {
+            problems.push(problem(ProblemCode::DuplicateIdentifier, "identifier"));
         }
         if requirement.title.trim().is_empty() {
-            problems.push(PackProblem::new(
-                ProblemCode::EmptyTitle,
-                line_of(index),
-                Some(identifier),
-            ));
+            problems.push(problem(ProblemCode::EmptyTitle, "title"));
         } else {
             match text(&requirement.title, TITLE_MAX) {
                 Some(title) => requirement.title = title,
-                None => problems.push(PackProblem::new(
-                    ProblemCode::InvalidTitle,
-                    line_of(index),
-                    Some(identifier),
-                )),
+                None => problems.push(problem(ProblemCode::InvalidTitle, "title")),
             }
         }
         if let Some(description) = &requirement.description {
             match text(description, NOTE_MAX) {
                 Some(value) => requirement.description = Some(value),
-                None => problems.push(PackProblem::new(
-                    ProblemCode::InvalidDescription,
-                    line_of(index),
-                    Some(identifier),
-                )),
+                None => problems.push(problem(ProblemCode::InvalidDescription, "description")),
+            }
+        }
+        for (field, value) in requirement.details.texts() {
+            if let Some(current) = value {
+                match text(current, TITLE_MAX) {
+                    Some(normalized) => *current = normalized,
+                    None => problems.push(problem(ProblemCode::InvalidField, field)),
+                }
+            }
+        }
+        for (field, values) in requirement.details.lists() {
+            for current in values.iter_mut().flatten() {
+                match text(current, TITLE_MAX) {
+                    Some(normalized) => *current = normalized,
+                    None => {
+                        problems.push(problem(ProblemCode::InvalidField, field));
+                        break;
+                    }
+                }
             }
         }
     }
@@ -373,11 +741,14 @@ pub(crate) fn validate(
         if let Some(parent) = requirement.parent.as_deref()
             && !parents.contains_key(parent)
         {
-            problems.push(PackProblem::new(
-                ProblemCode::MissingParent,
-                line_of(index),
-                Some(&requirement.identifier),
-            ));
+            problems.push(
+                PackProblem::new(
+                    ProblemCode::MissingParent,
+                    line_of(index),
+                    Some(&requirement.identifier),
+                )
+                .in_field("parent"),
+            );
         }
     }
     for (index, requirement) in file.requirements.iter().enumerate() {
@@ -385,11 +756,14 @@ pub(crate) fn validate(
         let mut current = requirement.parent.as_deref();
         while let Some(parent) = current {
             if !visited.insert(parent) {
-                problems.push(PackProblem::new(
-                    ProblemCode::ParentCycle,
-                    line_of(index),
-                    Some(&requirement.identifier),
-                ));
+                problems.push(
+                    PackProblem::new(
+                        ProblemCode::ParentCycle,
+                        line_of(index),
+                        Some(&requirement.identifier),
+                    )
+                    .in_field("parent"),
+                );
                 break;
             }
             current = parents.get(parent).copied().flatten();
@@ -429,11 +803,19 @@ fn slug(value: &str, maximum: usize) -> bool {
         })
 }
 
+/// A source's own identifier, such as `AC-2(1)`, `164.308(a)(1)(i)` or `GOVERN 1.1`: parts joined
+/// by `.`, `_` or `-`, each made of letters, digits, `(`, `)` and `&`, with single spaces between
+/// words inside a part.
 fn identifier_shape(value: &str) -> bool {
     value.len() <= IDENTIFIER_MAX
-        && value
-            .split(['.', '_', '-'])
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        && !value.contains("  ")
+        && value.split(['.', '_', '-']).all(|part| {
+            !part.is_empty()
+                && part.trim() == part
+                && part.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'(' | b')' | b'&' | b' ')
+                })
+        })
 }
 
 #[cfg(test)]
@@ -447,6 +829,7 @@ mod tests {
             framework: "internal".into(),
             name: "Internal".into(),
             edition: "1".into(),
+            source_edition: None,
             source_note: "Operator defined".into(),
             licence_note: "Internal use".into(),
             legacy_framework: None,
@@ -458,9 +841,248 @@ mod tests {
                     title: (*title).into(),
                     parent: parent.map(Into::into),
                     description: None,
+                    section: None,
+                    details: RequirementDetails::default(),
                 })
                 .collect(),
         }
+    }
+
+    /// Each problem as its rule, position, requirement or policy, and field.
+    fn named(
+        result: Result<ValidPack, Vec<PackProblem>>,
+    ) -> Vec<(ProblemCode, Option<usize>, Option<String>, Option<String>)> {
+        result
+            .unwrap_err()
+            .into_iter()
+            .map(|problem| {
+                (
+                    problem.code,
+                    problem.line,
+                    problem.identifier,
+                    problem.field,
+                )
+            })
+            .collect()
+    }
+
+    /// A version 2 pack shaped like the framework research of 5 December 2026: every field its
+    /// packs use, with the source's own edition, identifiers and values.
+    const VERSION_2: &str = r#"{
+        "formatVersion": 2,
+        "framework": "eu-nis2",
+        "name": "NIS2 Directive",
+        "edition": "2022-2555-2024-2690",
+        "sourceEdition": "2022-2555+2024-2690",
+        "sourceNote": "Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690.",
+        "licenceNote": "Official Journal of the European Union; reuse allowed.",
+        "requirements": [
+            {"identifier": "ART-21", "title": "Cybersecurity risk-management measures", "section": false,
+             "appliesFrom": "2024-10-18", "entityScope": "essential_and_important"},
+            {"identifier": "ART-21(2)(a)", "title": "Policies on risk analysis", "parent": "ART-21",
+             "role": "provider,deployer", "riskClass": "important_class_i,important_class_ii",
+             "amendedBy": "32026R1744", "amendedFrom": "2026-07-27",
+             "appliesFromAnnexI": "2028-08-02", "effectiveMandatoryFrom": "2027-12-02"},
+            {"identifier": "AC-2(1)", "title": "Automated account management", "kind": "control_enhancement",
+             "baselines": ["moderate", "high"], "oscalId": "ac-2.1"},
+            {"identifier": "164.308(a)(1)(i)", "title": "Security management process", "kind": "standard",
+             "specificationType": "required"},
+            {"identifier": "GOVERN 1.1", "title": "Legal requirements are understood", "level": "L2",
+             "criticalityLevel": "1,2,3", "maturityLevels": ["ML1", "ML2"]},
+            {"identifier": "ART-79(2)&(4)", "title": "Procedure at national level", "baselines": []}
+        ]
+    }"#;
+
+    #[test]
+    fn version_2_keeps_every_field_the_source_gives() {
+        let pack = parse_json(VERSION_2).unwrap_or_else(|problems| {
+            panic!(
+                "{}",
+                problems
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        });
+        assert_eq!(pack.file.edition, "2022-2555-2024-2690");
+        assert_eq!(
+            pack.file.source_edition.as_deref(),
+            Some("2022-2555+2024-2690")
+        );
+        // Every field the format names comes back out of the read pack: none is dropped.
+        let written = serde_json::to_value(&pack.file).unwrap();
+        let mut kept: HashSet<&str> = HashSet::new();
+        for requirement in written["requirements"].as_array().unwrap() {
+            kept.extend(requirement.as_object().unwrap().keys().map(String::as_str));
+        }
+        let named: HashSet<&str> = REQUIREMENT_FIELDS.iter().map(|field| field.name).collect();
+        assert_eq!(kept, named);
+        assert_eq!(written["sourceEdition"], "2022-2555+2024-2690");
+        assert_eq!(written["requirements"][1]["role"], "provider,deployer");
+        assert_eq!(written["requirements"][1]["amendedFrom"], "2026-07-27");
+        assert_eq!(
+            written["requirements"][2]["baselines"],
+            serde_json::json!(["moderate", "high"])
+        );
+        assert_eq!(
+            written["requirements"][5]["baselines"],
+            serde_json::json!([])
+        );
+        // Reading the pack back gives the same pack; the details are part of its content.
+        assert_eq!(
+            parse_json(&written.to_string()).unwrap().digest,
+            pack.digest
+        );
+        let mut plain = written.clone();
+        plain["requirements"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("role");
+        assert_ne!(parse_json(&plain.to_string()).unwrap().digest, pack.digest);
+    }
+
+    #[test]
+    fn a_refused_field_names_its_requirement_and_its_rule() {
+        let version_2: serde_json::Value = serde_json::from_str(VERSION_2).unwrap();
+        let refused = |edit: &dyn Fn(&mut serde_json::Value)| {
+            let mut file = version_2.clone();
+            edit(&mut file);
+            named(parse_json(&file.to_string()))
+        };
+        let at = |code, line: usize, identifier: &str, field: &str| {
+            (
+                code,
+                Some(line),
+                Some(identifier.to_owned()),
+                Some(field.to_owned()),
+            )
+        };
+        assert_eq!(
+            refused(&|file| file["requirements"][2]["note"] = "An extra field".into()),
+            [at(ProblemCode::UnknownField, 3, "AC-2(1)", "note")]
+        );
+        assert_eq!(
+            refused(&|file| file["baselineSummary"] = serde_json::json!({"low": 149})),
+            [(
+                ProblemCode::UnknownField,
+                None,
+                None,
+                Some("baselineSummary".to_owned())
+            )]
+        );
+        // A version 1 file cannot carry the fields version 2 added.
+        assert_eq!(
+            refused(&|file| {
+                file["formatVersion"] = 1.into();
+                file.as_object_mut().unwrap().remove("sourceEdition");
+                file["requirements"] = serde_json::json!([
+                    {"identifier": "ART-21", "title": "Measures", "appliesFrom": "2024-10-18"}
+                ]);
+            }),
+            [at(
+                ProblemCode::FieldNotInFormatVersion,
+                1,
+                "ART-21",
+                "appliesFrom"
+            )]
+        );
+        assert_eq!(
+            refused(&|file| file["formatVersion"] = 3.into()),
+            [(
+                ProblemCode::UnsupportedFormatVersion,
+                None,
+                None,
+                Some("formatVersion".to_owned())
+            )]
+        );
+        for (field, value) in [
+            ("appliesFrom", serde_json::json!("18 October 2024")),
+            ("section", serde_json::json!("no")),
+            ("baselines", serde_json::json!("low")),
+            ("title", serde_json::json!(5)),
+            ("role", serde_json::json!("  ")),
+        ] {
+            assert_eq!(
+                refused(&|file| file["requirements"][0][field] = value.clone()),
+                [at(ProblemCode::InvalidField, 1, "ART-21", field)],
+                "{field}"
+            );
+        }
+        assert_eq!(
+            refused(&|file| {
+                file["requirements"][3]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("title");
+            }),
+            [at(
+                ProblemCode::MissingField,
+                4,
+                "164.308(a)(1)(i)",
+                "title"
+            )]
+        );
+        // The title limit stands: a source title longer than it is refused by name.
+        assert_eq!(
+            refused(&|file| file["requirements"][4]["title"] = "x".repeat(TITLE_MAX + 1).into()),
+            [at(ProblemCode::InvalidTitle, 5, "GOVERN 1.1", "title")]
+        );
+        assert_eq!(
+            refused(&|file| file["edition"] = "2.0 (NIST CSWP 29)".into()),
+            [(
+                ProblemCode::InvalidEdition,
+                None,
+                None,
+                Some("edition".to_owned())
+            )]
+        );
+    }
+
+    #[test]
+    fn a_source_identifier_keeps_its_parentheses_spaces_and_ampersands() {
+        let identifiers = [
+            "AC-2(1)",
+            "164.308(a)(1)(i)",
+            "GOVERN 1.1",
+            "ART-79(2)&(4)",
+            "CIV-1798.100(a)-(b)",
+        ];
+        let rows: Vec<(&str, &str, Option<&str>)> = identifiers
+            .iter()
+            .map(|identifier| (*identifier, "Requirement", None))
+            .collect();
+        assert!(validate(pack(&rows), None).is_ok());
+        for identifier in [" A", "A ", "A  B", "A -B", "A-", "A..B", "A/B", "A,B"] {
+            assert_eq!(
+                named(validate(pack(&[(identifier, "One", None)]), None)),
+                [(
+                    ProblemCode::InvalidIdentifier,
+                    Some(1),
+                    Some(identifier.to_owned()),
+                    Some("identifier".to_owned())
+                )],
+                "{identifier}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parent_marked_as_a_requirement_is_mappable_and_a_section_is_not() {
+        let file = serde_json::json!({
+            "formatVersion": 2, "framework": "nist-sp-800-53", "name": "NIST SP 800-53",
+            "edition": "r5", "sourceNote": "NIST", "licenceNote": "Public domain",
+            "requirements": [
+                {"identifier": "AC", "title": "Access control"},
+                {"identifier": "AC-2", "title": "Account management", "parent": "AC", "section": false},
+                {"identifier": "AC-2(1)", "title": "Automated account management", "parent": "AC-2"},
+                {"identifier": "AT", "title": "Awareness and training", "section": true},
+                {"identifier": "AT-2", "title": "Literacy training", "parent": "AT"}
+            ]
+        });
+        let pack = parse_json(&file.to_string()).unwrap();
+        assert_eq!(pack.mappable(), HashSet::from(["AC-2", "AC-2(1)", "AT-2"]));
+        assert_eq!(pack.requirement_count(), 3);
     }
 
     fn codes(result: Result<ValidPack, Vec<PackProblem>>) -> Vec<(ProblemCode, Option<String>)> {
@@ -566,11 +1188,10 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             problems,
-            [PackProblem::new(
-                ProblemCode::MissingParent,
-                Some(4),
-                Some("R4")
-            )]
+            [
+                PackProblem::new(ProblemCode::MissingParent, Some(4), Some("R4"))
+                    .in_field("parent")
+            ]
         );
     }
 
