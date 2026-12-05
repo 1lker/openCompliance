@@ -48,4 +48,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Subscriptions",
     setup: { href: workspaceHref("azure"), label: "Open Azure connection", guideAnchor: "azure-setup" },
   },
+  aws: {
+    label: "AWS",
+    resources: "Account and Regions",
+    setup: { href: workspaceHref("aws"), label: "Open AWS account", guideAnchor: "aws-account-setup" },
+  },
 };

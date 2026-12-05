@@ -756,6 +756,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/aws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAwsConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/aws/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runAwsTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/aws/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleAwsTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/aws/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyAwsConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/azure": {
         parameters: {
             query?: never;
@@ -3898,6 +3962,92 @@ export interface components {
         AuthOptions: {
             oidc: boolean;
         };
+        AwsConnection: {
+            access: components["schemas"]["Member"];
+            accountId: string | null;
+            /** @description Whether this workspace has an AWS account connected in the deployment settings. */
+            configured: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["AwsRun"];
+            /** @description The selected Regions; empty means every Region enabled for the account. */
+            regions: string[];
+            roleName: string | null;
+            /** @description Whether a run is in progress; its results replace the latest run when it ends. */
+            running: boolean;
+            schedule: null | components["schemas"]["AwsSchedule"];
+            tests: components["schemas"]["AwsTest"][];
+        };
+        AwsOperatorRequest: {
+            memberId: string;
+            workspaceId: string;
+        };
+        AwsPermission: {
+            action: string;
+            granted: boolean;
+        };
+        AwsRun: {
+            complete: boolean;
+            failure: null | components["schemas"]["AwsRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            regions: string[];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["AwsRunTrigger"];
+            unreadRegions: string[];
+        };
+        /** @description The check one test recorded in a run. */
+        AwsRunCheck: {
+            checkId: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description passed, failed, insufficient_evidence or not_applicable. */
+            outcome: string;
+            ruleId: string;
+            /** @description Regions this test could not read. */
+            unreadRegions: string[];
+        };
+        /**
+         * @description Why a run read nothing.
+         * @enum {string}
+         */
+        AwsRunFailure: "assume_role_failed" | "account_mismatch" | "regions_unreadable";
+        /** @enum {string} */
+        AwsRunTrigger: "scheduled" | "manual";
+        AwsSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /**
+             * Format: date-time
+             * @description Null while the schedule is off.
+             */
+            nextRunAt: string | null;
+        };
+        AwsScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description One shipped AWS test and the check its latest run recorded. */
+        AwsTest: {
+            latest: null | components["schemas"]["AwsRunCheck"];
+            ruleId: string;
+            statement: string;
+            title: string;
+        };
+        AwsVerification: {
+            access: components["schemas"]["Member"];
+            accountId: string;
+            health: components["schemas"]["ConnectorHealth"];
+            /** @description Actions the role is missing; empty when every test can read. */
+            missing: string[];
+            permissions: components["schemas"]["AwsPermission"][];
+            /** @description The Regions a run reads. */
+            regions: string[];
+        };
         /**
          * @description The connection as the operator sees it. When the connector is not configured for this
          *     workspace only `configured: false` and the tests are returned.
@@ -4397,7 +4547,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -7233,7 +7383,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -12929,6 +13079,296 @@ export interface operations {
             };
         };
     };
+    readAwsConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's AWS connection, schedule, latest run and the latest check of each AWS test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwsConnection"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runAwsTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwsOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The run started; the connection shows it in progress, and its checks replace the latest run when it ends */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwsConnection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No AWS account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be started */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleAwsTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwsScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated schedule with the connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwsConnection"];
+                };
+            };
+            /** @description Invalid schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No AWS account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyAwsConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwsOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description The account the role reaches, the Regions a run reads and each permission the tests use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwsVerification"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No AWS account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The role belongs to another AWS account than the configured one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The result could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The role could not be assumed, no Region is set, or the Regions could not be listed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getAzureConnection: {
         parameters: {
             query?: never;
@@ -14900,7 +15340,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace or azure */
+                /** @description github, google_workspace, azure or aws */
                 provider: string;
             };
             cookie?: never;
@@ -14950,7 +15390,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace or azure */
+                /** @description github, google_workspace, azure or aws */
                 provider: string;
             };
             cookie?: never;
@@ -15000,7 +15440,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace or azure */
+                /** @description github, google_workspace, azure or aws */
                 provider: string;
             };
             cookie?: never;
@@ -15072,7 +15512,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace or azure */
+                /** @description github, google_workspace, azure or aws */
                 provider: string;
             };
             cookie?: never;
@@ -15153,7 +15593,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace or azure */
+                /** @description github, google_workspace, azure or aws */
                 provider: string;
             };
             cookie?: never;

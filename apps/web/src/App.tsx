@@ -94,6 +94,7 @@ function WorkspaceApp({
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
   const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
+  const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
@@ -118,6 +119,7 @@ function WorkspaceApp({
     onGoogleCloudHeaderAction: setGoogleCloudHeaderAction,
     onSlackHeaderAction: setSlackHeaderAction,
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
+    onAwsHeaderAction: setAwsHeaderAction,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -236,6 +238,8 @@ function WorkspaceApp({
           slackHeaderAction
         ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
           emailDomainsHeaderAction
+        ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
+          awsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"

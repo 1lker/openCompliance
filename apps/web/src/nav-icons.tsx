@@ -121,6 +121,15 @@ export function AzureIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A cloud over a baseline: the connected AWS account. */
+export function AwsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5Z" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (

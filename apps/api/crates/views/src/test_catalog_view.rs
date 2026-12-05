@@ -38,6 +38,9 @@ pub struct Sources {
     /// The interval of the Azure schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub azure_interval_hours: Option<i32>,
+    /// The interval of the AWS schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub aws_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -467,6 +470,7 @@ fn entry(
         Provider::Github => sources.github_interval_hours,
         Provider::GoogleCloud => sources.google_cloud_interval_hours,
         Provider::Azure => sources.azure_interval_hours,
+        Provider::Aws => sources.aws_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack => None,
     };

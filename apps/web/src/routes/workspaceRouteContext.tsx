@@ -40,6 +40,7 @@ export type ShellActions = {
   onGoogleCloudHeaderAction: (action: ReactNode) => void;
   onSlackHeaderAction: (action: ReactNode) => void;
   onEmailDomainsHeaderAction: (action: ReactNode) => void;
+  onAwsHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);

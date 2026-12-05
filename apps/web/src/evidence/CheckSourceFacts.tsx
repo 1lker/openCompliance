@@ -27,6 +27,7 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
   if (source?.provider === "google_workspace") return { label: "Google Workspace tenant", identifier: false };
   if (source?.provider === "slack") return { label: "Slack workspace", identifier: false };
   if (source?.provider === "azure") return { label: "Azure subscription", identifier: false };
+  if (source?.provider === "aws") return { label: "AWS account", identifier: false };
   return { label: "Repository", identifier: true };
 }
 

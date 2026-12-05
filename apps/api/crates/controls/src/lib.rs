@@ -13,6 +13,7 @@ pub mod external_findings;
 pub mod framework_packs;
 pub mod test_catalog;
 
+use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
 use open_compliance_connectors::{checks, connector_contract};
 use open_compliance_core::{

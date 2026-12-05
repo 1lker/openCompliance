@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, azure,
+    api_error, aws_connector, azure,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
@@ -78,6 +78,7 @@ pub struct SecretReferenceRequest {
 
 type GoogleConfig = Option<Extension<Arc<google_routes::Config>>>;
 type AzureConfig = Option<Extension<Arc<azure::Config>>>;
+type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -118,6 +119,7 @@ fn bootstraps(
     state: &AppState,
     google: &GoogleConfig,
     azure: &AzureConfig,
+    aws: &AwsConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -158,6 +160,22 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(Extension(config)) = aws.as_ref()
+        && config.workspace() == workspace
+    {
+        let mut resources = vec![config.account_id().to_owned()];
+        resources.extend(config.regions().unwrap_or_default().iter().cloned());
+        items.push(Bootstrap {
+            provider: Provider::Aws,
+            resources,
+            selected_by_id: false,
+            secret: SecretReference::setting(config.credential_source()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -170,6 +188,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "github" => Ok(Provider::Github),
         "google_workspace" => Ok(Provider::GoogleWorkspace),
         "azure" => Ok(Provider::Azure),
+        "aws" => Ok(Provider::Aws),
         _ => Err(not_found()),
     }
 }
@@ -179,11 +198,12 @@ async fn bootstrap_for(
     state: &AppState,
     google: &GoogleConfig,
     azure: &AzureConfig,
+    aws: &AwsConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
-    bootstraps(state, google, azure, workspace, selected)
+    bootstraps(state, google, azure, aws, workspace, selected)
         .into_iter()
         .find(|item| item.provider == provider)
         .ok_or_else(not_found)
@@ -246,12 +266,20 @@ pub async fn list(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
-    for bootstrap in bootstraps(&state, &google, &azure, &member.workspace_id, selected) {
+    for bootstrap in bootstraps(
+        &state,
+        &google,
+        &azure,
+        &aws,
+        &member.workspace_id,
+        selected,
+    ) {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
             .map_err(access::unavailable)?;
@@ -279,7 +307,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure or aws")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -293,6 +321,7 @@ pub async fn validate(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -312,6 +341,7 @@ pub async fn validate(
         &state,
         &google,
         &azure,
+        &aws,
         &member.workspace_id,
         provider,
     )
@@ -375,7 +405,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure or aws")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -390,6 +420,7 @@ pub async fn change_scope(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -400,6 +431,7 @@ pub async fn change_scope(
         &state,
         &google,
         &azure,
+        &aws,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -463,7 +495,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure or aws")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -479,6 +511,7 @@ pub async fn rotate_secret_reference(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -490,6 +523,7 @@ pub async fn rotate_secret_reference(
         &state,
         &google,
         &azure,
+        &aws,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -583,6 +617,7 @@ async fn set_connected(
     state: AppState,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -597,6 +632,7 @@ async fn set_connected(
             &state,
             &google,
             &azure,
+            &aws,
             &first.workspace_id,
             provider,
         )
@@ -627,6 +663,7 @@ async fn set_connected(
         &state,
         &google,
         &azure,
+        &aws,
         &member.workspace_id,
         provider,
     )
@@ -676,7 +713,7 @@ async fn set_connected(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure or aws")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -688,10 +725,11 @@ pub async fn disconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, azure, provider_name, headers, false).await
+    set_connected(state, google, azure, aws, provider_name, headers, false).await
 }
 
 #[utoipa::path(
@@ -699,7 +737,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure or aws")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -711,8 +749,9 @@ pub async fn reconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, azure, provider_name, headers, true).await
+    set_connected(state, google, azure, aws, provider_name, headers, true).await
 }

@@ -29,6 +29,7 @@ pub enum Provider {
     Slack,
     EmailDomain,
     Azure,
+    Aws,
 }
 
 impl Provider {
@@ -40,6 +41,7 @@ impl Provider {
             Self::Slack => "slack",
             Self::EmailDomain => "email_domain",
             Self::Azure => "azure",
+            Self::Aws => "aws",
         }
     }
 

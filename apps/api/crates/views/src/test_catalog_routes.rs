@@ -166,6 +166,35 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // AWS reads as configured once a run or verification of this workspace recorded health.
+    let recorded = health::current(tx, workspace, Provider::Aws)
+        .await
+        .map_err(access::unavailable)?;
+    let aws = match connector_inventory::collection_state(
+        tx,
+        workspace,
+        Provider::Aws,
+        recorded != HealthState::NotConfigured,
+    )
+    .await
+    .map_err(access::unavailable)?
+    {
+        CollectionState::Connected => recorded,
+        CollectionState::NotConfigured | CollectionState::Disconnected => {
+            HealthState::NotConfigured
+        }
+    };
+    let aws_interval_hours = if aws != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM aws_check_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -174,11 +203,13 @@ pub(crate) async fn sources(
             (Provider::Slack, slack),
             (Provider::EmailDomain, email_domain),
             (Provider::Azure, azure_health),
+            (Provider::Aws, aws),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
         azure_interval_hours,
+        aws_interval_hours,
     })
 }
 

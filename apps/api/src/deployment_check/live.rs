@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 
 use crate::{
     access::AccessPolicy,
+    aws_connector,
     config::setting,
     control_register::prowler,
     github_routes::{self, Connection},
@@ -19,6 +20,7 @@ use crate::{
     oidc_routes::{self, ProviderSettings},
 };
 
+mod aws;
 mod azure;
 mod database;
 mod evidence;
@@ -54,6 +56,7 @@ pub(crate) enum ProbeId {
     GoogleClient,
     GoogleWorkspace,
     GoogleCloud,
+    AwsAccount,
     ProwlerWorkspace,
     AzureConnection,
     AzureWorkspace,
@@ -220,6 +223,7 @@ pub(crate) struct Target {
     pub(crate) github: Setup<Connection>,
     pub(crate) google: Setup<Arc<google_routes::Config>>,
     pub(crate) google_cloud: Setup<Arc<crate::google_cloud::Config>>,
+    pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
     pub(crate) azure: Setup<Arc<crate::azure::Config>>,
     pub(crate) evidence_directory: Option<PathBuf>,
@@ -238,6 +242,7 @@ impl Target {
             github: github_routes::configure(policy, shared_oidc).into(),
             google: google_routes::Config::load(policy, shared_oidc).into(),
             google_cloud: crate::google_cloud::Config::load(policy, shared_oidc).into(),
+            aws: aws_connector::Config::load(policy.public_demo, shared_oidc),
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
@@ -255,12 +260,13 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         _ => None,
     };
     let shared_oidc = matches!(target.oidc, Setup::Ready(_));
-    let (oidc, github, google, cloud, azure, tls, evidence, clock, operator, workspaces) = tokio::join!(
+    let (oidc, github, google, cloud, azure, aws, tls, evidence, clock, operator, workspaces) = tokio::join!(
         oidc::probes(&target.oidc),
         github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
         google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc),
         azure::probes(&target.azure, scope),
+        aws::probes(&target.aws, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -277,6 +283,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(google);
     probes.extend(cloud);
     probes.extend(azure);
+    probes.extend(aws);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

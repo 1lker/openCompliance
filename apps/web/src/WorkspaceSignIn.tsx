@@ -31,6 +31,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   slack: "Sign in to view Slack",
   "email-domains": "Sign in to view email domains",
   azure: "Sign in to view the Azure connection",
+  aws: "Sign in to view the AWS account",
   "setup-check": "Sign in to run the setup check",
   connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",

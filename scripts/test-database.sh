@@ -86,4 +86,6 @@ OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_purge_poli
 OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_collection_policy" \
 OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
 OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL="$server_url/${prefix}_preflight" \
+AWS_CONFIG_FILE=/nonexistent AWS_SHARED_CREDENTIALS_FILE=/nonexistent AWS_EC2_METADATA_DISABLED=true \
+    env -u AWS_REGION -u AWS_DEFAULT_REGION -u AWS_PROFILE \
     cargo test --locked --workspace --no-fail-fast -- --include-ignored

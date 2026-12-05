@@ -4749,6 +4749,336 @@
         }
       }
     },
+    "/api/connectors/aws": {
+      "get": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "readAwsConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's AWS connection, schedule, latest run and the latest check of each AWS test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/aws/runs": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "runAwsTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its checks replace the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/aws/schedule": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "scheduleAwsTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated schedule with the connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/aws/verify": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "verifyAwsConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account the role reaches, the Regions a run reads and each permission the tests use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsVerification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The role belongs to another AWS account than the configured one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The result could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The role could not be assumed, no Region is set, or the Regions could not be listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/azure": {
       "get": {
         "tags": [
@@ -6900,7 +7230,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace or azure",
+            "description": "github, google_workspace, azure or aws",
             "required": true,
             "schema": {
               "type": "string"
@@ -6961,7 +7291,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace or azure",
+            "description": "github, google_workspace, azure or aws",
             "required": true,
             "schema": {
               "type": "string"
@@ -7022,7 +7352,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace or azure",
+            "description": "github, google_workspace, azure or aws",
             "required": true,
             "schema": {
               "type": "string"
@@ -7113,7 +7443,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace or azure",
+            "description": "github, google_workspace, azure or aws",
             "required": true,
             "schema": {
               "type": "string"
@@ -7214,7 +7544,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace or azure",
+            "description": "github, google_workspace, azure or aws",
             "required": true,
             "schema": {
               "type": "string"
@@ -23738,6 +24068,341 @@
           }
         }
       },
+      "AwsConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "accountId",
+          "roleName",
+          "regions",
+          "health",
+          "schedule",
+          "running",
+          "latestRun",
+          "tests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has an AWS account connected in the deployment settings."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AwsRun"
+              }
+            ]
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The selected Regions; empty means every Region enabled for the account."
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress; its results replace the latest run when it ends."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AwsSchedule"
+              }
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsTest"
+            }
+          }
+        }
+      },
+      "AwsOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AwsPermission": {
+        "type": "object",
+        "required": [
+          "action",
+          "granted"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "granted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AwsRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "regions",
+          "unreadRegions",
+          "failure"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AwsRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AwsRunTrigger"
+          },
+          "unreadRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AwsRunCheck": {
+        "type": "object",
+        "description": "The check one test recorded in a run.",
+        "required": [
+          "ruleId",
+          "checkId",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "unreadRegions"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed, insufficient_evidence or not_applicable."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "unreadRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Regions this test could not read."
+          }
+        }
+      },
+      "AwsRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing.",
+        "enum": [
+          "assume_role_failed",
+          "account_mismatch",
+          "regions_unreadable"
+        ]
+      },
+      "AwsRunTrigger": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "AwsSchedule": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled",
+          "nextRunAt"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off."
+          }
+        }
+      },
+      "AwsScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AwsTest": {
+        "type": "object",
+        "description": "One shipped AWS test and the check its latest run recorded.",
+        "required": [
+          "ruleId",
+          "title",
+          "statement",
+          "latest"
+        ],
+        "properties": {
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AwsRunCheck",
+                "description": "Null before the first run."
+              }
+            ]
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AwsVerification": {
+        "type": "object",
+        "required": [
+          "access",
+          "accountId",
+          "regions",
+          "permissions",
+          "missing",
+          "health"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Actions the role is missing; empty when every test can read."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsPermission"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Regions a run reads."
+          }
+        }
+      },
       "AzureConnection": {
         "type": "object",
         "description": "The connection as the operator sees it. When the connector is not configured for this\nworkspace only `configured: false` and the tests are returned.",
@@ -25507,7 +26172,8 @@
           "google_cloud",
           "slack",
           "email_domain",
-          "azure"
+          "azure",
+          "aws"
         ]
       },
       "ConnectorResourceCheck": {
@@ -35238,6 +35904,7 @@
           "google_client",
           "google_workspace",
           "google_cloud",
+          "aws_account",
           "prowler_workspace",
           "azure_connection",
           "azure_workspace",

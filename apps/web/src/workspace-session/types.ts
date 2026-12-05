@@ -35,6 +35,7 @@ export type WorkspaceView =
   | "slack"
   | "email-domains"
   | "azure"
+  | "aws"
   | "setup-check"
   | "connectors"
   | "notifications"

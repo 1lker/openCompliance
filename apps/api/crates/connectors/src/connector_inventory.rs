@@ -91,6 +91,16 @@ pub async fn changed_at(
     .await
 }
 
+/// Whether the connector is disconnected, with its inventory row held `FOR SHARE` until the
+/// caller's transaction ends, as [`require_connected`] holds it.
+pub async fn disconnected_held(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<bool, sqlx::Error> {
+    disconnected(connection, workspace, provider, "FOR SHARE").await
+}
+
 async fn disconnected(
     connection: &mut PgConnection,
     workspace: &str,

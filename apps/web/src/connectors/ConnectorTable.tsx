@@ -102,6 +102,17 @@ function AzureSubscriptions({ connector }: { connector: Connector }) {
   return <Text>{count === 1 ? "1 subscription" : `${count} subscriptions`}</Text>;
 }
 
+/** The AWS account first, then the Regions it reads; none configured means every enabled Region. */
+function AwsSelection({ connector }: { connector: Connector }) {
+  const [account, ...regions] = connector.resources;
+  return (
+    <VStack gap={0.5}>
+      {account && <Text><Code size="inherit">{account}</Code></Text>}
+      <Text>{regions.length === 0 ? "Every enabled Region" : regions.join(", ")}</Text>
+    </VStack>
+  );
+}
+
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
@@ -109,6 +120,7 @@ function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNa
       <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
       {connector.provider === "github" ? <GitHubRepositories connector={connector} />
         : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
+        : connector.provider === "aws" ? <AwsSelection connector={connector} />
           : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>

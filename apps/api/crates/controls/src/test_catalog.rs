@@ -10,6 +10,7 @@ use std::{collections::HashSet, fmt, io};
 
 pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
+    aws_connector::rules as aws,
     azure::rules as azure,
     connector_contract::{RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
@@ -238,6 +239,16 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[6],
     github_tests::rules::CATALOG[7],
     github_tests::rules::CATALOG[8],
+    aws::CATALOG_S3_PUBLIC_ACCESS,
+    aws::CATALOG_CLOUDTRAIL,
+    aws::CATALOG_ROOT_MFA,
+    aws::CATALOG_ROOT_ACCESS_KEYS,
+    aws::CATALOG_PASSWORD_POLICY,
+    aws::CATALOG_GUARDDUTY,
+    aws::CATALOG_EBS_ENCRYPTION,
+    aws::CATALOG_ACCESS_ANALYZER,
+    aws::CATALOG_CONFIG_RECORDER,
+    aws::CATALOG_SECURITY_HUB,
 ];
 
 /// Rules whose recorded checks can be replayed offline.

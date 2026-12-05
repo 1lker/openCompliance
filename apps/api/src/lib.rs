@@ -122,6 +122,13 @@ mod slack_connector {
     #[cfg(test)]
     pub(crate) mod tests;
 }
+/// `open_compliance_aws::aws_connector`, with the AWS tests that call handlers through the
+/// router's helper.
+mod aws_connector {
+    pub(crate) use open_compliance_aws::aws_connector::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -580,7 +587,11 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         azure::routes::read,
         azure::routes::verify,
         azure::routes::run_now,
-        azure::routes::configure_schedule
+        azure::routes::configure_schedule,
+        aws_connector::routes::read,
+        aws_connector::routes::verify,
+        aws_connector::routes::run_now,
+        aws_connector::routes::configure_schedule
     ),
     components(schemas(
         Health,
@@ -895,6 +906,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let azure_schedule = azure
         .clone()
         .map(|config| tokio::spawn(azure::schedule::run(state.pool.clone(), config)));
+    let aws = aws_connector::Config::load(state.access.public_demo, state.oidc.is_some())?;
+    let aws_schedule = aws
+        .clone()
+        .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -940,6 +955,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = azure {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = aws {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -968,6 +986,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = notifier.await;
     }
     if let Some(schedule) = azure_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = aws_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1280,6 +1302,22 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/connectors/azure/schedule",
             route_guard::put(OPERATOR, azure::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/aws",
+            route_guard::get(OPERATOR, aws_connector::routes::read),
+        )
+        .route(
+            "/connectors/aws/verify",
+            route_guard::post(OPERATOR, aws_connector::routes::verify),
+        )
+        .route(
+            "/connectors/aws/runs",
+            route_guard::post(OPERATOR, aws_connector::routes::run_now),
+        )
+        .route(
+            "/connectors/aws/schedule",
+            route_guard::post(OPERATOR, aws_connector::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

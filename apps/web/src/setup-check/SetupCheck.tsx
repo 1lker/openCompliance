@@ -32,13 +32,14 @@ const probeLabels: Record<ProbeId, string> = {
   prowler_workspace: "Prowler import workspace",
   azure_connection: "Azure connection",
   azure_workspace: "Azure connector workspace",
+  aws_account: "AWS account",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
 };
 
 const connectorIds: readonly ProbeId[] = [
-  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "prowler_workspace",
+  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account", "prowler_workspace",
 ];
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
