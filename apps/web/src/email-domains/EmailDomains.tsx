@@ -195,7 +195,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
       <ActionRegion title="Schedule"
         menu={schedule ? (
           <MoreMenu label="Schedule actions" size="lg" alignment="end" items={[
-            { label: "Edit schedule", onClick: () => openDrawer("schedule") },
+            { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
             { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
           ]} />
         ) : undefined}

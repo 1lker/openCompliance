@@ -209,6 +209,27 @@ test("turns the schedule off, keeps the domains for Run now, and turns it on aga
   ]);
 });
 
+test("cannot edit the schedule while it is being turned off", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await held;
+    return route.fallback();
+  });
+  try {
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+});
+
 test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
   let failing = true;
   await open(page, listed);
