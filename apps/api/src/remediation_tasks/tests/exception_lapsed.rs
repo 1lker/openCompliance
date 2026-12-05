@@ -1,6 +1,5 @@
 use super::*;
 
-const READINESS: &str = "/api/workspace/readiness/exceptions";
 const RISKS: &str = "/api/program/risks";
 
 impl Fixture {
