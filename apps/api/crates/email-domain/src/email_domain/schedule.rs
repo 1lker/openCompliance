@@ -13,7 +13,7 @@ use super::{
 /// How often the schedules are looked at: the GitHub schedule's poll.
 const POLL_INTERVAL: Duration = crate::connector_contract::schedule::POLL_INTERVAL;
 
-pub(crate) async fn run(pool: PgPool, resolver: Arc<dyn DnsResolver>) {
+pub async fn run(pool: PgPool, resolver: Arc<dyn DnsResolver>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -25,10 +25,7 @@ pub(crate) async fn run(pool: PgPool, resolver: Arc<dyn DnsResolver>) {
 }
 
 /// Runs the first due workspace, if any. Returns whether a run was made.
-pub(crate) async fn run_once(
-    pool: &PgPool,
-    resolver: &dyn DnsResolver,
-) -> Result<bool, RecordFailed> {
+pub async fn run_once(pool: &PgPool, resolver: &dyn DnsResolver) -> Result<bool, RecordFailed> {
     let deadline = deadline();
     let claimed = {
         let mut connection = pool.acquire().await?;

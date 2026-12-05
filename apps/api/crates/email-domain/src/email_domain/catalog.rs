@@ -135,7 +135,7 @@ pub(crate) fn rule_of(identifier: &str) -> Option<Rule> {
 
 const SENDING: &str = "The sending domains listed on the Email domains screen.";
 
-pub(crate) const CATALOG: [CatalogRule; 12] = [
+pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: SPF_PUBLISHED,
         resource_scope: SENDING,

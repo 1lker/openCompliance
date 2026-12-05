@@ -90,7 +90,7 @@ pub(crate) struct EmailDomainRun {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EmailDomains {
+pub struct EmailDomains {
     access: Member,
     /// The resolver the records are read through.
     resolver: String,
@@ -104,7 +104,7 @@ pub(crate) struct EmailDomains {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct AddEmailDomain {
+pub struct AddEmailDomain {
     /// The domain, such as example.com.
     name: String,
     /// False for a parked domain that never sends mail.
@@ -115,7 +115,7 @@ pub(crate) struct AddEmailDomain {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct SetEmailDomainSchedule {
+pub struct SetEmailDomainSchedule {
     interval_hours: i32,
 }
 
@@ -240,7 +240,7 @@ async fn record_event(
         (status = 500, description = "The domains could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
@@ -267,7 +267,7 @@ pub(crate) async fn list(
         (status = 500, description = "The domain could not be saved", body = ApiError)
     )
 )]
-pub(crate) async fn add_domain(
+pub async fn add_domain(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
@@ -336,7 +336,7 @@ fn validated(payload: AddEmailDomain) -> Option<Domain> {
         (status = 500, description = "The domain could not be removed", body = ApiError)
     )
 )]
-pub(crate) async fn remove_domain(
+pub async fn remove_domain(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
@@ -371,7 +371,7 @@ pub(crate) async fn remove_domain(
         (status = 500, description = "The schedule could not be saved", body = ApiError)
     )
 )]
-pub(crate) async fn set_schedule(
+pub async fn set_schedule(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
@@ -408,7 +408,7 @@ pub(crate) async fn set_schedule(
         (status = 500, description = "The run could not be started", body = ApiError)
     )
 )]
-pub(crate) async fn run_now(
+pub async fn run_now(
     State(state): State<AppState>,
     resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,

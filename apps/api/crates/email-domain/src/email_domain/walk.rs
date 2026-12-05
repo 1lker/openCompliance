@@ -22,7 +22,7 @@ pub(crate) struct Entry {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Reads(HashMap<String, Entry>);
+pub struct Reads(HashMap<String, Entry>);
 
 impl Reads {
     pub(crate) fn insert(&mut self, name: String, read: Read, at: DateTime<Utc>) {
@@ -39,7 +39,7 @@ impl Reads {
 }
 
 /// A walk's result, or the name it still needs read.
-pub(crate) enum Step<T> {
+pub enum Step<T> {
     Need(String),
     Done(T),
 }
@@ -83,7 +83,7 @@ fn spf_at(entry: &Entry) -> SpfAt {
 
 /// How the final `all` of a domain's SPF policy reads, following `redirect`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SpfAll {
+pub enum SpfAll {
     /// The final `all` and the names read to reach it, the domain first.
     Qualifier(Qualifier, Vec<String>),
     /// Neither an `all` nor a `redirect`: receivers return neutral.
@@ -95,7 +95,7 @@ pub(crate) enum SpfAll {
     Unresolvable(String),
 }
 
-pub(crate) fn spf_all(reads: &Reads, domain: &str) -> Step<SpfAll> {
+pub fn spf_all(reads: &Reads, domain: &str) -> Step<SpfAll> {
     let mut name = domain.to_owned();
     let mut visited = vec![name.clone()];
     loop {
@@ -171,7 +171,7 @@ pub(crate) fn spf_lookups(reads: &Reads, domain: &str) -> Step<SpfCount> {
 /// walk (section 4.10): the domain first; then, from a name of [`DMARC_TREE_WALK_QUERIES`] or
 /// more labels, straight to its last seven labels; then one label fewer each time, down to the
 /// top-level domain. That is at most [`DMARC_TREE_WALK_QUERIES`] names.
-pub(crate) fn dmarc_candidates(domain: &str) -> Vec<String> {
+pub fn dmarc_candidates(domain: &str) -> Vec<String> {
     let mut names = vec![domain.to_owned()];
     let mut current = domain;
     loop {
@@ -197,7 +197,7 @@ pub(crate) fn dmarc_name(candidate: &str) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DmarcLookup {
+pub enum DmarcLookup {
     /// The one record that applies, the domain it was found at, and the `_dmarc` names read.
     Found {
         at: String,
@@ -257,7 +257,7 @@ fn last_labels(domain: &str, labels: usize) -> &str {
 /// The Organizational Domain is the one a `psd=n` record names, the domain one label below a
 /// `psd=y` record, or else the one with the fewest labels that has a record (section 4.10.2).
 /// A public suffix's record is never taken as the domain's own.
-pub(crate) fn dmarc_walk(reads: &Reads, domain: &str) -> Step<DmarcLookup> {
+pub fn dmarc_walk(reads: &Reads, domain: &str) -> Step<DmarcLookup> {
     let mut read = Vec::new();
     let mut found: Vec<(String, &String)> = Vec::new();
     let mut several = None;

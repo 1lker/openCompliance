@@ -14,15 +14,15 @@ use crate::connector_contract::{Coverage, CoverageReason, Observation, Outcome, 
 
 /// One domain an operator listed, as the rules read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Domain {
-    pub(crate) name: String,
+pub struct Domain {
+    pub name: String,
     /// False for a parked domain, which never sends mail.
-    pub(crate) sends_mail: bool,
-    pub(crate) selectors: Vec<String>,
+    pub sends_mail: bool,
+    pub selectors: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Rule {
+pub enum Rule {
     SpfPublished,
     SpfFailsUnapproved,
     SpfLookupLimit,
@@ -37,7 +37,7 @@ pub(crate) enum Rule {
     ParkedDomain,
 }
 
-pub(crate) const ALL: [Rule; 12] = [
+pub const ALL: [Rule; 12] = [
     Rule::SpfPublished,
     Rule::SpfFailsUnapproved,
     Rule::SpfLookupLimit,
@@ -53,13 +53,13 @@ pub(crate) const ALL: [Rule; 12] = [
 ];
 
 impl Rule {
-    pub(crate) fn identity(self) -> RuleIdentity {
+    pub fn identity(self) -> RuleIdentity {
         catalog::identity(self)
     }
 
     /// The rules of the research that read a domain that sends mail, and the one that reads
     /// a parked domain.
-    pub(crate) fn applies(self, domain: &Domain) -> bool {
+    pub fn applies(self, domain: &Domain) -> bool {
         (self == Self::ParkedDomain) != domain.sends_mail
     }
 }

@@ -1910,7 +1910,6 @@ dependencies = [
  "chrono",
  "futures-util",
  "getrandom 0.4.3",
- "hickory-resolver",
  "hmac 0.12.1",
  "jsonwebtoken",
  "lettre",
@@ -1918,6 +1917,7 @@ dependencies = [
  "open-compliance-azure",
  "open-compliance-connectors",
  "open-compliance-core",
+ "open-compliance-email-domain",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-google",
@@ -2019,6 +2019,25 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "open-compliance-email-domain"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures-util",
+ "hickory-resolver",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "serde",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "x509-cert",
 ]
 
 [[package]]

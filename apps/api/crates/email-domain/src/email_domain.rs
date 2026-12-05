@@ -5,21 +5,18 @@
 
 mod catalog;
 mod gather;
-mod records;
-mod resolver;
-pub(crate) mod routes;
-mod rules;
-mod run;
-mod schedule;
+pub mod records;
+pub mod resolver;
+pub mod routes;
+pub mod rules;
+pub mod run;
+pub mod schedule;
 mod store;
-mod walk;
+pub mod walk;
 
-#[cfg(test)]
-mod tests;
-
-pub(crate) use catalog::CATALOG;
-pub(crate) use resolver::system_resolver;
-pub(crate) use schedule::run as run_scheduled;
+pub use catalog::CATALOG;
+pub use resolver::system_resolver;
+pub use schedule::run as run_scheduled;
 
 use records::{Policy, Qualifier};
 

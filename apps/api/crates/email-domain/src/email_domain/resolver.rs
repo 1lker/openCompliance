@@ -16,7 +16,7 @@ use hickory_resolver::{
 
 /// Why a name could not be read. Each is insufficient evidence, never an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reason {
+pub enum Reason {
     Timeout,
     ServerFailure,
     Refused,
@@ -40,18 +40,18 @@ impl Reason {
 /// What a name holds. No text records is a real answer: the name does not exist, or it
 /// exists without a TXT record.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Answer {
+pub struct Answer {
     /// One entry per TXT record, the record's character strings joined.
-    pub(crate) texts: Vec<String>,
+    pub texts: Vec<String>,
     /// The first alias the lookup followed, when the name is one.
-    pub(crate) alias: Option<String>,
+    pub alias: Option<String>,
     /// The name does not exist at all (NXDOMAIN), as opposed to holding no TXT record.
-    pub(crate) nonexistent: bool,
+    pub nonexistent: bool,
 }
 
 impl Answer {
-    #[cfg(test)]
-    pub(crate) fn texts(texts: &[&str]) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn texts(texts: &[&str]) -> Self {
         Self {
             texts: texts.iter().map(|text| (*text).to_owned()).collect(),
             alias: None,
@@ -59,17 +59,17 @@ impl Answer {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn none() -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn none() -> Self {
         Self::texts(&[])
     }
 }
 
-pub(crate) type Read = Result<Answer, Reason>;
+pub type Read = Result<Answer, Reason>;
 
 /// Whether the zone's records can be trusted as published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Dnssec {
+pub enum Dnssec {
     Validated,
     NotSigned,
     /// The resolver could not say. Never read as signed.
@@ -95,7 +95,7 @@ impl Dnssec {
     }
 }
 
-pub(crate) trait DnsResolver: Send + Sync {
+pub trait DnsResolver: Send + Sync {
     /// The TXT records at a fully qualified name written without its trailing dot.
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read>;
     /// The DNSSEC status of the zone that holds the name.
@@ -150,7 +150,7 @@ impl DnsResolver for NoResolver {
 }
 
 /// The system resolver, or one that reads nothing when the system has no usable configuration.
-pub(crate) fn system_resolver() -> std::sync::Arc<dyn DnsResolver> {
+pub fn system_resolver() -> std::sync::Arc<dyn DnsResolver> {
     match SystemResolver::from_system() {
         Ok(resolver) => std::sync::Arc::new(resolver),
         Err(error) => {

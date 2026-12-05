@@ -9,7 +9,6 @@ mod connector_inventory_routes;
 mod connector_record;
 mod control_register;
 mod deployment_check;
-mod email_domain;
 mod evidence_documents;
 mod external_findings;
 mod framework_packs;
@@ -124,6 +123,13 @@ mod azure {
 /// through the router's helper and read the catalogue through a router-package module.
 mod google_cloud {
     pub(crate) use open_compliance_google_cloud::google_cloud::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_email_domain::email_domain`, with the email domain tests that hand the router a
+/// DNS resolver of their own.
+mod email_domain {
+    pub(crate) use open_compliance_email_domain::email_domain::*;
     #[cfg(test)]
     mod tests;
 }

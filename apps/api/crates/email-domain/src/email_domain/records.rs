@@ -31,7 +31,7 @@ pub(super) const DMARC_PREFIX: &str = "_dmarc.";
 
 /// A lowercase domain of at least two labels whose last label is not a number, short enough
 /// that its DMARC name still fits a DNS name.
-pub(crate) fn domain_valid(name: &str) -> bool {
+pub fn domain_valid(name: &str) -> bool {
     DMARC_PREFIX.len() + name.len() <= DOMAIN_MAX
         && name.contains('.')
         && labels_valid(name)
@@ -43,12 +43,12 @@ pub(crate) fn domain_valid(name: &str) -> bool {
 
 /// A DKIM selector: one or more labels, which together with `._domainkey.` and the domain
 /// still fit a DNS name.
-pub(crate) fn selector_valid(selector: &str, domain: &str) -> bool {
+pub fn selector_valid(selector: &str, domain: &str) -> bool {
     labels_valid(selector) && selector.len() + "._domainkey.".len() + domain.len() <= DOMAIN_MAX
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Qualifier {
+pub enum Qualifier {
     Pass,
     Fail,
     SoftFail,
@@ -63,13 +63,13 @@ pub(crate) struct Mechanism {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Spf {
+pub struct Spf {
     pub(crate) mechanisms: Vec<Mechanism>,
     pub(crate) redirect: Option<String>,
 }
 
 /// Whether a text record is an SPF record: it begins `v=spf1` as a whole word.
-pub(crate) fn is_spf(text: &str) -> bool {
+pub fn is_spf(text: &str) -> bool {
     let text = text.trim_start();
     text.len() >= 6
         && text.is_char_boundary(6)
@@ -77,7 +77,7 @@ pub(crate) fn is_spf(text: &str) -> bool {
         && text[6..].chars().next().is_none_or(char::is_whitespace)
 }
 
-pub(crate) fn parse_spf(text: &str) -> Spf {
+pub fn parse_spf(text: &str) -> Spf {
     let mut spf = Spf {
         mechanisms: Vec::new(),
         redirect: None,
@@ -111,7 +111,7 @@ pub(crate) fn parse_spf(text: &str) -> Spf {
 
 impl Spf {
     /// The qualifier of the final `all` mechanism, when there is one.
-    pub(crate) fn all(&self) -> Option<Qualifier> {
+    pub fn all(&self) -> Option<Qualifier> {
         self.mechanisms
             .iter()
             .find(|mechanism| mechanism.name == "all")
@@ -120,7 +120,7 @@ impl Spf {
 
     /// The domains this record asks the receiver to read next: each `include`, and the
     /// `redirect` modifier, which a receiver ignores when the record has an `all`.
-    pub(crate) fn targets(&self) -> Vec<&str> {
+    pub fn targets(&self) -> Vec<&str> {
         let includes = self
             .mechanisms
             .iter()
@@ -132,7 +132,7 @@ impl Spf {
 
     /// The terms that make a receiver query DNS (RFC 7208 section 4.6.4): `include`, `a`,
     /// `mx`, `ptr`, `exists` and the `redirect` modifier a receiver evaluates.
-    pub(crate) fn lookup_terms(&self) -> usize {
+    pub fn lookup_terms(&self) -> usize {
         let mechanisms = self
             .mechanisms
             .iter()
@@ -164,7 +164,7 @@ fn tag<'a>(tags: &'a [(String, String)], name: &str) -> Option<&'a str> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Policy {
+pub enum Policy {
     None,
     Quarantine,
     Reject,
@@ -190,7 +190,7 @@ impl Policy {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Dmarc {
+pub struct Dmarc {
     tags: Vec<(String, String)>,
 }
 
@@ -202,17 +202,17 @@ pub(crate) fn is_dmarc(text: &str) -> bool {
 }
 
 impl Dmarc {
-    pub(crate) fn parse(text: &str) -> Self {
+    pub fn parse(text: &str) -> Self {
         Self { tags: tags(text) }
     }
 
     /// The policy for the domain itself; `None` when the tag is missing or not a policy.
-    pub(crate) fn policy(&self) -> Option<Policy> {
+    pub fn policy(&self) -> Option<Policy> {
         tag(&self.tags, "p").and_then(Policy::parse)
     }
 
     /// The policy for existing subdomains; a missing `sp` leaves them under `p`.
-    pub(crate) fn subdomain_policy(&self) -> Option<Policy> {
+    pub fn subdomain_policy(&self) -> Option<Policy> {
         tag(&self.tags, "sp").and_then(Policy::parse)
     }
 
@@ -222,12 +222,12 @@ impl Dmarc {
     }
 
     /// The legacy percentage tag, when present and a number.
-    pub(crate) fn percentage(&self) -> Option<u32> {
+    pub fn percentage(&self) -> Option<u32> {
         tag(&self.tags, "pct").and_then(|value| value.parse().ok())
     }
 
     /// The testing flag of RFC 9989: `t=y` asks receivers to treat the policy as a test.
-    pub(crate) fn testing(&self) -> bool {
+    pub fn testing(&self) -> bool {
         tag(&self.tags, "t").is_some_and(|value| value.eq_ignore_ascii_case("y"))
     }
 
@@ -241,11 +241,11 @@ impl Dmarc {
         tag(&self.tags, "psd").is_some_and(|value| value.eq_ignore_ascii_case("n"))
     }
 
-    pub(crate) fn aggregate_addresses(&self) -> Vec<String> {
+    pub fn aggregate_addresses(&self) -> Vec<String> {
         addresses(tag(&self.tags, "rua"))
     }
 
-    pub(crate) fn failure_addresses(&self) -> Vec<String> {
+    pub fn failure_addresses(&self) -> Vec<String> {
         addresses(tag(&self.tags, "ruf"))
     }
 }

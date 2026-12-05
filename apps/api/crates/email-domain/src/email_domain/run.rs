@@ -23,16 +23,16 @@ use crate::connector_contract::{
 
 /// When a run that is about to take the lease must stop reading: its budget is the lease, as
 /// for scheduled GitHub collection. Taken before the claim, so it never ends after the lease.
-pub(crate) fn deadline() -> Instant {
+pub fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
 /// What a run found for one domain.
-pub(crate) struct DomainRun {
+pub struct DomainRun {
     pub(crate) domain: Domain,
-    pub(crate) dnssec: Dnssec,
+    pub dnssec: Dnssec,
     pub(crate) finished_at: DateTime<Utc>,
-    pub(crate) results: Vec<CheckResult>,
+    pub results: Vec<CheckResult>,
 }
 
 impl DomainRun {
@@ -95,7 +95,7 @@ pub(crate) fn evaluate_domain(
         .collect()
 }
 
-pub(crate) async fn run_domain(
+pub async fn run_domain(
     resolver: &dyn DnsResolver,
     domain: Domain,
     deadline: Instant,
@@ -135,7 +135,7 @@ pub(crate) async fn run_all(
 
 /// Why a run could not be recorded.
 #[derive(Debug)]
-pub(crate) struct RecordFailed;
+pub struct RecordFailed;
 
 impl From<sqlx::Error> for RecordFailed {
     fn from(_: sqlx::Error) -> Self {
