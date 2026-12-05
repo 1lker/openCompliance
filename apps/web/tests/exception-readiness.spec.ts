@@ -144,7 +144,7 @@ test("reads an exception that lapsed undecided apart from one that expired after
   await workspace(page);
   const lapsed: Row = { ...pending, exceptionId: "13", checkId: "example.lapsed-check",
     checkTitle: "Pinned lapsed deployment check", expiresAt: "2026-12-02T09:00:01Z", state: "lapsed", recordedDecision: null };
-  const totals = { pending: 1, approved: 1, rejected: 1, expired: 1, lapsed: 1, undecidable: 0 };
+  const totals = { pending: 1, approved: 1, rejected: 0, expired: 1, lapsed: 1, undecidable: 0 };
   await page.route(path, (route) => {
     const scope = new URL(route.request().url()).searchParams.get("scope");
     return route.fulfill({ json: scope === "closed"
