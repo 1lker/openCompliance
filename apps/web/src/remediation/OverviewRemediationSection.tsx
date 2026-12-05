@@ -236,7 +236,7 @@ export function OverviewRemediationSection({
                       <HStack justify="end">
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
-                          variant="ghost"
+                          variant="secondary"
                           size="sm"
                           className="remediation-action-button"
                           isDisabled={busyAction !== undefined || reloading}
