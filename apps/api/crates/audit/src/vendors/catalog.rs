@@ -698,10 +698,8 @@ mod tests {
         assert!(marketo.iter().any(|scope| {
             scope == "GDPR Privacy Practices Management validation and APEC PRP certification (Experience Cloud row)"
         }));
-        assert!(
-            marketo
-                .iter()
-                .any(|scope| scope.ends_with("; GDPR validation and APEC PRP processor certification"))
-        );
+        assert!(marketo.iter().any(|scope| {
+            scope.ends_with("; GDPR validation and APEC PRP processor certification")
+        }));
     }
 }
