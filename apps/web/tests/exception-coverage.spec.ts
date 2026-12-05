@@ -252,6 +252,25 @@ test("a reviewer sees a proposal that can no longer be decided without being ask
     await contained(page);
   });
 
+const lapsed: CheckException = { ...exception, state: "lapsed", decision: null, expiresAt: "2026-11-30T00:00:00Z" };
+
+test("a proposal nobody decided in time is listed with the date it asked for, as neither expired nor undecidable",
+  async ({ page }) => {
+    await workspace(page, later, { exception: null, earlier: [lapsed] });
+    await page.goto(`/?view=evidence&check=${later.id}`);
+    const entry = governance(page).getByRole("region", { name: "Earlier exceptions" }).getByRole("listitem");
+    await expect(entry).toHaveCount(1);
+    // It never was in force: its state is the plain one, not the attention state of an exception that ran out.
+    await expect(entry.locator('[data-status-form="plain"]')).toHaveCount(1);
+    await expect(entry.locator('[data-status-form="attention"]')).toHaveCount(0);
+    // Its date is the one that was asked for, never an expiry; a proposal that can no longer be decided has none.
+    await expect(entry.getByText("Requested until")).toBeVisible();
+    await expect(entry.getByText(/Expire/)).toHaveCount(0);
+    await expect(entry.locator(`time[datetime="${lapsed.expiresAt}"]`)).toHaveCount(1);
+    await accessible(page);
+    await contained(page);
+  });
+
 test("earlier exceptions page by a cursor: the newest page comes with the check, older ones on request",
   async ({ page }) => {
     const newest = [rejectedAt("30", "2026-11-18T10:00:00Z"), rejectedAt("29", "2026-11-17T10:00:00Z")];

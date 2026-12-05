@@ -490,7 +490,9 @@ test("keeps the backend decision available after an early read of a proposal tha
   await expect.poll(() => reads).toBe(2);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
   await page.clock.fastForward(5_000);
-  await expect(section.getByText("Lapsed undecided", { exact: true })).toBeVisible();
+  // It never was in force: its state is the plain one beside the heading, not the attention state of an exception that ran out.
+  await expect(section.locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(section.locator('[data-status-form="attention"]')).toHaveCount(0);
   await expect(section.getByText(/^Expired /)).toHaveCount(0);
   // Its date is the one that was asked for, never an expiry of something that was in force.
   await expect(section.getByText("Requested until", { exact: true })).toBeVisible();

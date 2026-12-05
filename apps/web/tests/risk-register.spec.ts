@@ -232,8 +232,11 @@ test("tells a check exception that lapsed undecided from one that expired after 
   const expired = exceptions.getByRole("listitem").filter({ hasText: ranOut.checkTitle });
   const lapsed = exceptions.getByRole("listitem").filter({ hasText: never.checkTitle });
   await expect(expired).toContainText("Expired");
-  await expect(lapsed).toContainText("Lapsed undecided");
-  // It was never in force: it does not say expired, and its date is the one that was asked for.
+  await expect(expired.locator('[data-status-form="attention"]')).toHaveCount(1);
+  // It was never in force: its state is the plain one, not the attention state of an exception that ran out, and its
+  // date is the one that was asked for.
+  await expect(lapsed.locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(lapsed.locator('[data-status-form="attention"]')).toHaveCount(0);
   await expect(lapsed).not.toContainText("Expire");
   await expect(lapsed).toContainText("Requested until");
   await expect(lapsed.locator("time")).toHaveAttribute("datetime", never.expiresAt);
