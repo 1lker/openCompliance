@@ -1926,6 +1926,7 @@ dependencies = [
  "open-compliance-google-workspace",
  "open-compliance-identity",
  "open-compliance-migrations",
+ "open-compliance-remediation",
  "open-compliance-slack",
  "openidconnect",
  "rcgen",
@@ -2191,6 +2192,20 @@ name = "open-compliance-migrations"
 version = "0.1.0"
 dependencies = [
  "sqlx",
+]
+
+[[package]]
+name = "open-compliance-remediation"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-controls",
+ "open-compliance-core",
+ "open-compliance-github",
+ "serde",
+ "sqlx",
+ "utoipa",
 ]
 
 [[package]]

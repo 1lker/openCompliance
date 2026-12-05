@@ -39,7 +39,7 @@ impl From<sqlx::Error> for Error {
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-pub(crate) enum SourceKind {
+pub enum SourceKind {
     /// A failed GitHub scheduled check; assigned through the GitHub remediation routes.
     GithubScheduledCheck,
     /// A failed connector check; the task belongs to its rule and target.
@@ -70,7 +70,7 @@ impl SourceKind {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
-pub(crate) enum Severity {
+pub enum Severity {
     Critical,
     High,
     Medium,
@@ -113,7 +113,7 @@ pub(crate) struct Opening {
 /// The default due date of each severity for one source, from the day it was discovered.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DueDateDefaults {
+pub struct DueDateDefaults {
     /// UTC day the source was discovered: the failing run, the finding's first report, or the
     /// day the disposition was recorded.
     discovered_on: NaiveDate,
@@ -159,7 +159,7 @@ pub(crate) enum ClosedBy {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RemediationTask {
+pub struct RemediationTask {
     id: String,
     source_kind: SourceKind,
     /// The record the task was opened from: a check or a finding.
@@ -231,7 +231,7 @@ pub(crate) struct VendorSource {
 /// The task a vendor finding opened, as the finding shows it.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct FindingRemediation {
+pub struct FindingRemediation {
     id: String,
     status: RemediationTaskStatus,
     /// The owner by display name; `active` (still a member of the workspace) is sent to
@@ -305,16 +305,16 @@ pub(crate) const TASK_OPEN: &str =
 
 /// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
 /// the subject key.
-pub(crate) const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
+pub const SUBJECT_LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended(
          jsonb_build_array('remediation-subject'::text, $1::text, $2::text, $3::text)::text, 0
      ))";
 
 /// The unique index that gives a vendor finding at most one task, ever.
-pub(crate) const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
+pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_finding";
 
 /// SQL: the task a vendor finding `finding` opened, as [`FindingRemediation`] JSON, or SQL null
 /// when it opened none. `$1` is the workspace.
-pub(crate) fn finding_remediation_json(finding: &str) -> String {
+pub fn finding_remediation_json(finding: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
              'id', task.id::text,

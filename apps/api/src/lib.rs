@@ -7,7 +7,6 @@ mod handoff_package;
 mod my_work;
 mod needs_attention;
 mod notifications;
-mod remediation_tasks;
 mod route_guard_app;
 mod setup_check;
 mod test_catalog_routes;
@@ -208,6 +207,13 @@ mod evidence_documents {
 /// connection, and the helpers other modules' tests use.
 mod test_catalog {
     pub(crate) use open_compliance_controls::test_catalog::*;
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_remediation::remediation_tasks`, with the task tests that drive the router, and
+/// the helpers other modules' tests use.
+mod remediation_tasks {
+    pub(crate) use open_compliance_remediation::remediation_tasks::*;
     #[cfg(test)]
     pub(crate) mod tests;
 }

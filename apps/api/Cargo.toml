@@ -50,6 +50,7 @@ open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
 open-compliance-identity.workspace = true
 open-compliance-controls.workspace = true
+open-compliance-remediation.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }

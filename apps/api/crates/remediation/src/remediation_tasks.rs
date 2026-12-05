@@ -24,14 +24,14 @@ use crate::{
     github_routes, valid_id,
 };
 
-pub(crate) mod constants;
-pub(crate) mod store;
+pub mod constants;
+pub mod store;
 
-pub(crate) use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};
+pub use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ListQuery {
+pub struct ListQuery {
     before: Option<String>,
     check_id: Option<String>,
     source_kind: Option<SourceKind>,
@@ -40,7 +40,7 @@ pub(crate) struct ListQuery {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RemediationTaskPage {
+pub struct RemediationTaskPage {
     workspace_id: String,
     member_id: String,
     tasks: Vec<RemediationTask>,
@@ -49,7 +49,7 @@ pub(crate) struct RemediationTaskPage {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct AssignRemediationTask {
+pub struct AssignRemediationTask {
     workspace_id: String,
     member_id: String,
     request_id: String,
@@ -68,14 +68,14 @@ pub(crate) struct AssignRemediationTask {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct DueDateQuery {
+pub struct DueDateQuery {
     source_kind: SourceKind,
     source_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct RecordRemediationFix {
+pub struct RecordRemediationFix {
     workspace_id: String,
     member_id: String,
     /// Evidence document of the fix.
@@ -85,7 +85,7 @@ pub(crate) struct RecordRemediationFix {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct CloseRemediationTask {
+pub struct CloseRemediationTask {
     workspace_id: String,
     member_id: String,
     /// Why the task can close, up to 2,000 characters.
@@ -106,7 +106,7 @@ pub(crate) struct CloseRemediationTask {
         (status = 500, description = "Tasks unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
@@ -152,7 +152,7 @@ pub(crate) async fn list(
         (status = 500, description = "RemediationTask could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn assign(
+pub async fn assign(
     State(state): State<AppState>,
     headers: HeaderMap,
     input: Result<Json<AssignRemediationTask>, JsonRejection>,
@@ -204,7 +204,7 @@ pub(crate) async fn assign(
         (status = 500, description = "Due dates unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn due_dates(
+pub async fn due_dates(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DueDateQuery>, QueryRejection>,
@@ -241,7 +241,7 @@ pub(crate) async fn due_dates(
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn fix(
+pub async fn fix(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -276,7 +276,7 @@ pub(crate) async fn fix(
         (status = 500, description = "Closure could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn close(
+pub async fn close(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -337,6 +337,3 @@ fn store_error(error: store::Error) -> ApiFailure {
         store::Error::Storage(error) => access::unavailable(error),
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests;
