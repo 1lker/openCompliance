@@ -134,6 +134,9 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
                     && unnamed_parameters(&format!("/api{}", route.path))
                         == unnamed_parameters(path)
             }) else {
+                failures.push(format!(
+                    "{method} {path}: documented but not a declared route"
+                ));
                 continue;
             };
             let named = operation[crate::route_guard::CAPABILITY_EXTENSION].as_str();
