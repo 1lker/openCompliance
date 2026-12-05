@@ -170,8 +170,7 @@
   flex: 1 1 auto;
 }
 
-.workspace-identity-name,
-.workspace-identity-workspace {
+.workspace-identity-name {
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }

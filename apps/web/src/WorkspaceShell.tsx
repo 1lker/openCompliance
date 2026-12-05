@@ -205,10 +205,10 @@ function WorkspaceRailDock({
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
   const primaryLabel = displayName ?? roleLabel;
-  const monogram = workspaceMonogram(displayName ?? access.workspaceId);
+  const monogram = workspaceMonogram(primaryLabel);
 
   if (compactRail) {
-    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace ? "Example workspace" : access.workspaceId]
+    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace && "Example workspace"]
       .filter(Boolean)
       .join(" · ");
     return (
@@ -247,13 +247,7 @@ function WorkspaceRailDock({
             <bdi>{primaryLabel}</bdi>
           </Text>
           {displayName && <Text type="supporting">{roleLabel}</Text>}
-          {isExampleWorkspace ? (
-            <ExampleWorkspaceTag />
-          ) : (
-            <Text type="supporting" className="workspace-identity-workspace">
-              <bdi>{access.workspaceId}</bdi>
-            </Text>
-          )}
+          {isExampleWorkspace && <ExampleWorkspaceTag />}
         </VStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
