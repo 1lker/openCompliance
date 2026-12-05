@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { packHref } from "../framework-packs/pack-display";
 import { packKey } from "../framework-packs/transport";
+import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { workspaceHref } from "../routes/paths";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE } from "./counting";
@@ -21,7 +22,7 @@ function Count({ framework, count, isSupporting }: { framework: CoverageFramewor
 function frameworkName(framework: CoverageFramework) {
   return (
     <VStack gap={0.5}>
-      <Link href={packHref(framework)} hasUnderline>{framework.name}</Link>
+      <Mark kind="framework" id={framework.framework}><Link href={packHref(framework)} hasUnderline>{framework.name}</Link></Mark>
       <Text type="supporting" color="secondary">{framework.edition} edition</Text>
     </VStack>
   );
