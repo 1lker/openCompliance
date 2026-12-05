@@ -730,188 +730,322 @@ mod tests {
         assert!(!SHIPPED.contains('\u{2014}'));
     }
 
+    /// The startup problems of the shipped set after `change`; empty when it is still accepted.
+    fn problems_after(change: impl FnOnce(&mut Value)) -> Vec<String> {
+        let mut broken = shipped_json();
+        change(&mut broken);
+        parse(&broken.to_string()).err().unwrap_or_default()
+    }
+
+    /// The set was refused and a problem names `culprit`, so a self-hoster can find the entry.
+    #[track_caller]
+    fn assert_refused_naming(problems: &[String], culprit: &str) {
+        assert!(!problems.is_empty(), "{culprit}: the set was accepted");
+        assert!(
+            problems.iter().any(|problem| problem.contains(culprit)),
+            "{culprit} is not named in {problems:?}"
+        );
+    }
+
+    fn question_id(index: usize) -> String {
+        shipped_json()["questions"][index]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    fn question_index(id: &str) -> usize {
+        shipped_json()["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|question| question["id"] == id)
+            .unwrap()
+    }
+
+    fn first_question_named() -> String {
+        format!("question '{}'", question_id(0))
+    }
+
     #[test]
-    fn unknown_field_including_tier_mapping_and_unknown_tier_stop_startup() {
-        let mut with_tier_mapping = shipped_json();
-        with_tier_mapping["tierMapping"] = json!({});
-        assert!(startup_check(&parse(&with_tier_mapping.to_string())).is_err());
-
-        let mut extra_question_field = shipped_json();
-        extra_question_field["questions"][0]["unexpected"] = json!(true);
-        assert!(startup_check(&parse(&extra_question_field.to_string())).is_err());
-
-        let mut bad_tier = shipped_json();
-        bad_tier["questions"][0]["requiredForTiers"][0] = json!("critical");
-        assert!(startup_check(&parse(&bad_tier.to_string())).is_err());
-
+    fn a_tier_mapping_block_or_any_unknown_field_stops_startup() {
+        assert!(!problems_after(|set| set["tierMapping"] = json!({})).is_empty());
+        assert!(!problems_after(|set| set["unexpected"] = json!(true)).is_empty());
         assert!(startup_check(&parse("{}")).is_err());
     }
 
     #[test]
-    fn unsupported_format_or_tiering_version_stops_startup() {
-        let mut bad_format = shipped_json();
-        bad_format["formatVersion"] = json!(2);
-        let errors = parse(&bad_format.to_string()).unwrap_err();
-        assert!(errors.iter().any(|error| error.contains("formatVersion")));
+    fn an_unknown_tier_stops_startup_naming_the_question() {
+        let id = question_id(3);
+        let problems = problems_after(|set| {
+            set["questions"][3]["requiredForTiers"] = json!(["low", "critical"]);
+        });
+        assert_refused_naming(&problems, &format!("question '{id}'"));
 
-        let mut bad_tiering = shipped_json();
-        bad_tiering["tieringRuleVersion"] = json!(2);
-        let errors = parse(&bad_tiering.to_string()).unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("tieringRuleVersion"))
-        );
+        let mut broken = shipped_json();
+        broken["questions"][3]["requiredForTiers"] = json!(["critical"]);
+        let message = startup_check(&parse(&broken.to_string()))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains(&id), "{message}");
     }
 
     #[test]
-    fn duplicate_ids_or_unknown_domain_or_empty_tiers_stop_startup() {
-        let mut duplicate_id = shipped_json();
-        duplicate_id["questions"][1]["id"] = duplicate_id["questions"][0]["id"].clone();
-        let errors = parse(&duplicate_id.to_string()).unwrap_err();
-        assert!(errors.iter().any(|error| error.contains("duplicate id")));
-
-        let mut unknown_domain = shipped_json();
-        unknown_domain["questions"][0]["domain"] = json!("nonexistent-domain");
-        let errors = parse(&unknown_domain.to_string()).unwrap_err();
-        assert!(errors.iter().any(|error| error.contains("unknown domain")));
-
-        let mut empty_tiers = shipped_json();
-        empty_tiers["questions"][0]["requiredForTiers"] = json!([]);
-        let errors = parse(&empty_tiers.to_string()).unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("requiredForTiers must not be empty"))
-        );
-
-        let mut duplicate_tier = shipped_json();
-        duplicate_tier["questions"][0]["requiredForTiers"] = json!(["low", "low"]);
-        let errors = parse(&duplicate_tier.to_string()).unwrap_err();
-        assert!(errors.iter().any(|error| error.contains("duplicate tier")));
+    fn an_unknown_question_field_or_answer_type_stops_startup_naming_the_question() {
+        let named = format!("question '{}'", question_id(3));
+        let unknown_field = problems_after(|set| {
+            set["questions"][3]["unexpected"] = json!(true);
+        });
+        assert_refused_naming(&unknown_field, &named);
+        let unknown_answer_type = problems_after(|set| {
+            set["questions"][3]["answerType"] = json!("essay");
+        });
+        assert_refused_naming(&unknown_answer_type, &named);
     }
 
     #[test]
-    fn answer_options_must_match_answer_type() {
-        let mut missing_options = shipped_json();
-        let single_choice_idx = missing_options["questions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|question| question["answerType"] == "single_choice")
-            .unwrap();
-        missing_options["questions"][single_choice_idx]
-            .as_object_mut()
-            .unwrap()
-            .remove("options");
-        let errors = parse(&missing_options.to_string()).unwrap_err();
-        assert!(errors.iter().any(|error| error.contains("needs options")));
-
-        let mut extra_options = shipped_json();
-        let yes_no_idx = extra_options["questions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|question| question["answerType"] == "yes_no")
-            .unwrap();
-        extra_options["questions"][yes_no_idx]["options"] = json!([{"id": "yes", "label": "Yes"}]);
-        let errors = parse(&extra_options.to_string()).unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("must not define options"))
-        );
+    fn an_unsupported_format_version_stops_startup() {
+        let problems = problems_after(|set| set["formatVersion"] = json!(2));
+        assert_refused_naming(&problems, "formatVersion");
     }
 
     #[test]
-    fn unknown_starter_control_stops_startup() {
-        let mut unknown_control = shipped_json();
-        let qid = unknown_control["questions"][0]["id"]
+    fn a_question_set_for_another_tiering_version_stops_startup() {
+        let problems = problems_after(|set| set["tieringRuleVersion"] = json!(2));
+        assert_refused_naming(&problems, "tieringRuleVersion");
+    }
+
+    #[test]
+    fn a_set_without_its_source_and_licence_notes_stops_startup() {
+        assert!(!problems_after(|set| set["sourceNote"] = json!(" ")).is_empty());
+        assert!(!problems_after(|set| set["licenceNote"] = json!("")).is_empty());
+    }
+
+    #[test]
+    fn a_set_without_domains_stops_startup() {
+        assert!(!problems_after(|set| set["domains"] = json!([])).is_empty());
+    }
+
+    #[test]
+    fn a_set_without_questions_stops_startup() {
+        assert!(!problems_after(|set| set["questions"] = json!([])).is_empty());
+    }
+
+    #[test]
+    fn a_duplicate_domain_id_stops_startup_naming_the_domain() {
+        let domain = shipped_json()["domains"][0]["id"]
             .as_str()
             .unwrap()
             .to_owned();
-        unknown_control["questions"][0]["starterControls"][0] = json!("nonexistent-control");
-        let result = parse(&unknown_control.to_string());
-        assert!(startup_check(&result).is_err());
-        let errors = result.unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains(&qid) && error.contains("nonexistent-control")),
-            "{errors:?}"
-        );
-
-        let mut empty_controls = shipped_json();
-        empty_controls["questions"][0]["starterControls"] = json!([]);
-        assert!(parse(&empty_controls.to_string()).is_err());
+        let problems = problems_after(|set| set["domains"][1]["id"] = json!(domain.clone()));
+        assert_refused_naming(&problems, &format!("domain '{domain}'"));
     }
 
     #[test]
-    fn invalid_condition_references_stop_startup() {
-        let cases = [
-            (
-                "unsupported field",
-                json!({"field": "usesAi", "operator": "eq", "value": "yes", "note": "Unsupported"}),
-                "unsupported condition field",
-            ),
-            (
-                "unknown dataShared",
-                json!({"field": "dataShared", "operator": "eq", "value": "public", "note": "Bad data"}),
-                "unknown dataShared value",
-            ),
-            (
-                "unknown tierAnswers question",
-                json!({"field": "tierAnswers.unknown_q", "operator": "eq", "value": "yes", "note": "Bad tier q"}),
-                "unknown tierAnswers reference",
-            ),
-            (
-                "unknown tierAnswers option",
-                json!({"field": "tierAnswers.system_access", "operator": "eq", "value": "maybe", "note": "Bad tier opt"}),
-                "unknown tierAnswers reference",
-            ),
-            (
-                "missing earlier question",
-                json!({"field": "answers.VRQ-NOPE-99", "operator": "eq", "value": "yes", "note": "Missing q"}),
-                "missing or non-earlier question",
-            ),
-            (
-                "forward reference to later question",
-                json!({"field": "answers.VRQ-AI-01", "operator": "eq", "value": "yes", "note": "Forward ref"}),
-                "missing or non-earlier question",
-            ),
-            (
-                "operator value mismatch",
-                json!({"field": "dataShared", "operator": "eq", "value": ["personal"], "note": "Wrong shape"}),
-                "does not match operator",
-            ),
-        ];
-
-        for (label, condition, expected) in cases {
-            let mut broken = shipped_json();
-            broken["questions"][0]["conditionalOn"] = condition;
-            let errors = parse(&broken.to_string()).unwrap_err();
-            assert!(
-                errors.iter().any(|error| error.contains(expected)),
-                "{label}: {errors:?}"
-            );
-        }
-
-        // Invalid answer value for a real earlier gate question (VRQ-AI-01 is yes_no).
-        let mut bad_gate_value = shipped_json();
-        let ai2_idx = bad_gate_value["questions"]
-            .as_array()
+    fn a_domain_without_its_description_stops_startup_naming_the_domain() {
+        let domain = shipped_json()["domains"][0]["id"]
+            .as_str()
             .unwrap()
-            .iter()
-            .position(|question| question["id"] == "VRQ-AI-02")
-            .unwrap();
-        bad_gate_value["questions"][ai2_idx]["conditionalOn"]["value"] = json!("maybe");
-        let errors = parse(&bad_gate_value.to_string()).unwrap_err();
-        assert!(
-            errors
-                .iter()
-                .any(|error| error.contains("invalid answer 'maybe'")),
-            "{errors:?}"
+            .to_owned();
+        let problems = problems_after(|set| set["domains"][0]["description"] = json!(" "));
+        assert_refused_naming(&problems, &format!("domain '{domain}'"));
+    }
+
+    #[test]
+    fn a_duplicate_question_id_stops_startup_naming_the_question() {
+        let id = question_id(0);
+        let problems = problems_after(|set| set["questions"][1]["id"] = json!(id.clone()));
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_question_in_an_unknown_domain_stops_startup_naming_the_question() {
+        let problems =
+            problems_after(|set| set["questions"][0]["domain"] = json!("nonexistent-domain"));
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_question_without_tiers_stops_startup_naming_the_question() {
+        let problems = problems_after(|set| set["questions"][0]["requiredForTiers"] = json!([]));
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_question_listing_a_tier_twice_stops_startup_naming_the_question() {
+        let problems =
+            problems_after(|set| set["questions"][0]["requiredForTiers"] = json!(["low", "low"]));
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_question_with_blank_text_stops_startup_naming_the_question() {
+        for field in ["text", "evidenceExpected", "findingTrigger"] {
+            let problems = problems_after(|set| set["questions"][0][field] = json!("  "));
+            assert_refused_naming(&problems, &first_question_named());
+        }
+    }
+
+    #[test]
+    fn a_question_without_sources_stops_startup_naming_the_question() {
+        let none = problems_after(|set| set["questions"][0]["sources"] = json!([]));
+        assert_refused_naming(&none, &first_question_named());
+        let blank_url = problems_after(|set| set["questions"][0]["sources"][0]["url"] = json!(""));
+        assert_refused_naming(&blank_url, &first_question_named());
+    }
+
+    #[test]
+    fn a_choice_question_without_usable_options_stops_startup_naming_the_question() {
+        let choice = question_index("VRQ-GOV-02");
+        assert_eq!(
+            shipped_json()["questions"][choice]["answerType"],
+            "multi_choice"
         );
+        let named = format!("question '{}'", question_id(choice));
+
+        let missing = problems_after(|set| {
+            set["questions"][choice]
+                .as_object_mut()
+                .unwrap()
+                .remove("options");
+        });
+        assert_refused_naming(&missing, &named);
+
+        let duplicate = problems_after(|set| {
+            let first = set["questions"][choice]["options"][0].clone();
+            set["questions"][choice]["options"][1] = first;
+        });
+        assert_refused_naming(&duplicate, &named);
+
+        let blank_label =
+            problems_after(|set| set["questions"][choice]["options"][0]["label"] = json!(" "));
+        assert_refused_naming(&blank_label, &named);
+    }
+
+    #[test]
+    fn options_on_a_question_that_is_not_a_choice_stop_startup_naming_the_question() {
+        let yes_no = question_index("VRQ-AI-01");
+        let problems = problems_after(|set| {
+            set["questions"][yes_no]["options"] = json!([{"id": "yes", "label": "Yes"}]);
+        });
+        assert_refused_naming(&problems, &format!("question '{}'", question_id(yes_no)));
+    }
+
+    #[test]
+    fn a_question_without_starter_controls_stops_startup_naming_the_question() {
+        let problems = problems_after(|set| set["questions"][0]["starterControls"] = json!([]));
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_starter_control_listed_twice_stops_startup_naming_the_question() {
+        let problems = problems_after(|set| {
+            let first = set["questions"][0]["starterControls"][0].clone();
+            set["questions"][0]["starterControls"] = json!([first.clone(), first]);
+        });
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn an_unknown_starter_control_stops_startup_naming_the_question_and_the_control() {
+        let problems = problems_after(|set| {
+            set["questions"][0]["starterControls"][0] = json!("nonexistent-control");
+        });
+        assert_refused_naming(&problems, &first_question_named());
+        assert_refused_naming(&problems, "nonexistent-control");
+
+        let mut broken = shipped_json();
+        broken["questions"][0]["starterControls"][0] = json!("nonexistent-control");
+        let message = startup_check(&parse(&broken.to_string()))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains(&question_id(0)), "{message}");
+    }
+
+    /// A condition on `question 0` of the shipped set, which has none, and the problems it gives.
+    fn problems_with_condition(condition: Value) -> Vec<String> {
+        problems_after(|set| set["questions"][0]["conditionalOn"] = condition)
+    }
+
+    #[test]
+    fn a_condition_on_a_field_that_is_not_documented_stops_startup() {
+        // A vendor field for AI use must not exist, and `tier` is not a condition either.
+        for field in ["usesAi", "tier", "answers", "tierAnswers", "dataShared.value"] {
+            let problems = problems_with_condition(
+                json!({"field": field, "operator": "eq", "value": "yes", "note": "n"}),
+            );
+            assert_refused_naming(&problems, &first_question_named());
+        }
+    }
+
+    #[test]
+    fn a_data_shared_condition_on_an_unknown_value_stops_startup() {
+        let problems = problems_with_condition(
+            json!({"field": "dataShared", "operator": "eq", "value": "public", "note": "n"}),
+        );
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_condition_value_that_does_not_fit_its_operator_stops_startup() {
+        for (operator, value) in [("eq", json!(["personal"])), ("in", json!("personal"))] {
+            let problems = problems_with_condition(
+                json!({"field": "dataShared", "operator": operator, "value": value, "note": "n"}),
+            );
+            assert_refused_naming(&problems, &first_question_named());
+        }
+    }
+
+    #[test]
+    fn a_tier_answers_condition_on_an_unknown_question_or_option_stops_startup() {
+        for (field, value) in [
+            ("tierAnswers.unknown_q", "yes"),
+            ("tierAnswers.system_access", "maybe"),
+        ] {
+            let problems = problems_with_condition(
+                json!({"field": field, "operator": "eq", "value": value, "note": "n"}),
+            );
+            assert_refused_naming(&problems, &first_question_named());
+        }
+    }
+
+    #[test]
+    fn a_condition_on_a_question_that_is_not_earlier_stops_startup() {
+        // A question that does not exist, one that comes later, and the question itself.
+        for gate in ["VRQ-NOPE-99", "VRQ-AI-01", "VRQ-GOV-01"] {
+            let problems = problems_with_condition(
+                json!({"field": format!("answers.{gate}"), "operator": "eq", "value": "yes", "note": "n"}),
+            );
+            assert_refused_naming(&problems, &first_question_named());
+        }
+    }
+
+    #[test]
+    fn a_condition_without_a_note_stops_startup() {
+        let problems = problems_with_condition(
+            json!({"field": "dataShared", "operator": "eq", "value": "none", "note": " "}),
+        );
+        assert_refused_naming(&problems, &first_question_named());
+    }
+
+    #[test]
+    fn a_condition_on_an_answer_the_earlier_question_cannot_give_stops_startup() {
+        // VRQ-AI-01 is answered yes or no.
+        let follow_up = question_index("VRQ-AI-02");
+        let problems = problems_after(|set| {
+            set["questions"][follow_up]["conditionalOn"]["value"] = json!("maybe");
+        });
+        assert_refused_naming(&problems, &format!("question '{}'", question_id(follow_up)));
+    }
+
+    #[test]
+    fn a_condition_on_a_question_not_asked_in_every_tier_stops_startup() {
+        let gate = question_index("VRQ-AI-01");
+        let follow_up = question_index("VRQ-AI-02");
+        let problems = problems_after(|set| {
+            set["questions"][gate]["requiredForTiers"] = json!(["high"]);
+        });
+        assert_refused_naming(&problems, &format!("question '{}'", question_id(follow_up)));
     }
 
     #[test]
