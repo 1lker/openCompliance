@@ -26,7 +26,7 @@ import type { Loaded, NotificationsController } from "./useNotifications";
 import "./notifications.css";
 import { useActionToast } from "../ui/feedback";
 
-export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work";
+export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work.";
 
 const eventLabels: Record<DeliveryEvent, string> = {
   work_digest: "Daily digest",
@@ -249,7 +249,7 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   return (
     <HStack gap={2} wrap="wrap">
       <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
-      <Button label="Send test" variant="primary" isLoading={sending} isDisabled={!loaded?.settings} onClick={send} />
+      <Button label="Send test" variant="secondary" isLoading={sending} isDisabled={!loaded?.settings} onClick={send} />
     </HStack>
   );
 }

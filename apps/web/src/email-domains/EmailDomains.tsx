@@ -81,15 +81,17 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     setDrawer(kind);
   }
 
+  const loaded = state !== undefined;
   useEffect(() => {
-    onHeaderAction(hasDomains ? (
+    const add = <Button id={ADD_DOMAIN_BUTTON_ID} label="Add domain" variant="primary" onClick={() => openDrawer("add")} />;
+    onHeaderAction(!loaded ? null : hasDomains ? (
       <>
-        <Button id={ADD_DOMAIN_BUTTON_ID} label="Add domain" variant="primary" onClick={() => openDrawer("add")} />
+        {add}
         <Button label="Run now" variant="secondary" isLoading={running || vm.busy} isDisabled={running || vm.busy}
           onClick={() => void runNow()} />
       </>
-    ) : null);
-  }, [hasDomains, running, vm.busy]);
+    ) : add);
+  }, [loaded, hasDomains, running, vm.busy]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   async function runNow() {
@@ -159,8 +161,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     return (
       <>
         <EmptyState title="No email domains yet" headingLevel={2}
-          description="Add the domains your organization sends mail from. Open Compliance reads their public DNS records and shows whether each publishes a valid SPF record, DKIM keys and an enforcing DMARC policy. No credentials are needed."
-          actions={<Button id={ADD_DOMAIN_BUTTON_ID} label="Add domain" variant="primary" onClick={() => openDrawer("add")} />} />
+          description="Add the domains your organization sends mail from. Open Compliance reads their public DNS records and shows whether each publishes a valid SPF record, DKIM keys and an enforcing DMARC policy. No credentials are needed." />
         {drawers}
       </>
     );
