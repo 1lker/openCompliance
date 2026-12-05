@@ -3,6 +3,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import type { ReviewFilter } from "./reviewFilter";
 import {
+  CONTROL_REQUEST_TIMEOUT_MS,
   ControlScopeError,
   createControl,
   listControlRevisions,
@@ -160,7 +161,8 @@ export function useControlRegister(
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || !reviewFilter) return;
     try {
-      const page = await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType, reviewFilter);
+      const page = await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]),
+        evidenceType, reviewFilter);
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;

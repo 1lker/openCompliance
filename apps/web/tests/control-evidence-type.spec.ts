@@ -405,10 +405,19 @@ test("keeps the review filter from My work through a revision, an evidence type 
   await expect(page).toHaveURL(/[?&]review=overdue(?:&|$)/);
   expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
 
-  // A revision that completes the review takes the control out of the list; its detail stays open.
+  // A revision that leaves the review overdue keeps the control in the list.
   await table.getByRole("button", { name: recurring.title }).click();
-  await page.getByRole("region", { name: recurring.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  const detail = page.getByRole("region", { name: recurring.title, exact: true });
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+
+  // A revision that completes the review takes the control out of the list; its detail stays open.
+  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
   await form.getByLabel("Next review date").fill("2027-03-01");
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
