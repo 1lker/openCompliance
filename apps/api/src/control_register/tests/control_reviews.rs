@@ -242,6 +242,15 @@ async fn an_annual_review_sets_the_next_review_a_year_on_and_is_overdue_the_day_
         overview_overdue_reviews(&app, &owner).await,
         vec![control.clone()]
     );
+    let (status, filtered) = call(
+        &app,
+        &format!("{CONTROLS}?owner=owner&review=overdue"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["controls"][0]["id"], json!(control));
 
     // A new review clears it.
     let (status, _) = call(

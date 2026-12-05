@@ -326,7 +326,7 @@ pub async fn list(
     }
     let definition = format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})");
     let cadence = evidence_schedule::cadence_of(&definition);
-    let next_review = format!("({definition}->>'nextReviewOn')::date");
+    let next_review = reviews::review_due_on("c.workspace_id", "c.id", &definition);
     let review_state = date_state(&next_review, "$7::int");
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{CONTROL_FIELDS}
