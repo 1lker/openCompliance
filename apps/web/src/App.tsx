@@ -167,9 +167,7 @@ function WorkspaceApp({
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   let vendorHeader = false;
-  if (view === "roadmap") {
-    content = <WorkspaceRouteOutlet view="roadmap" />;
-  } else if (needsTesterHomeRedirect) {
+  if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} refused={refusedConnector} />;

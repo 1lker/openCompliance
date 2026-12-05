@@ -94,9 +94,10 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Roadmap", "GitHub connection", "Google Workspace"]) {
+  for (const name of ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
+  await expect(overviewNavigation.getByRole("link", { name: "Roadmap", exact: true })).toHaveCount(0);
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByRole("link", { name: "Overview", exact: true }))
@@ -110,9 +111,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(detail.getByText("Bundled synthetic evidence", { exact: true }).first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await (await navigation()).getByRole("link", { name: "Roadmap", exact: true }).click();
-  await expect(heading("Roadmap")).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Roadmap completion", exact: true })).toBeVisible();
+  await (await navigation()).getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await expect(heading("Audit engagements")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();
   await expect(heading("Overview")).toBeVisible();

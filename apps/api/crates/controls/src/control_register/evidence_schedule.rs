@@ -98,7 +98,7 @@ pub(crate) fn cadence_of(definition: &str) -> String {
 }
 
 /// Calendar-aligned collection intervals: months, quarters, half years and years.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EvidenceInterval {
     Monthly,
@@ -108,6 +108,16 @@ pub(crate) enum EvidenceInterval {
 }
 
 impl EvidenceInterval {
+    /// Calendar months in one interval.
+    pub(crate) const fn months(self) -> u32 {
+        match self {
+            Self::Monthly => 1,
+            Self::Quarterly => 3,
+            Self::HalfYearly => 6,
+            Self::Yearly => 12,
+        }
+    }
+
     const fn as_str(self) -> &'static str {
         match self {
             Self::Monthly => "monthly",

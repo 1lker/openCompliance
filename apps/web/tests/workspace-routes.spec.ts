@@ -18,8 +18,7 @@ const restoreRisk: Risk = {
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya,
 };
 const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
-// The roadmap screen's module: its source file on the dev server, its own chunk in a production build.
-const roadmapScreenModule = /\/(?:src\/routes\/screens\/RoadmapScreen\.tsx|assets\/RoadmapScreen-[\w-]+\.js)(?:\?|$)/;
+// A screen's module: its source file on the dev server, its own chunk in a production build.
 const riskRegisterScreenModule = /\/(?:src\/routes\/screens\/RiskRegisterScreen\.tsx|assets\/RiskRegisterScreen-[\w-]+\.js)(?:\?|$)/;
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
@@ -39,6 +38,10 @@ async function mockChecks(page: Page, access: WorkspaceAccess) {
 
 function pageHeading(page: Page, name: string) {
   return page.getByRole("heading", { name, exact: true, level: 1 });
+}
+
+function signInHeading(page: Page, name: string) {
+  return page.getByRole("heading", { name, exact: true });
 }
 
 async function openNavigation(page: Page) {
@@ -87,37 +90,58 @@ test("opens every workspace view at its own path", async ({ page }) => {
 
 test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
   await mockSession(page, () => undefined);
-  await page.goto("/roadmap");
-  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+  await page.goto("/risk-register");
+  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
 
   await page.goto("/?view=controls&control=701&revision=2");
   await expect(page).toHaveURL("/controls?control=701&revision=2");
   await page.goBack();
-  await expect(page).toHaveURL("/roadmap");
+  await expect(page).toHaveURL("/risk-register");
 
   await page.goto("/?view=evidence&check=chk-1&revision=sha256%3Aabc&exception=41");
   await expect(page).toHaveURL("/evidence?check=chk-1&revision=sha256%3Aabc&exception=41");
 
-  await page.goto("/missing-page?view=roadmap");
-  await expect(page).toHaveURL("/roadmap");
-  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+  await page.goto("/missing-page?view=risk-register");
+  await expect(page).toHaveURL("/risk-register");
+  await expect(signInHeading(page, "Sign in to view the risk register")).toBeVisible();
+});
+
+test("sends /roadmap, which has no page any more, the way it sends any unknown path", async ({ page }) => {
+  let access: WorkspaceAccess | undefined;
+  await mockSession(page, () => access);
+  await mockChecks(page, operator);
+  for (const member of [undefined, operator]) {
+    access = member;
+    const signedIn = member !== undefined;
+    const landed: string[] = [];
+    for (const path of ["/missing-page", "/roadmap"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      expect(new URL(page.url()).pathname, `${path}, signed ${signedIn ? "in" : "out"}`).toBe(homePath);
+      await expect(page.getByRole("heading", { name: "Roadmap" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Roadmap" })).toHaveCount(0);
+      landed.push((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "");
+    }
+    expect(landed[1], `/roadmap lands where /missing-page does, signed ${signedIn ? "in" : "out"}`).toBe(landed[0]);
+  }
 });
 
 test("keeps the page and shows the route failure state when a screen's code fails to load", async ({ page }) => {
-  await mockSession(page, () => undefined);
-  await page.route(roadmapScreenModule, (route) => route.abort());
-  await page.goto("/roadmap");
+  await mockSession(page, () => operator);
+  await mockChecks(page, operator);
+  await page.route(riskRegisterScreenModule, (route) => route.abort());
+  await page.goto("/risk-register");
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await expect(page).toHaveURL("/roadmap");
+  await expect(page).toHaveURL("/risk-register");
   expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type))
     .toBe("navigate");
 });
 
 test("leaves a screen whose code is still loading for the address the user opens", async ({ page }) => {
   await mockSession(page, () => undefined);
-  await page.route(roadmapScreenModule, () => undefined);
-  const screenRequested = page.waitForRequest(roadmapScreenModule);
-  await page.goto("/roadmap", { waitUntil: "commit" });
+  await page.route(riskRegisterScreenModule, () => undefined);
+  const screenRequested = page.waitForRequest(riskRegisterScreenModule);
+  await page.goto("/risk-register", { waitUntil: "commit" });
   await screenRequested;
   await page.goto("/?view=controls&control=701&revision=2");
   await expect(page).toHaveURL("/controls?control=701&revision=2");
@@ -136,9 +160,9 @@ test("moves back and forward across routes without reloading the workspace", asy
   await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
-  await (await openNavigation(page)).getByRole("link", { name: "Roadmap", exact: true }).click();
-  await expect(page).toHaveURL("/roadmap");
-  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+  await (await openNavigation(page)).getByRole("link", { name: "Tests", exact: true }).click();
+  await expect(page).toHaveURL("/tests");
+  await expect(pageHeading(page, "Tests")).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL("/evidence");

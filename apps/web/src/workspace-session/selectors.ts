@@ -21,7 +21,6 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "members"
     || requestedView === "my-work"
     || requestedView === "activity"
-    || requestedView === "roadmap"
     || requestedView === "github"
     || requestedView === "frameworks"
     || requestedView === "google-workspace"

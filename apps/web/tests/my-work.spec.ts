@@ -427,7 +427,7 @@ test("is reachable from the navigation of every role", async ({ page }) => {
   for (const access of [operator, reviewer, tester]) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));
-    await page.goto(access.role === "operator" ? "/" : "/?view=roadmap");
+    await page.goto("/");
     const nav = await openNavigation(page);
     const link = nav.getByRole("link", { name: "My work", exact: true });
     await expect(link).toHaveAttribute("href", "/my-work");
