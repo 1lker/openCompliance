@@ -13,7 +13,9 @@ use axum::{
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
 use open_compliance_core::route_guard::{Cause, Refusal};
-use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
+use open_compliance_google_workspace::{
+    Directory, Scope, oauth::OAuth, users::Parameters, valid_customer,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -45,6 +47,8 @@ pub struct Config {
     oauth: OAuth,
     secret: ClientSecret,
     directory: Directory,
+    /// What the operator decided for the tests that read the full user list.
+    parameters: Parameters,
     /// Present when the server encryption secret is set up: consent then keeps a sealed refresh
     /// token and collection can run on a schedule.
     seal: Option<grant::TokenSeal>,
@@ -65,6 +69,10 @@ impl Config {
 
     pub(crate) fn directory(&self) -> &Directory {
         &self.directory
+    }
+
+    pub(crate) fn parameters(&self) -> &Parameters {
+        &self.parameters
     }
 
     pub(crate) fn seal(&self) -> Option<&grant::TokenSeal> {
@@ -107,8 +115,15 @@ impl Config {
             oauth,
             secret: ClientSecret::new("fixture-client-secret".into()),
             directory,
+            parameters: Parameters::default(),
             seal,
         }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_parameters(mut self, parameters: Parameters) -> Self {
+        self.parameters = parameters;
+        self
     }
 
     /// Where the client secret was read from; the value itself stays in memory only.
@@ -154,6 +169,7 @@ impl Config {
         if secret.trim().is_empty() {
             return Err(invalid());
         }
+        let parameters = load_parameters()?;
         let seal = crate::server_secret::configure()?.map(|secret| grant::TokenSeal::new(&secret));
         Ok(Some(Arc::new(Self {
             workspace,
@@ -164,9 +180,25 @@ impl Config {
             oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
             secret: ClientSecret::new(secret.trim().to_owned()),
             directory: Directory::new().map_err(|_| invalid())?,
+            parameters,
             seal,
         })))
     }
+}
+
+const EXCLUDED_ACCOUNTS: &str = "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS";
+
+/// The optional settings of the tests over the full user list. Each unset setting keeps the
+/// default the library documents, and each refusal names the setting.
+fn load_parameters() -> io::Result<Parameters> {
+    let excluded = setting(EXCLUDED_ACCOUNTS)
+        .map(|ids| ids.split(',').map(|id| id.trim().to_owned()).collect())
+        .unwrap_or_default();
+    Parameters::new(excluded).map_err(|_| {
+        io::Error::other(format!(
+            "{EXCLUDED_ACCOUNTS} must list Google Directory user IDs separated by commas"
+        ))
+    })
 }
 
 pub(crate) async fn lock_policy(
@@ -399,8 +431,8 @@ pub async fn complete(
         refresh,
         scopes,
     } = grant;
-    let collection = directory_grant
-        .collect_admins(&config.directory, &config.customer, &expected, &scopes)
+    let (collection, reading) = directory_grant
+        .collect_all(&config.directory, &config.customer, &expected, &scopes)
         .await;
 
     let (mut tx, current) = access::guard(&state, &headers).await?;
@@ -470,19 +502,34 @@ pub async fn complete(
         started_at,
     )
     .await
-    .map_err(|error| match error {
-        collect::RecordError::Database(error) => access::unavailable(error),
-        collect::RecordError::Check => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "google_check_unavailable",
-        ),
-    })?;
+    .map_err(record_failure)?;
+    collect::record_tests(
+        &mut tx,
+        &current.workspace_id,
+        &config.customer,
+        &reading,
+        &config.parameters,
+        &scopes,
+        started_at,
+    )
+    .await
+    .map_err(record_failure)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(GoogleRun {
         id: recorded.id.to_string(),
         receipt: recorded.receipt,
         check_id: recorded.check_id,
     }))
+}
+
+fn record_failure(error: collect::RecordError) -> ApiFailure {
+    match error {
+        collect::RecordError::Database(error) => access::unavailable(error),
+        collect::RecordError::Check => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "google_check_unavailable",
+        ),
+    }
 }
 
 pub async fn consume(

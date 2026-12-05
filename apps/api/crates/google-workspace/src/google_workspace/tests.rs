@@ -34,7 +34,7 @@ fn scope(ids: &[&str]) -> Scope {
     .unwrap()
 }
 
-async fn directory_serving(app: Router) -> Directory {
+pub(super) async fn directory_serving(app: Router) -> Directory {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     tokio::spawn(axum::serve(listener, app).into_future());

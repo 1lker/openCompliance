@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod exception_coverage;
 pub mod github;
 pub mod google;
+pub mod google_directory;
 pub mod health;
 pub mod portable;
 pub mod schedule;

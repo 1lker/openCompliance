@@ -45,7 +45,7 @@ const COLLECTOR_VERSION: &str = "google-directory-collector@1";
 const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
-fn reason(error: SourceError) -> CoverageReason {
+pub(super) fn reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication | SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,

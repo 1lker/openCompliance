@@ -45,7 +45,7 @@ pub struct Collection {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Page<T> {
-    #[serde(default = "Vec::new", alias = "members")]
+    #[serde(default = "Vec::new", alias = "members", alias = "users")]
     items: Vec<T>,
     next_page_token: Option<String>,
 }
@@ -254,7 +254,7 @@ impl Directory {
     }
 
     /// Every item of a paged list, read until no page token remains.
-    async fn pages<T: DeserializeOwned>(
+    pub(super) async fn pages<T: DeserializeOwned>(
         &self,
         path: &[&str],
         fields: &str,

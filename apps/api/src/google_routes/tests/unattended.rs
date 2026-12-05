@@ -410,7 +410,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
         User {
             enrolled: true,
             enforced: false,
-            suspended: false,
+            ..User::default()
         },
     );
     force_due(&pool, &workspace).await;

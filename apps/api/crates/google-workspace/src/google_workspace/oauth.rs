@@ -14,8 +14,8 @@ use oauth2::{
 use url::Url;
 
 use super::{
-    AccountObservation, Directory, MAX_TOKEN_LENGTH, REQUEST_TIMEOUT, SCOPES, Scope, SourceError,
-    admins,
+    AccountObservation, Directory, MAX_TOKEN_LENGTH, REQUEST_TIMEOUT, Reading, SCOPES, Scope,
+    SourceError, admins,
 };
 
 const AUTHORIZATION: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -351,16 +351,19 @@ impl DirectoryGrant {
         directory.collect(scope, self.0.secret()).await
     }
 
-    pub async fn collect_admins(
+    /// The administrator collection and the full user list read under the same access token.
+    pub async fn collect_all(
         self,
         directory: &Directory,
         customer_id: &str,
         expected: &[String],
         granted: &[String],
-    ) -> admins::Collection {
-        directory
+    ) -> (admins::Collection, Reading) {
+        let collection = directory
             .collect_admins(customer_id, expected, granted, self.0.secret())
-            .await
+            .await;
+        let reading = directory.read(customer_id, granted, self.0.secret()).await;
+        (collection, reading)
     }
 }
 

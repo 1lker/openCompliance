@@ -5,6 +5,7 @@
 pub mod admins;
 pub mod oauth;
 pub mod portable;
+pub mod users;
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
@@ -194,6 +195,20 @@ pub fn evaluate(scope: &Scope, observations: &[AccountObservation]) -> Evaluatio
     }
 }
 
+/// What one collection read from the full user list. A part that did not finish holds why.
+#[derive(Debug)]
+pub struct Reading {
+    pub users: Result<Vec<users::User>, SourceError>,
+}
+
+impl Reading {
+    /// A reading whose every part failed for `error`, such as a collection that never obtained
+    /// an access token.
+    pub fn unread(error: SourceError) -> Self {
+        Self { users: Err(error) }
+    }
+}
+
 pub struct Directory {
     client: Client,
     endpoint: Url,
@@ -248,6 +263,27 @@ impl Directory {
         })
         .await
         .map_err(|_| SourceError::Unavailable)?
+    }
+
+    /// Reads the lists the tests over every user judge. A list whose scope was not granted is not
+    /// read and reports [`SourceError::ScopeDenied`].
+    pub async fn read(&self, customer_id: &str, granted: &[String], access_token: &str) -> Reading {
+        let authorization = match bearer(access_token) {
+            Ok(authorization) => authorization,
+            Err(error) => return Reading::unread(error),
+        };
+        let users = if granted.iter().any(|scope| scope == READ_SCOPE) {
+            let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.list_users(customer_id, &authorization, deadline),
+            )
+            .await
+            .unwrap_or(Err(SourceError::Unavailable))
+        } else {
+            Err(SourceError::ScopeDenied)
+        };
+        Reading { users }
     }
 
     /// One account's facts; `None` when the Directory has no such account.
