@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, Utc};
-use open_compliance_api::google_workspace::{AccountObservation, Scope, SourceError};
+use open_compliance_google_workspace::{AccountObservation, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -32,7 +32,10 @@ async fn fixture() -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),
@@ -58,7 +61,7 @@ impl Fixture {
         role: Role,
         check: Option<&str>,
     ) -> String {
-        let code = access::issue_code(&self.pool, workspace, member, role, check)
+        let code = crate::members::codes::issue_code(&self.pool, workspace, member, role, check)
             .await
             .unwrap();
         let response = self
@@ -173,6 +176,8 @@ fn google_result(
             archived: false,
             enrolled: true,
             enforced: *enforced,
+            primary_email: None,
+            name: None,
         })
         .collect();
     google::result(&scope, finished, finished, &observations, error)
@@ -1148,7 +1153,7 @@ async fn remediation_routes_refuse_other_roles_and_workspaces() {
     for (cookie, member, refused) in [
         (&reviewer, "reviewer", StatusCode::FORBIDDEN),
         (&tester, "tester", StatusCode::FORBIDDEN),
-        (&participant, "participant", StatusCode::NOT_FOUND),
+        (&participant, "participant", StatusCode::FORBIDDEN),
     ] {
         let mut body = assignment(&w, "other", &failed, "operator", &due);
         body["memberId"] = json!(member);

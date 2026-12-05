@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -72,6 +73,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
+  await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);
   await form.getByLabel("Audit period end").fill(engagement.periodUntil);
   await form.getByLabel("Access starts").fill("2026-12-01");
@@ -98,6 +100,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
     title: engagement.title, accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31", periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], applicabilityStatementId: statement.id,
@@ -204,7 +207,7 @@ test("rechecks engagement access on a second missing response after the first re
     if (statementReads > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
     return route.fulfill({ json: {
       access: reviewer, engagement, selections: [], applicabilityStatement: single,
-      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9" }],
+      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9", title: "Access register", controlTitle: "Quarterly access review", controlRevision: 1 }],
     } });
   });
   await page.route(pinnedPath, (route) => {
@@ -232,7 +235,7 @@ test("rechecks engagement access on a second missing response after the first re
   expect(engagementReads).toBe(initialEngagementReads + 2);
 });
 
-test("shows pinned-statement read activity with both identifiers and preserves older activity", async ({ page }) => {
+test("shows pinned-statement read activity by title and preserves older activity", async ({ page }) => {
   await mockWorkspace(page, operator);
   const legacy = {
     id: "40", kind: "signed_in", memberId: operator.memberId, recordedAt: statement.createdAt,
@@ -240,18 +243,22 @@ test("shows pinned-statement read activity with both identifiers and preserves o
   };
   await page.route("**/api/workspace/activity", (route) => route.fulfill({ json: {
     access: operator, nextBefore: null, events: [
-      { ...legacy, id: "42", kind: "audit_applicability_statement_read", auditEngagementId: engagement.id, applicabilityStatementId: statement.id },
-      { ...legacy, id: "41", kind: "applicability_statement_exported", applicabilityStatementId: statement.id },
+      {
+        ...legacy, id: "42", kind: "audit_applicability_statement_read", auditEngagementId: engagement.id,
+        auditEngagementTitle: engagement.title, applicabilityStatementId: statement.id, statementTitle: statement.title,
+      },
+      { ...legacy, id: "41", kind: "applicability_statement_exported", applicabilityStatementId: statement.id, statementTitle: statement.title },
       legacy,
     ],
   } }));
   await page.goto("/?view=activity");
   const list = page.getByRole("list", { name: "Activity events" });
   const viewed = list.getByRole("listitem").filter({ hasText: "Pinned statement viewed" });
-  await expect(viewed).toContainText(`Audit engagement: ${engagement.id}`);
-  await expect(viewed).toContainText("Statement: 16");
+  await expect(viewed).toContainText(`Audit engagement: ${engagement.title}`);
+  await expect(viewed).toContainText(`Statement: ${statement.title}`);
+  await expect(viewed).not.toContainText(engagement.id);
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
-  await expect(exported).toContainText("Statement: 16");
-  await expect(exported).not.toContainText("Audit engagement:");
-  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
+  await expect(exported).toContainText(`Statement: ${statement.title}`);
+  await expect(exported).not.toContainText("Audit engagement");
+  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement");
 });

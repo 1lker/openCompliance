@@ -4,6 +4,7 @@ import type { MemberPage } from "../src/assignment-members/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -454,7 +455,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
         revokedAt: null,
         revokedByMemberId: null,
       },
-      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA, title: sampleCheck.title }],
     },
   }));
 
@@ -484,6 +485,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("Picker engagement");
+  await chooseAuditType(page);
   await drawer.getByLabel("Audit period start").fill("2026-01-10");
   await drawer.getByLabel("Audit period end").fill("2026-01-20");
   await drawer.getByLabel("Access starts").fill("2026-12-01");

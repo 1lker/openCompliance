@@ -1,0 +1,43 @@
+import { useState } from "react";
+import ControlRegister from "../../controls/ControlRegister";
+import FocusedControl, { parseControlsRoute } from "../../controls/FocusedControl";
+import FocusedEvidenceRequest from "../../controls/FocusedEvidenceRequest";
+import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
+import { useStarterFlow } from "../../starter-controls/useStarterFlow";
+import { WorkspacePending } from "../../WorkspaceFeedback";
+import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
+import OverviewFallback from "./OverviewFallback";
+
+export default function ControlsScreen() {
+  const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
+  const { controlCreateRequest } = useShellActions();
+  const isOperator = access?.role === "operator";
+  const route = parseControlsRoute(search);
+  const starter = useStarterFlow({ isEnabled: isOperator && route.kind === "catalogue", search, isVerifying: verifyingNavigation, onNavigateSearch });
+  /** Counts the times the flow added controls, so the register loads them instead of showing what it had. */
+  const [additions, setAdditions] = useState(0);
+  if (!isOperator) return <OverviewFallback overview={overview} />;
+  if (verifyingNavigation) return <WorkspacePending view="controls" />;
+  if (route.kind === "catalogue") {
+    return (
+      <>
+        <ControlRegister
+          key={`${sessionKey}:${additions}`}
+          access={access}
+          search={search}
+          createRequest={controlCreateRequest}
+          onAddStarter={starter.open}
+          onNavigateSearch={onNavigateSearch}
+          onAccessChange={onAccessChange}
+        />
+        <StarterControlsDrawer key={sessionKey} access={access} search={search} openOn={starter.openOn}
+          onClose={({ created }) => { starter.close(); if (created) setAdditions((count) => count + 1); }}
+          onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+      </>
+    );
+  }
+  if (route.kind === "evidence-request") {
+    return <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
+  }
+  return <FocusedControl key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />;
+}

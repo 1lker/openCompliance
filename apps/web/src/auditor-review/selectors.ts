@@ -56,7 +56,6 @@ export function describeWriteError(error: unknown, fallback: string): ActionFeed
       return {
         kind: "conflict",
         message: "The check evidence changed since this review was loaded. Reload the latest revision before saving.",
-        currentRevisionDigest: error.currentRevisionDigest,
         refreshEvidence: true,
       };
     }
@@ -78,16 +77,10 @@ export function describeWriteError(error: unknown, fallback: string): ActionFeed
         message: "This check reached the maximum review history limit (200 entries). Existing open follow-up requests can still be resolved.",
       };
     }
-    if (error.status === 403 && error.code === "reviewer_role_required") {
+    if (error.status === 403 && error.code === "role_not_allowed") {
       return {
         kind: "error",
-        message: "Only an assigned independent reviewer can perform this action.",
-      };
-    }
-    if (error.status === 403 && error.code === "operator_role_required") {
-      return {
-        kind: "error",
-        message: "Only a workspace operator can post a follow-up response.",
+        message: "Your role cannot make this review update. Independent reviewers record dispositions and follow-ups; operators respond to them.",
       };
     }
     if (error.status === 403 && error.code === "session_changed") {

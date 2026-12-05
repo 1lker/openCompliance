@@ -213,7 +213,10 @@ async fn harness_with_unmerged(
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let generation = crate::oidc_store::activate_policy(&pool, Some(&[0x4a; 32]), false)
         .await
         .unwrap()
@@ -794,7 +797,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
     let due = start + TimeDelta::hours(24);
     let test = harness(merges(start, 10, TimeDelta::hours(1))).await;
     test.place(start, due).await;
-    let connection = test.state.github.as_deref().unwrap();
+    let connection = crate::github_routes::connection(&test.state).unwrap();
     let generation = test.state.access.oidc.as_ref().unwrap().generation;
     let claim = || async {
         let mut tx = test.pool.begin().await.unwrap();
@@ -830,6 +833,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
         scope.installation_id,
         scope.repository_id,
         "example/app",
+        None,
     )
     .await
     .unwrap();

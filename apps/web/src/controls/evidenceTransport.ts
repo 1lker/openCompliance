@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
 import { ControlScopeError, requestControlPayload } from "./transport";
 
 export type EvidenceLink = components["schemas"]["EvidenceLink"];
@@ -47,7 +48,8 @@ function isLink(value: unknown): value is EvidenceLink {
     && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision)
     && value.controlRevision > 0 && timestamp(value.checkedAt) && timestamp(value.linkedAt)
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
-    && typeof value.result === "string" && statuses.has(value.result) && id(value.linkedByMemberId);
+    && typeof value.result === "string" && statuses.has(value.result) && id(value.linkedByMemberId)
+    && isPersonOf(value.linkedBy, value.linkedByMemberId);
 }
 
 function evidencePath(controlId: string) {

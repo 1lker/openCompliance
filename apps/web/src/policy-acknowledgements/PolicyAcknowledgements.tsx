@@ -113,7 +113,7 @@ function Assignments({ access, revision, onScopeError }: Props) {
       {records.page?.items.length ? (
         <List aria-label="Acknowledgement assignments" density="compact" hasDividers>
           {records.page.items.map((item) => (
-            <ListItem key={item.id} label={<MemberPerson person={item.recipient} memberId={item.recipientMemberId} />} description={(
+            <ListItem key={item.id} label={<MemberPerson person={item.recipient} />} description={(
               <VStack gap={1}>
                 <Text type="supporting">{item.active ? "Active" : "Revoked"} · {item.acknowledgedAt ? "Acknowledged" : "Pending"}</Text>
                 <Text type="supporting">Assigned <CheckTimestamp value={item.assignedAt} /></Text>

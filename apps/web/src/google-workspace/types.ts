@@ -16,7 +16,7 @@ export type GoogleDirectoryOutcome = Schemas["GoogleDirectoryOutcome"];
 export type GoogleDirectoryCoverage = Schemas["GoogleDirectoryRecordedCoverageV1"];
 export type GoogleDirectorySourceError = Schemas["GoogleDirectorySourceError"];
 export type GoogleDirectoryObservation = Schemas["GoogleDirectoryObservation"];
-export type GoogleDirectoryEvaluation = Schemas["GoogleDirectoryEvaluation"];
+export type GoogleDirectoryEvaluation = Schemas["GoogleDirectoryRecordedCheckV1"];
 
 export type NarrowedGoogleReceipt =
   | {
@@ -36,12 +36,55 @@ export type NarrowedGoogleReceipt =
       observations: readonly [];
     };
 
-export type NarrowedGoogleRecordedRun = {
+export type GoogleAdministrator = Schemas["GoogleDirectoryAdministrator"];
+export type GoogleAdministratorRoles = Schemas["GoogleAdministratorRoles"];
+export type GoogleTwoStepPart = Schemas["GoogleTwoStepPart"];
+export type GoogleRosterDifferenceKind = Schemas["GoogleRosterDifferenceKind"];
+export type GoogleAdminCoverage = Schemas["ConnectorCoverage"];
+export type GoogleAdminCoverageReason = Schemas["ConnectorCoverageReason"];
+
+/** A collection of the confirmed administrator roster. */
+export type NarrowedGoogleAdminReceipt = {
+  kind: "administrators";
+  customerId: string;
+  rosterUserIds: readonly string[];
+  coverage: GoogleAdminCoverage;
+  coverageReasons: readonly GoogleAdminCoverageReason[];
+  sourceErrors: {
+    discovery: GoogleDirectorySourceError | null;
+    accounts: GoogleDirectorySourceError | null;
+  };
+  missingScopes: readonly string[];
+  check: { ruleVersion: string; outcome: GoogleDirectoryOutcome };
+  enrollment: GoogleTwoStepPart;
+  enforcement: GoogleTwoStepPart;
+  suspendedUserIds: readonly string[];
+  archivedUserIds: readonly string[];
+  administrators: readonly GoogleAdministrator[];
+  differences: readonly { userId: string; kind: GoogleRosterDifferenceKind }[];
+  observations: readonly GoogleDirectoryObservation[];
+};
+
+type RecordedRunBase = {
   id: string;
   recordedAt: string;
-  receipt: NarrowedGoogleReceipt;
   checkId: string | null;
 };
+
+/** A run of the earlier selected-list collection, the only kind with a run export. */
+export type NarrowedGoogleSelectedListRun = RecordedRunBase & { receipt: NarrowedGoogleReceipt };
+/** A run of the administrator roster; its check page exports the portable record. */
+export type NarrowedGoogleAdminRun = RecordedRunBase & { receipt: NarrowedGoogleAdminReceipt };
+export type NarrowedGoogleRecordedRun = NarrowedGoogleSelectedListRun | NarrowedGoogleAdminRun;
+
+export type GoogleWorkspaceStatus = Schemas["GoogleWorkspaceStatus"];
+export type GoogleRosterDecision = Schemas["GoogleRosterDecision"];
+export type GoogleRosterDifferenceView = Schemas["GoogleRosterDifferenceView"];
+export type GoogleRosterEntry = Schemas["GoogleRosterEntry"];
+export type GoogleRosterEntryState = Schemas["GoogleRosterEntryState"];
+export type GoogleNewAdministratorCause = Schemas["GoogleNewAdministratorCause"];
+export type GoogleRosterDecisionEntry = Schemas["GoogleRosterDecisionEntry"];
+export type GoogleRosterDecisionRecord = Schemas["GoogleRosterDecisionRecord"];
 
 export type NarrowedGoogleLatestRun = {
   latest: NarrowedGoogleRecordedRun | null;
@@ -61,6 +104,9 @@ export type GoogleExportErrorKind =
   | "unexportable"
   | "integrity_failed"
   | "request_failed";
+
+/** The in-place connection action under way, so its button shows progress and the others wait. */
+export type GoogleConnectionAction = "schedule" | "disable_schedule" | "decide" | "disconnect";
 
 export type GoogleExportState =
   | { kind: "idle" }
@@ -85,6 +131,8 @@ export type GoogleWorkspaceViewState =
       connector: Connector | undefined;
       latest: NarrowedGoogleRecordedRun | null;
       health: GoogleConnectorHealth;
+      /** Null when the server has no Google Workspace settings for this workspace. */
+      status: GoogleWorkspaceStatus | null;
       loadedAt: string;
       refreshFailed: boolean;
     };

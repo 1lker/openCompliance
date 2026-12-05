@@ -1,0 +1,16 @@
+//! The shared base of the API: state and errors, access and the route guard mechanism, people,
+//! paging, sign-in, the evidence store, settings and limits. It uses no feature crate.
+
+pub mod access;
+pub mod api_core;
+pub mod config;
+pub mod evidence_store;
+pub mod limits;
+pub mod oidc_provider;
+pub mod oidc_store;
+pub mod page_cursor;
+pub mod people;
+pub mod route_guard;
+pub mod server_secret;
+
+pub use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

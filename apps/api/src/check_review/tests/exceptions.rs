@@ -19,7 +19,7 @@ async fn login(
 ) -> String {
     sign_in(
         app,
-        access::issue_code(pool, workspace, member, role, check)
+        crate::members::codes::issue_code(pool, workspace, member, role, check)
             .await
             .unwrap(),
     )
@@ -84,7 +84,10 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -139,10 +142,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     wrong_role["memberId"] = json!("reviewer");
     assert_eq!(
         call(&app, &route, &reviewer, Some(wrong_role)).await,
-        (
-            StatusCode::FORBIDDEN,
-            json!({"error":"operator_role_required"})
-        )
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     let mut invalid_owner = proposal.clone();
     invalid_owner["ownerMemberId"] = json!("reviewer");
@@ -184,12 +184,15 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
         call(&app, &decision_path, &ungranted, Some(approval.clone())).await,
         hidden
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, &decision_path, &foreign, Some(approval.clone())).await,
-        hidden
+        wrong_role
     );
     for member in ["operator", "owner"] {
-        access::revoke(&pool, &workspace, member).await.unwrap();
+        crate::members::codes::revoke(&pool, &workspace, member)
+            .await
+            .unwrap();
         let reissued = login(
             &app,
             &pool,
@@ -208,7 +211,9 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
                 json!({"error":"independent_reviewer_required"})
             )
         );
-        access::revoke(&pool, &workspace, member).await.unwrap();
+        crate::members::codes::revoke(&pool, &workspace, member)
+            .await
+            .unwrap();
         let restored = login(&app, &pool, &workspace, member, Role::Operator, None).await;
         if member == "operator" {
             operator = restored;
@@ -279,7 +284,9 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     assert_eq!(status, StatusCode::OK, "{retained}");
     assert_eq!(retained["evidence"], pinned);
     assert_eq!(call(&app, &receipt, &foreign, None).await, hidden);
-    access::revoke(&pool, &workspace, "reviewer").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "reviewer")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &decision_path, &reviewer, Some(approval)).await,
         (
@@ -363,9 +370,12 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
         PgPool::connect(&std::env::var("OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     crate::approval_example::seed(&pool, None).await.unwrap();
-    let workspace = crate::approval_example::WORKSPACE;
+    let workspace = crate::access::WORKSPACE;
     let mut state = AppState {
         pool: pool.clone(),
         evidence_store: None,

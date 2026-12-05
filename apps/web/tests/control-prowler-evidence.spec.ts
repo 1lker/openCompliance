@@ -4,7 +4,9 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
+import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { truncateMiddle } from "../src/ui/truncate";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -80,6 +82,7 @@ function makeAttachedRecord(input: AttachProwler, id: string): ProwlerEvidence {
           : "unknown",
     freshnessAtImport: "recent",
     submittedByMemberId: input.memberId,
+    submittedBy: person(input.memberId, "Priya Shah"),
     recordedAt: "2026-12-03T08:30:00Z",
   };
 }
@@ -253,7 +256,9 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(row).toContainText("Coverage: Complete");
     await expect(row).toContainText("Freshness at import: Recent");
     await expect(row).toContainText("Control revision 2 (current revision)");
-    await expect(row).toContainText(`sha256:${"a".repeat(64)}`);
+    await expect(row).toContainText(truncateMiddle(`sha256:${"a".repeat(64)}`));
+    await expect(row).toContainText("Submitted by Priya Shah on");
+    await expect(row).not.toContainText(operator.memberId);
     await expect(row.locator('time[datetime="2026-12-03T08:15:00Z"]')).toBeVisible();
     await expect(row.locator('time[datetime="2026-12-03T08:30:00Z"]')).toBeVisible();
     await expect(section).not.toContainText("synthetic-secret-marker-must-not-render");
@@ -480,6 +485,9 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
   const list = section.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByRole("listitem").first()).toContainText("Control revision 1 (earlier revision)");
+  // A result whose response sent no person for its submitter reads "Unknown member", never the member ID.
+  await expect(list.getByRole("listitem").first()).toContainText("Submitted by Unknown member on");
+  await expect(list.getByRole("listitem").first()).not.toContainText(historicalRecord.submittedByMemberId);
 
   // Return to current revision switches the filter to Current revision 2 and restores attach capability
   await section.getByRole("button", { name: "Return to current revision", exact: true }).click();

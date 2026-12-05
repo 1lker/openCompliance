@@ -38,7 +38,7 @@ use crate::{
     github_routes::Connection,
     github_schedule,
     github_transport::{AppCredentials, GitHubTransport, Installation},
-    test_catalog,
+    test_catalog::{self, LibraryRule},
 };
 
 // ---------------------------------------------------------------------------------------
@@ -400,14 +400,11 @@ fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept(
 
 #[test]
 fn every_rule_is_in_the_shipped_catalog_and_mapped_to_a_starter_control() {
-    let library = crate::control_register::starter_controls::library::deserialize(
-        crate::control_register::starter_controls::library::SHIPPED,
-    )
-    .unwrap();
+    let library = crate::control_register::starter_controls::library::require_valid().unwrap();
     for rule in REPOSITORY_RULES.iter().chain(&rules::ORGANIZATION_RULES) {
         let entry = test_catalog::rule_of(rule.version).expect("the rule is shipped");
         assert!(
-            entry.starter_entries(&library).next().is_some(),
+            entry.starter_entries(library).next().is_some(),
             "{}",
             rule.id
         );

@@ -28,7 +28,10 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -59,11 +62,15 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
             json!({"error":"sign_in_required"})
         )
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, PROGRAM_SCOPE, Some(cookie), None).await, hidden);
+        assert_eq!(
+            call(&app, PROGRAM_SCOPE, Some(cookie), None).await,
+            wrong_role
+        );
         assert_eq!(
             call(&app, PROGRAM_SCOPE, Some(cookie), Some(system.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -152,11 +159,15 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
     let mut assignment = json!({
         "workspaceId":workspace,"memberId":"operator","expectedRevision":1,"scopeEntryId":original["id"]
     });
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &links, Some(cookie), None).await, hidden);
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &links, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &links, Some(cookie), Some(assignment.clone())).await,
-            hidden
+            *refused
         );
     }
     let mut wrong_scope = assignment.clone();

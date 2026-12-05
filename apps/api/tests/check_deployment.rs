@@ -29,8 +29,9 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         (
             1,
             json!({
-                "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
-                "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable"
+                "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
+                "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
+                "azure":"disabled"
             })
         )
     );
@@ -51,8 +52,9 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
-            "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
-            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable"
+            "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
+            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
+            "azure":"not_checked"
         })
     );
     assert_eq!(
@@ -100,8 +102,9 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
-            "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
-            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable"
+            "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
+            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
+            "azure":"disabled"
         })
     );
     assert_eq!(
@@ -326,7 +329,7 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("empty", 1);
     assert_eq!(schema(&pool).await, before);
 
-    let migrations = sqlx::migrate!();
+    let migrations = &open_compliance_migrations::MIGRATOR;
     let mut conn = pool.acquire().await.unwrap();
     conn.ensure_migrations_table().await.unwrap();
     read("empty", 1);
@@ -479,8 +482,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -692,7 +695,10 @@ async fn the_container_healthcheck_follows_the_health_endpoint() {
 async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_dependency() {
     let url = std::env::var("OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL").unwrap();
     let pool = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind') ON CONFLICT DO NOTHING")
         .execute(&pool)
         .await

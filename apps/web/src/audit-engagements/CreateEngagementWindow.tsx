@@ -12,7 +12,8 @@ export default function CreateEngagementWindow({
   access, pinned, disabled, atLimit, periodFrom, periodUntil, canPin, onPin, onRemove, onAuthFailure,
 }: {
   access: WorkspaceAccess; pinned?: WindowSample; disabled: boolean; atLimit: boolean;
-  periodFrom: string; periodUntil: string; canPin: (samples: WindowSample["samples"]) => boolean;
+  /** Absent for a point-in-time engagement: a window may start any time before its as-of date. */
+  periodFrom: string | undefined; periodUntil: string; canPin: (samples: WindowSample["samples"]) => boolean;
   onPin: (sample: WindowSample) => void; onRemove: () => void; onAuthFailure: (error?: ApiError) => void;
 }) {
   const [open, setOpen] = useState(false);

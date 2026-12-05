@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -82,13 +83,44 @@ async function openForm(page: Page) {
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "Create engagement", exact: true }).click();
   await page.getByLabel("Engagement title").fill("January sample");
+  await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-01-10");
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
 
-test("the list shows the server's governing date and keeps digests on one line", async ({ page }) => {
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
+  await setUp(page);
+  // Hold the engagements screen's code until the press has landed.
+  let releaseScreen = () => {};
+  const screenHeld = new Promise<void>((resolve) => { releaseScreen = resolve; });
+  await page.route(/\/assets\/EngagementsScreen-[^/]+\.js$/, async (route) => {
+    await screenHeld;
+    await route.continue();
+  });
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await expect(drawer).toHaveCount(0);
+  releaseScreen();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // Leaving the screen and coming back does not open it again.
+  const compact = page.viewportSize()!.width < 1024;
+  const navigate = async (name: string) => {
+    if (compact) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+  };
+  await navigate("Evidence");
+  await navigate("Audit engagements");
+  await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+});
+
+test("the list shows the server's governing date and names every record by its title", async ({ page }) => {
   const requests: Array<Record<string, unknown>> = [];
   await setUp(page, requests);
   await openForm(page);
@@ -99,18 +131,13 @@ test("the list shows the server's governing date and keeps digests on one line",
   expect(requests.length).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Select Production change approval" }).click();
-  const cell = page.getByLabel("Selected evidence items").locator(".engagements-digest");
-  const digest = cell.locator(".engagements-digest-text");
-  await expect(digest).toBeVisible();
-  const box = await digest.boundingBox();
-  const lineHeight = await digest.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
-  expect(box!.height).toBeLessThanOrEqual(lineHeight * 1.5);
-  await expect(cell.locator(".engagements-digest-focus")).toHaveAttribute("title", digestA);
-  const candidate = page.locator(".engagements-picker-row").filter({ hasText: "Production change approval" });
-  const candidateBox = await candidate.boundingBox();
-  const candidateDigest = await candidate.locator(".engagements-digest").boundingBox();
-  expect(candidateDigest!.x + candidateDigest!.width).toBeLessThanOrEqual(candidateBox!.x + candidateBox!.width);
-  await expect(page.getByRole("button", { name: "Copy digest" }).first()).toBeVisible();
+  const selected = page.getByLabel("Selected evidence items");
+  await expect(selected.getByText("Production change approval", { exact: true })).toBeVisible();
+  // The check is named by its title: no digest or check id is printed in the list, the picker or the selection.
+  await expect(page.getByText(digestA)).toHaveCount(0);
+  await expect(page.getByText(/sha256:/)).toHaveCount(0);
+  await expect(selected.getByText("check-github")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Copy/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -144,13 +171,14 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(banner).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Remove Production change approval" }).click();
+  const selected = page.getByLabel("Selected evidence items");
+  await selected.getByRole("button", { name: "Remove Production change approval" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   await expect(page.locator("[data-refused-row]")).toHaveCount(1);
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(page.locator("[data-refused-row]")).toBeFocused();
 
-  await page.getByRole("button", { name: "Remove Withdrawn check" }).click();
+  await selected.getByRole("button", { name: "Remove Withdrawn check" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "cannot be included." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Go to first refused row" })).toHaveCount(0);
   await expect(page.locator("[data-refused-row]")).toHaveCount(0);

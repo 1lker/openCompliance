@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
@@ -18,8 +19,10 @@ import {
   exampleRoleSwitched,
   policyEventLabels,
   reportFileDownloaded,
+  reviewerEventKinds,
   statementExported,
   type ActivityEvent,
+  type GoogleRosterDecisionRecord,
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
@@ -33,6 +36,7 @@ const labels = new Map([
   ...vendorReadEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
+  ["azure_schedule_configured", "Azure schedule updated"],
   ["member_added", "Member added"],
   ["member_role_changed", "Member role changed"],
   [statementExported, "Statement exported"],
@@ -40,6 +44,7 @@ const labels = new Map([
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
+  ["audit_engagement_assurance_set", "Audit type and scope stated"],
   ["audit_engagement_read", "Audit engagement viewed"],
   ["audit_engagement_revoked", "Audit engagement revoked"],
   ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
@@ -61,6 +66,9 @@ const labels = new Map([
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
   [reportFileDownloaded, "External report file downloaded"],
+  ["email_domain_added", "Email domain added"],
+  ["email_domain_removed", "Email domain removed"],
+  ["email_domain_schedule_changed", "Email domain schedule updated"],
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
@@ -68,6 +76,12 @@ const labels = new Map([
   ["github_repository_selected", "GitHub repository selected"],
   ["github_schedule_configured", "GitHub schedule updated"],
   ["github_window_collected", "GitHub collection window recorded"],
+  ["google_cloud_schedule_configured", "Google Cloud schedule updated"],
+  ["google_roster_changed", "Google Workspace roster decision recorded"],
+  ["google_schedule_configured", "Google Workspace schedule updated"],
+  ["google_workspace_collected", "Google Workspace collection recorded"],
+  ["google_workspace_consented", "Google Workspace access approved"],
+  ["google_workspace_disconnected", "Google Workspace disconnected"],
   ["oidc_identity_linked", "Identity linked"],
   ["review_disposition_recorded", "Review disposition recorded"],
   ["review_follow_up_opened", "Review follow-up opened"],
@@ -94,55 +108,100 @@ const targets = [
   ["Report file", "reportFileId"],
 ] as const;
 
+/** Revision and version numbers are read as numbers, not copied as identifiers. */
+const numbered: ReadonlySet<string> = new Set(["controlRevision", "policyRevision", "documentVersion"]);
+
 function ActivityId({ label, value }: { label: string; value: string }) {
   return (
-    <Text type="supporting">
-      {label}: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{value}</bdi></Code>
-    </Text>
+    <HStack gap={1} vAlign="center">
+      <Text type="supporting">{label}</Text>
+      <Identifier value={value} label={label.toLowerCase()} />
+    </HStack>
   );
 }
 
-/** Audit team events whose item is the reviewer, access changes whose item is the recorded change, and vendor reads whose item is the vendor. */
-const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
-const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+/** Engagement changes whose item is the recorded change; audit team events (`reviewerEventKinds`) name the reviewer, and vendor reads the vendor. */
+const changeRecordEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened", "audit_engagement_assurance_set"]);
+const rosterDecision = "google_roster_changed";
+const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
+  added: "Added to the roster",
+  removed: "Removed from the roster",
+  excluded: "Excluded from the checked population",
+  returned: "Returned to the roster",
+};
 
 /** A line of recorded text, on its own line so a long name or reason wraps. */
 function ActivityText({ label, value }: { label: string; value: string }) {
   return <Text type="supporting">{label}: <bdi>{value}</bdi></Text>;
 }
 
-/** The engagement by its title, the reviewer by name and the vendor by name, where the server sent them. */
+/** The records an event is about, by the title or name the server sent. */
 function namedTargets(event: ActivityEvent) {
   const named: Array<{ label: string; value: string }> = [];
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({ label: "Audit engagement", value: event.auditEngagementTitle });
   }
-  if (reviewerEvents.has(event.kind) && event.reviewerDisplayName !== null) {
-    named.push({ label: "Reviewer", value: event.reviewerDisplayName });
-  }
   if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
     named.push({ label: "Vendor", value: event.vendorName });
   }
+  if (event.kind === rosterDecision && event.googleAdministrator !== null) {
+    named.push({ label: "Administrator", value: event.googleAdministrator });
+  }
+  if (event.kind === rosterDecision && event.googleRosterDecision !== null) {
+    named.push({ label: "Decision", value: rosterDecisionLabels[event.googleRosterDecision] });
+  }
+  if (event.kind === rosterDecision && event.googleRosterReason !== null) {
+    named.push({ label: "Reason", value: event.googleRosterReason });
+  }
+  if (event.checkTitle !== null) named.push({ label: "Check", value: event.checkTitle });
+  if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
+  if (event.controlTitle !== null) {
+    named.push({ label: "Control", value: withNumber(event.controlTitle, "revision", event.controlRevision) });
+  }
+  if (event.policyTitle !== null) {
+    named.push({ label: "Policy", value: withNumber(event.policyTitle, "revision", event.policyRevision) });
+  }
+  if (event.documentTitle !== null) {
+    named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
+  }
+  if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
   return named;
 }
 
-/** Targets still shown by ID: those without a name, leaving out the internal ID of a recorded access change and the ID of a vendor, which is shown by name. */
+/** "Access control policy, revision 3" */
+function withNumber(title: string, word: string, number: number | null): string {
+  return number === null ? title : `${title}, ${word} ${number}`;
+}
+
+/** The ID of a pinned check revision: the check is named, and the revision fingerprint is not shown in the body. */
+const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
+
+/**
+ * Targets the server could not name, still shown by ID; the revision and version numbers that
+ * belong to a named control, policy or document are part of its name.
+ */
 function idTargets(event: ActivityEvent) {
+  const named = new Set<string>();
+  if (event.auditEngagementTitle !== null) named.add("auditEngagementId");
+  if (event.checkTitle !== null) named.add("checkId");
+  if (event.externalFindingTitle !== null) named.add("externalFindingId");
+  if (event.controlTitle !== null) { named.add("controlId"); named.add("controlRevision"); }
+  if (event.policyTitle !== null) { named.add("policyId"); named.add("policyRevision"); }
+  if (event.documentTitle !== null) { named.add("documentId"); named.add("documentVersion"); }
+  if (event.statementTitle !== null) named.add("applicabilityStatementId");
   return targets.flatMap(([label, field]): Array<{ field: string; label: string; value: string }> => {
     const value = event[field];
-    if (value === null) return [];
-    if (field === "auditEngagementId" && event.auditEngagementTitle !== null) return [];
-    if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return [];
-    if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
-      return event.reviewerDisplayName !== null ? [] : [{ field, label: "Reviewer", value: String(value) }];
-    }
+    if (value === null || named.has(field)) return [];
+    if (field === "auditItemId" && changeRecordEvents.has(event.kind)) return [];
+    if (field === "auditItemId" && reviewerEventKinds.has(event.kind)) return [];
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
+    if (field === "auditItemId" && event.kind === rosterDecision) return [];
+    if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
 }
 
-
-/** The person an event names: by name when the server sent one, else by member ID. */
+/** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
 function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
 }
@@ -178,12 +237,22 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
                 {people(eventPerson(event.previousMember, event.previousMemberId))}
               </HStack>
             )}
+            {event.auditItemId !== null && reviewerEventKinds.has(event.kind) && (
+              <HStack gap={1} vAlign="center" className="oc-person">
+                <Text type="supporting">Reviewer</Text>
+                {people(eventPerson(event.reviewer, event.auditItemId))}
+              </HStack>
+            )}
           </HStack>
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
-          {event.githubRepositoryName !== null && <ActivityId label="Repository" value={event.githubRepositoryName} />}
+          {event.githubRepositoryName !== null && (
+            <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
+          )}
           {ids.length > 0 && (
             <HStack gap={3} wrap="wrap">
-              {ids.map(({ field, label, value }) => <ActivityId key={field} label={label} value={value} />)}
+              {ids.map(({ field, label, value }) => numbered.has(field)
+                ? <ActivityText key={field} label={label} value={value} />
+                : <ActivityId key={field} label={label} value={value} />)}
             </HStack>
           )}
           {event.accessEndsOn !== null && (

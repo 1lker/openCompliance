@@ -117,7 +117,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await expect(history.locator('[data-status-form="done"]').first()).toBeVisible();
   await expect(history.locator(`time[datetime="${observed}"]`)).toContainText("UTC");
   await expect(history.getByRole("link", { name: `Check ${evidenceId}` }))
-    .toHaveAttribute("href", `/?view=evidence&check=${evidenceId}`);
+    .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
   const layout = await page.evaluate(() => ({
     visible: document.documentElement.clientWidth,
     content: document.documentElement.scrollWidth,
@@ -176,9 +176,9 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
 
   role = "operator";
   await page.reload();
-  await expectWorkspaceScope(page, "replacement", "Operator");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
+  await expectWorkspaceScope(page, "replacement", "Operator");
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
 });

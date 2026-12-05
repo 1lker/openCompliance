@@ -11,7 +11,10 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
@@ -138,6 +141,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
     release(&app, &operator, &engagement).await;
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(
             &app,
@@ -146,10 +150,14 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
             None
         )
         .await,
-        hidden
+        wrong_role
     );
-    for denied in [&unassigned, &tester, &foreign] {
-        assert_eq!(call(&app, &read, denied, None).await, hidden);
+    for (denied, refused) in [
+        (&unassigned, &hidden),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &read, denied, None).await, *refused);
     }
     let (_, detail) = call(&app, &root, &reviewer, None).await;
     assert_eq!(

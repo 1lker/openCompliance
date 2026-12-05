@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 1,
+  "version": 7,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -212,7 +212,7 @@
       "scope": "Every system in program scope.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
-      "supportingRules": [
+      "connectorTests": [
         "github.required-approving-reviews@1",
         "github.code-owner-review-required@1"
       ],
@@ -382,6 +382,12 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1",
+        "google-cloud.bucket-not-public@1",
+        "google-cloud.bucket-uniform-access@1",
+        "azure-storage-no-public-blob-access@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -459,6 +465,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.iam-basic-roles-not-used@1",
+        "slack.admins-2fa-or-sso@1",
+        "slack.owner-admin-count@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -485,7 +496,10 @@
       "scope": "Administrator accounts of the company identity provider.",
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
-      "automatedRule": "google-workspace.selected-super-admin-2sv@1",
+      "automatedRule": "google-workspace.selected-super-admin-2sv@2",
+      "connectorTests": [
+        "slack.admins-2fa-or-sso@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -518,7 +532,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
-      "supportingRules": [
+      "connectorTests": [
+        "google-cloud.iam-sa-keys-rotated@1",
+        "slack.all-users-2fa-or-sso@1",
         "github.secret-scanning-enabled@1",
         "github.org-2fa-required@1"
       ],
@@ -572,7 +588,7 @@
       "evidenceType": "automated_rule",
       "reviewInterval": "monthly",
       "automatedRule": "github.change-approval@1",
-      "supportingRules": [
+      "connectorTests": [
         "github.production-branch-protected@1",
         "github.required-approving-reviews@1",
         "github.stale-approvals-dismissed@1",
@@ -639,7 +655,7 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
-      "supportingRules": [
+      "connectorTests": [
         "github.required-status-checks@1"
       ],
       "mappings": [
@@ -839,7 +855,8 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
-      "supportingRules": [
+      "connectorTests": [
+        "azure-defender-plans-enabled@1",
         "github.dependabot-alerts-enabled@1"
       ],
       "mappings": [
@@ -867,6 +884,21 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1",
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -928,6 +960,20 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "email-domain-spf-record-published@1",
+        "email-domain-spf-fails-unapproved-senders@1",
+        "email-domain-spf-within-dns-lookup-limit@1",
+        "email-domain-dkim-key-published@1",
+        "email-domain-dkim-key-strength@1",
+        "email-domain-dmarc-record-published@1",
+        "email-domain-dmarc-policy-reject@1",
+        "email-domain-dmarc-subdomain-policy@1",
+        "email-domain-dmarc-aggregate-report-address@1",
+        "email-domain-dmarc-failure-report-address@1",
+        "email-domain-dmarc-report-destination-authorised@1",
+        "email-domain-parked-domains-reject-mail@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -952,6 +998,12 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.sql-ssl-enforced@1",
+        "azure-storage-secure-transfer@1",
+        "azure-storage-min-tls@1",
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1017,7 +1069,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
-      "supportingRules": [
+      "connectorTests": [
+        "google-cloud.bucket-not-public@1",
+        "azure-storage-no-public-blob-access@1",
         "github.secret-scanning-enabled@1"
       ],
       "mappings": [
@@ -1052,6 +1106,9 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "azure-keyvault-recoverable@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1108,6 +1165,11 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
+      "connectorTests": [
+        "azure-defender-plans-enabled@1",
+        "azure-defender-alert-notifications@1",
+        "azure-activitylog-diagnostic-setting@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1142,6 +1204,15 @@
       "scope": "Production systems and the code and infrastructure that run them.",
       "evidenceType": "record",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "google-cloud.no-default-network@1",
+        "google-cloud.fw-no-public-ssh@1",
+        "google-cloud.fw-no-public-rdp@1",
+        "google-cloud.sql-not-open-to-internet@1",
+        "azure-nsg-no-rdp-from-internet@1",
+        "azure-nsg-no-ssh-from-internet@1",
+        "azure-sql-public-network@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1227,6 +1298,10 @@
       "scope": "Every system in program scope.",
       "evidenceType": "policy",
       "reviewInterval": "yearly",
+      "connectorTests": [
+        "azure-defender-security-contact@1",
+        "azure-defender-alert-notifications@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1852,6 +1927,142 @@
             "ART-24",
             "ART-40",
             "ART-42"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "risk-management-policy",
+      "title": "Risk management policy",
+      "objective": "A written policy says how security risks are identified, assessed, treated and accepted, and who decides; leadership approves it and it is reviewed on a schedule.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.1",
+            "CC3.2",
+            "CC3.3",
+            "CC3.4",
+            "CC5.1",
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6",
+            "8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backup-policy",
+      "title": "Backup policy",
+      "objective": "A written policy says what is backed up, how often, how long copies are kept and how restores are tested.",
+      "scope": "Every system in program scope that holds data the organization needs to recover.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "change-management-policy",
+      "title": "Change management policy",
+      "objective": "A written policy says how changes to production systems are requested, reviewed, approved, tested and recorded.",
+      "scope": "Every production system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "objective": "A written policy says which events are logged, how long logs are kept, who reviews them and how alerts are followed up.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "objective": "A written policy says how the organization keeps critical services running and recovers them after a disruption, and how plans are tested.",
+      "scope": "Critical services and the systems in program scope that support them.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5",
+            "CC9.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "objective": "A written policy says how suppliers and cloud services are assessed before use, which security terms their contracts carry and how they are reviewed.",
+      "scope": "Every supplier and cloud service that handles the organization's systems or data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-protection-policy",
+      "title": "Data protection policy",
+      "objective": "A written policy says how personal data is processed lawfully and who is accountable, in proportion to the processing; leadership approves it and it is reviewed on a schedule.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-24"
           ]
         }
       ]

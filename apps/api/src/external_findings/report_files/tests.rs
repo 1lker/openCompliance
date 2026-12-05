@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::{
-    access::AccessPolicy,
+    access::{AccessPolicy, Role},
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES, sha256},
 };
 
@@ -66,7 +66,7 @@ async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (S
 }
 
 async fn sign_in(app: &Router, pool: &PgPool, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = send(
@@ -171,7 +171,10 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
@@ -252,8 +255,15 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     };
     assert_eq!(objects(), 0);
 
-    // Only the assigned tester uploads; other roles and workspaces see no finding.
-    for cookie in [&other_tester, &participant, &operator, &auditor] {
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    // Only the assigned tester uploads: another tester and other workspaces see no finding, and
+    // other roles are refused.
+    for (cookie, refused) in [
+        (&other_tester, &hidden),
+        (&participant, &wrong_role),
+        (&operator, &wrong_role),
+        (&auditor, &wrong_role),
+    ] {
         let member = if cookie == &other_tester {
             "other-tester"
         } else if cookie == &participant {
@@ -271,7 +281,7 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
                 bytes.clone()
             )
             .await,
-            hidden,
+            *refused,
             "{member}"
         );
     }
@@ -531,10 +541,15 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(details["reports"][1]["file"], file);
 
-    // Reviewers outside an engagement, participants, unassigned testers and other workspaces
-    // see no file, exactly like a missing one.
-    for cookie in [&auditor, &participant, &other_tester, &foreign] {
-        assert_eq!(call(&app, &file_path, cookie, None).await, hidden);
+    // Unassigned testers and other workspaces see no file, exactly like a missing one; reviewers
+    // outside an engagement and participants are refused by role.
+    for (cookie, refused) in [
+        (&auditor, &wrong_role),
+        (&participant, &wrong_role),
+        (&other_tester, &hidden),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &file_path, cookie, None).await, *refused);
     }
 
     // A reviewer reads the file only through an engagement that selected the report.
@@ -612,14 +627,21 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
     .await;
     assert_eq!(status, StatusCode::OK, "{evidence}");
     assert_eq!(evidence["report"]["file"], file);
-    for cookie in [&auditor, &participant, &foreign] {
+    for (cookie, refused) in [
+        (&auditor, &hidden),
+        (&participant, &wrong_role),
+        (&foreign, &hidden),
+    ] {
         assert_eq!(
             call(&app, &through(&unselected), cookie, None).await,
-            hidden
+            *refused
         );
     }
-    for cookie in [&participant, &foreign] {
-        assert_eq!(call(&app, &through(&selected), cookie, None).await, hidden);
+    for (cookie, refused) in [(&participant, &wrong_role), (&foreign, &hidden)] {
+        assert_eq!(
+            call(&app, &through(&selected), cookie, None).await,
+            *refused
+        );
     }
 
     // The file route follows the audit team's rule for every engagement route: once an engagement
@@ -729,7 +751,10 @@ fn unfinished_body() -> (Body, tokio::sync::oneshot::Receiver<()>) {
 async fn slow_uploads_hold_no_database_connection() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let setup = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&setup).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&setup)
+        .await
+        .unwrap();
     // The server's own pool: a request that waits past its acquire timeout fails.
     let pool = crate::database_pool().connect(&url).await.unwrap();
     let root = tempfile::tempdir().unwrap();
@@ -819,7 +844,10 @@ async fn a_failed_document_upload_keeps_a_report_files_object() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();

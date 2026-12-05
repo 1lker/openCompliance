@@ -55,7 +55,7 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
     { key: "inForce", header: "In force", width: pixel(120),
       renderCell: (policy) => <Text as="span" type="supporting">{inForceText(policy)}</Text> },
     { key: "owner", header: "Owner", width: proportional(1, { minWidth: 120 }),
-      renderCell: (policy) => <MemberPerson person={policy.owner} memberId={policy.ownerMemberId} /> },
+      renderCell: (policy) => <MemberPerson person={policy.owner} /> },
     { key: "nextReview", header: "Next review", width: pixel(240),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];

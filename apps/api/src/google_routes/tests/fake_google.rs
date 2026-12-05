@@ -1,0 +1,240 @@
+//! A synthetic Google: the OAuth token and revocation endpoints and the Directory API reads
+//! collection uses, served from memory on a loopback port.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Form, Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use open_compliance_google_workspace::SCOPES;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+pub(super) const CUSTOMER: &str = "C01abc";
+/// Every refresh token the synthetic Google issues starts with this.
+pub(super) const REFRESH: &str = "1//fixture-refresh-secret-value";
+const SUPER_ADMIN_ROLE: &str = "91";
+const DELEGATED_ROLE: &str = "92";
+const ADMIN_GROUP: &str = "admins-group";
+
+#[derive(Clone)]
+pub(super) struct User {
+    pub(super) enrolled: bool,
+    pub(super) enforced: bool,
+    pub(super) suspended: bool,
+}
+
+impl Default for User {
+    fn default() -> Self {
+        Self {
+            enrolled: true,
+            enforced: true,
+            suspended: false,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Directory {
+    /// Users the super admin role is assigned to directly.
+    pub(super) direct: Vec<String>,
+    /// Users who hold a delegated role directly.
+    pub(super) delegated: Vec<String>,
+    /// Users who are super admins through the administrators group.
+    pub(super) group: Vec<String>,
+    pub(super) users: BTreeMap<String, User>,
+    /// The refresh token Google still honours; `None` once revoked.
+    pub(super) valid_refresh: Option<String>,
+    /// The scopes the next consent grants.
+    pub(super) consent_scopes: Vec<String>,
+    pub(super) revoked: Vec<String>,
+    pub(super) requests: Vec<String>,
+    pub(super) consents: usize,
+}
+
+pub(super) type Shared = Arc<Mutex<Directory>>;
+
+impl Directory {
+    pub(super) fn add_admin(&mut self, id: &str, user: User) {
+        self.direct.push(id.to_owned());
+        self.users.insert(id.to_owned(), user);
+    }
+}
+
+pub(super) fn all_scopes() -> Vec<String> {
+    SCOPES.iter().map(|scope| (*scope).to_owned()).collect()
+}
+
+/// Serves the synthetic Google and returns its base URL.
+pub(super) async fn serve(directory: Shared) -> String {
+    let app = Router::new()
+        .route("/token", post(token))
+        .route("/revoke", post(revoke))
+        .route("/admin/directory/v1/customer/{customer}/roles", get(roles))
+        .route(
+            "/admin/directory/v1/customer/{customer}/roleassignments",
+            get(assignments),
+        )
+        .route("/admin/directory/v1/groups/{group}/members", get(members))
+        .route("/admin/directory/v1/users/{id}", get(user))
+        .with_state(directory);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+async fn token(
+    State(directory): State<Shared>,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    assert_eq!(form["client_secret"], "fixture-client-secret");
+    match form["grant_type"].as_str() {
+        "authorization_code" => {
+            directory.consents += 1;
+            let refresh = format!("{REFRESH}-{}", directory.consents);
+            directory.valid_refresh = Some(refresh.clone());
+            Json(json!({
+                "access_token": "fixture-access",
+                "token_type": "Bearer",
+                "expires_in": 3599,
+                "refresh_token": refresh,
+                "scope": directory.consent_scopes.join(" "),
+            }))
+            .into_response()
+        }
+        "refresh_token"
+            if directory.valid_refresh.as_deref() == Some(form["refresh_token"].as_str()) =>
+        {
+            Json(json!({
+                "access_token": "fixture-access",
+                "token_type": "Bearer",
+                "expires_in": 3599,
+                "scope": directory.consent_scopes.join(" "),
+            }))
+            .into_response()
+        }
+        _ => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid_grant"})),
+        )
+            .into_response(),
+    }
+}
+
+async fn revoke(
+    State(directory): State<Shared>,
+    Form(form): Form<HashMap<String, String>>,
+) -> StatusCode {
+    let mut directory = directory.lock().unwrap();
+    directory.revoked.push(form["token"].clone());
+    if directory.valid_refresh.as_deref() == Some(form["token"].as_str()) {
+        directory.valid_refresh = None;
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_REQUEST
+    }
+}
+
+fn authorized(directory: &Directory, customer: Option<&str>) -> bool {
+    customer.is_none_or(|customer| customer == CUSTOMER) && directory.valid_refresh.is_some()
+}
+
+async fn roles(State(directory): State<Shared>, Path(customer): Path<String>) -> Response {
+    let directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(json!({"items": [
+        {"roleId": SUPER_ADMIN_ROLE, "isSuperAdminRole": true},
+        {"roleId": DELEGATED_ROLE, "isSuperAdminRole": false}
+    ]}))
+    .into_response()
+}
+
+/// Direct and delegated assignments on a first page, then an empty page that still carries a
+/// token, then the rest.
+async fn assignments(
+    State(directory): State<Shared>,
+    Path(customer): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, Some(&customer)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut all: Vec<Value> = directory
+        .direct
+        .iter()
+        .map(|id| json!({"roleId": SUPER_ADMIN_ROLE, "assignedTo": id, "assigneeType": "user"}))
+        .collect();
+    all.extend(
+        directory
+            .delegated
+            .iter()
+            .map(|id| json!({"roleId": DELEGATED_ROLE, "assignedTo": id, "assigneeType": "user"})),
+    );
+    if !directory.group.is_empty() {
+        all.push(
+            json!({"roleId": SUPER_ADMIN_ROLE, "assignedTo": ADMIN_GROUP, "assigneeType": "group"}),
+        );
+    }
+    let half = all.len() / 2;
+    let page = query.get("pageToken").cloned();
+    directory.requests.push(format!(
+        "assignments:{}",
+        page.as_deref().unwrap_or("first")
+    ));
+    match page.as_deref() {
+        None => Json(json!({"items": all[..half], "nextPageToken": "empty-page"})).into_response(),
+        Some("empty-page") => {
+            Json(json!({"items": [], "nextPageToken": "second-page"})).into_response()
+        }
+        Some("second-page") => Json(json!({"items": all[half..]})).into_response(),
+        _ => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+async fn members(State(directory): State<Shared>, Path(group): Path<String>) -> Response {
+    let directory = directory.lock().unwrap();
+    if !authorized(&directory, None) || group != ADMIN_GROUP {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    Json(json!({"members": directory
+        .group
+        .iter()
+        .map(|id| json!({"id": id, "type": "USER"}))
+        .collect::<Vec<_>>()}))
+    .into_response()
+}
+
+async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Response {
+    let directory = directory.lock().unwrap();
+    if !authorized(&directory, None) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Some(user) = directory.users.get(&id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let super_admin = directory.direct.contains(&id) || directory.group.contains(&id);
+    Json(json!({
+        "id": id,
+        "customerId": CUSTOMER,
+        "isAdmin": super_admin,
+        "suspended": user.suspended,
+        "archived": false,
+        "isEnrolledIn2Sv": user.enrolled,
+        "isEnforcedIn2Sv": user.enforced,
+        "primaryEmail": format!("admin-{id}@northwind.example"),
+        "name": { "fullName": format!("Administrator {id}") },
+    }))
+    .into_response()
+}

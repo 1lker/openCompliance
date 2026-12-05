@@ -12,7 +12,10 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(
@@ -123,7 +126,9 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
          ($1,$2,9001,1,'peer','Peer due work',$5,'operator','peer-due'),
          ($1,$2,9002,1,'retired','Inactive assignee work',$5,'operator','inactive-due')",
     ).bind(&workspace).bind(first_number).bind(second_number).bind(yesterday).bind(earlier).execute(&pool).await.unwrap();
-    access::revoke(&pool, &workspace, "retired").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "retired")
+        .await
+        .unwrap();
 
     let (status, mine) = call(&app, READINESS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{mine}");
@@ -194,14 +199,12 @@ async fn overdue_readiness_counts_open_pinned_work_and_pages_across_control_ties
     assert_eq!(other["totalOverdue"], 0);
     assert_eq!(other["requests"], json!([]));
     assert_eq!(other["asOf"], json!(today));
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester, &participant] {
-        assert_eq!(
-            call(&app, READINESS, Some(cookie), None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-        );
+        assert_eq!(call(&app, READINESS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, &format!("{READINESS}?scope=all"), Some(cookie), None).await,
-            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            wrong_role
         );
     }
     for invalid_cursor in [

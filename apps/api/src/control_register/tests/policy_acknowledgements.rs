@@ -12,7 +12,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::app(
@@ -33,10 +36,8 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     let (status, profile) = call(&app, "/api/session", Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{profile}");
     assert_eq!(profile["role"], "participant");
-    assert_eq!(
-        call(&app, MINE, Some(&reviewer), None).await,
-        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-    );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, MINE, Some(&reviewer), None).await, wrong_role);
     let (_, empty) = call(&app, MINE, Some(&participant), None).await;
     assert_eq!(empty["assignments"], json!([]));
     sqlx::query(
@@ -52,7 +53,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             None
         )
         .await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(
@@ -62,7 +63,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             None
         )
         .await,
-        hidden
+        wrong_role
     );
 
     let schema = serde_json::to_value(crate::Api::openapi()).unwrap();
@@ -192,9 +193,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert_eq!(call(&app, &detail_path, Some(&foreign), None).await, hidden);
     assert_eq!(
         call(&app, &detail_path, Some(&operator), None).await,
-        hidden
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
-    assert_eq!(call(&app, &policy, Some(&participant), None).await, hidden);
+    assert_eq!(
+        call(&app, &policy, Some(&participant), None).await,
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+    );
     let (status, detail) = call(&app, &detail_path, Some(&participant), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(
@@ -307,7 +311,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     );
     assert_eq!(left.1, right.1);
     assert!(left.1["assignment"]["acknowledgedAt"].as_str().is_some());
-    access::revoke(&pool, &workspace, "recipient")
+    crate::members::codes::revoke(&pool, &workspace, "recipient")
         .await
         .unwrap();
     assert_eq!(
@@ -439,7 +443,10 @@ async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_po
         PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";
     let acr = "urn:fixture:mfa";
@@ -485,9 +492,10 @@ async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_po
     );
     let (_, profile) = call(&app, "/api/session", Some(&participant), None).await;
     assert_eq!(profile["role"], "participant");
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, POLICIES, Some(&participant), None).await,
-        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+        wrong_role
     );
     let (status,created)=call(&app,POLICIES,Some(&operator),Some(json!({"workspaceId":workspace,"memberId":"operator",
         "requestId":"policy","title":"Signed policy example","content":"Exact text published by the operator."}))).await;

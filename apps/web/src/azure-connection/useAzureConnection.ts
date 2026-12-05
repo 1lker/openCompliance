@@ -1,0 +1,163 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { shouldRetry } from "../data/queryClient";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { useActionToast } from "../ui/feedback";
+import { azureConnectionKeys } from "./queries";
+import {
+  loadAzureConnection,
+  runAzureTests,
+  saveAzureSchedule,
+  verifyAzureConnection,
+  type AzureConnection,
+  type AzureSchedule,
+  type AzureVerification,
+} from "./transport";
+
+export type AzureViewState =
+  | { kind: "loading" }
+  | { kind: "unavailable" }
+  | { kind: "error" }
+  | { kind: "ready"; connection: AzureConnection };
+
+export type AzureVerificationState =
+  | { kind: "idle" | "checking" | "error" }
+  | { kind: "ready"; result: AzureVerification };
+
+export function useAzureConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const queryClient = useQueryClient();
+  const queryKey = azureConnectionKeys.connection(access);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+  const [unavailable, setUnavailable] = useState(false);
+  const [verification, setVerification] = useState<AzureVerificationState>({ kind: "idle" });
+  const lifetime = useRef<AbortController | null>(null);
+  const busy = useRef(false);
+  const toast = useActionToast();
+
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => loadAzureConnection(access, bounded(signal)),
+    enabled: !unavailable,
+    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
+  });
+  const verifyMutation = useMutation({ mutationFn: () => verifyAzureConnection(access) });
+  const runMutation = useMutation({ mutationFn: () => runAzureTests(access) });
+  const scheduleMutation = useMutation({
+    mutationFn: ({ schedule, signal }: { schedule: AzureSchedule; signal: AbortSignal }) =>
+      saveAzureSchedule(access, schedule, bounded(signal)),
+    onSuccess: (connection) => queryClient.setQueryData(keyRef.current, connection),
+  });
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, [access]);
+
+  /** A refused scope ends the screen; a sign-in or role change goes back to the workspace. */
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    lifetime.current?.abort();
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    return true;
+  }, [onAccessChange, queryClient]);
+
+  const failure = query.error;
+  useLayoutEffect(() => {
+    if (failure) rejectScope(failure);
+  }, [failure, rejectScope]);
+
+  /** The server derives health, runs and the next run from every action; read the connection again. */
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true }),
+    [queryClient],
+  );
+
+  const data = unavailable ? undefined : query.data;
+  const viewState: AzureViewState = unavailable
+    ? { kind: "unavailable" }
+    : data
+      ? { kind: "ready", connection: data }
+      : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
+
+  const retry = useCallback(() => {
+    void query.refetch();
+  }, [query]);
+
+  const verify = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return;
+    busy.current = true;
+    setVerification({ kind: "checking" });
+    try {
+      const result = await verifyMutation.mutateAsync();
+      if (signal.aborted) return;
+      setVerification({ kind: "ready", result });
+      await refresh();
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return;
+      setVerification({ kind: "error" });
+    } finally {
+      busy.current = false;
+    }
+  }, [refresh, rejectScope, verifyMutation]);
+
+  const runNow = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return;
+    busy.current = true;
+    try {
+      await runMutation.mutateAsync();
+      if (signal.aborted) return;
+      toast.done("Run started. Results appear here when it finishes.");
+      await refresh();
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return;
+      if (failure instanceof ApiError && failure.status === 409) {
+        toast.failed("A run is already in progress or the connector is disconnected.");
+        await refresh();
+      } else {
+        toast.failed("The run could not start. Try again.");
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, [refresh, rejectScope, runMutation, toast]);
+
+  /** Saves the schedule. Resolves to an error message for the form, or undefined once saved. */
+  const saveSchedule = useCallback(async (schedule: AzureSchedule): Promise<string | undefined> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return undefined;
+    busy.current = true;
+    try {
+      await scheduleMutation.mutateAsync({ schedule, signal });
+      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved." : "Schedule disabled.");
+      return undefined;
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return undefined;
+      if (failure instanceof ApiError && failure.status === 409) {
+        await refresh();
+        return "Azure is disconnected. Reconnect it on Connectors to schedule runs.";
+      }
+      return "The schedule could not be saved. Try again.";
+    } finally {
+      busy.current = false;
+    }
+  }, [refresh, rejectScope, scheduleMutation, toast]);
+
+  return {
+    viewState,
+    verification,
+    starting: runMutation.isPending,
+    savingSchedule: scheduleMutation.isPending,
+    retry,
+    verify,
+    runNow,
+    saveSchedule,
+  };
+}

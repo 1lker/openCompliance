@@ -21,6 +21,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::*;
+use crate::access::Role;
 use crate::evidence_store::EvidenceStore;
 use crate::github_transport::fake_listing;
 
@@ -42,18 +43,40 @@ async fn post_fixture(
     path: &str,
     body: Value,
 ) -> (StatusCode, Value) {
-    let response = post_fixture_response(router, cookie, path, body).await;
+    request_fixture(router, cookie, axum::http::Method::POST, path, body).await
+}
+
+async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: Value) -> Response {
+    request_fixture_response(router, cookie, axum::http::Method::POST, path, body).await
+}
+
+async fn request_fixture(
+    router: &Router,
+    cookie: &str,
+    method: axum::http::Method,
+    path: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let response = request_fixture_response(router, cookie, method, path, body).await;
     (
         response.status(),
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap(),
     )
 }
 
-async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: Value) -> Response {
+async fn request_fixture_response(
+    router: &Router,
+    cookie: &str,
+    method: axum::http::Method,
+    path: &str,
+    body: Value,
+) -> Response {
     router
         .clone()
         .oneshot(
-            Request::post(path)
+            Request::builder()
+                .method(method)
+                .uri(path)
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::ORIGIN, ORIGIN)
                 .header(header::COOKIE, cookie)
@@ -162,7 +185,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
 
     let block_events = Arc::new(AtomicBool::new(false));
     let fixture_events = Arc::clone(&block_events);
@@ -282,9 +308,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         .unwrap();
     assert!(key.status.success());
     let workspace = access::random_token().unwrap();
-    let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
+    let code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
     let directory = tempfile::tempdir().unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
@@ -542,9 +569,15 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(window_events, 5);
 
     let path = "/api/connectors/github/schedule";
-    let reviewer = access::issue_code(&pool, &workspace, "reviewer", Role::Reviewer, Some(check))
-        .await
-        .unwrap();
+    let reviewer = crate::members::codes::issue_code(
+        &pool,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some(check),
+    )
+    .await
+    .unwrap();
     let reviewer_cookie = sign_in_fixture(&router, &reviewer).await;
     assert_eq!(
         schedule_history(&router, &reviewer_cookie, path).await.0,
@@ -877,6 +910,7 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 
 mod bundle_window;
 pub(crate) mod harness;
+pub(crate) mod kit;
 mod verify;
 mod window_clock;
 mod window_member_binding;

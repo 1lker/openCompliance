@@ -1,0 +1,231 @@
+//! Scheduled Google Workspace collection, run by the same poll, lease and fence as scheduled
+//! GitHub collection. Each due run refreshes an access token from the sealed refresh token,
+//! collects without a browser and records through the shared check contract. A token Google
+//! refuses is deleted, health turns revoked and the run records insufficient evidence; every
+//! earlier run and check stays.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use open_compliance_google_workspace::{SourceError, admins::Collection, oauth::RefreshError};
+use sqlx::{Postgres, Transaction};
+
+use crate::{
+    AppState,
+    connector_contract::{
+        CoverageReason, Provider,
+        health::{HealthChange, HealthState},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+    },
+    connector_inventory,
+    google_routes::{Config, collect, grant, roster},
+    oidc_store,
+};
+
+/// A claimed run, fenced against a later claim or a schedule change.
+#[derive(Debug)]
+pub(crate) struct Job {
+    pub(crate) workspace: String,
+    pub(crate) due_at: DateTime<Utc>,
+    pub(crate) fence: i64,
+}
+
+pub(crate) async fn claim(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+) -> Result<Option<Job>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, (DateTime<Utc>, i64)>(
+        "UPDATE google_workspace_schedules
+         SET claim_fence = claim_fence + 1,
+             lease_expires_at = statement_timestamp() + make_interval(secs => $2)
+         WHERE workspace_id = $1 AND enabled AND next_due_at <= statement_timestamp()
+           AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
+         RETURNING next_due_at, claim_fence",
+    )
+    .bind(workspace)
+    .bind(f64::from(LEASE_SECONDS))
+    .fetch_optional(&mut **transaction)
+    .await?
+    .map(|(due_at, fence)| Job {
+        workspace: workspace.to_owned(),
+        due_at,
+        fence,
+    }))
+}
+
+pub(crate) async fn lock_claim(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM google_workspace_schedules
+         WHERE workspace_id = $1 AND next_due_at = $2 AND claim_fence = $3 AND enabled
+           AND lease_expires_at > statement_timestamp()
+         FOR UPDATE",
+    )
+    .bind(&job.workspace)
+    .bind(job.due_at)
+    .bind(job.fence)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map(|current| current.is_some())
+}
+
+async fn finish(transaction: &mut Transaction<'_, Postgres>, job: &Job) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE google_workspace_schedules
+         SET next_due_at = next_due_at + make_interval(hours => interval_hours),
+             lease_expires_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&job.workspace)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+pub async fn run(state: AppState, config: Arc<Config>) {
+    if state.access.oidc.is_none() || config.seal().is_none() {
+        return;
+    }
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if run_once(&state, &config).await.is_err() {
+            tracing::warn!("Could not complete a scheduled Google Workspace collection");
+        }
+    }
+}
+
+fn unread(error: SourceError) -> Collection {
+    Collection {
+        administrators: Err(error),
+        accounts: Err(error),
+    }
+}
+
+/// Runs the workspace's collection when it is due. Whether a run was recorded.
+pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::Error> {
+    let Some(seal) = config.seal() else {
+        return Ok(false);
+    };
+    let generation = state.access.oidc.as_ref().map(|policy| policy.generation);
+    let workspace = config.workspace();
+    let mut claim_tx = state.pool.begin().await?;
+    if let Some(generation) = generation
+        && !oidc_store::require_current_policy(&mut claim_tx, generation).await?
+    {
+        return Ok(false);
+    }
+    // Checked under the claim: a disconnect waits for it, then stops later runs.
+    if connector_inventory::collection_state(
+        &mut claim_tx,
+        workspace,
+        Provider::GoogleWorkspace,
+        true,
+    )
+    .await?
+        != connector_inventory::CollectionState::Connected
+    {
+        return Ok(false);
+    }
+    let job = claim(&mut claim_tx, workspace).await?;
+    let stored = grant::read(&mut claim_tx, workspace, false).await?;
+    let expected = roster::read(&mut claim_tx, workspace).await?.expected();
+    claim_tx.commit().await?;
+    let Some(job) = job else {
+        return Ok(false);
+    };
+
+    let started_at = Utc::now();
+    let mut refused = None;
+    let (collection, granted) = match &stored {
+        None => (unread(SourceError::Authentication), Vec::new()),
+        Some(stored) => {
+            match stored.token(seal, workspace) {
+                // The secret changed since the token was sealed: it can never be used again.
+                None => {
+                    refused = Some(stored.connection_id.clone());
+                    (
+                        unread(SourceError::Authentication),
+                        stored.granted_scopes.clone(),
+                    )
+                }
+                Some(token) => {
+                    let (oauth, secret) = config.client();
+                    match oauth.refresh(&token, secret).await {
+                        Err(RefreshError::Refused) => {
+                            refused = Some(stored.connection_id.clone());
+                            (
+                                unread(SourceError::Authentication),
+                                stored.granted_scopes.clone(),
+                            )
+                        }
+                        Err(RefreshError::Unavailable) => (
+                            unread(SourceError::Unavailable),
+                            stored.granted_scopes.clone(),
+                        ),
+                        Ok((access, scopes)) => {
+                            let granted = if scopes.is_empty() {
+                                stored.granted_scopes.clone()
+                            } else {
+                                scopes
+                            };
+                            let collection = access
+                                .collect_admins(
+                                    config.directory(),
+                                    config.customer(),
+                                    &expected,
+                                    &granted,
+                                )
+                                .await;
+                            (collection, granted)
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let health = if stored.is_none() || refused.is_some() {
+        HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    } else {
+        collect::health_after(&collection)
+    };
+
+    let mut tx = state.pool.begin().await?;
+    if let Some(generation) = generation
+        && !oidc_store::require_current_policy(&mut tx, generation).await?
+    {
+        return Ok(false);
+    }
+    if !lock_claim(&mut tx, &job).await? {
+        return Ok(false);
+    }
+    if let Some(connection) = &refused {
+        grant::delete(&mut tx, workspace, connection).await?;
+    }
+    collect::record(
+        &mut tx,
+        workspace,
+        config.customer(),
+        collect::Trigger::Schedule,
+        &collection,
+        &granted,
+        health,
+        started_at,
+    )
+    .await
+    .map_err(|error| match error {
+        collect::RecordError::Database(error) => error,
+        collect::RecordError::Check => {
+            sqlx::Error::Protocol("Google Workspace check could not be recorded".into())
+        }
+    })?;
+    finish(&mut tx, &job).await?;
+    tx.commit().await?;
+    Ok(true)
+}

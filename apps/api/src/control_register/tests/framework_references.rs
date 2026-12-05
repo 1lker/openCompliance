@@ -8,7 +8,10 @@ async fn framework_references_preserve_scope_canonical_identity_and_control_hist
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -47,11 +50,16 @@ async fn framework_references_preserve_scope_canonical_identity_and_control_hist
             json!({"error":"sign_in_required"})
         )
     );
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &path, Some(cookie), Some(citation.clone())).await,
-            hidden
+            *refused
         );
     }
     let mut foreign_body = citation.clone();
@@ -176,7 +184,9 @@ async fn framework_references_preserve_scope_canonical_identity_and_control_hist
     assert_eq!(older["references"], json!([original]));
     assert!(older["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "operator").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "operator")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &path, Some(&operator), None).await.0,
         StatusCode::UNAUTHORIZED

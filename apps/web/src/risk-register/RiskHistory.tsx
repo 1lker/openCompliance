@@ -5,7 +5,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { riskRegisterKeys } from "./queries";
 import RiskSnapshot from "./RiskSnapshot";
 import { listRiskRevisions, type Risk } from "./transport";
 
@@ -16,7 +17,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
     const { revisions, nextBefore } = await listRiskRevisions(access, current, before, signal);
     return { items: revisions.map((risk) => ({ id: String(risk.revision), risk })), nextBefore };
   }, [access, current]);
-  const history = useScopeRecords(read, onAccessError);
+  const history = usePagedRecordsQuery(riskRegisterKeys.revisions(access, current.id), read, onAccessError);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus(); }, []);
   const cursor = history.page?.nextBefore ?? null;

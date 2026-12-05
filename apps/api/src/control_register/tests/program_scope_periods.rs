@@ -49,7 +49,10 @@ async fn retired_scope_entries_keep_period_accurate_history() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -176,11 +179,17 @@ async fn retired_scope_entries_keep_period_accurate_history() {
     });
 
     // Only an operator of the workspace can read or change scope entries.
-    for cookie in [&reviewer, &tester, &participant, &foreign] {
-        assert_eq!(call(&app, &detail, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&participant, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &detail, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &format!("{detail}/open-work"), Some(cookie), None).await,
-            hidden
+            *refused
         );
         assert_eq!(
             call(
@@ -190,34 +199,34 @@ async fn retired_scope_entries_keep_period_accurate_history() {
                 None
             )
             .await,
-            hidden
+            *refused
         );
-        assert_eq!(call(&app, &revisions, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, &revisions, Some(cookie), None).await, *refused);
     }
-    for (cookie, member, ws) in [
-        (&reviewer, "reviewer", &workspace),
-        (&tester, "tester", &workspace),
-        (&participant, "participant", &workspace),
-        (&foreign, "operator", &foreign_workspace),
+    for (cookie, member, ws, refused) in [
+        (&reviewer, "reviewer", &workspace, &wrong_role),
+        (&tester, "tester", &workspace, &wrong_role),
+        (&participant, "participant", &workspace, &wrong_role),
+        (&foreign, "operator", &foreign_workspace, &hidden),
     ] {
         let mut denied = retire.clone();
         denied["memberId"] = json!(member);
         denied["workspaceId"] = json!(ws);
         assert_eq!(
             call(&app, &retirement, Some(cookie), Some(denied)).await,
-            hidden
+            *refused
         );
         let edit = json!({"workspaceId":ws,"memberId":member,"requestId":"edit","expectedRevision":1,
             "name":"Renamed","description":"Renamed."});
         assert_eq!(
             call(&app, &revisions, Some(cookie), Some(edit)).await,
-            hidden
+            *refused
         );
         let reenter = json!({"workspaceId":ws,"memberId":member,"requestId":"reenter",
             "expectedPeriodId":first_period,"inScopeFrom":"2026-08-01","reason":"Reopened."});
         assert_eq!(
             call(&app, &periods, Some(cookie), Some(reenter)).await,
-            hidden
+            *refused
         );
     }
     let mut foreign_target = retire.clone();
@@ -485,7 +494,10 @@ async fn every_scope_entry_has_an_in_scope_period() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let missing: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM program_scope_entries entry
          WHERE NOT EXISTS (

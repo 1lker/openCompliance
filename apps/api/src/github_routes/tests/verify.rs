@@ -174,7 +174,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let upstream = Arc::new(Fixture {
         probe: Mutex::new(Probe::Reachable),
         tokens: AtomicUsize::new(0),
@@ -206,13 +209,19 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert!(key.status.success());
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
-        .await
-        .unwrap();
-    let foreign_code =
-        access::issue_code(&pool, &foreign_workspace, "operator", Role::Operator, None)
+    let code =
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
             .await
             .unwrap();
+    let foreign_code = crate::members::codes::issue_code(
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          VALUES ($1,'existing','Fixture','Synthetic','example/app','2026-01-01','passed','Fixture')",
@@ -221,7 +230,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     .execute(&pool)
     .await
     .unwrap();
-    let reviewer_code = access::issue_code(
+    let reviewer_code = crate::members::codes::issue_code(
         &pool,
         &workspace,
         "reviewer",
@@ -268,7 +277,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             json!({"workspaceId":workspace,"memberId":"reviewer"})
         )
         .await,
-        (StatusCode::FORBIDDEN, json!({"error":"permission_denied"}))
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
     );
     assert_eq!(
         post_fixture(&router, &foreign, PATH, body.clone()).await,
@@ -343,7 +352,23 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert_eq!(verified_locally["freshness"], "unknown");
     assert!(verified_locally["lastVerifiedAt"].as_str().is_some());
     assert_eq!(upstream.metadata.load(Ordering::SeqCst), 1);
-    assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
+    // The verification records no evidence; its only audit event is the bootstrap selection.
+    let mut selected = snapshot.clone();
+    selected["auditEvents"] = json!(snapshot["auditEvents"].as_i64().unwrap() + 1);
+    assert_eq!(workspace_snapshot(&pool, &workspace).await, selected);
+    let selection: Value = sqlx::query_scalar(
+        "SELECT jsonb_build_object('kind', kind, 'memberId', member_id,
+                                   'repositoryId', github_repository_id::text)
+         FROM access_events WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        selection,
+        json!({"kind":"github_repository_selected","memberId":"operator","repositoryId":"51"})
+    );
 
     let installed = NonZeroU64::new(2).unwrap();
     let repository_id = NonZeroU64::new(51).unwrap();
@@ -604,7 +629,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         .unwrap();
     tokio::time::timeout(
         Duration::from_secs(3),
-        access::revoke(&pool, &workspace, "operator"),
+        crate::members::codes::revoke(&pool, &workspace, "operator"),
     )
     .await
     .expect("no membership lock may span a provider probe")

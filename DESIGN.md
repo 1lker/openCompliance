@@ -94,6 +94,7 @@ Record pages stay path segments and view state stays in search params, as UX-FOU
 | Tab on a page | `tab=` | replace |
 | Selected item in a split | path or param as today (`check`, `requirement`, `item`) | **push** (Evidence and Engagements stop using replace) |
 | Create drawer, when linked from elsewhere | `new=<kind>` opens the drawer on arrival and is then removed | replace |
+| The starter controls flow, when linked from elsewhere | `starter=frameworks`, `controls`, `owner` or `review` opens the flow on that step on arrival and is then removed, as `new=<kind>` is. A step without a chosen framework starts at the first. Opening and closing the flow from the page change no address, so the screen is not rebuilt and focus returns to the opener | replace |
 | Any other drawer or dialog | not in the URL (UX-FOUNDATION: "Forms are not routes") | none |
 
 - **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open.
@@ -151,7 +152,8 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 | Flow | Host | Why |
 | --- | --- | --- |
 | Saves on each step, can be left and resumed: connector setup, first run, framework activation with its starter program | **Page** with `Stepper` (pattern 3 as written) | Reload must resume from server state |
-| Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls), add starter controls | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is saved until the last step; the list behind is the context |
+| Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls) | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is created until the last step; the list behind is the context |
+| Starter controls: four steps, frameworks → controls → owner → review | The same stepped `FormDrawer` | The one exception to "nothing is saved": its first step activates the chosen frameworks, after a confirmation, because adoption needs them active. The controls are created on the third step. The fourth is a review of the result and ends on the Controls list |
 
 A stepped drawer keeps every step's input when moving back, validates a step on `Continue`, and uses the same dirty-close confirm. The Stepper doc asks for at least three steps; a two-step flow shows `Step 1 of 2` as the header subtitle instead of a `Stepper`. `SegmentedControl` is never used to move between steps or pickers.
 
@@ -164,6 +166,7 @@ A stepped drawer keeps every step's input when moving back, validates a step on 
 | Reversible | Runs at once. Toast with `Undo` in `endContent`. The user stays where they were. | Activate a framework, map or unmap a control, pin or unpin a selection, dismiss a queue item |
 | A recorded act the screen exists for | Runs at once from the primary button. One line of supporting text beside the button says what is recorded. Toast after. No confirm. | `Acknowledge revision`, `Submit evidence`, `Record disposition` |
 
+- Activating a framework is reversible, but it makes every requirement of the framework a visible gap, so it asks once. An `AlertDialog` titled `Activate <framework>?` says what activation does (it lists the requirements and shows which have no control; it creates no controls and changes none; it can be deactivated later and mappings stay). The same dialog serves the Frameworks list and the first step of the starter controls flow. Activation never moves the person into the requirement tree: the toast links to it.
 - A destructive action lives in a `MoreMenu` (item `variant: "destructive"`), never as a visible button beside routine ones. `Revoke engagement` moves out of the header; `Deactivate` on a framework row moves into the row menu and gains the confirm.
 - `Undo` is offered only when the server can reverse the action without leaving a misleading trail. Otherwise the toast carries a `View` link instead.
 - The undo toast uses Astryx's default duration (no custom number). The same reversal is always reachable on the record, so nothing is lost when the toast leaves.
@@ -349,7 +352,7 @@ States the inventory found in code but the sheet did not capture:
 7. **Inline confirmation.** Not used. The three outcomes in 1.8 cover every case. Acknowledging a policy and submitting evidence run from the primary button with one line saying what is recorded.
 8. **Page descriptions.** Every top-level view has one: a single sentence of at most 90 characters that says what the list holds. No marketing, no verdict words. A record page uses the record's own objective or summary. Wording in 4.7.
 9. **Account area.** One row at the foot of the rail: `Person` (name; role and workspace name as supporting text). It opens a menu: `Appearance`, `Switch role` (example workspace only), `About`, `Sign out`. `Settings` stays a nav item above it. Roles on `TopNav` get the same menu. The separate Appearance, Switch role and Sign out rows, their three icon sources and the menu-height measuring code go.
-10. **Multi-step host.** Both, by rule (1.7): a page when each step saves, a wide form drawer when the flow commits once and has three steps at most. Starter controls stays in a drawer.
+10. **Multi-step host.** Both, by rule (1.7): a page when each step saves, a wide form drawer when the flow commits once and has three steps at most. Starter controls stays in a drawer with four steps (frameworks, controls, owner, a review of the result); it saves the activation at the first step, after a confirmation, and creates the controls at the third.
 11. **Success banners.** None. Every success is a toast, and the new or changed record is shown (peek opens, row updates). Results the user must read stay as content, not as success banners: per-item bulk results (pattern 10), the one-time secret (pattern 12), the finished export (pattern 13).
 
 ---
@@ -456,7 +459,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
-| Controls / a control | `New control` / `Edit control` | |
+| Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
 | Risks / a risk | `Add risk` / `Reassess risk` | |
 | Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
 | Applicability / a statement | `New statement` / `Export statement` | |
@@ -481,7 +484,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | My work | Everything assigned to you, most urgent first. |
 | Evidence | Check results from your connected sources, newest first. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
-| Frameworks | Activate a framework to see which requirements have no control. |
+| Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
 | Applicability | Statements of which controls apply, and why the others are excluded. |
@@ -658,7 +661,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 These come from `apps/web/src/ui`. A screen does not print a member ID, a digest, an ISO date or a status of its own.
 
-- People: `Person` shows an `Avatar` with initials and the display name, with an optional supporting line (job title, or `Auditor, Halden & Co.`). Mark the signed-in user as `You` in the supporting line where it helps. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. Where a record carries only the member ID and the client has no name for it, the ID is the label (an `Identifier`); `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
+- People: `Person` shows an `Avatar` with initials and the display name, with an optional supporting line (job title, or `Auditor, Halden & Co.`). Mark the signed-in user as `You` in the supporting line where it helps. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
 - Identifiers: `Identifier` is monospace `Code`, middle-truncated past 16 characters (`sha256:4be1a0…c09a`), with a ghost `IconButton` named `Copy <what it is>` (`Copy revision fingerprint`) that copies the full value. Use it only in a Details tab, a receipt or an export dialog, never in list rows, forms or summaries. Say `revision fingerprint`, not `revision digest`, and `check`, not `check ID`. Monospace is only for things users copy: repository names (`northwind/payments-api`) and requirement codes shown alone (`CC8.1`); not years, editions, people, roles or workspace names.
 - Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and so may a form field where someone types a value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
 - Statuses: `Badge` is drawn only inside `apps/web/src/ui/status`, and only for Failed and Insufficient evidence (2.3). Every other state is a word with a small mark in one of the six forms (2.1), with no pill background. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
@@ -700,7 +703,7 @@ Use for installs, connector setup, framework activation and starter programs.
 
 - Components: `Stepper`, `Step`, `Section`, `FormLayout`, `Field`, `FieldStatus`, `Button`, `Banner`, `List`, `ListItem`, `Icon`, `Code`, `CodeBlock`, `EmptyState`.
 - A page, not a modal: header, `Stepper` (horizontal at `>= 1024 px`, vertical at 360 px), one step's content, then `Back` and `Continue` in a footer row. Each step saves on `Continue`; reload resumes at the first incomplete step from server state.
-- A flow that creates one thing at the end (three steps at most: new audit engagement, new applicability statement, add starter controls) is not a page. It is a stepped form drawer (`FormDrawer size="wide"`) with the `Stepper` in the header area and `Back` and `Continue` in the footer, and nothing is saved until the last step (1.7). Only flows that save on each step and can be resumed are pages.
+- A flow that creates one thing at the end (three steps at most: new audit engagement, new applicability statement) is not a page. It is a stepped form drawer (`FormDrawer size="wide"`) with the `Stepper` in the header area and `Back` and `Continue` in the footer, and nothing is saved until the last step (1.7). Add starter controls is the one drawer with four steps (frameworks, controls, owner, a review of the result): it saves the activation at step 1, after a confirmation that says what activation does, and creates the controls at step 3. Only flows that save on each step and can be resumed are pages.
 - Each verification step lists what was tested as rows with result text and icon (pattern 7) and the exact fix for each failure; `Continue` stays enabled when a failure can be fixed later, and the final step lists what is still open.
 - The last step ends on a real destination (the configured view), never on a dead end.
 - States: skeleton of the stepper and step body; denied for non-operators; a failed save keeps input and shows the error `Banner` inside the step.
@@ -920,4 +923,4 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 - Loading: skeleton rows in the same columns; paging keeps the filters.
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.
-- Reference: `apps/web/src/activity/` (no filters, actors as IDs); full pattern: none yet, first built by IAN-80.
+- Reference: `apps/web/src/activity/` (no filters); full pattern: none yet, first built by IAN-80.

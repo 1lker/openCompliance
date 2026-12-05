@@ -29,7 +29,7 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
-const validProviders = new Set<string>(["github", "google_workspace"]);
+const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
@@ -38,6 +38,7 @@ const validCoverageReasons = new Set<string>([
   "rate_limit",
   "source_unavailable",
   "out_of_licence",
+  "unconfirmed_roster",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 
@@ -103,6 +104,18 @@ function decodeCheckSummary(value: unknown): CheckSummary {
   };
 }
 
+/** The identifiers an observation names its source record by; none for an older observation. */
+export function decodeObservationIdentifiers(value: unknown): Observation["identifiers"] {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new Error("Invalid check observation payload");
+  return value.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.value !== "string") {
+      throw new Error("Invalid check observation payload");
+    }
+    return { label: item.label, value: item.value };
+  });
+}
+
 function decodeObservation(value: unknown): Observation {
   if (
     !isRecord(value)
@@ -121,6 +134,9 @@ function decodeObservation(value: unknown): Observation {
     detail: value.detail,
     recordedAt: value.recordedAt,
     source: value.source,
+    ...(value.identifiers !== undefined && value.identifiers !== null
+      ? { identifiers: decodeObservationIdentifiers(value.identifiers) }
+      : {}),
   };
 }
 

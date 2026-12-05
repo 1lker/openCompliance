@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
 import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
@@ -49,7 +50,9 @@ export function isManualEvidence(value: unknown): value is ManualEvidence {
     && typeof evidence.documentDigest === "string" && digest.test(evidence.documentDigest)
     && isControlDate(evidence.evidenceOn)
     && typeof evidence.recordedAt === "string" && Number.isFinite(Date.parse(evidence.recordedAt))
-    && isValidMemberId(evidence.submittedByMemberId) && isAcceptance(evidence.acceptance)
+    && isValidMemberId(evidence.submittedByMemberId)
+    && (evidence.submittedBy === undefined || evidence.submittedBy === null || isPersonOf(evidence.submittedBy, evidence.submittedByMemberId))
+    && isAcceptance(evidence.acceptance)
     && (evidence.document === undefined || isStoredFile(evidence.document));
 }
 

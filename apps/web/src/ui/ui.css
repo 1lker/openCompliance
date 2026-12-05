@@ -70,6 +70,15 @@
   white-space: nowrap;
 }
 
+/* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
+.oc-break-at-separators,
+.oc-identifier.oc-break-at-separators code {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
 /*
  * Script moves focus to a record's title, a status line or a section heading so a screen reader announces it. Such a
  * target is not a control and is never in the Tab order (tabindex -1), so it draws no ring however the page was

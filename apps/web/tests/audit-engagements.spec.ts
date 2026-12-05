@@ -4,6 +4,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
+import { chooseAuditType } from "./support/engagementAssurance";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -12,6 +13,12 @@ const digestA = `sha256:${"a".repeat(64)}`;
 const digestB = `sha256:${"b".repeat(64)}`;
 const docDigest = `sha256:${"c".repeat(64)}`;
 const captureDigest = `sha256:${"d".repeat(64)}`;
+
+/** The engagement detail names each pinned record by title; the create request sends only the exact pin. */
+const pinnedCheck = { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA, title: "Production change approval" } as const;
+const pinnedReport = {
+  kind: "report", findingId: "finding-1", reportId: "report-1", title: "External API penetration test", revisionNumber: 1,
+} as const;
 
 const sampleCheck = {
   id: "check-1",
@@ -29,6 +36,7 @@ const sampleCheck = {
       detail: "Approved by peer reviewer before merge.",
       recordedAt: "2026-01-12T10:10:00Z",
       source: "GitHub review #101",
+      identifiers: [{ label: "GitHub account", value: "4821907" }, { label: "Review", value: "9140233" }],
     },
   ],
 } as const;
@@ -221,11 +229,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
         access: operatorAccess,
         engagement: found,
         selections: id === "eng-new"
-          ? [
-              { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
-              { kind: "report", findingId: "finding-1", reportId: "report-1" },
-            ]
-          : [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+          ? [pinnedCheck, pinnedReport]
+          : [pinnedCheck],
       },
     });
   });
@@ -289,6 +294,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toBeVisible();
 
   await page.getByLabel("Engagement title").fill("January sample");
+  await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-01-10");
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");
@@ -298,13 +304,15 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
   await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
-  await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
+  await expect(page.getByLabel("Selected evidence items").getByText("Production change approval", { exact: true })).toBeVisible();
+  await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
   await page.getByRole("radio", { name: "External reports" }).click();
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
   await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  await expect(page.getByLabel("Selected evidence items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
   await page.getByRole("radio", { name: "Manual input" }).click();
@@ -474,10 +482,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
           revokedAt: null,
           revokedByMemberId: null,
         },
-        selections: [
-          { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
-          { kind: "report", findingId: "finding-1", reportId: "report-1" },
-        ],
+        selections: [pinnedCheck, pinnedReport],
       },
     });
   });
@@ -584,15 +589,26 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
   expect(forbiddenCalls).toBe(0);
+  // The pinned evidence is listed by the title of each record: no check ID, finding ID, report ID or digest names an item.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Production change approval", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button", { name: /check-1|finding-1|report-1|sha256:/ })).toHaveCount(0);
   // The receipt shows its digest the way the report panel does: shortened, with a copy button.
   await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
   await expect(page.getByText("sha256:dddddd…dddd", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy evidence revision digest" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy capture digest" })).toBeVisible();
+  // The receipt keeps the GitHub account and the review number the check shows under Details.
+  await expect(page.getByRole("heading", { name: "Details", exact: true })).toBeVisible();
+  await expect(page.locator(".oc-identifier", { hasText: "4821907" })).toBeVisible();
+  await expect(page.locator(".oc-identifier", { hasText: "9140233" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy GitHub account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy review", exact: true })).toBeVisible();
   for (const digest of [digestA, captureDigest]) await expect(page.getByText(digest, { exact: true })).toHaveCount(0);
 
   // Switch to pinned external report and verify report metadata
-  await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
+  await page.getByRole("button", { name: "External report · External API penetration test, revision 1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
@@ -615,6 +631,12 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Feedback pagination
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
+  // The ledger names each item by the same title.
+  const ledger = page.getByRole("region", { name: "Feedback ledger", exact: true });
+  await expect(ledger).toContainText("Item: External report · External API penetration test, revision 1");
+  await expect(ledger).toContainText("Item: Production change approval");
+  await expect(ledger).not.toContainText("check-1");
+  await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
   await page.getByRole("button", { name: "Open thread 10" }).click();
@@ -792,7 +814,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
       json: {
         access: reviewerScope,
         engagement,
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+        selections: [pinnedCheck],
       },
     });
   });

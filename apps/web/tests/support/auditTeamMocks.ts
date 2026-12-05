@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { releasedTeam } from "./auditTeam";
 import { routeChecks } from "./checkRoutes";
+import { routeAssuranceChoices, routeContinuity } from "./engagementAssurance";
 
 export const operator = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" as const };
 export const priya = { workspaceId: "northwind", memberId: "priya-shah", role: "reviewer" as const };
@@ -58,7 +59,9 @@ export type TeamWorld = {
 
 /** An operator's Northwind workspace with audit engagements and the audit team routes, kept in `world`. */
 export async function mockOperatorWorld(page: Page, world: TeamWorld) {
-  await mockPeriodPreview(page, { "check-1": { date: "2026-11-12", kind: "checked" } });
+  await mockPeriodPreview(page, { "check-1": { date: "2026-11-12", kind: "checked" }, "7": { date: "2026-03-01", kind: "in_force" } });
+  await routeAssuranceChoices(page, operator);
+  await routeContinuity(page, operator);
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
@@ -86,6 +89,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
       world.writes.push({ path: "/api/audit-engagements", body });
       const created = engagementRecord({
         id: "eng-new", title: body.title, periodFrom: body.periodFrom, periodUntil: body.periodUntil,
+        assuranceType: body.assuranceType, lifecycle: "planned",
         accessStartsOn: body.accessStartsOn, accessEndsOn: body.accessEndsOn, activeReviewers: body.reviewerMemberId ? 1 : 0,
       });
       world.engagements.unshift(created);
@@ -101,7 +105,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     return route.fulfill({
       json: {
         access: operator, engagement, reviewers: world.reviewers[id] ?? [],
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest }],
+        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
       },
     });
   });
@@ -199,6 +203,7 @@ export function reviewerEngagements(count: 1 | 2) {
 
 export async function mockReviewerWorld(page: Page, engagements: Array<Record<string, unknown>>) {
   await page.route("**/api/session", (route) => route.fulfill({ json: priya }));
+  await routeContinuity(page, priya);
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: priya } }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: {
@@ -217,7 +222,7 @@ export async function mockReviewerWorld(page: Page, engagements: Array<Record<st
       json: {
         access: priya, engagement,
         reviewers: [reviewerRecord(priya.memberId, "Priya Shah", { lead: true }), reviewerRecord(mina.memberId, "Mina Kaya")],
-        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest }],
+        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
       },
     });
   });

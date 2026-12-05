@@ -9,6 +9,7 @@ import { bounded } from "../program-scope/useScopeRecords";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import type { FocusedEvidenceRequestTarget } from "./FocusedControl";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import { workspaceHref } from "../routes/paths";
 
 export default function FocusedEvidenceRequest({ access, focus, onAccessChange }: {
   access: WorkspaceAccess;
@@ -48,7 +49,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   return (
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start"><Link href="/?view=controls" hasUnderline>Back to controls</Link></VStack>
+      <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
       {!focus || status === "unavailable" ? <Banner status="warning" role="alert" title="Evidence request unavailable." />
         : status === "error" ? <Banner status="error" role="alert" title="Could not load the control."
           endContent={<Button label="Retry loading control" onClick={() => setAttempt((current) => current + 1)} />} />

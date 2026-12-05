@@ -317,7 +317,10 @@ async fn harness(bootstrap: Option<(&str, &str)>) -> Harness {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let generation = crate::oidc_store::activate_policy(&pool, Some(&POLICY_FINGERPRINT), false)
         .await
         .unwrap()
@@ -986,11 +989,10 @@ async fn only_operators_of_the_workspace_decide_and_only_listed_repositories_can
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
     }
 
-    // Other roles of the same workspace are refused; operator routes do not exist for a
-    // participant, as for every GitHub connector route.
+    // Other roles of the same workspace are refused, as on every GitHub connector route.
     for (member, role, refused) in [
         ("tester", Role::Tester, StatusCode::FORBIDDEN),
-        ("participant", Role::Participant, StatusCode::NOT_FOUND),
+        ("participant", Role::Participant, StatusCode::FORBIDDEN),
     ] {
         let cookie = session(
             &test.pool,

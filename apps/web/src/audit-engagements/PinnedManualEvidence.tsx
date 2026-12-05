@@ -6,10 +6,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
-import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
+import { isAuthError, isNotFoundError, pinnedManualEvidenceLabel, sameAccess } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import { readAuditManualEvidence } from "./transport";
-import type { ManualEvidenceSelection, ManualFeedbackTarget } from "./types";
+import type { ManualEvidenceSelection, ManualFeedbackTarget, PinnedManualEvidenceSelection } from "./types";
 
 type Inspection = {
   selection: ManualEvidenceSelection;
@@ -32,7 +32,7 @@ export default function PinnedManualEvidence({
   access: WorkspaceAccess;
   engagementId: string;
   inspectorRef: Ref<(target: ManualFeedbackTarget) => void>;
-  selections: ManualEvidenceSelection[];
+  selections: PinnedManualEvidenceSelection[];
   onAuthFailure: (error?: ApiError) => void;
   onEngagementMissing: () => void;
 }) {
@@ -97,7 +97,7 @@ export default function PinnedManualEvidence({
       <div className="engagements-selection-list">
         {selections.map((selection) => (
           <Button key={selectionKey(selection)}
-            label={`Inspect manual evidence ${selection.manualEvidenceId} for control ${selection.controlId}`}
+            label={`Inspect ${pinnedManualEvidenceLabel(selection)}`}
             variant={active && selectionKey(active.selection) === selectionKey(selection) ? "secondary" : "ghost"}
             className="engagements-selection-button"
             onClick={() => void inspect(selection)} />

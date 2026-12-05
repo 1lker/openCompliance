@@ -10,7 +10,10 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -79,11 +82,12 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     update["treatment"] =
         json!({"strategy":"mitigate","rationale":" Add a secondary settlement path. "});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&reviewer, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [(&reviewer, &wrong_role), (&foreign, &hidden)] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &path, Some(cookie), Some(update.clone())).await,
-            hidden
+            *refused
         );
     }
     let mut denial = update.clone();
@@ -198,7 +202,9 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
 
-    access::revoke(&pool, &workspace, "editor").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "editor")
+        .await
+        .unwrap();
     let mut inactive = second.clone();
     inactive["ownerActive"] = json!(false);
     crate::people::mark_left(&mut inactive, "editor");
@@ -244,7 +250,10 @@ async fn risk_reassessment_waits_for_owner_revocation_without_locking_the_risk()
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {

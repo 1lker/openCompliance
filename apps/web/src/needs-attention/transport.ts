@@ -11,6 +11,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { vendorHref } from "../vendors/route";
 import { views } from "../workspace-nav";
+import { workspaceHref } from "../routes/paths";
 
 type Schemas = components["schemas"];
 export type NeedsAttention = Schemas["NeedsAttention"];
@@ -129,7 +130,7 @@ export function attentionTotal(groups: AttentionGroups): number {
 
 /** URL of one exception on the evidence revision of its failing check. */
 export function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptionId: string): string {
-  return `/?${new URLSearchParams({ view: "evidence", check: checkId, revision: evidenceRevisionDigest, exception: exceptionId })}`;
+  return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
 }
 
 /**

@@ -10,8 +10,12 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { observationDetail } from "../evidence/observationDetail";
+import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { DispositionRevision, SnapshotState } from "./types";
 
@@ -61,8 +65,8 @@ export function HistoricalSnapshotPanel({
         {snapshot.kind === "ready" && (
           <VStack gap={3}>
             <MetadataList label={{ position: "top" }} orientation="horizontal">
-              <MetadataListItem label="Snapshot revision">
-                <Code size="inherit" className="auditor-digest">{snapshot.receipt.evidenceRevisionDigest}</Code>
+              <MetadataListItem label="Revision fingerprint">
+                <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
               </MetadataListItem>
               <MetadataListItem label="Recorded outcome">
                 <CheckResultBadge result={snapshot.receipt.evidence.status} />
@@ -74,8 +78,8 @@ export function HistoricalSnapshotPanel({
                 <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
               </MetadataListItem>
               {snapshot.receipt.captureDigest && (
-                <MetadataListItem label="Capture digest">
-                  <Code size="inherit" className="auditor-digest">{snapshot.receipt.captureDigest}</Code>
+                <MetadataListItem label="Capture fingerprint">
+                  <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
                 </MetadataListItem>
               )}
             </MetadataList>
@@ -99,7 +103,7 @@ export function HistoricalSnapshotPanel({
                       description={
                         <VStack as="span" gap={1}>
                           <Text as="span" color="secondary" className="auditor-prose">
-                            {observation.detail}
+                            {observationDetail(observation.detail)}
                           </Text>
                           <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                             <CheckTimestamp value={observation.recordedAt} /> · Source <bdi>{observation.source}</bdi>
@@ -113,6 +117,10 @@ export function HistoricalSnapshotPanel({
                 <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
               )}
             </VStack>
+            <ObservationIdentifiers
+              observations={snapshot.receipt.evidence.observations}
+              title={<Text as="span" type="supporting" color="secondary" weight="semibold">Details</Text>}
+            />
             {supplement}
           </VStack>
         )}
@@ -122,6 +130,7 @@ export function HistoricalSnapshotPanel({
 }
 
 export function RevisionHistorySection({
+  viewer,
   history,
   snapshot,
   snapshotSupplement,
@@ -130,6 +139,7 @@ export function RevisionHistorySection({
   onCloseSnapshot,
   onRetrySnapshot,
 }: {
+  viewer: MemberViewer;
   history: DispositionRevision[];
   snapshot?: SnapshotState;
   snapshotSupplement?: ReactNode;
@@ -138,6 +148,7 @@ export function RevisionHistorySection({
   onCloseSnapshot: () => void;
   onRetrySnapshot: (digest: string) => void;
 }) {
+  const people = useMemberPeople(viewer);
   return (
     <>
       {history.length > 0 && (
@@ -190,16 +201,10 @@ export function RevisionHistorySection({
                       <Text as="span" color="primary" className="auditor-prose">
                         {revision.rationale}
                       </Text>
-                      <Text as="span" type="supporting" color="secondary">
-                        Reviewer:{" "}
-                        <Code size="inherit" className="auditor-member-id">
-                          {revision.reviewerMemberId}
-                        </Code>
-                        {" · "}Revision digest:{" "}
-                        <Code size="inherit" className="auditor-digest">
-                          {revision.evidenceRevisionDigest}
-                        </Code>
-                      </Text>
+                      <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+                        <Text as="span" type="supporting" color="secondary">Reviewer</Text>
+                        {people(revision.reviewerMemberId)}
+                      </HStack>
                     </VStack>
                   }
                 />

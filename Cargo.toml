@@ -1,6 +1,67 @@
 [workspace]
-members = ["apps/api"]
+members = ["apps/api", "apps/api/crates/*"]
 resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# One version and one feature set per dependency for every workspace member. A member
+# names a dependency with `workspace = true` and may only add features.
+[workspace.dependencies]
+axum = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "system-config", "dnssec-ring"] }
+sha2 = "0.10"
+similar = { version = "2", default-features = false, features = ["text"] }
+url = "2"
+jsonwebtoken = "9"
+hmac = "0.12"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "gzip"] }
+ring = "0.17"
+serde_json = "1"
+oauth2 = "5"
+openidconnect = { version = "4.1", features = ["timing-resistant-secret-traits"] }
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.8", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+utoipa = { version = "5", features = ["chrono"] }
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+x509-cert = { version = "0.2", default-features = false }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "pem", "ring"] }
+open-compliance-core = { path = "apps/api/crates/core" }
+open-compliance-github-client = { path = "apps/api/crates/github-client" }
+open-compliance-google-workspace = { path = "apps/api/crates/google-workspace" }
+open-compliance-migrations = { path = "apps/api/crates/migrations" }
+open-compliance-connectors = { path = "apps/api/crates/connectors" }
+open-compliance-github = { path = "apps/api/crates/github" }
+open-compliance-google = { path = "apps/api/crates/google" }
+open-compliance-azure = { path = "apps/api/crates/azure" }
+open-compliance-google-cloud = { path = "apps/api/crates/google-cloud" }
+open-compliance-email-domain = { path = "apps/api/crates/email-domain" }
+open-compliance-slack = { path = "apps/api/crates/slack" }
+open-compliance-identity = { path = "apps/api/crates/identity" }
+open-compliance-controls = { path = "apps/api/crates/controls" }
+open-compliance-remediation = { path = "apps/api/crates/remediation" }
+open-compliance-audit = { path = "apps/api/crates/audit" }
+open-compliance-views = { path = "apps/api/crates/views" }
+# Router tests of a feature crate reach the router through this dev-dependency.
+open-compliance-api = { path = "apps/api" }
 
 # Procedural macros and build scripts only run during the build and are never
 # shipped. On macOS, rustc strips a release proc-macro dylib with rust-objcopy,
@@ -8,4 +69,18 @@ resolver = "3"
 # uses it (sqlx). Leave build-time artifacts unstripped; the release binaries
 # keep the default strip.
 [profile.release.build-override]
+strip = "none"
+
+# Dev builds keep file names and line numbers for backtraces and drop the rest of
+# the debug info; dependencies carry none. That shortens code generation and
+# linking and shrinks the target directory. Cargo reads profiles from this
+# manifest only, so the setting lives here for every workspace member.
+[profile.dev]
+debug = "line-tables-only"
+
+# A unit built with debug = false is stripped by default, and on macOS that
+# breaks the proc-macro dylibs the same way as in the release build-override
+# above, so dependencies stay unstripped.
+[profile.dev.package."*"]
+debug = false
 strip = "none"

@@ -19,7 +19,7 @@ export function useCreateEngagementCandidates({
 }: {
   access: WorkspaceAccess;
   selections: AuditSelection[];
-  onAddSelection: (selection: AuditSelection) => void;
+  onAddSelection: (selection: AuditSelection, label?: string) => void;
   onRemoveSelection: (selection: AuditSelection) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -132,7 +132,7 @@ export function useCreateEngagementCandidates({
       }
       const cachedDigest = checkState.digests[check.id];
       if (cachedDigest) {
-        onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest });
+        onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest }, check.title);
         return;
       }
       const signal = controllerRef.current?.signal;
@@ -161,7 +161,7 @@ export function useCreateEngagementCandidates({
           kind: "check",
           checkId: check.id,
           evidenceRevisionDigest: review.evidenceRevisionDigest,
-        });
+        }, check.title);
       } catch (error: unknown) {
         if (signal.aborted) return;
         if (isAuthError(error)) {

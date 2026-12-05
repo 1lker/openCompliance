@@ -1,4 +1,4 @@
-import { decodeCheckSource, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
+import { decodeCheckSource, decodeObservationIdentifiers, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "../api";
 import {
   ReviewApiError,
   type CheckReview,
@@ -81,6 +81,9 @@ function parseObservation(value: unknown): Observation {
     detail: value.detail,
     recordedAt: value.recordedAt,
     source: value.source,
+    ...(value.identifiers !== undefined && value.identifiers !== null
+      ? { identifiers: decodeObservationIdentifiers(value.identifiers) }
+      : {}),
   };
 }
 
@@ -331,19 +334,13 @@ async function verifyReceiptWorkspace(workspaceId: string, value: unknown, recei
 
 async function throwReviewError(response: Response): Promise<never> {
   let code: string | undefined;
-  let currentRevisionDigest: string | undefined;
   try {
     const body: unknown = await response.json();
-    if (isRecord(body)) {
-      if (typeof body.error === "string") code = body.error;
-      if (typeof body.currentRevisionDigest === "string") {
-        currentRevisionDigest = body.currentRevisionDigest;
-      }
-    }
+    if (isRecord(body) && typeof body.error === "string") code = body.error;
   } catch {
     // Non-JSON or empty error response; status is still preserved.
   }
-  throw new ReviewApiError(response.status, code, currentRevisionDigest);
+  throw new ReviewApiError(response.status, code);
 }
 
 export async function loadCheckReview(

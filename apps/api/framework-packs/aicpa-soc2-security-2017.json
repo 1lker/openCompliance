@@ -208,5 +208,94 @@
       "title": "Vendor and partner risk",
       "parent": "CC9"
     }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC5.3",
+        "CC2.2"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC3.1",
+        "CC3.2",
+        "CC3.3",
+        "CC3.4",
+        "CC5.1",
+        "CC9.1"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC6.1",
+        "CC6.2",
+        "CC6.3"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "change-management-policy",
+      "title": "Change management policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC8.1",
+        "CC5.2",
+        "CC6.8",
+        "CC7.1"
+      ],
+      "starterControl": "change-management-policy"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.2"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.5",
+        "CC9.1"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.3",
+        "CC7.4",
+        "CC7.5",
+        "CC2.3"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC9.2"
+      ],
+      "starterControl": "supplier-security-policy"
+    }
   ]
 }

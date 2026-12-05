@@ -34,8 +34,10 @@ export type VerifiedRetest = {
   observedAt: string;
   verifiedAt: string;
   verifiedByMemberId: string;
+  verifiedBy?: PersonRecord;
   linkedAt: string;
   linkedByMemberId: string;
+  linkedBy?: PersonRecord;
 };
 export type RetestCandidate = { id: string; proof: VerifiedProof };
 export type CheckException = Proposal & {
@@ -161,14 +163,19 @@ function sameCompensatingControl(actual?: CompensatingControl, expected?: Compen
 
 function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
   if (value == null) return;
+  const raw = record(value);
   const {
     remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
-  } = record(value);
-  if (!isProgramRecordId(remediationId) || !isProgramRecordId(proofRunId) || typeof proofCheckId !== "string" || !proofCheckId
+  } = raw;
+  const people = peopleOf(raw, { verifiedBy: "verifiedByMemberId", linkedBy: "linkedByMemberId" });
+  if (!people || !isProgramRecordId(remediationId) || !isProgramRecordId(proofRunId) || typeof proofCheckId !== "string" || !proofCheckId
     || typeof proofEvidenceRevisionDigest !== "string" || !digestPattern.test(proofEvidenceRevisionDigest)
     || !timestamp(observedAt) || !timestamp(verifiedAt) || !timestamp(linkedAt)
     || !isValidMemberId(verifiedByMemberId) || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
-  return { remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId };
+  return {
+    remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
+    ...people,
+  };
 }
 
 function decodeException(value: unknown): CheckException | null {

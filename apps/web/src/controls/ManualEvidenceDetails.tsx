@@ -2,7 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { DigestValue } from "../evidence-documents/DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
 import { DateText } from "../ui/DateText";
@@ -44,18 +44,18 @@ export function EvidenceFile({ file, canDownload }: { file: StoredEvidenceFile |
 
 type ShownEvidence = Pick<ManualEvidence, "controlRevision" | "documentReference" | "documentDigest" | "evidenceOn"
   | "coversFrom" | "coversTo" | "validUntil" | "recordedAt">
-  & Partial<Pick<ManualEvidence, "submittedByMemberId" | "acceptance">>;
+  & Partial<Pick<ManualEvidence, "acceptance">>;
 
 /**
- * Control evidence, or what a submission proposes as evidence. A submission names its submitter and
- * reviewer elsewhere, so only a control evidence record says who recorded and accepted it here.
+ * Control evidence, or what a submission proposes as evidence. Who submitted and who accepted it
+ * are named where the record is shown, never here.
  */
 export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
   evidence: ShownEvidence;
   file: StoredEvidenceFile | null | undefined;
   canDownload: boolean;
 }) {
-  const { controlRevision, documentReference, documentDigest, submittedByMemberId, acceptance } = evidence;
+  const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
     <VStack gap={1}>
       <Text type="supporting">Control revision {controlRevision}</Text>
@@ -64,9 +64,8 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
       <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
-        <DigestValue digest={documentDigest} />
+        <Identifier value={documentDigest} label="SHA-256 hash" />
       </HStack>
-      {submittedByMemberId && <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi></Text>}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </VStack>
   );

@@ -1,0 +1,309 @@
+//! Provider-neutral contract every connector rule implements.
+//!
+//! A rule turns one collection run into a [`CheckResult`]. Coverage, outcome,
+//! connection health and reviewer disposition are separate facts: the outcome
+//! is derived here from the rule's evaluation and the run's coverage, health is
+//! recorded by [`health`], and dispositions stay with check review.
+
+pub mod catalog;
+pub mod exception_coverage;
+pub mod github;
+pub mod google;
+pub mod health;
+pub mod portable;
+pub mod schedule;
+pub mod store;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ConnectorProvider)]
+pub enum Provider {
+    Github,
+    GoogleWorkspace,
+    GoogleCloud,
+    Slack,
+    EmailDomain,
+    Azure,
+}
+
+impl Provider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Github => "github",
+            Self::GoogleWorkspace => "google_workspace",
+            Self::GoogleCloud => "google_cloud",
+            Self::Slack => "slack",
+            Self::EmailDomain => "email_domain",
+            Self::Azure => "azure",
+        }
+    }
+
+    /// The inverse of [`Self::as_str`].
+    pub fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
+    }
+}
+
+/// Reads a stored `as_str` value back through the serde names, which match every
+/// `as_str` here, so a new variant is never silently dropped.
+fn parse_stored<T: serde::de::DeserializeOwned>(value: &str) -> Option<T> {
+    use serde::de::{IntoDeserializer, value::Error};
+    T::deserialize(IntoDeserializer::<Error>::into_deserializer(value)).ok()
+}
+
+/// Stable identity of a rule. Presentation text is not part of a result's identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleIdentity {
+    pub id: &'static str,
+    pub version: &'static str,
+    pub provider: Provider,
+    pub permissions: &'static [&'static str],
+    #[serde(skip)]
+    pub check_prefix: &'static str,
+    /// Whether the check ID is the content address of the recorded document.
+    /// Otherwise the provider derives it from its own capture.
+    #[serde(skip)]
+    pub record_addressed: bool,
+    #[serde(skip)]
+    pub title: &'static str,
+    #[serde(skip)]
+    pub statement: &'static str,
+}
+
+/// Immutable provider identifier plus the display name seen at observation time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Target {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionRun {
+    pub requested_scope: Vec<String>,
+    /// Start of the observed window; `None` for an as-of observation.
+    pub window_from: Option<DateTime<Utc>>,
+    pub as_of: DateTime<Utc>,
+    pub collector_version: &'static str,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ConnectorCoverage)]
+pub enum CoverageState {
+    Complete,
+    Partial,
+    Unknown,
+}
+
+impl CoverageState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Partial => "partial",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// The inverse of [`Self::as_str`].
+    pub fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ConnectorCoverageReason)]
+pub enum CoverageReason {
+    MissingPermission,
+    PaginationGap,
+    RateLimit,
+    SourceUnavailable,
+    OutOfLicence,
+    /// The source names records the operator has not yet accepted into or excluded from the
+    /// expected population.
+    UnconfirmedRoster,
+}
+
+impl CoverageReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MissingPermission => "missing_permission",
+            Self::PaginationGap => "pagination_gap",
+            Self::RateLimit => "rate_limit",
+            Self::SourceUnavailable => "source_unavailable",
+            Self::OutOfLicence => "out_of_licence",
+            Self::UnconfirmedRoster => "unconfirmed_roster",
+        }
+    }
+
+    /// The inverse of [`Self::as_str`].
+    pub fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Coverage {
+    state: CoverageState,
+    reasons: Vec<CoverageReason>,
+}
+
+impl Coverage {
+    pub fn complete() -> Self {
+        Self {
+            state: CoverageState::Complete,
+            reasons: Vec::new(),
+        }
+    }
+
+    /// Coverage of a source that stopped early: partial when some records arrived.
+    pub fn interrupted(observed_any: bool, reason: CoverageReason) -> Self {
+        Self::complete().and(observed_any, reason)
+    }
+
+    /// Adds a gap. Coverage never returns to complete once a gap is recorded.
+    pub fn and(mut self, observed_any: bool, reason: CoverageReason) -> Self {
+        let state = if observed_any {
+            CoverageState::Partial
+        } else {
+            CoverageState::Unknown
+        };
+        self.state = match (self.state, state) {
+            (CoverageState::Complete, state) => state,
+            (CoverageState::Partial, _) | (_, CoverageState::Partial) => CoverageState::Partial,
+            _ => CoverageState::Unknown,
+        };
+        if let Err(index) = self.reasons.binary_search(&reason) {
+            self.reasons.insert(index, reason);
+        }
+        self
+    }
+
+    pub fn state(&self) -> CoverageState {
+        self.state
+    }
+
+    pub fn reasons(&self) -> &[CoverageReason] {
+        &self.reasons
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+    NotApplicable,
+}
+
+impl Outcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::InsufficientEvidence => "insufficient_evidence",
+            Self::NotApplicable => "not_applicable",
+        }
+    }
+}
+
+/// The single coverage rule. Only complete coverage keeps a passing or
+/// not-applicable evaluation; a failure observed in partial data stays a failure.
+pub(crate) fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
+    match (coverage.state, evaluated) {
+        (CoverageState::Complete, outcome) | (_, outcome @ Outcome::Failed) => outcome,
+        _ => Outcome::InsufficientEvidence,
+    }
+}
+
+/// A normalized fact with its source reference and observation time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Observation {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+    pub source: String,
+    pub observed_at: DateTime<Utc>,
+}
+
+/// Rule, target, run and coverage of one collection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub rule: RuleIdentity,
+    pub target: Target,
+    pub run: CollectionRun,
+    pub coverage: Coverage,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckResult {
+    #[serde(flatten)]
+    collection: Collection,
+    outcome: Outcome,
+    observations: Vec<Observation>,
+    #[serde(skip)]
+    description: String,
+}
+
+impl CheckResult {
+    /// The only constructor: the stored outcome always passes through [`settle`].
+    pub fn new(
+        mut collection: Collection,
+        evaluated: Outcome,
+        mut observations: Vec<Observation>,
+        description: String,
+    ) -> Self {
+        collection.run.requested_scope.sort_unstable();
+        collection.run.requested_scope.dedup();
+        observations.sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
+        observations.dedup();
+        Self {
+            outcome: settle(&collection.coverage, evaluated),
+            collection,
+            observations,
+            description,
+        }
+    }
+
+    pub fn collection(&self) -> &Collection {
+        &self.collection
+    }
+
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    pub fn observations(&self) -> &[Observation] {
+        &self.observations
+    }
+
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Canonical document: the stored record and the source of the check ID.
+    pub(crate) fn document(&self) -> Result<serde_json::Value, serde_json::Error> {
+        let mut document = serde_json::to_value(self)?;
+        document.sort_all_objects();
+        Ok(document)
+    }
+
+    /// The same delivered run always maps to the same check.
+    pub(crate) fn check_id(&self) -> Result<String, serde_json::Error> {
+        let digest = Sha256::digest(serde_json::to_vec(&self.document()?)?);
+        Ok(format!("{}-{digest:x}", self.collection.rule.check_prefix))
+    }
+}

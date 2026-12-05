@@ -2,11 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { truncateMiddle } from "../src/ui/truncate";
 import { person } from "./support/people";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
 /** An event from a release that sent neither control targets nor people by name. */
-type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember">;
+type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision" | "member" | "actor" | "previousMember" | "reviewer">;
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const operator = { workspaceId: "activity-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const first = {
@@ -27,6 +28,7 @@ const older = {
   kind: "audit_check_read",
   memberId: "assigned-reviewer",
   checkId: longCheckId,
+  checkTitle: "Production change approval",
   auditEngagementId: "engagement-fixture",
   auditItemId: `sha256:${"b".repeat(64)}`,
 } satisfies LegacyEvent;
@@ -93,7 +95,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
   await expect(page.getByRole("alert")).toContainText("Could not load activity");
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/?view=activity");
+  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
@@ -105,7 +107,8 @@ test("reads activity only after authorization and retries history by exact curso
 
   const list = activityList(page);
   const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
-  await expect(row).toContainText("former-reviewer");
+  await expect(row).toContainText("Unknown member");
+  await expect(row).not.toContainText("former-reviewer");
   await expect(row).toContainText("01:23 UTC");
   await expect(row).not.toContainText("01:23:45");
   await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
@@ -116,10 +119,16 @@ test("reads activity only after authorization and retries history by exact curso
 
   await expect(list.getByRole("listitem")).toHaveCount(3);
   const pinned = list.getByRole("listitem").filter({ hasText: "Pinned check viewed" });
-  await expect(pinned).toContainText(`Check: ${longCheckId}`);
-  await expect(pinned).toContainText("Audit engagement: engagement-fixture");
-  await expect(pinned).toContainText(`Audit item: ${older.auditItemId}`);
-  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toContainText("External finding: finding-fixture");
+  // The check is named by its title; an engagement the server could not name is an identifier, shortened with a copy button.
+  await expect(pinned).toContainText("Check: Production change approval");
+  await expect(pinned).not.toContainText(longCheckId);
+  await expect(pinned).toContainText("Audit engagement");
+  await expect(pinned).toContainText(truncateMiddle("engagement-fixture"));
+  await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toBeVisible();
+  await expect(pinned).not.toContainText("sha256:");
+  const unnamed = list.getByRole("listitem").filter({ hasText: "Recorded activity" });
+  await expect(unnamed).toContainText("External finding");
+  await expect(unnamed).toContainText("finding-fixture");
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(page.getByText("internal_unrecognized_event")).toHaveCount(0);
   await expect(page.getByText("private event payload")).toHaveCount(0);
@@ -131,7 +140,7 @@ test("reads activity only after authorization and retries history by exact curso
   if (page.viewportSize()?.width === 360) {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    await expect(pinned).toContainText(longCheckId);
+    await expect(pinned).toContainText("Production change approval");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
 });
@@ -178,14 +187,17 @@ test("shows control and policy revision targets alongside legacy activity", asyn
   await expect(list.getByRole("listitem")).toHaveCount(14);
   for (const [, label, revision] of kinds) {
     const row = list.getByRole("listitem").filter({ hasText: label });
-    await expect(row).toContainText(`Control: ${controlId}`);
+    await expect(row).toContainText("Control");
+    await expect(row).toContainText(controlId);
     await expect(row).toContainText(`Revision: ${revision}`);
-    await expect(row).toContainText(operator.memberId);
+    await expect(row).toContainText("Unknown member");
+    await expect(row).not.toContainText(operator.memberId);
     for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
   }
   for (const [, label] of policyKinds) {
     const row = list.getByRole("listitem").filter({ hasText: label });
-    await expect(row).toContainText(`Policy: ${policyId}`);
+    await expect(row).toContainText("Policy");
+    await expect(row).toContainText(truncateMiddle(policyId));
     await expect(row).toContainText("Revision: 3");
     await expect(row).not.toContainText("Control:");
     await expect(row).not.toContainText("private policy");
@@ -195,6 +207,51 @@ test("shows control and policy revision targets alongside legacy activity", asyn
   await expect(legacy.filter({ hasText: /Control:|Revision:/ })).toHaveCount(0);
   await expect(list.getByRole("link")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("names the records an event is about by title, without their IDs", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const policyId = "9223372036854775807";
+  const events = [
+    { ...first, id: "30", kind: "control_revised", controlId: "9007199254740993", controlRevision: 2, controlTitle: "Access reviews" },
+    { ...first, id: "29", kind: "policy_revision_published", policyId, policyRevision: 3, policyTitle: "Access control policy" },
+    { ...first, id: "28", kind: "document_downloaded", documentId: "9007199254740992", documentVersion: 4, documentTitle: "Pen test report" },
+    { ...first, id: "27", kind: "review_read", checkId: longCheckId, checkTitle: "Production change approval", auditItemId: `sha256:${"b".repeat(64)}` },
+    { ...first, id: "26", kind: "external_finding_read", externalFindingId: "finding-with-a-long-identifier", externalFindingTitle: "TLS 1.1 on legacy ingress" },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list).toContainText("Control: Access reviews, revision 2");
+  await expect(list).toContainText("Policy: Access control policy, revision 3");
+  await expect(list).toContainText("Document: Pen test report, version 4");
+  await expect(list).toContainText("Check: Production change approval");
+  await expect(list).toContainText("External finding: TLS 1.1 on legacy ingress");
+  for (const id of ["9007199254740993", policyId, "9007199254740992", longCheckId, "finding-with-a-long-identifier", "sha256:"]) {
+    await expect(list).not.toContainText(id);
+  }
+  await expect(list.getByRole("button", { name: /^Copy (check|control|policy|document|external finding|audit item|audit engagement)/ })).toHaveCount(0);
+});
+
+test("names each control a policy was linked to or unlinked from", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const policy = { policyId: "41", policyRevision: 1, policyTitle: "Change management policy" };
+  const events = [
+    { ...first, id: "33", kind: "policy_control_unlinked", ...policy, controlId: "12", controlRevision: 2, controlTitle: "Access control rules" },
+    { ...first, id: "32", kind: "policy_control_linked", ...policy, controlId: "12", controlRevision: 1, controlTitle: "Access control rules" },
+    { ...first, id: "31", kind: "policy_control_linked", ...policy, controlId: "13", controlRevision: 3, controlTitle: "Change approval" },
+  ];
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const [index, control] of [[0, "Access control rules, revision 2"], [1, "Access control rules, revision 1"], [2, "Change approval, revision 3"]] as const) {
+    await expect(rows.nth(index)).toContainText(`Control: ${control}`);
+    await expect(rows.nth(index)).toContainText("Policy: Change management policy, revision 1");
+  }
 });
 
 test("names who acted and the member each event concerns", async ({ page }) => {
@@ -209,7 +266,9 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   };
   const unnamed = { ...first, id: "9007199254740995", kind: "signed_in", memberId: "unnamed-member",
     member: person("unnamed-member", ""), actor: null, previousMember: null };
-  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed], nextBefore: null } }));
+  // An event the response sent no person for: it names no one by ID, it says the member is unknown.
+  const unknown = { ...first, id: "9007199254740994", kind: "evidence_exported", memberId: "removed-reviewer" };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [named, departed, unnamed, unknown], nextBefore: null } }));
 
   await page.goto("/?view=activity");
   const list = activityList(page);
@@ -223,7 +282,9 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   const signedIn = list.getByRole("listitem").filter({ hasText: "Signed in" });
   await expect(signedIn).toContainText("Name not set");
   await expect(signedIn).toContainText("unnamed-member");
-  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez"]) {
+  const exported = list.getByRole("listitem").filter({ hasText: "Evidence exported" });
+  await expect(exported).toContainText("Unknown member");
+  for (const memberId of [operator.memberId, "lena-fischer", "marco-alvarez", unknown.memberId]) {
     await expect(list).not.toContainText(memberId);
   }
 });
@@ -253,18 +314,24 @@ test("lists a report file download with its finding, report and file, and reject
   const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
   await expect(downloads).toHaveCount(2);
 
-  const finding = downloads.filter({ hasText: "aisha-khan" });
-  await expect(finding).toContainText("External finding: finding-101");
-  await expect(finding).toContainText("Audit item: report-1");
-  await expect(finding).toContainText("Report file: 41");
-  await expect(finding).not.toContainText("Audit engagement:");
+  await expect(list).not.toContainText("aisha-khan");
+  await expect(list).not.toContainText("marta-ruiz");
+  const finding = downloads.filter({ hasNotText: "eng-q4" });
+  await expect(finding).toContainText("External finding");
+  await expect(finding).toContainText("finding-101");
+  await expect(finding).toContainText("Audit item");
+  await expect(finding).toContainText("report-1");
+  await expect(finding).toContainText("Report file");
+  await expect(finding.getByText("41", { exact: true })).toBeVisible();
+  await expect(finding).not.toContainText("Audit engagement");
   await expect(finding.locator("time")).toHaveAttribute("datetime", first.recordedAt);
 
-  const reviewer = downloads.filter({ hasText: "marta-ruiz" });
-  await expect(reviewer).toContainText("Audit engagement: eng-q4");
-  await expect(reviewer).toContainText("External finding: finding-101");
-  await expect(reviewer).toContainText("Audit item: report-1");
-  await expect(reviewer).toContainText("Report file: 41");
+  const reviewer = downloads.filter({ hasText: "eng-q4" });
+  await expect(reviewer).toContainText("Audit engagement");
+  await expect(reviewer).toContainText("eng-q4");
+  await expect(reviewer).toContainText("finding-101");
+  await expect(reviewer).toContainText("report-1");
+  await expect(reviewer.getByText("41", { exact: true })).toBeVisible();
   for (const value of Object.values(privateFields)) await expect(list).not.toContainText(value);
   await expect(list.getByRole("link")).toHaveCount(0);
 
@@ -272,7 +339,7 @@ test("lists a report file download with its finding, report and file, and reject
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list).not.toContainText("Report file: 42");
+  await expect(list.getByText("42", { exact: true })).toHaveCount(0);
 });
 
 test("rejects incomplete, invalid and unexpected control, policy or report file targets", async ({ page }) => {
@@ -306,7 +373,7 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list).toContainText(first.memberId);
+  await expect(list).toContainText("Access revoked");
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
@@ -370,7 +437,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list).toContainText(first.memberId);
+  await expect(list).toContainText("Access revoked");
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
@@ -446,20 +513,20 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(activityList(page)).toContainText("Access revoked");
   const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await oldRequest;
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(activityList(page)).toContainText("new-member");
-    await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+    await expect(activityList(page)).toContainText("Signed in");
+    await expect(activityList(page)).not.toContainText("Access revoked");
   } finally {
     held.resolve();
     await settled.promise;
   }
-  await expect(page.getByText(older.memberId, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Pinned check viewed")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
@@ -468,7 +535,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
 
   omitAccess = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
-  await expect(activityList(page)).toContainText("new-member");
+  await expect(activityList(page)).toContainText("Signed in");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
@@ -488,11 +555,11 @@ test("clears recorded activity when the next successful response is unreadable",
   });
 
   await page.goto("/?view=activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(activityList(page)).toContainText("Access revoked");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
-  await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Access revoked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
 });
 
@@ -526,8 +593,8 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
-  await expect(page).toHaveURL("/?view=activity");
-  await expect(activityList(page)).toContainText(first.memberId);
+  await expect(page).toHaveURL("/activity");
+  await expect(activityList(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await olderRequest;
@@ -560,4 +627,40 @@ test("names the GitHub repository each repository decision is about", async ({ p
   await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
   await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("names the Google administrator, the roster decision and its reason", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const decision = {
+    ...first, kind: "google_roster_changed", memberId: "fixture-operator", auditItemId: "41",
+    member: person("fixture-operator", "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    { ...decision, googleAdministrator: "it-helpdesk@northwind.example", googleRosterDecision: "excluded",
+      googleRosterReason: "Break-glass account kept offline" },
+    { ...decision, id: "9007199254740994", googleAdministrator: "marcus.chen@northwind.example",
+      googleRosterDecision: "added" },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const rows = activityList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("it-helpdesk@northwind.example");
+  await expect(rows.nth(0).getByText("Break-glass account kept offline")).toBeVisible();
+  await expect(rows.nth(1)).toContainText("marcus.chen@northwind.example");
+  await expect(rows.nth(1)).not.toContainText("Break-glass account kept offline");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("an Azure schedule change reads as its own event, not as unnamed activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const changed = {
+    ...first, id: "9007199254740998", kind: "azure_schedule_configured", memberId: operator.memberId,
+    member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
+  };
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [changed], nextBefore: null } }));
+  await page.goto("/activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toHaveCount(0);
 });

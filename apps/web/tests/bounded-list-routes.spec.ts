@@ -21,9 +21,16 @@ const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
 
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
-  "/api/audit-engagements/{id}": "an engagement pins at most 50 selections",
+  "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
+  "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
-  "/api/connectors/inventory": "one entry per enabled connector, from the fixed set the release supports",
+  "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
+  "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
+  "/api/connectors/inventory":"one entry per enabled connector, from the fixed set the release supports",
+  "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
+  "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
+  "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
+  "/api/connectors/azure": "the tests are the shipped Azure set; the subscriptions are the ones the server's settings name, which every run reads in full; results are the latest result of each test per configured subscription",
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
   "/api/overview": "recent checks are the latest five",

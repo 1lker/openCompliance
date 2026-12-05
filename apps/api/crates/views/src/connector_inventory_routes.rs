@@ -1,0 +1,718 @@
+//! Operator-only inventory routes. Every other role gets 403; a provider that is not
+//! enabled for the session workspace reads exactly like a missing one.
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error, azure,
+    connector_contract::{Provider, health},
+    connector_inventory::{
+        Bootstrap, Connector, SecretProblem, SecretReference, describe,
+        secret_reference::{self, ReferenceError},
+        store,
+    },
+    github_inventory::{self as github, ResourceCheck},
+    github_routes::{self, ActiveKey, Connection},
+    google_routes,
+};
+
+/// The OpenAPI tag the published contract groups these routes under.
+const OPENAPI_TAG: &str = "connector_inventory::routes";
+
+/// How the inventory names the Azure CLI login, which has no secret file.
+const AZURE_CLI_LOGIN: &str = "Azure CLI login";
+
+const SCOPE_CHANGED: &str = "connector_scope_changed";
+const SECRET_ROTATED: &str = "connector_secret_rotated";
+const DISCONNECTED: &str = "connector_disconnected";
+const RECONNECTED: &str = "connector_reconnected";
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = ConnectorInventory)]
+pub struct Inventory {
+    access: Member,
+    connectors: Vec<Connector>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = ConnectorValidation)]
+pub struct Validation {
+    access: Member,
+    connector: Connector,
+    resources: Vec<ResourceCheck>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(as = ConnectorChange)]
+pub struct Change {
+    access: Member,
+    connector: Connector,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = ConnectorScopeRequest)]
+pub struct ScopeRequest {
+    /// GitHub repositories as `owner/name`.
+    resources: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = ConnectorSecretReferenceRequest)]
+pub struct SecretReferenceRequest {
+    /// A file name inside the connector secret directory, or an absolute path inside it.
+    reference: String,
+}
+
+type GoogleConfig = Option<Extension<Arc<google_routes::Config>>>;
+type AzureConfig = Option<Extension<Arc<azure::Config>>>;
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+fn unsupported() -> ApiFailure {
+    api_error(StatusCode::CONFLICT, "unsupported_for_provider")
+}
+
+fn disconnected() -> ApiFailure {
+    api_error(StatusCode::CONFLICT, "connector_disconnected")
+}
+
+fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
+/// The names of the GitHub repositories selected by ID, the selection once there is one.
+async fn github_selection(
+    database: &mut PgConnection,
+    state: &AppState,
+    workspace: &str,
+) -> Result<Vec<String>, ApiFailure> {
+    let Some(connection) = github_connection(state, workspace) else {
+        return Ok(Vec::new());
+    };
+    Ok(
+        crate::github_repositories::selected(database, workspace, connection.installation_id())
+            .await
+            .map_err(access::unavailable)?
+            .into_iter()
+            .map(|repository| repository.full_name)
+            .collect(),
+    )
+}
+
+fn bootstraps(
+    state: &AppState,
+    google: &GoogleConfig,
+    azure: &AzureConfig,
+    workspace: &str,
+    github_selected: Vec<String>,
+) -> Vec<Bootstrap> {
+    let mut items = Vec::new();
+    if let Some(connection) = github_connection(state, workspace) {
+        items.push(github::bootstrap(connection, github_selected));
+    }
+    if let Some(Extension(config)) = google.as_ref()
+        && config.workspace() == workspace
+    {
+        let resources = vec![config.customer().to_owned()];
+        items.push(Bootstrap {
+            provider: Provider::GoogleWorkspace,
+            resources,
+            selected_by_id: false,
+            secret: SecretReference::file(config.secret_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = azure::routes::configured_for(azure.clone(), workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Azure,
+            resources: config.subscriptions.clone(),
+            selected_by_id: false,
+            secret: match &config.credentials {
+                azure::Credentials::ClientSecret { file, .. }
+                | azure::Credentials::ClientCertificate { file, .. } => {
+                    SecretReference::file(file.display().to_string())
+                }
+                azure::Credentials::AzureCli => SecretReference::setting(AZURE_CLI_LOGIN),
+            },
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    items
+}
+
+fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Connection> {
+    github_routes::connection(state).filter(|connection| connection.workspace() == workspace)
+}
+
+fn provider(value: &str) -> Result<Provider, ApiFailure> {
+    match value {
+        "github" => Ok(Provider::Github),
+        "google_workspace" => Ok(Provider::GoogleWorkspace),
+        "azure" => Ok(Provider::Azure),
+        _ => Err(not_found()),
+    }
+}
+
+async fn bootstrap_for(
+    database: &mut PgConnection,
+    state: &AppState,
+    google: &GoogleConfig,
+    azure: &AzureConfig,
+    workspace: &str,
+    provider: Provider,
+) -> Result<Bootstrap, ApiFailure> {
+    let selected = github_selection(database, state, workspace).await?;
+    bootstraps(state, google, azure, workspace, selected)
+        .into_iter()
+        .find(|item| item.provider == provider)
+        .ok_or_else(not_found)
+}
+
+/// The GitHub connection of a provider that accepts runtime changes.
+fn changeable<'a>(
+    state: &'a AppState,
+    bootstrap: &Bootstrap,
+    workspace: &str,
+) -> Result<&'a Connection, ApiFailure> {
+    if !bootstrap.runtime_changes || bootstrap.provider != Provider::Github {
+        return Err(unsupported());
+    }
+    github_connection(state, workspace).ok_or_else(not_found)
+}
+
+/// A second guard after an upstream call: the same operator must still be signed in.
+async fn same_operator(
+    state: &AppState,
+    headers: &HeaderMap,
+    expected: &Member,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
+    let (tx, member) = access::guard_locking_workspace(state, headers).await?;
+    if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
+    }
+    Ok(tx)
+}
+
+async fn event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+) -> Result<(), ApiFailure> {
+    access::event(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        kind,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/inventory",
+    operation_id = "listConnectorInventory",
+    tag = OPENAPI_TAG,
+    responses(
+        (status = 200, description = "Enabled connectors with their selected resources, secret references, health and run times", body = Inventory),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Operator access is required", body = ApiError),
+        (status = 404, description = "Unavailable in public demo mode", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    headers: HeaderMap,
+) -> Result<Json<Inventory>, ApiFailure> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let mut connectors = Vec::new();
+    let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
+    for bootstrap in bootstraps(&state, &google, &azure, &member.workspace_id, selected) {
+        let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+            .await
+            .map_err(access::unavailable)?;
+        // The Azure schedule runs one interval after the latest start while it is on and
+        // the connector is connected.
+        if bootstrap.provider == Provider::Azure
+            && connector.disconnected.is_none()
+            && let Some(config) = azure::routes::configured_for(azure.clone(), &member.workspace_id)
+        {
+            connector.next_run_at = azure::schedule::next_run_at(&mut tx, &config)
+                .await
+                .map_err(access::unavailable)?;
+        }
+        connectors.push(connector);
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Inventory {
+        access: member,
+        connectors,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/inventory/{provider}/validate",
+    operation_id = "validateConnector",
+    tag = OPENAPI_TAG,
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    responses(
+        (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 404, description = "No such connector in this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected or cannot be validated here", body = ApiError),
+        (status = 422, description = "The current secret reference cannot be read", body = ApiError)
+    )
+)]
+pub async fn validate(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Validation>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let provider = provider(&provider_name)?;
+    // A restored key file is read again before the connector is described and checked.
+    if provider == Provider::Github
+        && let Some(connection) = github_connection(&state, &member.workspace_id)
+    {
+        github::reload_unreadable_key(&mut tx, connection)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &azure,
+        &member.workspace_id,
+        provider,
+    )
+    .await?;
+    let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
+    let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
+        .await
+        .map_err(access::unavailable)?;
+    if row
+        .as_ref()
+        .is_some_and(|row| row.disconnected_at.is_some())
+    {
+        return Err(disconnected());
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    let (resources, _) = bootstrap.effective(row.as_ref());
+    let reference = row.and_then(|row| row.secret_reference);
+    let credentials = github::read_key(connection, reference.as_deref())
+        .await
+        .credentials
+        .map_err(|problem| {
+            unreadable(match problem {
+                SecretProblem::Refused => ReferenceError::Refused,
+                SecretProblem::Unreadable | SecretProblem::InvalidKey => ReferenceError::Unreadable,
+            })
+        })?;
+    let checks = github::validate(connection, &credentials, &resources).await;
+
+    let mut tx = same_operator(&state, &headers, &member).await?;
+    health::record(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        github::validation_health(&checks),
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Validation {
+        access: member,
+        connector,
+        resources: checks,
+    }))
+}
+
+fn unreadable(error: ReferenceError) -> ApiFailure {
+    match error {
+        ReferenceError::Refused => api_error(StatusCode::BAD_REQUEST, "secret_reference_refused"),
+        ReferenceError::Unreadable => api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "secret_reference_unreadable",
+        ),
+    }
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/connectors/inventory/{provider}/scope",
+    operation_id = "changeConnectorScope",
+    tag = OPENAPI_TAG,
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    request_body = ScopeRequest,
+    responses(
+        (status = 200, description = "The connector with its new resource selection", body = Change),
+        (status = 400, description = "Invalid or empty selection", body = ApiError),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 404, description = "No such connector in this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected or its scope is set by the deployment", body = ApiError)
+    )
+)]
+pub async fn change_scope(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ScopeRequest>, JsonRejection>,
+) -> Result<Json<Change>, ApiFailure> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &azure,
+        &member.workspace_id,
+        provider(&provider_name)?,
+    )
+    .await?;
+    changeable(&state, &bootstrap, &member.workspace_id)?;
+    // Repositories selected by ID are changed by their decisions, not here.
+    if bootstrap.selected_by_id {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "connector_scope_set_by_repository_selection",
+        ));
+    }
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    let mut resources: Vec<String> = Vec::with_capacity(payload.resources.len());
+    for resource in payload.resources {
+        github::parse_repository(&resource).ok_or_else(invalid)?;
+        if !resources
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(&resource))
+        {
+            resources.push(resource);
+        }
+    }
+    if resources.is_empty() {
+        return Err(invalid());
+    }
+    let row = store::lock(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        &bootstrap.resources,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    if row.disconnected_at.is_some() {
+        return Err(disconnected());
+    }
+    store::set_resources(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        &resources,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    event(&mut tx, &member, SCOPE_CHANGED).await?;
+    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Change {
+        access: member,
+        connector,
+    }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/connectors/inventory/{provider}/secret-reference",
+    operation_id = "rotateConnectorSecretReference",
+    tag = OPENAPI_TAG,
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    request_body = SecretReferenceRequest,
+    responses(
+        (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
+        (status = 400, description = "The reference leaves the secret directory or is not a regular file", body = ApiError),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 404, description = "No such connector in this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here", body = ApiError),
+        (status = 422, description = "The reference cannot be read or its credential does not reach every selected resource", body = ApiError)
+    )
+)]
+pub async fn rotate_secret_reference(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
+) -> Result<Json<Validation>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &azure,
+        &member.workspace_id,
+        provider(&provider_name)?,
+    )
+    .await?;
+    let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
+    let Json(payload) = payload.map_err(|_| invalid())?;
+    let directory = connection
+        .secret_directory()
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "secret_directory_not_configured"))?;
+    let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
+        .await
+        .map_err(access::unavailable)?;
+    if row
+        .as_ref()
+        .is_some_and(|row| row.disconnected_at.is_some())
+    {
+        return Err(disconnected());
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    let (resources, _) = bootstrap.effective(row.as_ref());
+
+    let key = secret_reference::read(directory, &payload.reference)
+        .await
+        .map_err(unreadable)?;
+    let credentials = connection
+        .credentials_with_key(&key)
+        .map_err(|_| unreadable(ReferenceError::Unreadable))?;
+    drop(key);
+    let checks = github::validate(connection, &credentials, &resources).await;
+    if checks.iter().any(|check| !check.reachable()) {
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "secret_reference_unverified",
+        ));
+    }
+
+    let mut tx = same_operator(&state, &headers, &member).await?;
+    let row = store::lock(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        &bootstrap.resources,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    if row.disconnected_at.is_some() {
+        return Err(disconnected());
+    }
+    // The key was validated against the selection read before; a change since then was not.
+    let (locked, current) = bootstrap.effective(Some(&row));
+    if locked != resources {
+        return Err(api_error(StatusCode::CONFLICT, "connector_scope_changed"));
+    }
+    let previous = current.reference().to_owned();
+    store::rotate(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        &payload.reference,
+        &previous,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    event(&mut tx, &member, SECRET_ROTATED).await?;
+    health::record(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        github::validation_health(&checks),
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    connection.use_key(ActiveKey {
+        credentials: Ok(Arc::new(credentials)),
+        reference: Some(payload.reference),
+    });
+    Ok(Json(Validation {
+        access: member,
+        connector,
+        resources: checks,
+    }))
+}
+
+async fn set_connected(
+    state: AppState,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    provider_name: String,
+    headers: HeaderMap,
+    connected: bool,
+) -> Result<Json<Change>, ApiFailure> {
+    let provider = provider(&provider_name)?;
+    // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
+    // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
+    let ending = if !connected && provider == Provider::GoogleWorkspace {
+        let (mut tx, first) = access::guard_locking_workspace(&state, &headers).await?;
+        let bootstrap = bootstrap_for(
+            &mut tx,
+            &state,
+            &google,
+            &azure,
+            &first.workspace_id,
+            provider,
+        )
+        .await?;
+        let started = google_routes::screen::begin_ending(
+            &mut tx,
+            &first.workspace_id,
+            &bootstrap.resources,
+            &first.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+        tx.commit().await.map_err(access::unavailable)?;
+        let config = google.as_ref().map(|Extension(config)| config.as_ref());
+        let ending = google_routes::screen::revoke(config, &first.workspace_id, started).await;
+        Some((first, ending))
+    } else {
+        None
+    };
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    if let Some((first, _)) = &ending
+        && (first.workspace_id != member.workspace_id || first.member_id != member.member_id)
+    {
+        return Err(not_found());
+    }
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &azure,
+        &member.workspace_id,
+        provider,
+    )
+    .await?;
+    let row = store::lock(
+        &mut tx,
+        &member.workspace_id,
+        bootstrap.provider,
+        &bootstrap.resources,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    if let Some((_, ending)) = &ending {
+        google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
+            .await
+            .map_err(access::unavailable)?;
+    } else if row.disconnected_at.is_none() != connected {
+        store::set_connected(
+            &mut tx,
+            &member.workspace_id,
+            bootstrap.provider,
+            connected,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+        event(
+            &mut tx,
+            &member,
+            if connected { RECONNECTED } else { DISCONNECTED },
+        )
+        .await?;
+    }
+    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(Change {
+        access: member,
+        connector,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/inventory/{provider}/disconnect",
+    operation_id = "disconnectConnector",
+    tag = OPENAPI_TAG,
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    responses(
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 404, description = "No such connector in this workspace", body = ApiError)
+    )
+)]
+pub async fn disconnect(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Change>, ApiFailure> {
+    set_connected(state, google, azure, provider_name, headers, false).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/inventory/{provider}/reconnect",
+    operation_id = "reconnectConnector",
+    tag = OPENAPI_TAG,
+    params(("provider" = String, Path, description = "github, google_workspace or azure")),
+    responses(
+        (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Operator access or request origin was refused", body = ApiError),
+        (status = 404, description = "No such connector in this workspace", body = ApiError)
+    )
+)]
+pub async fn reconnect(
+    State(state): State<AppState>,
+    google: GoogleConfig,
+    azure: AzureConfig,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Change>, ApiFailure> {
+    set_connected(state, google, azure, provider_name, headers, true).await
+}

@@ -10,7 +10,10 @@ async fn treatment_controls_pin_exact_risk_and_control_revisions_privately() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -62,11 +65,16 @@ async fn treatment_controls_pin_exact_risk_and_control_revisions_privately() {
     let mut pin = json!({"workspaceId":workspace,"memberId":"operator","expectedRiskRevision":1,
         "controlId":control_id,"controlRevision":1});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
         assert_eq!(
             call(&app, &path, Some(cookie), Some(pin.clone())).await,
-            hidden
+            *refused
         );
     }
     let mut denied = pin.clone();
@@ -228,7 +236,10 @@ async fn treatment_control_waits_for_control_edit_without_locking_risk() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::app(
         AppState {

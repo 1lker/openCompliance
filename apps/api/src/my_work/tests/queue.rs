@@ -540,7 +540,7 @@ async fn finished_and_withdrawn_work_leaves_the_queue_and_a_deactivated_member_h
         .bind(&workspace).execute(&pool).await.unwrap();
     assert!(flat(&call(&app, MY_WORK, Some(&sofia), None).await.1).is_empty());
 
-    access::revoke(&pool, &workspace, "marcus-lee")
+    crate::members::codes::revoke(&pool, &workspace, "marcus-lee")
         .await
         .unwrap();
     assert_eq!(

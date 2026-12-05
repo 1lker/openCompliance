@@ -77,7 +77,7 @@ async fn signed_in(
     member: &str,
     role: Role,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     let response = send(
@@ -103,7 +103,10 @@ async fn example_pool() -> (PgPool, PgConnection) {
         .await
         .unwrap();
     let pool = PgPool::connect(&url).await.unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     super::seed(&pool, None).await.unwrap();
     (pool, turn)
 }

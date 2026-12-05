@@ -14,7 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { DigestValue } from "./DigestValue";
+import { Identifier } from "../ui/Identifier";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
 import { EvidenceSections } from "./EvidenceSections";
 import {
@@ -32,6 +32,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import "./evidence-documents.css";
 import { useActionToast } from "../ui/feedback";
 import { NotSetUp } from "../ui/NotSetUp";
+import { workspaceHref } from "../routes/paths";
 
 function ClassificationText({ value }: { value: Classification }) {
   return (
@@ -64,7 +65,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       renderCell: (document) => (
         <VStack gap={0}>
           <Link
-            href={`?view=evidence&section=documents&document=${document.id}`}
+            href={workspaceHref("evidence", { section: "documents", document: document.id })}
             aria-current={document.id === selectedId ? "true" : undefined}
             onClick={(event) => {
               event.preventDefault();
@@ -84,7 +85,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       key: "ownerMemberId",
       header: "Owner",
       width: pixel(128),
-      renderCell: (document) => <MemberPerson person={document.owner} memberId={document.ownerMemberId} />,
+      renderCell: (document) => <MemberPerson person={document.owner} />,
     },
     {
       key: "classification",
@@ -131,7 +132,7 @@ function VersionTable({ detail, isStorageSetUp }: { detail: DocumentDetail; isSt
               <Text type="supporting" color="secondary">
                 Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>, <CheckTimestamp value={version.uploadedAt} />
               </Text>
-              <DigestValue digest={version.digest} />
+              <Identifier value={version.digest} label="SHA-256 hash" />
             </VStack>
           ),
         },

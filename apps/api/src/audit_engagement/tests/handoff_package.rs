@@ -33,7 +33,7 @@ fn state(pool: &PgPool, github: Option<Arc<Connection>>) -> AppState {
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github,
+        github: github.map(|connection| connection as Arc<dyn std::any::Any + Send + Sync>),
     }
 }
 
@@ -80,7 +80,10 @@ async fn fixture_with(signing: bool, github: bool) -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let github = github.then(|| Arc::new(github_connection(&workspace)));
     let app = if signing {
@@ -336,14 +339,14 @@ async fn only_the_engagement_team_and_operators_reach_its_packages_and_keys() {
     let (status, _, _) = f.export(&f.operator, "operator").await;
     assert_eq!(status, StatusCode::OK);
 
-    for (cookie, member) in [
-        (&outsider, "outsider"),
-        (&tester, "tester"),
-        (&participant, "participant"),
+    for (cookie, member, refused) in [
+        (&outsider, "outsider", StatusCode::NOT_FOUND),
+        (&tester, "tester", StatusCode::FORBIDDEN),
+        (&participant, "participant", StatusCode::FORBIDDEN),
     ] {
         let (status, _, _) = f.export(cookie, member).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member}");
-        assert_eq!(f.history(cookie).await.0, StatusCode::NOT_FOUND, "{member}");
+        assert_eq!(status, refused, "{member}");
+        assert_eq!(f.history(cookie).await.0, refused, "{member}");
     }
     let foreign_export = send(
         &f.app,

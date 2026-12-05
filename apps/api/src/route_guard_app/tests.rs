@@ -1,0 +1,779 @@
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tower::ServiceExt;
+use utoipa::OpenApi;
+
+use crate::route_guard::{Declared, Requirement, WRONG_ROLE, with_parameters};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ROLES: [Role; 4] = [
+    Role::Operator,
+    Role::Reviewer,
+    Role::Tester,
+    Role::Participant,
+];
+
+fn state(pool: PgPool) -> AppState {
+    let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    // The approval example's routes exist only in its mode; declare and walk them too.
+    access.approval_example = true;
+    AppState {
+        pool,
+        evidence_store: None,
+        access,
+        oidc: None,
+        github: None,
+    }
+}
+
+fn declared(state: &AppState) -> Vec<Declared> {
+    crate::api_routes(&state.access).declared().to_vec()
+}
+
+fn lazy_pool() -> PgPool {
+    PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .unwrap()
+}
+
+/// The path with each parameter's name dropped: the router and the contract may name the same
+/// parameter differently (`{draft_id}` and `{draftId}`).
+fn unnamed_parameters(path: &str) -> String {
+    with_parameters(path, "{}")
+}
+
+#[tokio::test]
+async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_registered() {
+    let registered: BTreeSet<(String, String)> = declared(&state(lazy_pool()))
+        .into_iter()
+        .map(|route| {
+            (
+                route.method.to_string(),
+                unnamed_parameters(&format!("/api{}", route.path)),
+            )
+        })
+        .collect();
+    let mut documented = BTreeSet::new();
+    for (path, item) in crate::Api::openapi().paths.paths {
+        for (method, operation) in [
+            ("GET", &item.get),
+            ("POST", &item.post),
+            ("PUT", &item.put),
+            ("DELETE", &item.delete),
+            ("PATCH", &item.patch),
+        ] {
+            if operation.is_some() {
+                documented.insert((method.to_owned(), unnamed_parameters(&path)));
+            }
+        }
+    }
+    let undocumented: Vec<_> = registered.difference(&documented).collect();
+    let unregistered: Vec<_> = documented.difference(&registered).collect();
+    assert!(
+        undocumented.is_empty() && unregistered.is_empty(),
+        "registered but not in the contract: {undocumented:?}; in the contract but not registered: {unregistered:?}"
+    );
+}
+
+#[tokio::test]
+async fn every_route_states_a_requirement_and_public_routes_say_why() {
+    let routes = declared(&state(lazy_pool()));
+    let mut seen = BTreeSet::new();
+    for route in &routes {
+        assert!(
+            seen.insert((route.method.clone(), route.path.clone())),
+            "{} {} is registered twice",
+            route.method,
+            route.path
+        );
+        match route.requirement {
+            Requirement::Public(reason) => assert!(
+                !reason.trim().is_empty(),
+                "{} {} is public without a reason",
+                route.method,
+                route.path
+            ),
+            requirement => assert!(
+                !requirement.roles().unwrap().is_empty(),
+                "{} {} admits no role",
+                route.method,
+                route.path
+            ),
+        }
+    }
+}
+
+/// A path parameter no route accepts as an ID.
+const MALFORMED_ID: &str = "x";
+
+async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> String {
+    let member = format!("{role:?}").to_lowercase();
+    let code = crate::members::codes::issue_code(pool, workspace, &member, role, None)
+        .await
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> (StatusCode, Value) {
+    call_with(app, route, cookie, "1").await
+}
+
+/// Calls the route with every path parameter set to `parameter`.
+async fn call_with(
+    app: &Router,
+    route: &Declared,
+    cookie: Option<&str>,
+    parameter: &str,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(route.method.clone())
+        .uri(format!("/api{}", with_parameters(&route.path, parameter)))
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    // A body no handler accepts, so an admitted call stops at validation and changes nothing.
+    let body = if route.method == Method::GET {
+        Body::empty()
+    } else {
+        request = request.header(header::CONTENT_TYPE, "application/json");
+        Body::from("{")
+    };
+    let response = app
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// The guard's refusals of a role: the shared one, and the one a route that records refused
+/// attempts answers with.
+fn refused_for_role(status: StatusCode, body: &Value) -> bool {
+    status == WRONG_ROLE
+        && matches!(
+            body["error"].as_str(),
+            Some("role_not_allowed" | "document_access_denied")
+        )
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_route_answers_every_role_by_its_declared_requirement() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let state = state(pool.clone());
+    let routes = declared(&state);
+    let app = crate::app(state, Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let mut sessions = Vec::new();
+    for role in ROLES {
+        sessions.push((role, sign_in(&pool, &app, &workspace, role).await));
+    }
+
+    let mut failures = Vec::new();
+    for route in &routes {
+        let Some(roles) = route.requirement.roles() else {
+            continue;
+        };
+        let (status, _) = call(&app, route, None).await;
+        if status != StatusCode::UNAUTHORIZED {
+            failures.push(format!(
+                "{} {}: answered {status} without a session",
+                route.method, route.path
+            ));
+        }
+        for (role, cookie) in &sessions {
+            let (status, body) = call(&app, route, Some(cookie)).await;
+            if roles.contains(role) {
+                if status == StatusCode::UNAUTHORIZED || refused_for_role(status, &body) {
+                    failures.push(format!(
+                        "{} {}: refused the admitted role {role:?} with {status}",
+                        route.method, route.path
+                    ));
+                }
+            } else if !refused_for_role(status, &body) {
+                failures.push(format!(
+                    "{} {}: answered {status} {body} to the role {role:?}, which it does not admit",
+                    route.method, route.path
+                ));
+            } else if route.path.contains('{') {
+                // The role is refused before any input is read, so a malformed ID changes nothing.
+                let (status, body) = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
+                if !refused_for_role(status, &body) {
+                    failures.push(format!(
+                        "{} {}: answered {status} {body} to the role {role:?} with a malformed ID",
+                        route.method, route.path
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+async fn capture_pool() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    pool
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_shared() {
+    let pool = capture_pool().await;
+    let workspace = access::random_token().unwrap();
+    crate::members::codes::issue_code(&pool, &workspace, "tester", Role::Tester, None)
+        .await
+        .unwrap();
+    // A check of the workspace that no review grant shares with anyone.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'unshared','Unshared check','Synthetic','fixture/evidence','2026-01-10','failed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tester = access::Member {
+        workspace_id: workspace,
+        member_id: "tester".to_owned(),
+        role: Role::Tester,
+    };
+    let mut connection = pool.acquire().await.unwrap();
+    // What a check-review route declared for testers would let them read.
+    let reached = crate::check_review::require_check(
+        &mut connection,
+        &tester,
+        "unshared",
+        crate::check_review::CheckLock::None,
+    )
+    .await;
+    assert!(
+        reached.is_err(),
+        "a tester reached a check that no grant shares with them"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
+    let pool = capture_pool().await;
+    let state = state(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in(&pool, &app, &workspace, Role::Tester).await;
+    // The vendor register, declared for every member.
+    let widened = crate::route_guard::ApiRoutes::new()
+        .route(
+            "/vendors",
+            crate::route_guard::get(crate::route_guard::ANY_MEMBER, crate::vendors::list),
+        )
+        .into_app(state, Path::new("unused"));
+    let route = Declared {
+        method: Method::GET,
+        path: "/vendors".to_owned(),
+        requirement: crate::route_guard::ANY_MEMBER,
+    };
+    let (status, body) = call(&widened, &route, Some(&cookie)).await;
+    assert!(
+        refused_for_role(status, &body),
+        "a tester read the vendor register: {status} {body}"
+    );
+}
+
+/// Collects `file` and, through its `mod` declarations, the files of the modules it declares;
+/// `directory` holds those files. A module declared under `#[cfg(test)]` is test code, whatever
+/// its file is called, and is left out with everything it declares.
+fn production_files(file: &Path, directory: &Path, files: &mut Vec<PathBuf>) {
+    let source = fs::read_to_string(file).unwrap();
+    let mut test_only = false;
+    for line in source.lines().map(str::trim) {
+        if line.starts_with("#[") {
+            test_only |= line == "#[cfg(test)]";
+            continue;
+        }
+        if line.starts_with("//") {
+            continue;
+        }
+        if let Some(name) = without_visibility(line)
+            .strip_prefix("mod ")
+            .and_then(|rest| rest.strip_suffix(';'))
+            && !test_only
+        {
+            let child = [
+                directory.join(format!("{name}.rs")),
+                directory.join(name).join("mod.rs"),
+            ]
+            .into_iter()
+            .find(|path| path.exists())
+            .unwrap_or_else(|| panic!("{} declares `mod {name};` with no file", file.display()));
+            production_files(&child, &directory.join(name), files);
+        }
+        test_only = false;
+    }
+    files.push(file.to_owned());
+}
+
+fn crate_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for crate_root in ["main.rs", "lib.rs"] {
+        if root.join(crate_root).exists() {
+            production_files(&root.join(crate_root), root, &mut files);
+        }
+    }
+    files
+}
+
+fn without_visibility(line: &str) -> &str {
+    ["pub(crate) ", "pub(super) ", "pub "]
+        .iter()
+        .find_map(|visibility| line.strip_prefix(visibility))
+        .unwrap_or(line)
+}
+
+/// The code lines of a production file with their numbers, leaving out comments and the
+/// `#[cfg(test)]` modules written inline.
+fn code_lines(source: &str) -> Vec<(usize, &str)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut code = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index].trim();
+        let opens_test_module = line == "#[cfg(test)]"
+            && lines.get(index + 1).is_some_and(|next| {
+                let next = without_visibility(next.trim());
+                next.starts_with("mod ") && next.ends_with('{')
+            });
+        if opens_test_module {
+            let mut depth = 0_i64;
+            for next in &lines[index + 1..] {
+                index += 1;
+                depth += next.matches('{').count() as i64 - next.matches('}').count() as i64;
+                if depth <= 0 {
+                    break;
+                }
+            }
+        } else if !line.is_empty() && !line.starts_with("//") {
+            code.push((index + 1, line));
+        }
+        index += 1;
+    }
+    code
+}
+
+/// The lines that compare a member's role: `x.role == …`, `… != x.role`, `matches!(x.role, …)`,
+/// `match x.role {` or `….contains(&x.role)`, also when the expression spans several lines.
+fn role_comparisons(code: &[(usize, &str)]) -> Vec<usize> {
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    // The code as one string without whitespace, except one space between two words, so
+    // `match member.role` stays apart; `line_of[i]` is the line of byte `i`.
+    let mut compact = String::new();
+    let mut line_of = Vec::new();
+    for &(number, line) in code {
+        let mut pending_space = true;
+        for character in line.chars() {
+            if character.is_whitespace() {
+                pending_space = true;
+                continue;
+            }
+            if pending_space
+                && compact.as_bytes().last().is_some_and(|&last| word(last))
+                && character.is_ascii()
+                && word(character as u8)
+            {
+                compact.push(' ');
+            }
+            pending_space = false;
+            compact.push(character);
+            line_of.resize(compact.len(), number);
+        }
+    }
+    let bytes = compact.as_bytes();
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(offset) = compact[from..].find(".role") {
+        let start = from + offset;
+        let end = start + ".role".len();
+        from = end;
+        if bytes
+            .get(end)
+            .is_some_and(|&next| word(next) || next == b'(')
+        {
+            continue;
+        }
+        let after = &compact[end..];
+        let mut expression = start;
+        while expression > 0 && (word(bytes[expression - 1]) || bytes[expression - 1] == b'.') {
+            expression -= 1;
+        }
+        let before = &compact[..expression];
+        if after.starts_with("==")
+            || after.starts_with("!=")
+            || before.ends_with("==")
+            || before.ends_with("!=")
+            || before.ends_with("matches!(")
+            || (before.ends_with("match ") && after.starts_with('{'))
+            || before.ends_with("contains(&")
+            || before.ends_with("contains(")
+        {
+            found.push(line_of[start]);
+        }
+    }
+    found
+}
+
+/// Session lookups only the guard makes.
+const SESSION_LOOKUPS: [&str; 3] = ["session_member(", "session_holder(", "access::member("];
+
+/// Every way to put a route or a service on a router, which outside `route_guard.rs` would skip
+/// the route's declaration.
+const ROUTE_BUILDERS: [&str; 7] = [
+    "routing::",
+    "Router::",
+    "route_service(",
+    "nest_service(",
+    "fallback_service(",
+    ".nest(",
+    ".fallback(",
+];
+
+fn lines_with(code: &[(usize, &str)], tokens: &[&str]) -> Vec<usize> {
+    code.iter()
+        .filter(|(_, line)| tokens.iter().any(|token| line.contains(token)))
+        .map(|(number, _)| *number)
+        .collect()
+}
+
+/// The lines that add a route outside `route_guard.rs`.
+fn undeclared_routes(code: &[(usize, &str)]) -> Vec<usize> {
+    lines_with(code, &ROUTE_BUILDERS)
+}
+
+/// The lines that check access the guard's way without being the guard.
+fn own_access_checks(code: &[(usize, &str)]) -> Vec<usize> {
+    let mut found = lines_with(code, &SESSION_LOOKUPS);
+    found.extend(role_comparisons(code));
+    found
+}
+
+/// The lines of a production file that do what only the guard may.
+fn guard_bypasses(source: &str) -> BTreeSet<usize> {
+    let code = code_lines(source);
+    undeclared_routes(&code)
+        .into_iter()
+        .chain(own_access_checks(&code))
+        .collect()
+}
+
+/// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
+/// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
+const KNOWN_FILES: [&str; 17] = [
+    "src/route_guard_app.rs",
+    "crates/audit/src/vendors.rs",
+    "crates/azure/src/azure.rs",
+    "crates/connectors/src/checks.rs",
+    "crates/controls/src/control_register.rs",
+    "crates/core/src/access.rs",
+    "crates/email-domain/src/email_domain.rs",
+    "crates/github-client/src/github_transport.rs",
+    "crates/github/src/github_routes.rs",
+    "crates/google-cloud/src/google_cloud.rs",
+    "crates/google-workspace/src/google_workspace.rs",
+    "crates/google/src/google_routes.rs",
+    "crates/identity/src/members.rs",
+    "crates/migrations/src/lib.rs",
+    "crates/remediation/src/remediation_tasks.rs",
+    "crates/slack/src/slack_connector.rs",
+    "crates/views/src/test_catalog_routes.rs",
+];
+
+#[test]
+fn handlers_hold_no_role_comparison_no_session_lookup_and_no_undeclared_route() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = crate_files(&root.join("src"));
+    for entry in root.join("crates").read_dir().unwrap() {
+        let crate_root = entry.unwrap().path();
+        let name = crate_root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            KNOWN_FILES
+                .iter()
+                .any(|file| file.starts_with(&format!("crates/{name}/"))),
+            "name a module file of crates/{name} in KNOWN_FILES"
+        );
+        files.extend(crate_files(&crate_root.join("src")));
+    }
+    for module in KNOWN_FILES {
+        assert!(
+            files.contains(&root.join(module)),
+            "the module walk missed {module}"
+        );
+    }
+    // Only the guard builds the router. The guard, and the example's role switch, whose roster
+    // pairs members with roles, also read roles and sessions.
+    let router = "crates/core/src/route_guard.rs";
+    let access_exempt = [
+        "crates/core/src/access.rs",
+        router,
+        "crates/identity/src/members/example_roster.rs",
+    ];
+    let mut found = Vec::new();
+    for file in files {
+        let relative = file
+            .strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let source = fs::read_to_string(&file).unwrap();
+        let code = code_lines(&source);
+        let mut bypasses = BTreeSet::new();
+        if relative != router {
+            bypasses.extend(undeclared_routes(&code));
+        }
+        if !access_exempt.contains(&relative.as_str()) {
+            bypasses.extend(own_access_checks(&code));
+        }
+        let lines: Vec<&str> = source.lines().collect();
+        for number in bypasses {
+            found.push(format!("{relative}:{number}: {}", lines[number - 1].trim()));
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "register routes through route_guard and authorize through access::guard instead:\n{}",
+        found.join("\n")
+    );
+}
+
+fn compares_a_role(source: &str) -> bool {
+    !role_comparisons(&code_lines(source)).is_empty()
+}
+
+#[test]
+fn the_role_comparison_check_finds_comparisons_and_ignores_role_values() {
+    assert!(compares_a_role("if member.role != Role::Operator {"));
+    assert!(compares_a_role(".bind(member.role == Role::Operator)"));
+    assert!(compares_a_role("if Role::Tester == member.role {"));
+    assert!(compares_a_role(
+        "if !matches!(member.role, Role::Operator | Role::Reviewer) {"
+    ));
+    assert!(compares_a_role("let reader = match member.role {"));
+    assert!(compares_a_role(
+        "if !matches!(\n    member.role,\n    Role::Operator | Role::Reviewer\n) {"
+    ));
+    assert!(compares_a_role(
+        "if ![Role::Operator, Role::Reviewer].contains(&member.role) {"
+    ));
+    assert!(compares_a_role(
+        "let allowed = ADMITTED\n    .contains(\n        &member\n            .role,\n    );"
+    ));
+    assert!(!compares_a_role(
+        "people::as_seen_by(member.role, &mut rows);"
+    ));
+    assert!(!compares_a_role(".bind(input.role)"));
+    assert!(!compares_a_role("if member.is_operator() {"));
+    assert!(!compares_a_role("let roles = member.roles;"));
+    assert!(!compares_a_role(
+        "#[cfg(test)]\nmod tests {\n    assert!(member.role == Role::Operator);\n}"
+    ));
+}
+
+#[test]
+fn the_route_check_finds_every_way_to_add_a_route() {
+    // A route on a nested router, mounted with `route_service` and `Handler::with_state`.
+    let nested = "use axum::handler::Handler as _;
+let nested: Router<AppState> = Router::new().nest(
+    \"/extra\",
+    Router::new().route_service(\"/members\", members.with_state(state.clone())),
+);
+let api = api.merge(nested);";
+    assert_eq!(guard_bypasses(nested), BTreeSet::from([2, 4]), "{nested}");
+    for line in [
+        "let api = api.route(\"/extra\", axum::routing::get(members));",
+        "let extra = axum::Router::<AppState>::new();",
+        "let extra = MethodRouter::new().get(members);",
+        "router.route_service(\"/extra\", service)",
+        "router.nest_service(\"/files\", ServeDir::new(directory))",
+        "router.fallback_service(service)",
+        "router.nest(\"/extra\", extra)",
+        "router.fallback(members)",
+    ] {
+        assert_eq!(guard_bypasses(line), BTreeSet::from([1]), "{line}");
+    }
+    assert!(
+        guard_bypasses("#[cfg(test)]\nmod tests {\n    let app = Router::new();\n}").is_empty()
+    );
+    assert!(guard_bypasses("// Router::new() is built in route_guard.rs").is_empty());
+}
+
+#[test]
+fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
+    let root = std::env::temp_dir().join(format!(
+        "route-guard-modules-{}",
+        access::random_token().unwrap()
+    ));
+    fs::create_dir_all(root.join("connector")).unwrap();
+    for (file, source) in [
+        (
+            "main.rs",
+            "mod connector;\nmod connector_tests;\n#[cfg(test)]\nmod tests;\n",
+        ),
+        ("connector.rs", "#[cfg(test)]\nmod fixtures;\nmod checks;\n"),
+        ("connector/checks.rs", ""),
+        ("connector/fixtures.rs", ""),
+        ("connector_tests.rs", ""),
+        ("tests.rs", "mod nested;\n"),
+    ] {
+        fs::write(root.join(file), source).unwrap();
+    }
+    let found: BTreeSet<PathBuf> = crate_files(&root)
+        .into_iter()
+        .map(|file| file.strip_prefix(&root).unwrap().to_owned())
+        .collect();
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(
+        found,
+        BTreeSet::from(
+            [
+                "main.rs",
+                "connector.rs",
+                "connector/checks.rs",
+                "connector_tests.rs"
+            ]
+            .map(PathBuf::from)
+        )
+    );
+}
+
+/// Every route that serves callers without a session, with the reason it needs none. A new public
+/// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
+/// reviewed.
+const PUBLIC_ROUTES: [(&str, &str); 11] = [
+    // Readiness probes run before anyone signs in.
+    ("GET", "/health"),
+    // Google returns the browser here; the next step checks the session again.
+    ("GET", "/connectors/google-workspace/callback"),
+    // The sign-in page lists the sign-in methods before a session exists.
+    ("GET", "/authentication"),
+    // Single sign-on starts before a session exists.
+    ("POST", "/oidc/start"),
+    // The identity provider returns the browser here to finish sign-in.
+    ("GET", "/oidc/callback"),
+    // Says whether the browser has a session, and why it ended.
+    ("GET", "/session"),
+    // Signs in with an access code.
+    ("POST", "/session"),
+    // Signs out, also when the session has already ended.
+    ("DELETE", "/session"),
+    // The approval example's synthetic roster, only in example mode.
+    ("GET", "/example/roster"),
+    // The approval example switches between its synthetic members, only in example mode.
+    ("POST", "/example/session"),
+    // Slack returns the browser here after an install, as a cross-site navigation that carries
+    // no session cookie; the page posts to /connectors/slack/complete, which checks the session.
+    ("GET", "/connectors/slack/callback"),
+];
+
+type MethodAndPath = (String, String);
+
+/// The public routes that are not in [`PUBLIC_ROUTES`], and the listed ones that are not public.
+fn unreviewed_public_routes(
+    routes: &[Declared],
+) -> (BTreeSet<MethodAndPath>, BTreeSet<MethodAndPath>) {
+    let public: BTreeSet<MethodAndPath> = routes
+        .iter()
+        .filter(|route| matches!(route.requirement, Requirement::Public(_)))
+        .map(|route| (route.method.to_string(), route.path.clone()))
+        .collect();
+    let reviewed: BTreeSet<MethodAndPath> = PUBLIC_ROUTES
+        .iter()
+        .map(|(method, path)| ((*method).to_owned(), (*path).to_owned()))
+        .collect();
+    (
+        public.difference(&reviewed).cloned().collect(),
+        reviewed.difference(&public).cloned().collect(),
+    )
+}
+
+#[tokio::test]
+async fn public_routes_are_the_reviewed_list() {
+    let (unlisted, not_public) = unreviewed_public_routes(&declared(&state(lazy_pool())));
+    assert!(
+        unlisted.is_empty() && not_public.is_empty(),
+        "public but not in PUBLIC_ROUTES: {unlisted:?}; in PUBLIC_ROUTES but not public: {not_public:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_new_public_route_is_refused_until_it_is_reviewed() {
+    let mut routes = declared(&state(lazy_pool()));
+    routes.push(Declared {
+        method: Method::GET,
+        path: "/members/export".to_owned(),
+        requirement: Requirement::Public("a reason no one reviewed"),
+    });
+    let (unlisted, not_public) = unreviewed_public_routes(&routes);
+    assert_eq!(
+        unlisted,
+        BTreeSet::from([("GET".to_owned(), "/members/export".to_owned())])
+    );
+    assert!(not_public.is_empty());
+}

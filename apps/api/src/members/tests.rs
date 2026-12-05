@@ -13,6 +13,7 @@ use super::{store, types::NewMember, types::SignInSetup};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    github_routes::tests::harness::{backend, waiting_for},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -25,7 +26,10 @@ async fn database() -> PgPool {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     pool
 }
 
@@ -65,7 +69,7 @@ async fn redeem(app: &Router, code: &str) -> String {
 }
 
 async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
-    let code = access::issue_code(pool, workspace, member, role, None)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
     redeem(app, &code).await
@@ -366,7 +370,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
         ] {
             assert_eq!(
                 call(&app, method, path, cookie, body).await,
-                (StatusCode::FORBIDDEN, json!({"error": "operator_required"})),
+                (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})),
                 "{path}"
             );
         }
@@ -521,6 +525,49 @@ async fn concurrent_removals_of_each_other_keep_one_operator() {
             1,
             "round {removal}"
         );
+    }
+}
+
+/// A role change commits while the member's own request waits for their membership row. The
+/// change ended the member's sessions in the same commit, so the request is refused for its
+/// session, never admitted or refused under the new role.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_member_whose_role_changes_mid_request_must_sign_in_again() {
+    let pool = database().await;
+    let app = app(&pool);
+    for (method, path, write) in [
+        ("POST", "/api/members/first/deactivate", true),
+        ("GET", "/api/session", false),
+    ] {
+        let workspace = access::random_token().unwrap();
+        sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+
+        let mut demotion = pool.begin().await.unwrap();
+        let demotion_pid = backend(&mut demotion).await;
+        store::change_role(&mut demotion, &workspace, "second", Role::Tester, "first")
+            .await
+            .unwrap();
+        let request = tokio::spawn({
+            let (app, body) = (app.clone(), write.then(|| binding(&workspace, "second")));
+            async move { call(&app, method, path, &second, body).await }
+        });
+        assert!(
+            waiting_for(&pool, demotion_pid, &request).await.is_some(),
+            "{method} {path} did not wait for the role change"
+        );
+        demotion.commit().await.unwrap();
+
+        assert_eq!(
+            request.await.unwrap(),
+            (
+                StatusCode::UNAUTHORIZED,
+                json!({"error": "sign_in_required"})
+            ),
+            "{method} {path}"
+        );
+        assert_eq!(operator_count(&pool, &workspace).await, 1);
     }
 }
 
@@ -797,7 +844,7 @@ async fn a_request_id_for_a_different_request_is_refused() {
 async fn identity_mode_adds_a_member_with_a_linked_identity() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
-    access::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
         .await
         .unwrap();
     let issuer = "https://issuer.example.test";
@@ -862,12 +909,13 @@ async fn a_sign_in_during_a_role_change_of_the_same_member_completes_after_it() 
     let app = app(&pool);
     for round in 0..RACE_ROUNDS {
         let workspace = access::random_token().unwrap();
-        access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
             .await
             .unwrap();
-        let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
-            .await
-            .unwrap();
+        let code =
+            crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+                .await
+                .unwrap();
         sqlx::query(
             "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
              VALUES ($1, $2, 'diego', statement_timestamp() - interval '1 minute')",
@@ -952,7 +1000,7 @@ async fn signing_in_over_an_expired_session_records_that_it_ended() {
     .execute(&pool)
     .await
     .unwrap();
-    let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+    let code = crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
         .await
         .unwrap();
 

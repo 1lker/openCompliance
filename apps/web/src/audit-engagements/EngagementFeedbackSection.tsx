@@ -7,14 +7,15 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { Identifier } from "../ui/Identifier";
+import { MemberPerson } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
 import { FeedbackKindText } from "./FeedbackKindText";
-import { formatSelectionLabel, roleLabel } from "./helpers";
+import { formatSelectionLabel, roleLabel, type SelectionTitles } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
 export function EngagementFeedbackSection({
+  titles,
   entries,
   nextBefore,
   loading,
@@ -25,6 +26,7 @@ export function EngagementFeedbackSection({
   onInspectSelection,
   onOpenFollowUp,
 }: {
+  titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
   nextBefore: string | null;
   loading: boolean;
@@ -69,11 +71,11 @@ export function EngagementFeedbackSection({
                   <VStack as="span" gap={1.5}>
                     {entry.message && <Text className="engagements-pre">{entry.message}</Text>}
                     <Text type="supporting" color="secondary">
-                      Item: {formatSelectionLabel(entry.selection)} · <CheckTimestamp value={entry.recordedAt} />
+                      Item: {formatSelectionLabel(entry.selection, titles)} · <CheckTimestamp value={entry.recordedAt} />
                     </Text>
                     <HStack as="span" gap={2} wrap="wrap">
                       <Button
-                        label={`Inspect ${formatSelectionLabel(entry.selection)}`}
+                        label={`Inspect ${formatSelectionLabel(entry.selection, titles)}`}
                         variant="ghost"
                         size="sm"
                         onClick={() => onInspectSelection(entry.selection)}
@@ -108,7 +110,7 @@ export function EngagementFeedbackSection({
   );
 }
 
-/** Who recorded a feedback entry: their name, or the member ID when the API has no name for them. */
+/** Who recorded a feedback entry: their name, or "Unknown member" when the API has no name for them. */
 export function FeedbackAuthor({ memberId, person, displayName }: {
   memberId: string; person?: PersonRecord | null; displayName?: string | null;
 }) {
@@ -116,5 +118,5 @@ export function FeedbackAuthor({ memberId, person, displayName }: {
   const name = displayName?.trim();
   return name
     ? <Person person={{ id: memberId, displayName: name, active: true }} />
-    : <Identifier value={memberId} label="member ID" />;
+    : <MemberPerson person={null} />;
 }

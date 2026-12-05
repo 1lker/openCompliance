@@ -34,7 +34,7 @@ pub(crate) async fn sign_in_for(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = app
@@ -104,7 +104,10 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -141,11 +144,12 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     );
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(call(&app, CONTROLS, None, None).await, unauthorized);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, CONTROLS, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, CONTROLS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, CONTROLS, Some(cookie), Some(body.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -275,7 +279,7 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     assert_eq!(last["controls"].as_array().unwrap().len(), 1);
     assert!(last["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "accountable")
+    crate::members::codes::revoke(&pool, &workspace, "accountable")
         .await
         .unwrap();
     let (_, retired) = call(&app, &path, Some(&operator), None).await;
@@ -313,7 +317,10 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -348,7 +355,8 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     let path = format!("{CONTROLS}/{id}/revisions");
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
 
     let edit = |actor: &str, request: &str, expected: i32, title: &str| {
         let mut body = original.clone();
@@ -453,7 +461,7 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     assert_eq!(history["revisions"], json!([third, second, first]));
     assert!(history["nextBefore"].is_null());
 
-    access::revoke(&pool, &workspace, "old-owner")
+    crate::members::codes::revoke(&pool, &workspace, "old-owner")
         .await
         .unwrap();
     let (_, old) = call(&app, &format!("{path}?before=3"), Some(&primary), None).await;
@@ -518,7 +526,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -534,6 +545,17 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah'), ($2, 'operator', 'Foreign Operator'),
+                ($2, 'peer', 'Lena Fischer')",
+    )
+    .bind(&workspace)
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let initial_definition = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"control",
         "title":"Change approval","objective":"Review releases.","scope":"Production",
@@ -587,7 +609,8 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
         call(&app, &review_path, Some(&reviewer), None).await.0,
         StatusCode::OK
     );
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
     let mut foreign_request = original_link.clone();
     foreign_request["workspaceId"] = json!(foreign_workspace);
@@ -644,6 +667,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert_eq!(retained["checkedAt"], "2026-01-01T00:00:00Z");
     assert_eq!(retained["evidenceRevisionDigest"], original_digest);
     assert_eq!(retained["linkedByMemberId"], "operator");
+    assert_eq!(
+        retained["linkedBy"],
+        json!({"id":"operator","displayName":"Priya Shah","active":true})
+    );
 
     sqlx::query(
         "UPDATE checks SET title='New check', status='passed', checked_at='2026-01-02'
@@ -769,7 +796,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
             "id": current["link"]["id"], "controlId": id, "controlRevision": 2, "controlTitle": "Updated change approval"
         }])
     );
-    assert_eq!(call(&app, &reverse, Some(&reviewer), None).await, hidden);
+    assert_eq!(
+        call(&app, &reverse, Some(&reviewer), None).await,
+        wrong_role
+    );
     assert_eq!(
         call(
             &app,
@@ -839,6 +869,31 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let (_, review_state) = call(&app, &review_path, Some(&reviewer), None).await;
     assert_eq!(review_state["disposition"], "pending_review");
     assert_eq!(review_state["followUps"], json!([]));
+
+    // A member with no name here is not named from another workspace's profile of the same ID.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'peer-check','Peer check','Synthetic','fixture/changes','2026-01-03','passed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, peer_review) = call(&app, "/api/checks/peer-check/review", Some(&operator), None).await;
+    let peer_digest = peer_review["evidenceRevisionDigest"].as_str().unwrap();
+    let mut peer_link = request(2, "peer-check", peer_digest);
+    peer_link["memberId"] = json!("peer");
+    let (status, linked) = call(&app, &path, Some(&peer), Some(peer_link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["link"]["linkedByMemberId"], "peer");
+    assert_eq!(
+        linked["link"]["linkedBy"],
+        json!({"id":"peer","displayName":"","active":true})
+    );
+    let (_, listed) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(listed["links"][0], linked["link"]);
+    assert!(!listed.to_string().contains("Lena Fischer"));
+    assert!(!listed.to_string().contains("Foreign Operator"));
 }
 
 #[tokio::test]
@@ -849,7 +904,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let artifact_dir = tempfile::tempdir().unwrap();
@@ -868,6 +926,14 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     );
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
     let foreign = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
@@ -908,18 +974,26 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
             .0,
         StatusCode::OK
     );
-    for cookie in [&reviewer, &tester, &foreign] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&foreign, &hidden),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
     }
-    for (cookie, actor, ws) in [
-        (&reviewer, "reviewer", &workspace),
-        (&tester, "tester", &workspace),
-        (&foreign, "operator", &other_workspace),
+    for (cookie, actor, ws, refused) in [
+        (&reviewer, "reviewer", &workspace, &wrong_role),
+        (&tester, "tester", &workspace, &wrong_role),
+        (&foreign, "operator", &other_workspace, &hidden),
     ] {
         let mut denied = body.clone();
         denied["memberId"] = json!(actor);
         denied["workspaceId"] = json!(ws);
-        assert_eq!(call(&app, &path, Some(cookie), Some(denied)).await, hidden);
+        assert_eq!(
+            call(&app, &path, Some(cookie), Some(denied)).await,
+            *refused
+        );
     }
     let mut stale_actor = body.clone();
     stale_actor["memberId"] = json!("peer");
@@ -968,6 +1042,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     assert_eq!(first["evidenceOn"], "2025-06-14");
     assert_eq!(first["documentDigest"], body["documentDigest"]);
     assert_eq!(first["submittedByMemberId"], "operator");
+    assert_eq!(
+        first["submittedBy"],
+        json!({"id":"operator","displayName":"Priya Shah","active":true})
+    );
     let recorded = first["recordedAt"]
         .as_str()
         .unwrap()
@@ -1012,6 +1090,10 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     assert_eq!(status, StatusCode::CREATED, "{second}");
     assert_eq!(second["evidence"]["controlRevision"], 2);
     assert_eq!(second["evidence"]["submittedByMemberId"], "peer");
+    assert_eq!(
+        second["evidence"]["submittedBy"],
+        json!({"id":"peer","displayName":"","active":true})
+    );
     let (_, history) = call(&app, &path, Some(&operator), None).await;
     assert_eq!(history["evidence"], json!([second["evidence"], first]));
     let cursor = second["evidence"]["id"].as_str().unwrap();
@@ -1024,7 +1106,7 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     .await;
     assert_eq!(older["evidence"], json!([first]));
     assert!(older["nextBefore"].is_null());
-    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, wrong_role);
 
     let (check_count, outcome, grants, automated_links, receipts): (i64, String, i64, i64, i64) =
         sqlx::query_as(
@@ -1092,3 +1174,4 @@ mod program_scope_periods;
 
 mod evidence_schedule;
 mod evidence_type;
+mod policy_links;

@@ -3,15 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { personName, personStatus, type PersonRecord } from "../ui/Person";
+import { personName, personStatus, type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
 /**
  * "<name>", "<name> (left the workspace)" or "<name> (no longer an operator)" inside a sentence,
- * by the rule of `personStatus`; a bare member ID when the server sent no name.
+ * by the rule of `personStatus`; "Unknown member" when the server sent no person, only a member ID.
  */
 export function personInSentence(member: PersonRecord | string, operator?: boolean): string {
-  if (typeof member === "string") return member;
+  if (typeof member === "string") return UNKNOWN_MEMBER_LABEL;
   const status = personStatus(member, operator);
   return status ? `${personName(member)} (${status.toLowerCase()})` : personName(member);
 }

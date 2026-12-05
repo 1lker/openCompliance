@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::{
-    access::AccessPolicy,
+    access::{AccessPolicy, Role},
     github_transport::{Capture, Repository},
 };
 
@@ -90,7 +90,7 @@ async fn sign_in(
     role: Role,
     check: Option<&str>,
 ) -> String {
-    let code = access::issue_code(pool, workspace, member, role, check)
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, check)
         .await
         .unwrap();
     let response = send(app, "/api/session", None, Some(json!({"code":code}))).await;
@@ -162,7 +162,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let state = AppState {
@@ -287,10 +290,11 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "selections":[manual, github, report_selection(0)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_eq!(call(&app, ENGAGEMENTS, &tester, None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, ENGAGEMENTS, &tester, None).await, wrong_role);
     assert_eq!(
         call(&app, ENGAGEMENTS, &reviewer, Some(input.clone())).await,
-        hidden
+        wrong_role
     );
     for bad in [earlier, excluded, undated, report_selection(2)] {
         let mut invalid = input.clone();
@@ -335,6 +339,17 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(visible["access"]["memberId"], "auditor");
     assert_eq!(visible["selections"].as_array().unwrap().len(), 3);
+    let pinned = visible["selections"].as_array().unwrap();
+    let title_of =
+        |key: &str, id: &str| pinned.iter().find(|item| item[key] == id).unwrap()["title"].clone();
+    // The title is the one the pinned revision carried, not the check's current title.
+    assert_eq!(title_of("checkId", "manual"), "Pinned evidence");
+    assert_eq!(
+        title_of("reportId", reports[0]["id"].as_str().unwrap()),
+        "Synthetic external assessment"
+    );
+    let report = pinned.iter().find(|item| item["kind"] == "report").unwrap();
+    assert_eq!(report["revisionNumber"], 1);
     assert_eq!(
         call(&app, &legacy_revision(&manual), &legacy, None).await,
         hidden
@@ -362,7 +377,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     );
     assert_eq!(
         call(&app, &format!("{FINDINGS}/{finding_id}"), &reviewer, None).await,
-        hidden
+        wrong_role
     );
     let selected_path = |selection: &Value| {
         format!(
@@ -411,8 +426,13 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             .extend(action.as_object().unwrap().clone());
         body
     };
-    for denied in [&outsider, &foreign, &legacy, &tester] {
-        assert_eq!(call(&app, &feedback, denied, None).await, hidden);
+    for (denied, refused) in [
+        (&outsider, &hidden),
+        (&foreign, &hidden),
+        (&legacy, &hidden),
+        (&tester, &wrong_role),
+    ] {
+        assert_eq!(call(&app, &feedback, denied, None).await, *refused);
     }
     for unselected in [current, report_selection(1)] {
         let payload = feedback_body(
@@ -436,7 +456,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             Some(feedback_body("operator", "wrong-role", request.clone()))
         )
         .await,
-        hidden
+        wrong_role
     );
     let (status, question) = call(
         &app,
@@ -640,10 +660,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(repeated.status(), StatusCode::OK);
     let repeated = to_bytes(repeated.into_body(), 128 * 1024).await.unwrap();
     assert_eq!(crate::handoff_package::tests::unpack(&repeated), handoff);
-    for (cookie, actor) in [
-        (&outsider, "outsider"),
-        (&legacy, "legacy"),
-        (&tester, "tester"),
+    for (cookie, actor, refused) in [
+        (&outsider, "outsider", &hidden),
+        (&legacy, "legacy", &hidden),
+        (&tester, "tester", &wrong_role),
     ] {
         assert_eq!(
             call(
@@ -653,7 +673,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
                 Some(json!({"workspaceId":workspace,"memberId":actor}))
             )
             .await,
-            hidden
+            *refused
         );
     }
     assert_eq!(
@@ -775,7 +795,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         call(&app, &other_detail, &reviewer, None).await.0,
         StatusCode::OK
     );
-    access::revoke(&pool, &workspace, "auditor").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "auditor")
+        .await
+        .unwrap();
     assert_eq!(
         call(&app, &other_detail, &reviewer, None).await.0,
         StatusCode::UNAUTHORIZED
@@ -813,7 +835,10 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
         AppState {
@@ -915,7 +940,10 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let other_workspace = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
@@ -940,6 +968,14 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         None,
     )
     .await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let definition = |workspace: &str| {
         json!({
@@ -1044,10 +1080,17 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, detail) = call(&app, &base, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["selections"], json!([]));
-    assert_eq!(detail["manualEvidenceSelections"], json!([selected]));
+    assert_eq!(
+        detail["manualEvidenceSelections"],
+        json!([{
+            "controlId":control, "manualEvidenceId":selected["manualEvidenceId"],
+            "title":"Custodian report", "controlTitle":"Release review", "controlRevision":1
+        }])
+    );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     assert_eq!(
         call(&app, &manual_path(control), &auditor, None).await,
-        hidden
+        wrong_role
     );
 
     let inspect = |control_id, item: &Value| {
@@ -1060,7 +1103,13 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, pinned) = call(&app, &item_path, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{pinned}");
     assert_eq!(pinned["access"]["memberId"], "auditor");
-    assert_eq!(pinned["evidence"], in_period["evidence"]);
+    let submitter = json!({"id":"operator","displayName":"Priya Shah"});
+    assert_eq!(in_period["evidence"]["submittedBy"]["active"], true);
+    assert_eq!(pinned["evidence"]["submittedBy"], submitter);
+    assert_eq!(
+        pinned["evidence"],
+        crate::people::without_status(&in_period["evidence"])
+    );
     assert_eq!(
         call(&app, &inspect(control, &unselected), &auditor, None).await,
         hidden
@@ -1090,9 +1139,11 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (status, handoff) = call(&app, &export, &auditor, Some(binding.clone())).await;
     assert_eq!(status, StatusCode::OK, "{handoff}");
     assert_eq!(handoff["formatVersion"], 1);
+    let mut as_exported = in_period["evidence"].clone();
+    as_exported.as_object_mut().unwrap().remove("submittedBy");
     assert_eq!(
         handoff["manualEvidence"],
-        json!([{"controlId":control,"evidence":in_period["evidence"]}])
+        json!([{"controlId":control,"evidence":as_exported}])
     );
     assert_eq!(handoff["checks"], json!([]));
     assert_eq!(handoff["reports"], json!([]));
@@ -1134,17 +1185,17 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
             .0,
         StatusCode::BAD_REQUEST
     );
-    for (cookie, ws, member) in [
-        (&operator, &workspace, "operator"),
-        (&outsider, &workspace, "outsider"),
-        (&foreign, &other_workspace, "operator"),
+    for (cookie, ws, member, refused) in [
+        (&operator, &workspace, "operator", &wrong_role),
+        (&outsider, &workspace, "outsider", &hidden),
+        (&foreign, &other_workspace, "operator", &wrong_role),
     ] {
         let mut wrong = ask.clone();
         wrong["workspaceId"] = json!(ws);
         wrong["memberId"] = json!(member);
         assert_eq!(
             call(&app, &feedback_path, cookie, Some(wrong)).await,
-            hidden
+            *refused
         );
     }
     let mut disposition = ask.clone();
@@ -1170,7 +1221,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     wrong_actor["memberId"] = json!("auditor");
     assert_eq!(
         call(&app, &feedback_path, &auditor, Some(wrong_actor)).await,
-        hidden
+        wrong_role
     );
     let (status, replied) = call(&app, &feedback_path, &operator, Some(response.clone())).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -1257,6 +1308,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 }
 
 mod applicability_statement;
+mod assurance;
 mod document_versions;
 mod handoff_package;
 mod period;

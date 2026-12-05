@@ -11,7 +11,10 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -71,11 +74,12 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
             json!({"error":"sign_in_required"})
         )
     );
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     for cookie in [&reviewer, &tester] {
-        assert_eq!(call(&app, RISKS, Some(cookie), None).await, hidden);
+        assert_eq!(call(&app, RISKS, Some(cookie), None).await, wrong_role);
         assert_eq!(
             call(&app, RISKS, Some(cookie), Some(body.clone())).await,
-            hidden
+            wrong_role
         );
     }
     assert_eq!(
@@ -200,7 +204,9 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     let (_, scoped_page) = call(&app, &path, Some(&foreign), None).await;
     assert_eq!(scoped_page["risks"], json!([]));
 
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "owner")
+        .await
+        .unwrap();
     let (_, retained) = call(&app, &path, Some(&operator), None).await;
     let mut inactive = original.clone();
     inactive["ownerActive"] = json!(false);
@@ -223,13 +229,15 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     let reissued_reviewer = sign_in(&pool, &app, &workspace, "owner", Role::Reviewer).await;
     assert_eq!(
         call(&app, RISKS, Some(&reissued_reviewer), None).await,
-        hidden
+        wrong_role
     );
     let (_, reviewer_owner) = call(&app, &path, Some(&operator), None).await;
     let mut reviewer = original.clone();
     reviewer["ownerActive"] = json!(false);
     assert_eq!(reviewer_owner["risks"], json!([reviewer]));
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    crate::members::codes::revoke(&pool, &workspace, "owner")
+        .await
+        .unwrap();
     sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
     let (_, reactivated) = call(&app, &path, Some(&operator), None).await;
     assert_eq!(reactivated["risks"], json!([original]));

@@ -1,14 +1,15 @@
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
-import { isProgramRecordId } from "../program-scope/transport";
+import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
+import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
-  isAuditSelection,
+  isPinnedSelection,
   isEngagementReviewer,
   isExternalFinding,
   isExternalReport,
@@ -37,6 +38,7 @@ import {
   type ExternalFindingDetails,
   type ExternalFindingPage,
   type ManualEvidenceSelection,
+  type PinnedManualEvidenceSelection,
   type RecordPeriod,
   type SelectedDocumentVersion,
   type ReviewResponse,
@@ -54,6 +56,13 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.digest === "string" && isValidSha256(value.digest)
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
     && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+}
+
+function isSelectedPolicy(value: unknown): value is SelectedPolicy {
+  return isRecord(value)
+    && typeof value.policyId === "string" && /^[1-9][0-9]*$/.test(value.policyId)
+    && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
+    && isNonEmptyString(value.title) && typeof value.effectiveFrom === "string";
 }
 
 export function auditDocumentDownloadHref(engagementId: string, { documentId, version }: SelectedDocumentVersion): string {
@@ -79,16 +88,32 @@ export async function withdrawAuditDocumentVersion(
   return payload.selection;
 }
 
-function isManualSelection(value: unknown): value is ManualEvidenceSelection {
+function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSelection {
   const id = /^[1-9][0-9]*$/;
   return isRecord(value)
     && typeof value.controlId === "string" && id.test(value.controlId)
-    && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
+    && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId)
+    && typeof value.title === "string" && typeof value.controlTitle === "string"
+    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+}
+
+type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
+
+function isInScopeDates(value: unknown): value is InScopeDates {
+  return isRecord(value) && isScopeDay(value.inScopeFrom) && (value.retiredOn === null || isScopeDay(value.retiredOn));
+}
+
+/** A refused scope entry: its ID, name and every stretch of days it is in scope. */
+function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
+  return isRecord(value) && isProgramRecordId(value.id) && typeof value.kind === "string"
+    && typeof value.name === "string" && value.name.length > 0
+    && (value.inScope === undefined || (Array.isArray(value.inScope) && value.inScope.every(isInScopeDates)));
 }
 
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
   let refused: RecordPeriod[] = [];
+  let refusedScopeEntries: EngagementScopeEntry[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") {
@@ -97,10 +122,13 @@ export async function parseErrorResponse(response: Response): Promise<Engagement
     if (isRecord(body) && Array.isArray(body.refused)) {
       refused = body.refused.filter(isRecordPeriod);
     }
+    if (isRecord(body) && Array.isArray(body.scopeEntries)) {
+      refusedScopeEntries = body.scopeEntries.filter(isRefusedScopeEntry);
+    }
   } catch {
     // Response may have no JSON body.
   }
-  return new EngagementApiError(response.status, code, refused);
+  return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
 }
 
 export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
@@ -167,21 +195,26 @@ export async function getAuditEngagement(
     || payload.engagement.id !== id
     || payload.engagement.workspaceId !== payload.access.workspaceId
     || !Array.isArray(payload.selections)
-    || !payload.selections.every(isAuditSelection)
+    || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
         || payload.selections.length + payload.manualEvidenceSelections.length > 50
-        || !payload.manualEvidenceSelections.every(isManualSelection)))
+        || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
     throw new Error("Invalid audit engagement detail");
   }
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
-    payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
+    payload.githubWindowSample, payload.selections,
+    payload.engagement.asOfOn ? undefined : payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
   const documentVersions = payload.documentVersions;
   if (documentVersions !== undefined
     && (!Array.isArray(documentVersions) || !documentVersions.every(isSelectedDocumentVersion))) throw new ControlScopeError();
+  const policies = payload.policies;
+  if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
@@ -206,6 +239,7 @@ export async function getAuditEngagement(
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
+    ...(policies?.length ? { policies } : {}),
   };
 }
 

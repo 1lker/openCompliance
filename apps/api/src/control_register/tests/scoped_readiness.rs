@@ -26,7 +26,10 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let app = crate::app(
@@ -249,7 +252,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     .execute(&pool)
     .await
     .unwrap();
-    access::revoke(&pool, &workspace, "accountable")
+    crate::members::codes::revoke(&pool, &workspace, "accountable")
         .await
         .unwrap();
     let baseline = row_counts(&pool, &workspace).await;
@@ -358,8 +361,14 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
             json!({"error":"sign_in_required"})
         )
     );
-    for cookie in [&foreign, &reviewer, &tester, &participant] {
-        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    for (cookie, refused) in [
+        (&foreign, &hidden),
+        (&reviewer, &wrong_role),
+        (&tester, &wrong_role),
+        (&participant, &wrong_role),
+    ] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, *refused);
     }
     let other_tenant = format!("{READINESS}?scopeEntryId={}", scopes[2]);
     assert_eq!(

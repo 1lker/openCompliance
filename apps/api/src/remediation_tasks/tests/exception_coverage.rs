@@ -217,7 +217,7 @@ async fn runs_outside_an_approved_exception_in_force_are_not_covered() {
     let reviewer = f
         .login(&w, "reviewer", Role::Reviewer, Some(&rejected))
         .await;
-    access::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&approved))
+    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&approved))
         .await
         .unwrap();
     f.exception(&pending, &operator, &reviewer, None, 0).await;
@@ -402,8 +402,13 @@ async fn coverage_reads_refuse_other_roles_and_workspaces() {
             None,
         )
         .await;
-    for cookie in [&stranger, &tester, &participant, &foreign] {
-        assert_eq!(f.call(&route, cookie, None).await.0, StatusCode::NOT_FOUND);
+    for (cookie, refused) in [
+        (&stranger, StatusCode::NOT_FOUND),
+        (&tester, StatusCode::FORBIDDEN),
+        (&participant, StatusCode::FORBIDDEN),
+        (&foreign, StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(f.call(&route, cookie, None).await.0, refused);
     }
     // A reviewer of the covered run alone does not see the exception of another run.
     let digest = f.digest(&covered, &operator).await;

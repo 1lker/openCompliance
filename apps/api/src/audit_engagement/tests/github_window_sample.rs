@@ -36,7 +36,10 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     )
     .await
     .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
     let app = crate::handoff_package::tests::signed_app(
@@ -155,14 +158,15 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     )
     .await;
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_eq!(call(&app, WINDOWS, &reviewer, None).await, hidden);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    assert_eq!(call(&app, WINDOWS, &reviewer, None).await, wrong_role);
     assert_eq!(
         call(&app, &format!("{WINDOWS}/{full}"), &foreign, None).await,
         hidden
     );
     assert_eq!(
         call(&app, &format!("{WINDOWS}/{full}"), &reviewer, None).await,
-        hidden
+        wrong_role
     );
     assert_eq!(
         call(&app, &format!("{WINDOWS}/{foreign_run}"), &operator, None).await,
@@ -265,7 +269,7 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     );
     assert_eq!(
         call(&app, &attach, &reviewer, Some(payload.clone())).await,
-        hidden
+        wrong_role
     );
     let (left, right) = tokio::join!(
         call(&app, &attach, &operator, Some(payload.clone())),

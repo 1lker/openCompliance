@@ -1,4 +1,5 @@
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ScopeRegisterEntry } from "./transport";
 
@@ -27,4 +28,9 @@ export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: strin
       <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
     </span>
   );
+}
+
+/** The same in-scope dates as plain text, for an option description or a field message. */
+export function scopeDatesText(from: string, retiredOn: string | null) {
+  return `${formatDate(from)} – ${retiredOn ? formatDate(lastInScopeDay(retiredOn)) : "no end date"}`;
 }

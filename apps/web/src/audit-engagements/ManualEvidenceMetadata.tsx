@@ -3,7 +3,8 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { EvidenceAcceptanceText, EvidenceFile } from "../controls/ManualEvidenceDetails";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
-import { DigestCell } from "./DigestCell";
+import { MemberPerson } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
 
 /** Selected manual evidence in an engagement. Only an operator downloads its stored file from the document library. */
 export default function ManualEvidenceMetadata({ evidence, canDownload }: { evidence: ManualEvidence; canDownload: boolean }) {
@@ -16,11 +17,11 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
       <MetadataListItem label="Custodian document reference">
         <Code className="engagements-code"><bdi>{evidence.documentReference}</bdi></Code>
       </MetadataListItem>
-      <MetadataListItem label="SHA-256 checksum">
-        <DigestCell value={evidence.documentDigest} label="document digest" />
+      <MetadataListItem label="Fingerprint">
+        <Identifier value={evidence.documentDigest} label="document fingerprint" />
       </MetadataListItem>
       <MetadataListItem label="Control revision">{evidence.controlRevision}</MetadataListItem>
-      <MetadataListItem label="Submitted by"><bdi>{evidence.submittedByMemberId}</bdi></MetadataListItem>
+      <MetadataListItem label="Submitted by"><MemberPerson person={evidence.submittedBy} /></MetadataListItem>
       {evidence.acceptance && (
         <MetadataListItem label="Review"><EvidenceAcceptanceText acceptance={evidence.acceptance} /></MetadataListItem>
       )}

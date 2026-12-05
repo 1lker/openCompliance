@@ -4,6 +4,8 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
+import { MemberPerson } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText } from "./EngagementStates";
@@ -49,8 +51,8 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Control revision">
           <Text hasTabularNumbers>{evidence.controlRevision}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Prowler result ID">
-          <Code className="engagements-code"><bdi>{evidence.id}</bdi></Code>
+        <MetadataListItem label="Prowler result">
+          <Identifier value={evidence.id} label="Prowler result ID" />
         </MetadataListItem>
         <MetadataListItem label="Scanner">
           <Text>Prowler {evidence.scannerVersion}</Text>
@@ -67,11 +69,11 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Resource">
           <Code className="engagements-code"><bdi>{evidence.resourceId}</bdi></Code>
         </MetadataListItem>
-        <MetadataListItem label="Source digest">
-          <Code className="engagements-code"><bdi>{evidence.sourceDigest}</bdi></Code>
+        <MetadataListItem label="Source fingerprint">
+          <Identifier value={evidence.sourceDigest} label="source fingerprint" />
         </MetadataListItem>
         <MetadataListItem label="Submitted by">
-          <Code className="engagements-code"><bdi>{evidence.submittedByMemberId}</bdi></Code>
+          <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>
         <MetadataListItem label="Recorded">
           <CheckTimestamp value={evidence.recordedAt} />
