@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { RemediationTask } from "../src/connector-remediation/transport";
 import type { ControlReview, ControlReviewPage, ControlReviewSchedule } from "../src/control-reviews/transport";
@@ -45,6 +45,13 @@ const INTERVAL_MAX = 95_676;
 const overdue: ControlReviewSchedule = {
   intervalMonths: 12, dueOn: "2026-11-20", state: "overdue", revision: 2, intervalMonthsMax: INTERVAL_MAX,
 };
+
+/** "Set interval" changes one fact, so it is an item of the region's menu. */
+async function openIntervalDialog(page: Page, reviews: Locator) {
+  await reviews.getByRole("button", { name: "More review actions" }).click();
+  await page.getByRole("menuitem", { name: "Set interval" }).click();
+  return page.getByRole("dialog", { name: "Set review interval" });
+}
 
 async function mockControl(page: Page, reviews: () => ControlReviewPage) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -199,8 +206,10 @@ test("a needs-work review shows its remediation item, which closes by decision",
   const item = page.getByRole("region", { name: "Reviews", exact: true }).getByRole("group", { name: "Remediation item" });
   await expect(item.getByText("Tomás Reyes")).toBeVisible();
   await expect(item.locator('time[datetime="2026-12-31"]')).toBeVisible();
-  await expect(item.getByRole("button", { name: "Change owner" })).toBeVisible();
-  await item.getByRole("button", { name: "Close item" }).click();
+  const itemMenu = item.getByRole("button", { name: "More actions for the remediation item" });
+  await itemMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Change owner" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Close item" }).click();
   const drawer = page.getByRole("dialog", { name: "Close item" });
   await drawer.getByLabel("Note").fill("A second approver is now required on the release job.");
   await drawer.getByRole("button", { name: "Close item" }).click();
@@ -209,7 +218,7 @@ test("a needs-work review shows its remediation item, which closes by decision",
   expect(closed).toEqual([{
     workspaceId: "northwind", memberId: "priya-shah", note: "A second approver is now required on the release job.",
   }]);
-  await expect(item.getByRole("button", { name: "Close item" })).toHaveCount(0);
+  await expect(itemMenu).toHaveCount(0);
   await expect(item.getByText("A second approver is now required on the release job.")).toBeVisible();
 });
 
@@ -338,13 +347,12 @@ test("a review that cannot load says so and retries, and focus returns to the bu
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
   await expect(reviews.getByRole("alert")).toHaveCount(0);
 
-  await reviews.getByRole("button", { name: "Set interval" }).click();
-  await expect(page.getByRole("dialog", { name: "Set review interval" })).toBeVisible();
+  await expect(await openIntervalDialog(page, reviews)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(reviews.getByRole("button", { name: "Set interval" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
 });
 
-test("the interval drawer keeps the next review within the date range", async ({ page }) => {
+test("the interval dialog keeps the next review within the date range", async ({ page }) => {
   // The interval fitted the range when it was set; a month later it reaches past December 9999.
   await mockControl(page, () => reviewsPage([earlier], { ...overdue, intervalMonths: INTERVAL_MAX + 1 }));
   const sent: unknown[] = [];
@@ -355,13 +363,12 @@ test("the interval drawer keeps the next review within the date range", async ({
 
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await reviews.getByRole("button", { name: "Set interval" }).click();
-  const drawer = page.getByRole("dialog", { name: "Set review interval" });
-  const months = drawer.getByRole("spinbutton", { name: /Review every/ });
-  const save = drawer.getByRole("button", { name: "Save interval" });
+  const dialog = await openIntervalDialog(page, reviews);
+  const months = dialog.getByRole("spinbutton", { name: /Review every/ });
+  const save = dialog.getByRole("button", { name: "Save interval" });
   await expect(months).toHaveAttribute("aria-valuemax", String(INTERVAL_MAX));
   await expect(save).toHaveAttribute("aria-disabled", "true");
-  await save.click({ force: true });
+  await months.press("Enter");
   expect(sent).toHaveLength(0);
 
   // A longer interval typed in the field comes back to the longest the range allows.
@@ -369,9 +376,9 @@ test("the interval drawer keeps the next review within the date range", async ({
   await months.press("Tab");
   await expect(months).toHaveAttribute("aria-valuenow", String(INTERVAL_MAX));
 
-  // The server holds the same bound: a refusal shows in the drawer, which stays open.
+  // The server holds the same bound: a refusal shows in the dialog, which stays open.
   await save.click();
-  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   expect(sent).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: INTERVAL_MAX }]);
 });
 
@@ -449,12 +456,64 @@ test("not applicable any more excludes the control with the note as its reason, 
   expect(posted[0]!.definition).toBeUndefined();
   await expect(page.getByText("Releases moved to the vendor's platform, which approves them.").first()).toBeVisible();
 
-  await reviews.getByRole("button", { name: "Set interval" }).click();
-  const interval = page.getByRole("dialog", { name: "Set review interval" });
+  const interval = await openIntervalDialog(page, reviews);
   await interval.getByRole("spinbutton", { name: /Review every/ }).fill("6");
   await interval.getByRole("button", { name: "Save interval" }).click();
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(reviews.getByText("Every 6 months")).toBeVisible();
-  await expect(reviews.getByRole("button", { name: "Set interval" })).toBeFocused();
+  await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
+});
+
+test("the Reviews section reads as a heading row with its action, a facts strip, then the history", async ({ page }) => {
+  const needsWork: ControlReview = {
+    ...earlier, id: "9", outcome: "needs_work", note: "Two releases went out with a single approval.", remediationTaskId: "31",
+    reviewedAt: "2026-12-01T10:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
+  };
+  await mockControl(page, () => reviewsPage([needsWork, earlier], overdue));
+  await page.unroute("**/api/remediations?*");
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: {
+    workspaceId: "northwind", memberId: "priya-shah", tasks: [remediationTask()], nextBefore: null,
+  } }));
+
+  await openControl(page);
+  const reviews = page.getByRole("region", { name: "Reviews", exact: true });
+  const heading = reviews.getByRole("heading", { name: "Reviews", exact: true });
+  // The region's action and its menu sit in the heading's row; nothing else in the region is a button.
+  const headingRow = heading.locator("xpath=..");
+  await expect(headingRow.getByRole("button", { name: "Record review" })).toBeVisible();
+  await expect(headingRow.getByRole("button", { name: "More review actions" })).toBeVisible();
+  // The schedule is one metadata list of two facts, between the heading row and the history.
+  const facts = reviews.locator("dl");
+  await expect(facts).toHaveCount(1);
+  await expect(facts.locator("dt")).toHaveCount(2);
+  const history = reviews.getByRole("list", { name: "Recorded reviews" });
+  const entries = history.getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  const headingBox = (await heading.boundingBox())!;
+  const factsBox = (await facts.boundingBox())!;
+  const historyBox = (await history.boundingBox())!;
+  expect(factsBox.y).toBeGreaterThan(headingBox.y);
+  expect(historyBox.y).toBeGreaterThanOrEqual(factsBox.y + factsBox.height);
+
+  // Each entry: the outcome first, then one line with who, when and which revision, then the note.
+  for (const [index, review] of [needsWork, earlier].entries()) {
+    const entry = entries.nth(index);
+    const who = entry.getByText(review.reviewedBy.displayName).first();
+    const note = entry.getByText(review.note);
+    const whoBox = (await who.boundingBox())!;
+    const noteBox = (await note.boundingBox())!;
+    const entryBox = (await entry.boundingBox())!;
+    expect(whoBox.y).toBeGreaterThan(entryBox.y + 1);
+    expect(noteBox.y).toBeGreaterThan(whoBox.y);
+    await expect(entry.locator(`time[datetime^="${review.reviewedAt.slice(0, 10)}"]`)).toBeVisible();
+  }
+  // The remediation item is its own row under its review, with the actions in a row menu.
+  const item = entries.first().getByRole("group", { name: "Remediation item" });
+  const itemBox = (await item.boundingBox())!;
+  const noteBox = (await entries.first().getByText(needsWork.note).boundingBox())!;
+  expect(itemBox.y).toBeGreaterThanOrEqual(noteBox.y + noteBox.height);
+  expect(itemBox.x).toBeGreaterThan(noteBox.x);
+  await expect(item.getByRole("button")).toHaveCount(1);
+  await expect(item.getByRole("button", { name: "More actions for the remediation item" })).toBeVisible();
 });
