@@ -7,6 +7,7 @@
 
 use serde_json::Value;
 
+use super::rules::ORGANIZATION_ADMINISTRATION;
 use crate::connector_contract::{CoverageReason, Outcome};
 
 /// Why a source has no answer: the permission the installation has not accepted, or another
@@ -56,12 +57,14 @@ pub struct RepositoryFacts {
 /// What was read about the installation's organization.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrganizationFacts {
+    /// Whether the installation has accepted Organization administration (read). GitHub shows
+    /// the organization's two-factor requirement only to its owners, so without it no value
+    /// decides the rule.
+    pub administration: bool,
     /// `two_factor_requirement_enabled` from the organization; `None` when GitHub leaves it out.
     pub rest: Source<Option<bool>>,
     /// `requiresTwoFactorAuthentication` from GraphQL, read only when the REST field is empty.
     pub graphql: Option<Source<Option<bool>>>,
-    /// The gap to name when GitHub shows neither value.
-    pub hidden: Gap,
 }
 
 /// One rule's decision with the facts it rests on.
@@ -438,10 +441,11 @@ pub fn secret_scanning(facts: &RepositoryFacts) -> Evaluation {
 
 pub fn organization_two_factor(facts: &OrganizationFacts) -> Evaluation {
     let finding: Finding = match (&facts.rest, &facts.graphql) {
+        _ if !facts.administration => Err(Gap::missing(ORGANIZATION_ADMINISTRATION)),
         (Ok(Some(required)), _) => Ok(*required),
         (Ok(None), Some(Ok(Some(true)))) => Ok(true),
         (Err(gap), _) | (Ok(None), Some(Err(gap))) => Err(*gap),
-        (Ok(None), _) => Err(facts.hidden),
+        (Ok(None), _) => Err(Gap::because(CoverageReason::SourceUnavailable)),
     };
     let detail = vec![fact(
         "two-factor-requirement",

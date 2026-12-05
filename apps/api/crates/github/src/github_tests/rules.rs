@@ -229,10 +229,10 @@ pub const CATALOG: [CatalogRule; 9] = [
         how_to_fix: "Require two-factor authentication in the organization's Authentication security settings. When evidence is insufficient, accept the Organization administration (read) permission for the GitHub App, or keep a screenshot of the setting as manual evidence.",
         versions: &[RuleVersion {
             version: ORGANIZATION_TWO_FACTOR.version,
-            checks: "The organization's two-factor requirement setting, read from the organization and, when that field is empty, confirmed through GraphQL.",
+            checks: "The organization's two-factor requirement setting, read with Organization administration (read) from the organization and, when that field is empty, confirmed through GraphQL.",
             passes_when: "The organization reports that two-factor authentication is required.",
             fails_when: "The organization reports that two-factor authentication is not required.",
-            insufficient_when: "GitHub does not show the setting to the GitHub App, or the organization could not be read.",
+            insufficient_when: "The GitHub App has not been granted Organization administration (read), GitHub does not show the setting, or the organization could not be read.",
         }],
     },
 ];

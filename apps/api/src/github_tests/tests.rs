@@ -324,9 +324,9 @@ fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
     use Outcome::*;
     let hidden = Gap::missing(ORGANIZATION_ADMINISTRATION);
     let case = |rest, graphql| OrganizationFacts {
+        administration: true,
         rest,
         graphql,
-        hidden,
     };
     assert_eq!(
         evaluate::organization_two_factor(&case(Ok(Some(true)), None)).outcome,
@@ -343,12 +343,31 @@ fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
     // A GraphQL false may be a default shown to a non-owner: insufficient, never failed.
     let defaulted = evaluate::organization_two_factor(&case(Ok(None), Some(Ok(Some(false)))));
     assert_eq!(defaulted.outcome, InsufficientEvidence);
-    assert_eq!(defaulted.gaps, vec![hidden]);
+    assert_eq!(
+        defaulted.gaps,
+        vec![Gap::because(CoverageReason::SourceUnavailable)]
+    );
     let unread = evaluate::organization_two_factor(&case(
         Err(Gap::because(CoverageReason::SourceUnavailable)),
         None,
     ));
     assert_eq!(unread.outcome, InsufficientEvidence);
+    // Without Organization administration no value decides, a REST false included: it may be
+    // what GitHub shows someone who is not an owner.
+    for (rest, graphql) in [
+        (Ok(Some(false)), None),
+        (Ok(Some(true)), None),
+        (Ok(None), Some(Ok(Some(false)))),
+        (Ok(None), Some(Ok(Some(true)))),
+    ] {
+        let unaccepted = evaluate::organization_two_factor(&OrganizationFacts {
+            administration: false,
+            rest,
+            graphql,
+        });
+        assert_eq!(unaccepted.outcome, InsufficientEvidence, "{rest:?}");
+        assert_eq!(unaccepted.gaps, vec![hidden]);
+    }
 }
 
 #[test]
@@ -810,18 +829,21 @@ async fn an_unaccepted_permission_is_never_requested_and_is_named_as_the_gap() {
     assert_eq!(evaluations[0].outcome, Outcome::Passed);
     assert_eq!(evaluations[6].outcome, Outcome::InsufficientEvidence);
     assert_eq!(evaluations[6].gaps, vec![missing_administration()]);
-    // GitHub shows no two-factor value without the organization permission.
-    source.with(|github| github.two_factor = json!(null));
-    let (_, _, organization_hidden) = read(&source).await;
-    let evaluation = evaluate::organization_two_factor(&organization_hidden);
+    // Without the organization permission no value decides, not even a REST false GitHub may
+    // show someone who is not an owner, and the organization is not read at all.
+    let evaluation = evaluate::organization_two_factor(&organization);
     assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
         evaluation.gaps,
         vec![Gap::missing(ORGANIZATION_ADMINISTRATION)]
     );
+    source.with(|github| github.two_factor = json!(false));
+    let (_, _, organization_false) = read(&source).await;
+    let evaluation = evaluate::organization_two_factor(&organization_false);
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
     assert_eq!(
-        evaluate::organization_two_factor(&organization).outcome,
-        Outcome::Passed
+        evaluation.gaps,
+        vec![Gap::missing(ORGANIZATION_ADMINISTRATION)]
     );
     source.with(|github| {
         assert!(
@@ -830,7 +852,9 @@ async fn an_unaccepted_permission_is_never_requested_and_is_named_as_the_gap() {
                 .iter()
                 .any(|path| path.ends_with("/protection")
                     || path.ends_with("/vulnerability-alerts")
-                    || path.starts_with("/contents/"))
+                    || path.starts_with("/contents/")
+                    || path.starts_with("/orgs/")
+                    || path == "/graphql")
         );
         for request in &github.token_requests {
             let asked = request["permissions"].as_object().unwrap();
@@ -839,7 +863,6 @@ async fn an_unaccepted_permission_is_never_requested_and_is_named_as_the_gap() {
                 "{request}"
             );
         }
-        assert!(github.requests.iter().any(|path| path == "/graphql"));
     });
 }
 

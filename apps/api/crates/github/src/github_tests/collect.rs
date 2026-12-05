@@ -209,33 +209,30 @@ pub async fn repository(
 }
 
 /// Reads the installation's organization. GitHub documents the full organization only for
-/// owners, so an empty field is a gap that names the permission, never a failure.
+/// owners, so without Organization administration nothing is read and the gap names the
+/// permission, never a failure.
 pub async fn organization(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
     installation: &Installation,
 ) -> OrganizationFacts {
-    let administration = granted(installation, ORGANIZATION_ADMINISTRATION);
-    let hidden = if administration {
-        Gap::because(CoverageReason::SourceUnavailable)
-    } else {
-        Gap::missing(ORGANIZATION_ADMINISTRATION)
-    };
-    let permission = if administration {
-        ORGANIZATION_ADMINISTRATION
-    } else {
-        METADATA
-    };
+    if let Err(gap) = require(installation, ORGANIZATION_ADMINISTRATION) {
+        return OrganizationFacts {
+            administration: false,
+            rest: Err(gap),
+            graphql: None,
+        };
+    }
     let token = match transport
-        .settings_token(credentials, None, &[permission])
+        .settings_token(credentials, None, &[ORGANIZATION_ADMINISTRATION])
         .await
     {
         Ok(token) => token,
         Err(error) => {
             return OrganizationFacts {
+                administration: true,
                 rest: Err(gap(error)),
                 graphql: None,
-                hidden,
             };
         }
     };
@@ -257,8 +254,8 @@ pub async fn organization(
         _ => None,
     };
     OrganizationFacts {
+        administration: true,
         rest,
         graphql,
-        hidden,
     }
 }
