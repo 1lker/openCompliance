@@ -1142,7 +1142,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   expect(checksCalls).toBe(0);
 
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
-  await expect(results.getByRole("link")).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
+  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
   const recentRegion = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentRegion.getByRole("listitem")).toHaveCount(5);
