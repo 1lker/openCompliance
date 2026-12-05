@@ -23,6 +23,7 @@ import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transp
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
+import { reachesSection } from "../workspace-session/capabilities";
 import "./check-exceptions.css";
 
 const decisionLabels: Record<"approved" | "rejected", string> = { approved: "Approved", rejected: "Rejected" };
@@ -173,9 +174,10 @@ export default function ExceptionGovernance({
   reloadEvidence: () => void;
 }) {
   const { workspaceId, memberId, role } = access;
+  const followsUp = reachesSection(access, "proposeException") && reachesSection(access, "linkRetest");
   const scope = useMemo(() => ({
-    access: { workspaceId, memberId, role }, checkId, digest, expectedExceptionId,
-  }), [workspaceId, memberId, role, checkId, digest, expectedExceptionId]);
+    access: { workspaceId, memberId, role }, checkId, digest, expectedExceptionId, followsUp,
+  }), [workspaceId, memberId, role, checkId, digest, expectedExceptionId, followsUp]);
   const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial);
   const proposal = vm.data?.exception;
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
@@ -240,7 +242,7 @@ export default function ExceptionGovernance({
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
-      {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={role === "operator"} />}
+      {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}
       {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (
         <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."

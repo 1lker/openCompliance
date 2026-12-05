@@ -19,6 +19,8 @@ import { DispositionText } from "../ui/status/DispositionText";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
 import { useAuditorReview } from "./useAuditorReview";
+import { reachesSection } from "../workspace-session/capabilities";
+import { sessionScopeKey } from "../data/queryClient";
 import "./auditor-review.css";
 
 export type { ConfirmedReview404, ReviewNotFoundScope };
@@ -207,7 +209,7 @@ export default function AuditorReview({
                       onClick={() => setMissingHistoricalException(undefined)} />} />
                 ) : (
                   <ExceptionGovernance
-                    key={`${access.workspaceId}:${access.memberId}:${access.role}:${checkId}:${historicalFailure}`}
+                    key={JSON.stringify([...sessionScopeKey(access), checkId, historicalFailure])}
                     access={access}
                     checkId={checkId}
                     digest={historicalFailure}
@@ -231,7 +233,7 @@ export default function AuditorReview({
               {state.review.evidence.status === "failed" && access.workspaceId !== "demo" && (
                 <>
                   <ExceptionGovernance
-                    key={`${access.workspaceId}:${access.memberId}:${access.role}:${checkId}:${state.review.evidenceRevisionDigest}`}
+                    key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
                     access={access}
                     checkId={checkId}
                     digest={state.review.evidenceRevisionDigest}
@@ -261,6 +263,7 @@ export default function AuditorReview({
                   observations={reviewedObservations}
                   loadedReceipts={loadedReceipts}
                   role={access.role}
+                  responds={reachesSection(access, "respondToFollowUp")}
                   busy={busy}
                   inspectedDigest={inspectedDigest}
                   onInspectSnapshot={toggleSnapshot}
