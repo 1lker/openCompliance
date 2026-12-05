@@ -5,8 +5,11 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, Postgres, Transaction, types::Json};
 use utoipa::ToSchema;
 
-use crate::access::{self, Member, Role};
 pub use crate::connector_contract::exception_coverage::revision_digest;
+use crate::{
+    access::{self, Member, Role},
+    people::{self, NamesPeople, PersonRef, person_sql},
+};
 
 // Preserve the full history in each response and allow existing follow-ups to
 // be resolved even after the check reaches this limit.
@@ -85,6 +88,8 @@ pub(crate) struct DispositionRevision {
     disposition: Disposition,
     rationale: String,
     reviewer_member_id: String,
+    #[sqlx(json)]
+    reviewer: PersonRef,
     evidence_revision_digest: String,
     recorded_at: DateTime<Utc>,
 }
@@ -103,6 +108,7 @@ pub(crate) enum FollowUpStatus {
 pub(crate) struct FollowUpResponse {
     id: String,
     author_member_id: String,
+    author: PersonRef,
     note: String,
     source_reference: Option<String>,
     recorded_at: DateTime<Utc>,
@@ -117,11 +123,16 @@ pub(crate) struct ReviewFollowUp {
     observation_id: Option<String>,
     prompt: String,
     requested_by_member_id: String,
+    #[sqlx(json)]
+    requested_by: PersonRef,
     requested_at: DateTime<Utc>,
     evidence_revision_digest: String,
     #[sqlx(json)]
     responses: Vec<FollowUpResponse>,
     resolved_by_member_id: Option<String>,
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    resolved_by: Option<PersonRef>,
     resolved_at: Option<DateTime<Utc>>,
     resolution_note: Option<String>,
 }
@@ -140,19 +151,50 @@ pub(crate) struct CheckReview {
     follow_ups: Vec<ReviewFollowUp>,
 }
 
+impl NamesPeople for CheckReview {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut named: Vec<&mut PersonRef> = self
+            .current_disposition
+            .iter_mut()
+            .map(|revision| &mut revision.reviewer)
+            .collect();
+        named.extend(
+            self.disposition_history
+                .iter_mut()
+                .map(|revision| &mut revision.reviewer),
+        );
+        for follow_up in &mut self.follow_ups {
+            named.push(&mut follow_up.requested_by);
+            named.extend(follow_up.resolved_by.iter_mut());
+            named.extend(
+                follow_up
+                    .responses
+                    .iter_mut()
+                    .map(|response| &mut response.author),
+            );
+        }
+        named
+    }
+}
+
 pub(crate) async fn read(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     check_id: &str,
     digest: &str,
 ) -> Result<CheckReview, Error> {
-    let disposition_history = sqlx::query_as::<_, DispositionRevision>(
+    let disposition_history = sqlx::query_as::<_, DispositionRevision>(concat!(
         "SELECT revision_number::text AS id, revision_number, disposition, rationale,
-                reviewer_member_id, evidence_revision_digest, recorded_at
+                reviewer_member_id, ",
+        person_sql!(
+            "review_dispositions.workspace_id",
+            "review_dispositions.reviewer_member_id"
+        ),
+        " AS reviewer, evidence_revision_digest, recorded_at
          FROM review_dispositions
          WHERE workspace_id = $1 AND check_id = $2
-         ORDER BY revision_number DESC",
-    )
+         ORDER BY revision_number DESC"
+    ))
     .bind(&member.workspace_id)
     .bind(check_id)
     .fetch_all(&mut **tx)
@@ -164,9 +206,13 @@ pub(crate) async fn read(
         .map_or(ReviewDisposition::PendingReview, |revision| {
             revision.disposition.into()
         });
-    let follow_ups = sqlx::query_as(
-        "SELECT fu.id::text AS id, fu.observation_id, fu.prompt, fu.requested_by_member_id,
-                fu.requested_at, fu.evidence_revision_digest, fu.resolved_by_member_id,
+    let follow_ups = sqlx::query_as(concat!(
+        "SELECT fu.id::text AS id, fu.observation_id, fu.prompt, fu.requested_by_member_id, ",
+        person_sql!("fu.workspace_id", "fu.requested_by_member_id"),
+        " AS requested_by,
+                fu.requested_at, fu.evidence_revision_digest, fu.resolved_by_member_id, ",
+        person_sql!("fu.workspace_id", "fu.resolved_by_member_id"),
+        " AS resolved_by,
                 fu.resolved_at, fu.resolution_note, COALESCE(notes.responses, '[]'::jsonb) AS responses,
                 to_jsonb(CASE WHEN fu.resolved_at IS NOT NULL THEN 'resolved'
                               WHEN fu.evidence_revision_digest <> $3 THEN 'superseded'
@@ -175,21 +221,26 @@ pub(crate) async fn read(
          FROM review_follow_ups fu
          CROSS JOIN LATERAL (
              SELECT jsonb_agg(jsonb_build_object(
-                 'id', id::text, 'authorMemberId', author_member_id, 'note', note,
+                 'id', id::text, 'authorMemberId', author_member_id, 'author', ",
+        person_sql!(
+            "review_follow_up_responses.workspace_id",
+            "review_follow_up_responses.author_member_id"
+        ),
+        ", 'note', note,
                  'sourceReference', source_reference, 'recordedAt', recorded_at
              ) ORDER BY recorded_at, id) AS responses
              FROM review_follow_up_responses
              WHERE (workspace_id, check_id, follow_up_id) = (fu.workspace_id, fu.check_id, fu.id)
          ) notes
          WHERE fu.workspace_id = $1 AND fu.check_id = $2
-         ORDER BY fu.requested_at DESC, fu.id DESC",
-    )
+         ORDER BY fu.requested_at DESC, fu.id DESC"
+    ))
     .bind(&member.workspace_id)
     .bind(check_id)
     .bind(digest)
     .fetch_all(&mut **tx)
     .await?;
-    Ok(CheckReview {
+    let mut review = CheckReview {
         workspace_id: member.workspace_id.clone(),
         member_id: member.member_id.clone(),
         role: member.role,
@@ -199,7 +250,9 @@ pub(crate) async fn read(
         current_disposition,
         disposition_history,
         follow_ups,
-    })
+    };
+    people::as_seen_by(member.role, [&mut review]);
+    Ok(review)
 }
 
 #[derive(FromRow, Serialize, ToSchema)]

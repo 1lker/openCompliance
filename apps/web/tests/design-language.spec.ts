@@ -270,8 +270,12 @@ for (const { label, access, roster } of railWorkspaces) {
 test("Open Compliance's license matches the one its manifests declare", () => {
   const web = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { license: string };
   expect(web.license).toBe(OPEN_COMPLIANCE_LICENSE.license);
+  // The workspace manifest declares the license once; the router package inherits it.
+  const workspace = readFileSync(new URL("../../../Cargo.toml", import.meta.url), "utf8");
+  const workspacePackage = workspace.split(/^(?=\[)/m).find((section) => section.startsWith("[workspace.package]"));
+  expect(workspacePackage).toContain(`license = "${OPEN_COMPLIANCE_LICENSE.license}"`);
   const api = readFileSync(new URL("../../api/Cargo.toml", import.meta.url), "utf8");
-  expect(api).toContain(`license = "${OPEN_COMPLIANCE_LICENSE.license}"`);
+  expect(api).toContain("license.workspace = true");
 });
 
 test("the credit matches the license and homepage Astryx declares", () => {
