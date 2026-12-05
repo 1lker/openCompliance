@@ -368,7 +368,7 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 
 The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
 
-The Connectors screen lists Okta with its org, connection health, last run, next run (only while the schedule is on) and the private key file as its secret reference.
+The Connectors screen lists Okta with its connection health, last run, next run (only while the schedule is on) and the private key file as its secret reference. Its name there opens the Okta screen.
 
 ### Rotate the key
 
@@ -410,7 +410,7 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ### Check it works
 
-1. With a consenting Okta test org, set up the app as above, start the server and open **Okta**. The screen lists the four scopes.
+1. With a consenting Okta test org, set up the app as above, start the server and open **Okta** from **Connectors**. The screen lists the four scopes.
 2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
 3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
