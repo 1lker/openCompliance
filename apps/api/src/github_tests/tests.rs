@@ -1534,24 +1534,21 @@ async fn the_created_key_is_never_cached_and_a_spent_code_is_refused_without_a_k
     test.server.abort();
 }
 
-#[test]
-fn selected_repository_targets_use_the_immutable_id() {
-    let selected = SelectedRepository {
-        id: NonZeroU64::new(REPOSITORY).unwrap(),
-        full_name: "northwind/payments-api".to_owned(),
-    };
-    let evaluation = evaluate::unreadable(Gap::because(CoverageReason::SourceUnavailable));
-    let now = chrono::Utc::now();
-    let result = run::result(
-        rules::DEPENDABOT_ALERTS,
-        Target {
-            id: selected.id.to_string(),
-            name: selected.full_name.clone(),
-        },
-        evaluation,
-        now,
-        now,
+#[tokio::test]
+async fn selected_repository_targets_use_the_immutable_id() {
+    let selected = SelectedRepository::fixture(
+        NonZeroU64::new(REPOSITORY).unwrap(),
+        "northwind/payments-api",
     );
-    assert_eq!(result.collection().target.id, "101");
-    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    // A key that could not be read: every rule is recorded, insufficient, without a request.
+    let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
+    let connection =
+        Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
+    let results = run::collect(&connection, &[selected]).await;
+    assert_eq!(results.len(), REPOSITORY_RULES.len());
+    for result in &results {
+        assert_eq!(result.collection().target.id, REPOSITORY.to_string());
+        assert_eq!(result.collection().target.name, "northwind/payments-api");
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    }
 }

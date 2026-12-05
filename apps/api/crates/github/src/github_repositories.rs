@@ -29,8 +29,18 @@ use crate::{
 /// A selected repository as collection reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectedRepository {
-    pub id: NonZeroU64,
+    pub(crate) id: NonZeroU64,
     pub full_name: String,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl SelectedRepository {
+    pub fn fixture(id: NonZeroU64, full_name: &str) -> Self {
+        Self {
+            id,
+            full_name: full_name.to_owned(),
+        }
+    }
 }
 
 fn parse_id(value: &str) -> Result<NonZeroU64, sqlx::Error> {
