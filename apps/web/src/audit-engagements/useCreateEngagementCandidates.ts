@@ -9,6 +9,9 @@ import {
 } from "./transport";
 import type { AuditSelection, CheckCandidateState, FindingCandidateState } from "./types";
 
+/** A review read answered for another workspace, member or role than the one asking. */
+class ScopeMismatch extends Error {}
+
 /** Operator-only hook paging and searching workspace checks on the server, resolving revision digests, and loading external finding reports. */
 export function useCreateEngagementCandidates({
   access,
@@ -125,27 +128,18 @@ export function useCreateEngagementCandidates({
   }, [access, onAuthFailure]);
 
   /**
-   * Resolves each check's current revision and selects it, one after another, keeping the order given. Every
-   * check waiting for its revision reads as ticked from the start, so a select-all never looks half done.
+   * Resolves the current revision of every check at once and selects each that resolved, in the order given.
+   * Every check waiting for its revision reads as ticked from the start, so a select-all never looks half done.
    */
   const selectChecks = useCallback(
     async (checks: readonly CheckSummary[]) => {
       const signal = controllerRef.current?.signal;
       if (!signal || signal.aborted) return;
-      const digests = { ...checkState.digests };
+      const known = checkState.digests;
       const chosen = checks.filter(
         (check) => !selections.some((entry) => entry.kind === "check" && entry.checkId === check.id),
       );
-      const waiting = new Set(chosen.filter((check) => !digests[check.id]).map((check) => check.id));
-      const release = (error?: string) => {
-        const done = new Set(waiting);
-        waiting.clear();
-        setCheckState((prev) => ({
-          ...prev,
-          resolvingIds: prev.resolvingIds.filter((id) => !done.has(id)),
-          ...(error ? { error } : {}),
-        }));
-      };
+      const waiting = new Set(chosen.filter((check) => !known[check.id]).map((check) => check.id));
       if (waiting.size > 0) {
         setCheckState((prev) => ({
           ...prev,
@@ -153,46 +147,43 @@ export function useCreateEngagementCandidates({
           error: undefined,
         }));
       }
+      const outcomes = await Promise.allSettled(chosen.map(async (check) => {
+        const cached = known[check.id];
+        if (cached) return cached;
+        const review = await loadOperatorCheckReview(check.id, withRequestTimeout(signal));
+        if (
+          review.workspaceId !== access.workspaceId
+          || review.memberId !== access.memberId
+          || review.role !== access.role
+        ) {
+          throw new ScopeMismatch();
+        }
+        return review.evidenceRevisionDigest;
+      }));
+      if (signal.aborted) return;
+      const resolved: Record<string, string> = {};
+      let failed: CheckSummary | undefined;
+      let refusal: unknown;
+      outcomes.forEach((outcome, index) => {
+        const check = chosen[index]!;
+        if (outcome.status === "fulfilled") resolved[check.id] = outcome.value;
+        else if (outcome.reason instanceof ScopeMismatch || isAuthError(outcome.reason)) refusal ??= outcome.reason;
+        else failed ??= check;
+      });
+      setCheckState((prev) => ({
+        ...prev,
+        resolvingIds: prev.resolvingIds.filter((id) => !waiting.has(id)),
+        digests: { ...prev.digests, ...resolved },
+        ...(failed ? { error: `Could not select ${failed.title}. Your other choices are kept.` } : {}),
+      }));
+      if (refusal !== undefined) {
+        if (refusal instanceof ScopeMismatch) onAuthFailure();
+        else onAuthFailure(refusal as ApiError);
+        return;
+      }
       for (const check of chosen) {
-        const cachedDigest = digests[check.id];
-        if (cachedDigest) {
-          onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: cachedDigest }, check.title);
-          continue;
-        }
-        try {
-          const review = await loadOperatorCheckReview(check.id, withRequestTimeout(signal));
-          if (signal.aborted) return;
-          if (
-            review.workspaceId !== access.workspaceId
-            || review.memberId !== access.memberId
-            || review.role !== access.role
-          ) {
-            release();
-            onAuthFailure();
-            return;
-          }
-          digests[check.id] = review.evidenceRevisionDigest;
-          waiting.delete(check.id);
-          setCheckState((prev) => ({
-            ...prev,
-            resolvingIds: prev.resolvingIds.filter((id) => id !== check.id),
-            digests: { ...prev.digests, [check.id]: review.evidenceRevisionDigest },
-          }));
-          onAddSelection({
-            kind: "check",
-            checkId: check.id,
-            evidenceRevisionDigest: review.evidenceRevisionDigest,
-          }, check.title);
-        } catch (error: unknown) {
-          if (signal.aborted) return;
-          if (isAuthError(error)) {
-            release();
-            onAuthFailure(error);
-            return;
-          }
-          release(`Could not select ${check.title}. Your other choices are kept.`);
-          return;
-        }
+        const digest = resolved[check.id];
+        if (digest) onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: digest }, check.title);
       }
     },
     [access, checkState.digests, onAddSelection, onAuthFailure, selections],
