@@ -365,9 +365,9 @@ test("omits Due soon when the deployment sets no window and shows how many items
 
 for (const [access, text] of [
   [operator, "Control reviews, evidence requests, remediation tasks, failed checks, policy approvals, records without an owner, connections that need attention, expired exceptions and reviews of vendors you own appear here."],
-  [reviewer, "Audit engagements and exception decisions waiting for you appear here."],
-  [tester, "Findings assigned to you appear here."],
-  [participant, "Policies assigned to you for acknowledgement appear here."],
+  [reviewer, "Audit engagements you are invited to and exception decisions waiting for you appear here. An operator of this workspace invites you to an audit."],
+  [tester, "Findings assigned to you appear here. An operator of this workspace assigns them to you."],
+  [participant, "Policies to acknowledge and evidence requests assigned to you appear here. Your compliance team assigns them."],
 ] as const) {
   test(`shows one neutral empty state for ${access.role}`, { tag: "@matrix" }, async ({ page }) => {
     await routeSession(page, access, async () => ({ status: 200, json: queue(access) }));
@@ -442,14 +442,14 @@ test("lets a participant move between My work and Assigned policies", { tag: "@m
   const row = rowLink(page, page.getByRole("row").filter({ hasText: "Acceptable use policy" }), /Acceptable use policy/, "Acknowledge");
   await expect(row).toHaveAttribute("href", "/assigned-policies");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
-  await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Assigned policies", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "Assigned policies", exact: true }).click();
   await expect(page).toHaveURL("/assigned-policies");
   await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
-  await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "My work", exact: true }).click();
+  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByText("Acceptable use policy", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);

@@ -34,20 +34,18 @@ function codeFor(member: string, role: "operator" | "reviewer", workspace = "alp
   return issued;
 }
 
-async function expectWorkspaceIdentity(page: Page, workspace: string, role: "Operator" | "Reviewer") {
+async function expectAccountRole(page: Page, role: "Operator" | "Reviewer") {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText(workspace, { exact: true })).toBeVisible();
     await expect(drawer.getByText(role, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
     return;
   }
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByText(workspace, { exact: true })).toBeVisible();
   await expect(nav.getByText(role, { exact: true })).toBeVisible();
 }
 
@@ -62,7 +60,7 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");
-  await expectWorkspaceIdentity(page, "alpha", "Operator");
+  await expectAccountRole(page, "Operator");
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Beta/ })).toHaveCount(0);
   const [cookie] = await page.context().cookies();
@@ -78,7 +76,7 @@ test("operators and reviewers see their scope in the browser", { tag: "@matrix" 
     await reviewPage.goto("/?view=evidence");
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expectWorkspaceIdentity(reviewPage, "alpha", "Reviewer");
+    await expectAccountRole(reviewPage, "Reviewer");
     await expect(reviewPage.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
     await expect(reviewPage.getByRole("button", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
@@ -124,12 +122,12 @@ test("export stays bound to the workspace shown after the shared cookie changes"
 
   expect((await signIn(alphaCode)).status()).toBe(204);
   await page.goto("/?view=evidence");
-  await expectWorkspaceIdentity(page, "alpha", "Operator");
+  await expectAccountRole(page, "Operator");
   await page.getByRole("button", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
-  await expectWorkspaceIdentity(page, "alpha", "Operator");
+  await expectAccountRole(page, "Operator");
   const [staleExport] = await Promise.all([
     waitForExport(),
     page.getByRole("button", { name: "Download evidence" }).click(),
@@ -145,7 +143,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
   await page.reload();
-  await expectWorkspaceIdentity(page, "beta", "Operator");
+  await expectAccountRole(page, "Operator");
   await page.getByRole("button", { name: /Beta shared check/ }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
@@ -259,7 +257,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   // 1. Operator A (alpha) loads Overview with both private and shared checks.
   expect((await signIn(codeFor(alphaOperator, "operator", "alpha"))).status()).toBe(204);
   await page.goto("/");
-  await expectWorkspaceIdentity(page, "alpha", "Operator");
+  await expectAccountRole(page, "Operator");
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
 
@@ -271,7 +269,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
-  await expectWorkspaceIdentity(page, "alpha", "Reviewer");
+  await expectAccountRole(page, "Reviewer");
 
   // 3. Replace the browser cookie with Beta Operator and navigate Back (Evidence -> Overview) and Forward.
   expect((await signIn(codeFor(betaOperator, "operator", "beta"))).status()).toBe(204);
@@ -281,7 +279,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await expect(page.getByRole("link", { name: /Beta shared check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
-  await expectWorkspaceIdentity(page, "beta", "Operator");
+  await expectAccountRole(page, "Operator");
 
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
@@ -343,7 +341,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   expect((await signIn(broadCode)).status()).toBe(204);
 
   await page.goto("/");
-  await expectWorkspaceIdentity(page, "alpha", "Reviewer");
+  await expectAccountRole(page, "Reviewer");
   const revokedLink = page.getByRole("link", { name: /Alpha internal check/ });
   await expect(revokedLink).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();

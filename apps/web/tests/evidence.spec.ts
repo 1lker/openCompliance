@@ -75,6 +75,29 @@ async function expectAccessible(page: Page) {
   expect(violations).toEqual([]);
 }
 
+function isCompact(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 1024;
+}
+
+/** The public pages' navigation: the rail on wide screens, the drawer below 1024 px. */
+function publicNavigation(page: Page) {
+  return isCompact(page)
+    ? page.getByRole("dialog", { name: "Navigation", exact: true })
+    : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+}
+
+async function openPublicNavigation(page: Page) {
+  if (!isCompact(page)) return;
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await expect(publicNavigation(page)).toBeVisible();
+}
+
+async function closePublicNavigation(page: Page) {
+  if (!isCompact(page)) return;
+  await page.keyboard.press("Escape");
+  await expect(publicNavigation(page)).toBeHidden();
+}
+
 function summarizeOverview(checks: readonly Check[]): Overview {
   let passed = 0;
   let failed = 0;
@@ -128,7 +151,9 @@ test("shows real check totals and links directly to recent evidence", { tag: "@m
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await openPublicNavigation(page);
+  await expect(publicNavigation(page).getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await closePublicNavigation(page);
   expect(checksRequests).toBe(0);
   const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
   await expect(metrics).toHaveCount(4);
@@ -308,7 +333,8 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   await page.goto(evidencePath);
 
   const main = page.getByRole("main");
-  const appearance = page.getByRole("button", { name: "Appearance", exact: true });
+  const navigation = publicNavigation(page);
+  const appearance = navigation.getByRole("button", { name: "Appearance", exact: true });
   const activeTitle = main.getByRole("button", { name: approvedLabel, exact: true })
     .getByText(approvedCheck.title, { exact: true });
   const monochrome = /^rgb\((\d+), \1, \1\)$/;
@@ -330,11 +356,11 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
 
   await expect(main).toHaveCSS("color-scheme", "light");
   await expect(activeTitle).toHaveCSS("color", monochrome);
-  const overviewLink = page.getByRole("link", { name: "Overview", exact: true });
-  const evidenceLink = page.getByRole("link", { name: "Evidence", exact: true });
+  const overviewLink = navigation.getByRole("link", { name: "Overview", exact: true });
+  const evidenceLink = navigation.getByRole("link", { name: "Evidence", exact: true });
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-  await page.keyboard.press(focusNext);
-  await page.keyboard.press(focusNext);
+  await openPublicNavigation(page);
+  await overviewLink.focus();
   await expect(overviewLink).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(evidenceLink).toBeFocused();
@@ -366,18 +392,22 @@ test("changes appearance by keyboard and remembers the result", { tag: "@matrix"
   const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
   await expect(failed).toHaveCSS("background-color", failureColor);
   await expect(warning).toHaveCSS("background-color", warningColor);
+  await closePublicNavigation(page);
   await expectAccessible(page);
 
   await page.reload();
   await expect(main).toHaveCSS("color-scheme", "dark");
   await expect(activeTitle).toHaveCSS("color", teal);
 
+  await openPublicNavigation(page);
   await overviewLink.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(main).toHaveCSS("color-scheme", "dark");
+  await openPublicNavigation(page);
   await evidenceLink.click();
   await expect(activeTitle).toHaveCSS("color", teal);
 
+  await openPublicNavigation(page);
   await appearance.press("Enter");
   await expect(option("Dark")).toHaveAttribute("aria-checked", "true");
   await expect(option("Teal")).toHaveAttribute("aria-checked", "true");

@@ -233,7 +233,7 @@ async function signInWithCode(page: Page, start: string) {
 const READS_SETTLE_MS = 750;
 
 for (const { start, view, lands } of [
-  { start: "/", view: "engagements", lands: "the start page" },
+  { start: "/", view: "my-work", lands: "the start page" },
   { start: "/?view=engagements", view: "engagements", lands: "the engagements page" },
   { start: "/?view=evidence", view: "evidence", lands: "a link to Evidence" },
 ] as const) {

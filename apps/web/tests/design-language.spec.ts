@@ -186,13 +186,14 @@ test.describe("About", () => {
   });
 });
 
-test("About opens from the participant top bar", async ({ page }) => {
+test("About opens from the participant's account area", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => route.fulfill({
     json: { access: participant, assignments: [], nextBefore: null },
   }));
   await page.goto("/?view=assigned-policies");
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   const opener = page.getByRole("button", { name: "About", exact: true });
   await expect(opener).toBeVisible();
   await openAndCloseAbout(page, opener, "Close");
@@ -345,6 +346,20 @@ test("the credit matches the license and homepage Astryx declares", () => {
     expect(manifest.license).toBe(ASTRYX_CREDIT.license);
     expect(manifest.homepage.replace(/#.*$/, "")).toBe(ASTRYX_CREDIT.homepage);
   }
+});
+
+test("the shared stylesheet styles only classes the app renders, and no Astryx internals", () => {
+  const src = new URL("../src/", import.meta.url);
+  const sheet = readFileSync(new URL("styles.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const classes = new Set([...sheet.matchAll(/([^{}]+)\{/g)]
+    .flatMap(([, selector]) => [...selector!.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(([, name]) => name!)));
+  expect(classes.size).toBeGreaterThan(0);
+  const code = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((path) => /\.tsx?$/.test(path))
+    .map((path) => readFileSync(new URL(path, src), "utf8"))
+    .join("\n");
+  expect([...classes].filter((name) => name.startsWith("astryx-"))).toEqual([]);
+  expect([...classes].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
 });
 
 test("no stylesheet under src pulls in another with @import, which the lint cannot see", () => {
