@@ -78,7 +78,7 @@ type Finding = Source<bool>;
 
 /// Whether any source shows the setting on. A gap matters only when no source shows it on.
 fn any_on(findings: &[Finding]) -> Source<bool> {
-    if findings.iter().any(|finding| *finding == Ok(true)) {
+    if findings.contains(&Ok(true)) {
         return Ok(true);
     }
     match findings.iter().find_map(|finding| finding.err()) {
