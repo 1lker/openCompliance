@@ -1532,4 +1532,5 @@ async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_t
 }
 
 mod catalog;
+mod questions;
 mod remediation;

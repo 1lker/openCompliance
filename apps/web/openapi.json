@@ -16677,6 +16677,56 @@
         }
       }
     },
+    "/api/program/policies/templates": {
+      "get": {
+        "tags": [
+          "control_register::policy_templates"
+        ],
+        "operationId": "listProgramPolicyTemplates",
+        "responses": {
+          "200": {
+            "description": "Editable plain-text starter policy templates shipped with this release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyTemplateCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read starter policy templates; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Starter policy templates could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/policies/{id}": {
       "get": {
         "tags": [
@@ -22019,6 +22069,106 @@
         }
       }
     },
+    "/api/vendors/{id}/review-questions": {
+      "get": {
+        "tags": [
+          "vendors::questions"
+        ],
+        "operationId": "getVendorReviewQuestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answers",
+            "in": "query",
+            "description": "Optional comma-separated earlier answers as QUESTION_ID:VALUE, for example VRQ-AI-01:no,VRQ-SUB-01:yes",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review questions asked in the vendor's tier whose condition holds for its data shared and tier answers. A question whose condition waits for an earlier answer that was not supplied stays in the list, with its conditionalOn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorReviewQuestionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or answers query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor review questions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has no tier yet (tier_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review questions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vendors/{id}/reviews": {
       "post": {
         "tags": [
@@ -23880,6 +24030,18 @@
               }
             }
           }
+        ]
+      },
+      "AnswerType": {
+        "type": "string",
+        "enum": [
+          "short_text",
+          "yes_no",
+          "yes_no_na",
+          "single_choice",
+          "multi_choice",
+          "date",
+          "document_or_url"
         ]
       },
       "ApiError": {
@@ -27220,6 +27382,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConditionOperator": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "in"
+        ]
+      },
+      "ConditionValue": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "ConnectionStatus": {
         "type": "object",
@@ -38776,6 +38958,112 @@
           }
         }
       },
+      "PolicyTemplate": {
+        "type": "object",
+        "description": "One editable plain-text starter policy template.",
+        "required": [
+          "id",
+          "title",
+          "purpose",
+          "scope",
+          "ownerRole",
+          "inShippedRequiredPolicies",
+          "shippedPrimaryStarterControl",
+          "sectionOutline",
+          "starterControls",
+          "frameworkMappings",
+          "placeholders",
+          "sources",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "frameworkMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateFrameworkMapping"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable slug; matches shipped required policy slugs where applicable."
+          },
+          "inShippedRequiredPolicies": {
+            "type": "boolean"
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "sectionOutline": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shippedPrimaryStarterControl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateSource"
+            }
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PolicyTemplateCatalog": {
+        "type": "object",
+        "required": [
+          "access",
+          "sourceNote",
+          "licenceNote",
+          "templates"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "sourceNote": {
+            "type": "string"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyTemplate"
+            }
+          }
+        }
+      },
       "PolicyTextChange": {
         "type": "object",
         "required": [
@@ -39338,6 +39626,86 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionCondition": {
+        "type": "object",
+        "required": [
+          "field",
+          "operator",
+          "value",
+          "note"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/ConditionOperator"
+          },
+          "value": {
+            "$ref": "#/components/schemas/ConditionValue"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionDomain": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionSource": {
+        "type": "object",
+        "required": [
+          "title",
+          "url",
+          "dateRead"
+        ],
+        "properties": {
+          "dateRead": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
             "type": "string"
           }
         },
@@ -41171,6 +41539,89 @@
             "description": "Approve your own revision without an independent approver. The revision keeps this mark."
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "domain",
+          "text",
+          "answerType",
+          "requiredForTiers",
+          "conditionalOn",
+          "evidenceExpected",
+          "findingTrigger",
+          "starterControls",
+          "frameworkRequirements",
+          "sources"
+        ],
+        "properties": {
+          "answerType": {
+            "$ref": "#/components/schemas/AnswerType"
+          },
+          "conditionalOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuestionCondition"
+              }
+            ]
+          },
+          "domain": {
+            "type": "string"
+          },
+          "evidenceExpected": {
+            "type": "string"
+          },
+          "findingTrigger": {
+            "type": "string"
+          },
+          "frameworkRequirements": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            }
+          },
+          "requiredForTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tier"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionSource"
+            }
+          },
+          "starterControls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
             "type": "string"
           }
         },
@@ -43797,6 +44248,82 @@
           }
         }
       },
+      "TemplateFrameworkMapping": {
+        "type": "object",
+        "description": "Framework requirement identifiers and need level for one shipped pack edition.",
+        "required": [
+          "framework",
+          "edition",
+          "need",
+          "inShippedPack",
+          "basis",
+          "requirements"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "inShippedPack": {
+            "type": "boolean"
+          },
+          "need": {
+            "$ref": "#/components/schemas/TemplateNeed"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TemplateNeed": {
+        "type": "string",
+        "description": "Why a framework pack relates to a policy template.",
+        "enum": [
+          "required",
+          "required_when_applicable",
+          "expected_by_auditors",
+          "required_when_proportionate",
+          "supporting_operational"
+        ]
+      },
+      "TemplateSource": {
+        "type": "object",
+        "description": "Primary source cited by a policy template.",
+        "required": [
+          "title",
+          "url",
+          "publisher",
+          "licence",
+          "dateRead"
+        ],
+        "properties": {
+          "dateRead": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "TestCadence": {
         "oneOf": [
           {
@@ -45283,6 +45810,59 @@
           "continue_with_conditions",
           "end_relationship"
         ]
+      },
+      "VendorReviewQuestionsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "vendorId",
+          "tier",
+          "dataShared",
+          "reviewMustExamineOneOf",
+          "sourceNote",
+          "licenceNote",
+          "domains",
+          "questions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "dataShared": {
+            "$ref": "#/components/schemas/DataShared"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionDomain"
+            }
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewQuestion"
+            }
+          },
+          "reviewMustExamineOneOf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExaminedKind"
+            },
+            "description": "Required review evidence kinds for this vendor's tier, from `tiering.json`."
+          },
+          "sourceNote": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "vendorId": {
+            "type": "string"
+          }
+        }
       },
       "VendorReviewResponse": {
         "type": "object",
