@@ -31,6 +31,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = ApiTokenState)]
 pub enum TokenState {
     Active,
     Expired,
@@ -102,6 +103,7 @@ impl From<StoredRow> for ApiTokenRow {
 /// database's UTC date.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ApiTokenExpiryChoice)]
 pub struct ExpiryChoice {
     /// The expiry the form starts with.
     default_expires_on: NaiveDate,

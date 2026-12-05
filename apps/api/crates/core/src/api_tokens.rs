@@ -40,6 +40,7 @@ const DIGEST_KEY: &[u8] = b"open-compliance/api-token-secret/v1";
 /// What a token may do. Each token route requires one; a token holds one or more.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ApiTokenScope)]
 pub enum Scope {
     /// Read the workspace's check status: how many checks have each result, and when the latest
     /// was checked. No evidence, observation or record.

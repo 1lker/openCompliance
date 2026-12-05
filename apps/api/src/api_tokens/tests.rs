@@ -188,7 +188,8 @@ async fn create_named(
 /// Creates a read-status token with the form's default expiry; its ID and value.
 async fn create(app: &Router, cookie: &str, name: &str) -> (String, String) {
     let expires_on = register(app, cookie).await.body["expiry"]["defaultExpiresOn"].clone();
-    let answer = create_named(app, cookie, &format!("create-{name}"), name, &expires_on).await;
+    let request_id = format!("create-{}", name.to_lowercase().replace(' ', "-"));
+    let answer = create_named(app, cookie, &request_id, name, &expires_on).await;
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
     let value = answer.body["value"].as_str().unwrap().to_owned();
     assert!(value.starts_with("oct_"));
@@ -263,7 +264,8 @@ async fn stored(pool: &PgPool, workspace: &str, text: &str) -> bool {
 async fn add_check(pool: &PgPool, workspace: &str, id: &str, status: &str) {
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
-         VALUES ($1,$2,'Fixture','Fixture evidence','fixture/evidence','2026-01-01',$3,'Fixture')",
+         VALUES ($1,$2,'Fixture','Fixture evidence','fixture/evidence','2026-01-01',
+                 $3::check_status,'Fixture')",
     )
     .bind(workspace)
     .bind(id)
