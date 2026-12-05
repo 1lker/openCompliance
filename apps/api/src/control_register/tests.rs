@@ -352,12 +352,6 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     assert_eq!(first["revisedAt"], first["createdAt"]);
     assert_eq!(first["revisedByMemberId"], first["createdByMemberId"]);
     let id = first["id"].as_str().unwrap();
-    // A revision that is no longer the current one carries no computed next review.
-    let older_revision = |control: &Value| {
-        let mut control = control.clone();
-        control["reviewDueOn"] = Value::Null;
-        control
-    };
     let path = format!("{CONTROLS}/{id}/revisions");
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
@@ -429,8 +423,6 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     assert_eq!(third["revision"], 3);
     assert_eq!(third["ownerMemberId"], "secondary");
     assert!(third["applicabilityRationale"].is_null());
-    let mut replayed = winner.1.clone();
-    replayed["control"] = older_revision(second);
     assert_eq!(
         call(
             &app,
@@ -439,7 +431,7 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
             Some(winning_body.clone())
         )
         .await,
-        (StatusCode::OK, replayed)
+        (StatusCode::OK, winner.1.clone())
     );
     let mut mismatched_revision = winning_body.clone();
     mismatched_revision["expectedRevision"] = json!(3);
@@ -459,19 +451,14 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
         .await,
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
-    let mut replayed_create = saved.clone();
-    replayed_create["control"] = older_revision(first);
     assert_eq!(
         call(&app, CONTROLS, Some(&primary), Some(original.clone())).await,
-        (StatusCode::OK, replayed_create)
+        (StatusCode::OK, saved.clone())
     );
     let (_, listed) = call(&app, CONTROLS, Some(&primary), None).await;
     assert_eq!(listed["controls"], json!([third]));
     let (_, history) = call(&app, &path, Some(&primary), None).await;
-    assert_eq!(
-        history["revisions"],
-        json!([third, older_revision(second), older_revision(first)])
-    );
+    assert_eq!(history["revisions"], json!([third, second, first]));
     assert!(history["nextBefore"].is_null());
 
     crate::members::codes::revoke(&pool, &workspace, "old-owner")
@@ -526,11 +513,7 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     .await;
     assert_eq!(
         older["revisions"],
-        json!([
-            older_revision(third),
-            old["revisions"][0],
-            old["revisions"][1]
-        ])
+        json!([third, old["revisions"][0], old["revisions"][1]])
     );
     assert!(older["nextBefore"].is_null());
 }
@@ -867,11 +850,9 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert_eq!(older["links"], json!([retained]));
     assert!(older["nextBefore"].is_null());
     let (_, control_history) = call(&app, &revisions, Some(&operator), None).await;
-    let mut first_revision = control["control"].clone();
-    first_revision["reviewDueOn"] = Value::Null;
     assert_eq!(
         control_history["revisions"],
-        json!([updated_control["control"], first_revision])
+        json!([updated_control["control"], control["control"]])
     );
 
     let retained_evidence: Value = sqlx::query_scalar(

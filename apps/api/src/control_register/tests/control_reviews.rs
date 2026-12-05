@@ -935,7 +935,7 @@ async fn history_keeps_the_next_review_each_revision_recorded() {
     assert_eq!(history["revisions"][0]["reviewIntervalMonths"], 12);
     assert_eq!(history["revisions"][1]["revision"], 1);
     assert_eq!(history["revisions"][1]["nextReviewOn"], "2031-01-15");
-    assert_eq!(history["revisions"][1]["reviewDueOn"], Value::Null);
+    assert_eq!(history["revisions"][1]["reviewDueOn"], "2031-01-15");
     assert_eq!(history["revisions"][1]["reviewIntervalMonths"], Value::Null);
 }
 

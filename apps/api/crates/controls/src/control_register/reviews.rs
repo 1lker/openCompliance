@@ -11,8 +11,8 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
@@ -37,8 +37,12 @@ const DUE_IN_RANGE: &str = "program_control_review_due_in_range";
 /// Error code for an interval that would put the next review after the last due day.
 const INTERVAL_TOO_LONG: &str = "review_interval_too_long";
 
+/// Error code for a next review date given for a control that has a review interval.
+const INTERVAL_SET: &str = "review_interval_set";
+
 /// SQL: the UTC day the next review of control `control` in workspace `workspace` is due, given
-/// its definition `definition`. The rule is `program_control_review_due_on` in the database.
+/// its definition `definition`; null when its latest review left the date empty. The rule is
+/// `program_control_review_due_on` in the database.
 pub fn review_due_on(workspace: &str, control: &str, definition: &str) -> String {
     format!(
         "program_control_review_due_on({workspace},{control},({definition}->>'nextReviewOn')::date)"
@@ -81,8 +85,10 @@ pub struct ControlReviewSchedule {
     #[schema(required = true)]
     interval_months: Option<i32>,
     /// UTC day the next review is due: with an interval, the latest review's day plus the
-    /// interval; otherwise the next review date the definition stores.
-    due_on: NaiveDate,
+    /// interval; otherwise the day the latest review set, or the next review date the definition
+    /// stores. Null when the latest review left the date empty: the control has no next review.
+    #[schema(required = true)]
+    due_on: Option<NaiveDate>,
     /// Null while the next review is not yet due soon.
     #[schema(required = true)]
     state: Option<ControlReviewState>,
@@ -164,6 +170,19 @@ pub struct ControlReviewInput {
     /// For "changed" only: the control's new definition.
     #[serde(default)]
     definition: Option<ControlDefinition>,
+    /// For a control without a review interval: the day its next review is due, or null for none.
+    /// A review that leaves the key out keeps the date the control reads. A control with an
+    /// interval sets its next review itself, so a key here is refused.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    next_review_on: Option<Option<NaiveDate>>,
+}
+
+/// A key that is present, null or not, apart from one that is missing.
+fn stated<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<NaiveDate>>, D::Error> {
+    Option::<NaiveDate>::deserialize(deserializer).map(Some)
 }
 
 impl ControlReviewInput {
@@ -186,6 +205,13 @@ impl ControlReviewInput {
             return Err(invalid());
         }
         self.note = text(&self.note, TEXT_MAX)?;
+        if self
+            .next_review_on
+            .flatten()
+            .is_some_and(|day| !(1..=9999).contains(&day.year()))
+        {
+            return Err(invalid());
+        }
         match (self.outcome, self.definition.as_mut()) {
             (ControlReviewOutcome::Changed, Some(definition)) => definition.normalize(),
             (ControlReviewOutcome::Changed, None) | (_, Some(_)) => Err(invalid()),
@@ -332,9 +358,12 @@ pub async fn record(
             ControlReviewOutcome,
             String,
             Option<DbJson<ControlDefinition>>,
+            bool,
+            Option<NaiveDate>,
         ),
     >(
-        "SELECT review.id, review.revision, review.outcome, review.note, result.definition
+        "SELECT review.id, review.revision, review.outcome, review.note, result.definition,
+                review.sets_next_review, review.next_review_on
          FROM program_control_reviews review
          LEFT JOIN program_control_revisions result
            ON (result.workspace_id,result.control_id,result.revision)
@@ -349,7 +378,9 @@ pub async fn record(
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;
-    if let Some((review_id, revision, outcome, note, result)) = saved {
+    if let Some((review_id, revision, outcome, note, result, sets_next_review, next_review_on)) =
+        saved
+    {
         let same_definition = match (&input.definition, result) {
             (Some(definition), Some(DbJson(saved))) => *definition == saved,
             (None, _) => true,
@@ -359,6 +390,7 @@ pub async fn record(
             || outcome != input.outcome
             || note != input.note
             || !same_definition
+            || input.next_review_on != sets_next_review.then_some(next_review_on)
         {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
@@ -371,6 +403,9 @@ pub async fn record(
     let (current, mut definition) = current_definition(&mut *connection, member, id).await?;
     if current != input.expected_revision {
         return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+    }
+    if input.next_review_on.is_some() && has_interval(&mut *connection, member, id).await? {
+        return Err(api_error(StatusCode::CONFLICT, INTERVAL_SET));
     }
     let result = match input.outcome {
         ControlReviewOutcome::ConfirmedUnchanged | ControlReviewOutcome::NeedsWork => None,
@@ -421,8 +456,9 @@ pub async fn record(
     };
     let review_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_control_reviews
-             (workspace_id,control_id,revision,outcome,note,result_revision,reviewed_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+             (workspace_id,control_id,revision,outcome,note,result_revision,reviewed_by_member_id,request_id,
+              sets_next_review,next_review_on)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -432,6 +468,8 @@ pub async fn record(
     .bind(result)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(input.next_review_on.is_some())
+    .bind(input.next_review_on.flatten())
     .fetch_one(connection)
     .await
     .map_err(|error| refuse_out_of_range(error, StatusCode::CONFLICT))?;
@@ -439,6 +477,23 @@ pub async fn record(
         review_id,
         created: true,
     })
+}
+
+/// Whether the locked control `id` has a review interval.
+async fn has_interval(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT review_interval_months IS NOT NULL FROM program_controls
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 /// A trigger's refusal of a next review past the last due day as `status`; any other error as

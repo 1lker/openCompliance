@@ -19,6 +19,11 @@ CREATE TABLE program_control_reviews (
     note text NOT NULL CHECK (length(note) BETWEEN 1 AND 2000),
     -- The revision the review recorded: the changed definition, or the exclusion with its reason.
     result_revision integer,
+    -- For a control without a review interval, the review decides when the next one is due: the day
+    -- it names, or no day at all when it leaves the date empty. A review that does not decide keeps
+    -- the date the control already reads.
+    sets_next_review boolean NOT NULL DEFAULT false,
+    next_review_on date CHECK (next_review_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     reviewed_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reviewed_by_member_id text NOT NULL,
     request_id text NOT NULL,
@@ -28,28 +33,35 @@ CREATE TABLE program_control_reviews (
     FOREIGN KEY (workspace_id, control_id, result_revision)
         REFERENCES program_control_revisions (workspace_id, control_id, revision),
     CHECK ((outcome IN ('changed', 'not_applicable')) = (result_revision IS NOT NULL)),
-    CHECK (result_revision IS NULL OR result_revision = revision + 1)
+    CHECK (result_revision IS NULL OR result_revision = revision + 1),
+    CHECK (sets_next_review OR next_review_on IS NULL)
 );
 
 CREATE INDEX program_control_reviews_recent
     ON program_control_reviews (workspace_id, control_id, reviewed_at DESC, id DESC);
 
--- The only definition of when a control's next review is due: with a review interval, the UTC day
--- of its latest review plus the interval; without an interval, or before its first review, the
--- next review date its definition stores.
+-- The only definition of when a control's next review is due, or null when it has none: with a
+-- review interval, the UTC day of its latest review plus the interval; without one, the day its
+-- latest review set (null when that review left the date empty), or when no review set one, the next
+-- review date its definition stores.
 CREATE FUNCTION program_control_review_due_on(workspace text, control bigint, stored date)
 RETURNS date LANGUAGE sql STABLE AS $$
-    SELECT COALESCE((
-        SELECT ((review.reviewed_at AT TIME ZONE 'UTC')::date
-                + make_interval(months => schedule.review_interval_months))::date
-        FROM program_controls schedule
-        JOIN program_control_reviews review
-          ON (review.workspace_id, review.control_id) = (schedule.workspace_id, schedule.id)
-        WHERE (schedule.workspace_id, schedule.id) = (workspace, control)
-          AND schedule.review_interval_months IS NOT NULL
+    SELECT CASE
+        WHEN schedule.review_interval_months IS NOT NULL AND latest.id IS NOT NULL
+            THEN ((latest.reviewed_at AT TIME ZONE 'UTC')::date
+                  + make_interval(months => schedule.review_interval_months))::date
+        WHEN latest.sets_next_review THEN latest.next_review_on
+        ELSE stored
+    END
+    FROM program_controls schedule
+    LEFT JOIN LATERAL (
+        SELECT review.id, review.reviewed_at, review.sets_next_review, review.next_review_on
+        FROM program_control_reviews review
+        WHERE (review.workspace_id, review.control_id) = (schedule.workspace_id, schedule.id)
         ORDER BY review.reviewed_at DESC, review.id DESC
         LIMIT 1
-    ), stored)
+    ) latest ON TRUE
+    WHERE (schedule.workspace_id, schedule.id) = (workspace, control)
 $$;
 
 -- The last day a review may fall due: the end of the range every control date keeps
