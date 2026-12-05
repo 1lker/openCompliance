@@ -87,7 +87,9 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
     slack: { status: "ready", connection: { enabled: false, health: "not_configured", lastRunAt: null } },
     email_domain: { status: "ready", connection: { enabled: false, health: "not_configured", lastRunAt: null } },
   };
-  const names: [OwnProvider, UseQueryResult][] = [["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains]];
+  const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
+    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains],
+  ];
   return {
     reads,
     /** The connectors whose own read failed, so a page-level notice can name them. */
