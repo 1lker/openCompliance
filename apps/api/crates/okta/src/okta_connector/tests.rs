@@ -3,17 +3,18 @@
 use std::{
     io::Write,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
     Config, Failure, deadline, observe,
     roster::Decisions,
     rules::{
-        DifferenceKind, Enforcement, Enrollment, Outcome, POLICIES_SCOPE, Receipt, SourceError,
-        Standing,
+        DifferenceKind, Enforcement, Enrollment, Exclusion, Outcome, POLICIES_SCOPE, Receipt,
+        SourceError, Standing,
     },
     test_support::{
         AIKO, FakeOkta, LENA, MARCUS, PRIYA, Page, ROSTER, SAM, SUPPORT_ADMINS, lena_excluded,
@@ -347,15 +348,382 @@ async fn no_key_assertion_or_token_reaches_logs_or_receipts() {
         secrets.len() >= 2,
         "the org saw an assertion and issued a token"
     );
-    let key_body: String = pem
+    let key_lines: Vec<&str> = pem
         .lines()
-        .filter(|line| !line.starts_with("-----"))
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
         .collect();
+    assert!(!key_lines.is_empty());
     for text in [&receipt, &logs, &printed] {
-        assert!(!text.contains(&key_body));
+        assert!(!text.contains("PRIVATE KEY"));
+        for line in &key_lines {
+            assert!(
+                !text.contains(line),
+                "a line of the private key was written out"
+            );
+        }
         for secret in &secrets {
             assert!(!secret.is_empty() && !text.contains(secret.as_str()));
         }
     }
     assert!(logs.contains("logged connector"));
+}
+
+/// The administrators of `collected`, by user ID.
+fn administrators(collected: &super::Collected) -> Vec<&str> {
+    collected
+        .receipt
+        .inputs
+        .administrators
+        .iter()
+        .flatten()
+        .map(|admin| admin.user_id.as_str())
+        .collect()
+}
+
+/// Every form of `next` link Okta, or a proxy in front of it, sends is followed to the end: a
+/// relative Link header, a relative `_links.next`, and a Link header whose target holds a comma
+/// beside another relation.
+#[tokio::test]
+async fn every_form_of_next_link_is_followed_to_the_end() {
+    let (_dir, key, _) = private_key();
+    let first_page = json!({"value": [{"id": PRIYA}, {"id": MARCUS}, {"id": AIKO}]});
+    for case in [
+        "relative Link header",
+        "relative _links.next",
+        "Link header with a comma",
+    ] {
+        let fake = FakeOkta::start().await;
+        let comma = "/api/v1/iam/assignees/users?after=2&expand=role,user";
+        let first = match case {
+            "relative Link header" => Page::ok(first_page.clone()).header(
+                "link",
+                "</api/v1/iam/assignees/users?after=2>; rel=\"next\"",
+            ),
+            "relative _links.next" => {
+                let mut body = first_page.clone();
+                body["_links"] = json!({"next": {"href": "/api/v1/iam/assignees/users?after=2"}});
+                Page::ok(body)
+            }
+            _ => {
+                let origin = fake.origin.as_str().trim_end_matches('/');
+                fake.set(comma, Page::ok(json!({"value": [{"id": SAM}]})));
+                Page::ok(first_page.clone()).header(
+                    "link",
+                    &format!(
+                        "<{origin}/api/v1/iam/assignees/users>; rel=\"self\", <{origin}{comma}>; rel=\"next\""
+                    ),
+                )
+            }
+        };
+        fake.set("/api/v1/iam/assignees/users", first);
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.receipt.inputs.discovery_error, None, "{case}");
+        assert!(
+            administrators(&collected).contains(&SAM),
+            "{case}: the second page was not read"
+        );
+    }
+}
+
+/// A `next` link that cannot be read is a pagination gap, never the end of the listing: the run
+/// is insufficient evidence even though every account it read passes.
+#[tokio::test]
+async fn a_next_link_that_cannot_be_read_is_a_pagination_gap() {
+    let (_dir, key, _) = private_key();
+    let first_page = json!({"value": [{"id": PRIYA}]});
+    for case in ["Link header", "_links.next"] {
+        let fake = FakeOkta::start().await;
+        let first = if case == "Link header" {
+            Page::ok(first_page.clone()).header("link", "<http://[::1>; rel=\"next\"")
+        } else {
+            let mut body = first_page.clone();
+            body["_links"] = json!({"next": {"href": "http://[::1"}});
+            Page::ok(body)
+        };
+        fake.set("/api/v1/iam/assignees/users", first);
+        let collected = observe(
+            &config(&fake, key.clone()),
+            &Decisions::new(&[PRIYA], vec![]),
+            deadline(),
+        )
+        .await;
+        let receipt = &collected.receipt;
+        assert_eq!(
+            receipt.inputs.discovery_error,
+            Some(SourceError::PaginationGap),
+            "{case}"
+        );
+        assert_eq!(
+            account(receipt, PRIYA).outcome,
+            Some(Outcome::Passed),
+            "{case}"
+        );
+        assert_eq!(
+            receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{case}"
+        );
+    }
+}
+
+/// A `next` link back to the first page is refused before that page is read a second time.
+#[tokio::test]
+async fn a_next_link_back_to_the_first_page_is_refused_without_reading_it_again() {
+    let fake = FakeOkta::start().await;
+    fake.set(
+        "/api/v1/groups",
+        Page::ok(json!([{"id": super::test_support::EVERYONE}])).then("/api/v1/groups"),
+    );
+    let (_dir, key, _) = private_key();
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        collected.receipt.inputs.discovery_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert_eq!(fake.hits("/api/v1/groups"), 1);
+}
+
+/// A rate limit whose reset cannot be waited for ends the read as rate limited at once: a reset
+/// no clock reaches does not panic, and one already past is not asked again in a loop.
+#[tokio::test]
+async fn a_rate_limit_whose_reset_cannot_be_waited_for_ends_the_read() {
+    let (_dir, key, _) = private_key();
+    let past = chrono::Utc::now().timestamp() - 5;
+    for reset in [i64::MAX, i64::MIN, 0, past] {
+        let fake = FakeOkta::start().await;
+        fake.set(
+            "/api/v1/iam/assignees/users",
+            Page::status(StatusCode::TOO_MANY_REQUESTS)
+                .header("x-rate-limit-reset", &reset.to_string()),
+        );
+        let soon = tokio::time::Instant::now() + Duration::from_secs(2);
+        let collected = observe(
+            &config(&fake, key.clone()),
+            &Decisions::new(&[PRIYA], vec![]),
+            soon,
+        )
+        .await;
+        assert_eq!(
+            collected.receipt.inputs.discovery_error,
+            Some(SourceError::RateLimited),
+            "reset {reset}"
+        );
+        assert_eq!(fake.hits("/api/v1/iam/assignees/users"), 1, "reset {reset}");
+    }
+}
+
+/// A token request Okta answers with a rate limit or a timeout leaves health degraded and says
+/// Okta could not be reached, never that it refused the key.
+#[tokio::test]
+async fn a_busy_token_endpoint_is_unavailable_not_a_refused_key() {
+    let (_dir, key, _) = private_key();
+    for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::REQUEST_TIMEOUT] {
+        let fake = FakeOkta::start().await;
+        fake.answer_token_requests(status);
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        assert_eq!(collected.failure, Some(Failure::Unavailable), "{status}");
+        assert_eq!(collected.health.state, HealthState::Degraded, "{status}");
+    }
+}
+
+/// Only a strong factor counts as enrolled. A security question, email, SMS, a voice call or a
+/// factor type Okta adds later does not; Okta Verify, FastPass, one-time codes, hardware tokens,
+/// security keys and Duo do.
+#[tokio::test]
+async fn only_a_strong_factor_counts_as_enrolled() {
+    let (_dir, key, _) = private_key();
+    let weak = [
+        "question",
+        "email",
+        "sms",
+        "call",
+        "a_factor_type_okta_adds_later",
+    ];
+    let strong = [
+        "push",
+        "signed_nonce",
+        "token:software:totp",
+        "token:hotp",
+        "token:hardware",
+        "token",
+        "webauthn",
+        "u2f",
+        "web",
+    ];
+    for (factor, expected) in weak
+        .iter()
+        .map(|factor| (*factor, Enrollment::NotEnrolled))
+        .chain(strong.iter().map(|factor| (*factor, Enrollment::Enrolled)))
+    {
+        let fake = FakeOkta::start().await;
+        fake.set(
+            &format!("/api/v1/users/{AIKO}/factors"),
+            Page::ok(json!([{"factorType": factor, "status": "ACTIVE"}])),
+        );
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        assert_eq!(
+            account(&collected.receipt, AIKO).enrollment,
+            Some(expected),
+            "{factor}"
+        );
+    }
+}
+
+/// Okta Identity Engine's authenticator enrollments decide only what the factor list cannot: a
+/// password alone is not enrolled, and an active authenticator beside a factor that is still
+/// pending keeps enrollment undecided instead of failed.
+#[tokio::test]
+async fn authenticator_enrollments_decide_only_what_the_factor_list_cannot() {
+    let (_dir, key, _) = private_key();
+    let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
+
+    let fake = FakeOkta::start().await;
+    fake.set(
+        &enrollments,
+        Page::ok(json!([{"id": "lae1", "type": "password", "key": "okta_password", "status": "ACTIVE", "name": "Password"}])),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    let aiko = account(&collected.receipt, AIKO);
+    assert_eq!(aiko.enrollment, Some(Enrollment::NotEnrolled));
+    assert_eq!(aiko.outcome, Some(Outcome::Failed));
+
+    let fake = FakeOkta::start().await;
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "push", "status": "PENDING_ACTIVATION"}])),
+    );
+    fake.set(
+        &enrollments,
+        Page::ok(json!([{"id": "lae2", "type": "app", "key": "okta_verify", "status": "ACTIVE", "name": "Okta Verify"}])),
+    );
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let aiko = account(&collected.receipt, AIKO);
+    assert_eq!(aiko.enrollment, Some(Enrollment::Undetermined));
+    assert_eq!(aiko.outcome, Some(Outcome::InsufficientEvidence));
+    assert_eq!(fake.hits(&enrollments), 1);
+}
+
+/// The rule recorded for an account is the one that decided its enforcement: a lower rule that
+/// allows one factor, or one whose verification cannot be decided, is named, not the first rule
+/// that admits the account.
+#[tokio::test]
+async fn the_rule_recorded_is_the_one_that_decided_enforcement() {
+    let (_dir, key, _) = private_key();
+    let rule = |id: &str, priority: i64, method: Value| {
+        json!({
+            "id": id, "name": id, "status": "ACTIVE", "priority": priority,
+            "actions": {"appSignOn": {"access": "ALLOW", "verificationMethod": method}}
+        })
+    };
+    let two = json!({"type": "ASSURANCE", "factorMode": "2FA"});
+    for (rules, enforcement, decided) in [
+        (
+            json!([
+                rule("ruladmins", 0, two.clone()),
+                rule(
+                    "rulfallback",
+                    1,
+                    json!({"type": "ASSURANCE", "factorMode": "1FA"})
+                )
+            ]),
+            Enforcement::NotEnforced,
+            "rulfallback",
+        ),
+        (
+            json!([
+                rule("ruladmins", 0, two.clone()),
+                rule("rulchain", 1, json!({"type": "AUTH_METHOD_CHAIN"}))
+            ]),
+            Enforcement::Undetermined,
+            "rulchain",
+        ),
+    ] {
+        let fake = FakeOkta::start().await;
+        fake.set("/api/v1/policies/rstconsole1/rules", Page::ok(rules));
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let priya = account(&collected.receipt, PRIYA);
+        assert_eq!(priya.enforcement, Some(enforcement), "{decided}");
+        assert_eq!(priya.applied_rule_id.as_deref(), Some(decided));
+        assert_eq!(priya.applied_rule_name.as_deref(), Some(decided));
+    }
+}
+
+/// An exclusion that expired no longer covers the account: it is outside the roster again, a
+/// difference, and the run cannot pass.
+#[tokio::test]
+async fn an_expired_exclusion_reopens_the_difference() {
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let expired = Exclusion {
+        expires_on: chrono::NaiveDate::from_ymd_opt(2001, 1, 31).unwrap(),
+        ..lena_excluded()
+    };
+    let collected = observe(
+        &config(&fake, key),
+        &Decisions::new(&ROSTER, vec![expired]),
+        deadline(),
+    )
+    .await;
+    let receipt = &collected.receipt;
+    let lena = account(receipt, LENA);
+    assert_eq!(lena.standing, Standing::OutsideRoster);
+    assert_eq!(lena.exclusion, None);
+    assert!(
+        receipt
+            .assessment
+            .differences
+            .iter()
+            .any(|difference| difference.user_id == LENA
+                && difference.kind == DifferenceKind::Unexpected)
+    );
+    assert!(
+        receipt
+            .assessment
+            .coverage_reasons
+            .contains(&CoverageReason::UnconfirmedRoster)
+    );
+}
+
+/// An excluded account is listed with its reason and expiry even when the role listing did not
+/// finish.
+#[tokio::test]
+async fn an_excluded_account_is_listed_when_discovery_does_not_finish() {
+    let fake = FakeOkta::start().await;
+    fake.set(
+        "/api/v1/iam/assignees/users",
+        Page::status(StatusCode::FORBIDDEN),
+    );
+    let (_dir, key, _) = private_key();
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(receipt.inputs.administrators, None);
+    let lena = account(receipt, LENA);
+    assert_eq!(lena.standing, Standing::Excluded);
+    assert_eq!(lena.exclusion, Some(lena_excluded()));
+}
+
+/// Each account's observation in the recorded check carries the facts the issue names: its
+/// active factor types, the Admin Console rule that decided enforcement, and an exclusion's
+/// reason and expiry.
+#[tokio::test]
+async fn each_account_observation_names_its_factors_rule_and_exclusion() {
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let receipt = &collected.receipt;
+    let result = super::rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
+    let detail = |id: &str| {
+        result
+            .observations()
+            .iter()
+            .find(|observation| observation.key == format!("account-{id}"))
+            .map(|observation| observation.detail.clone())
+            .unwrap()
+    };
+    let marcus = detail(MARCUS);
+    assert!(marcus.contains("token:software:totp"), "{marcus}");
+    assert!(marcus.contains("Contractors"), "{marcus}");
+    let lena = detail(LENA);
+    assert!(lena.contains(&lena_excluded().reason), "{lena}");
+    assert!(lena.contains("2999"), "{lena}");
 }

@@ -28,6 +28,8 @@ pub struct Page {
     pub body: Value,
     /// The path and query of the next page, served from the same org.
     pub next: Option<String>,
+    /// Response headers as Okta, or a proxy in front of it, sends them.
+    pub headers: Vec<(String, String)>,
 }
 
 impl Page {
@@ -36,6 +38,7 @@ impl Page {
             status: StatusCode::OK,
             body,
             next: None,
+            headers: Vec::new(),
         }
     }
 
@@ -44,11 +47,18 @@ impl Page {
             status,
             body: json!({"errorCode": "E0000006", "errorSummary": "refused"}),
             next: None,
+            headers: Vec::new(),
         }
     }
 
     pub fn then(mut self, next: &str) -> Self {
         self.next = Some(next.to_owned());
+        self
+    }
+
+    /// A response header, sent exactly as given.
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
 }
@@ -57,7 +67,11 @@ impl Page {
 struct Inner {
     granted: BTreeSet<String>,
     refuse_client: bool,
+    /// The status every token request is answered with instead of a token.
+    token_status: Option<StatusCode>,
     pages: HashMap<String, Page>,
+    /// How many times each path and query was requested.
+    hits: HashMap<String, usize>,
     /// Every client assertion and access token the org saw, so tests can look for them.
     secrets: Vec<String>,
 }
@@ -103,6 +117,22 @@ impl FakeOkta {
     /// The token endpoint refuses the client, as Okta does for an expired or removed key.
     pub fn refuse_client(&self) {
         self.inner.lock().unwrap().refuse_client = true;
+    }
+
+    /// The token endpoint answers every request with `status`, such as a rate limit.
+    pub fn answer_token_requests(&self, status: StatusCode) {
+        self.inner.lock().unwrap().token_status = Some(status);
+    }
+
+    /// How many times the org was asked for `path`, a path and query.
+    pub fn hits(&self, path: &str) -> usize {
+        self.inner
+            .lock()
+            .unwrap()
+            .hits
+            .get(path)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn secrets(&self) -> Vec<String> {
@@ -317,6 +347,13 @@ async fn handle(
                 == Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
             && assertion.split('.').count() == 3;
         inner.secrets.push(assertion);
+        if let Some(status) = inner.token_status {
+            return (
+                status,
+                axum::Json(json!({"error": "temporarily_unavailable"})),
+            )
+                .into_response();
+        }
         if inner.refuse_client || !shaped {
             return (
                 StatusCode::UNAUTHORIZED,
@@ -359,10 +396,17 @@ async fn handle(
         .path_and_query()
         .map(|path| path.as_str().to_owned())
         .unwrap_or_default();
+    *inner.hits.entry(key.clone()).or_default() += 1;
     let Some(page) = inner.pages.get(&key).cloned() else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut response = (page.status, axum::Json(page.body)).into_response();
+    for (name, value) in &page.headers {
+        response.headers_mut().append(
+            header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+            value.parse().unwrap(),
+        );
+    }
     if let Some(next) = page.next {
         let host = headers
             .get(header::HOST)

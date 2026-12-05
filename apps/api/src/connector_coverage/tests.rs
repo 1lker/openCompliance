@@ -1196,6 +1196,71 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
     assert_eq!(test(&view, guardduty)["partialReasons"], json!([]));
 }
 
+/// The coverage a deployment that reads Okta org `org` shows the operator.
+async fn okta_coverage(pool: &sqlx::PgPool, operator: &str, workspace: &str, org: &str) -> Value {
+    let config = crate::okta_connector::Config::fixture(
+        workspace,
+        url::Url::parse(&format!("https://{org}")).unwrap(),
+        std::path::PathBuf::from("/run/secrets/okta_service_app_key"),
+    );
+    let deployment = app(pool, None).layer(axum::Extension(config));
+    let (status, view) = get(&deployment, ENDPOINT, operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_okta_test_counts_only_for_the_org_the_deployment_reads() {
+    const OLD_ORG: &str = "northwind-old.okta.example";
+    const NEW_ORG: &str = "northwind.okta.example";
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Okta, HealthState::Verified).await;
+    let rule = crate::okta_connector::rules::RULE;
+    let now = Utc::now();
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: OLD_ORG.to_owned(),
+                name: format!("Okta {OLD_ORG}"),
+            },
+            run: CollectionRun {
+                requested_scope: vec![OLD_ORG.to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "okta-admin-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        Outcome::Passed,
+        Vec::new(),
+        format!("{} for Okta {OLD_ORG}.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, &workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+
+    // The org the deployment reads now has not run: the old org's complete result does not
+    // stand in for it.
+    let view = okta_coverage(&pool, &operator, &workspace, NEW_ORG).await;
+    assert_eq!(test_of(&view, "okta", rule.id)["covers"], false);
+    // A deployment that still reads the old org counts it.
+    let view = okta_coverage(&pool, &operator, &workspace, OLD_ORG).await;
+    assert_eq!(test_of(&view, "okta", rule.id)["covers"], true);
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_whose_first_run_read_part_of_its_scope_has_not_run_and_keeps_the_reason() {

@@ -375,3 +375,30 @@ async fn operators_are_asked_for_approvals_owners_and_connections_that_need_atte
             .any(|(kind, _, _)| kind == "control_owner")
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_okta_connection_that_needs_attention_is_named_okta() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+         VALUES ($1,'okta','revoked','2026-12-02T08:00:00Z'::timestamptz)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("connector_attention", "okta", 1)]
+    );
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["primaryAction"], "open_connection");
+    assert_eq!(item["title"], "Okta");
+}

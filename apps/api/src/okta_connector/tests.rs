@@ -267,14 +267,21 @@ async fn an_operator_confirms_the_roster_and_runs_the_check_without_exposing_a_s
     );
     let shown_text = connection.to_string();
     let stored_text = stored.to_string();
-    let key_body: String = pem
+    let key_lines: Vec<&str> = pem
         .lines()
-        .filter(|line| !line.starts_with("-----"))
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
         .collect();
+    assert!(!key_lines.is_empty());
     let secrets = fake.secrets();
     assert!(secrets.len() >= 2);
     for text in [&shown_text, &stored_text] {
-        assert!(!text.contains(&key_body));
+        assert!(!text.contains("PRIVATE KEY"));
+        for line in &key_lines {
+            assert!(
+                !text.contains(line),
+                "a line of the private key was written out"
+            );
+        }
         for secret in &secrets {
             assert!(!text.contains(secret.as_str()));
         }
@@ -425,4 +432,76 @@ async fn an_exclusion_needs_a_reason_and_an_expiry_that_has_not_passed() {
         .await,
         0
     );
+}
+
+/// A run whose key Okta refused got no answer on its scopes: the connection shows every scope as
+/// not checked, never as granted.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_run_whose_key_was_refused_shows_no_scope_as_granted() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeOkta::start().await;
+    fake.refuse_client();
+    let (_dir, key, _) = private_key();
+    let okta = Some(Config::fixture(&workspace, fake.origin.clone(), key));
+    decided(
+        &state,
+        &okta,
+        &operator,
+        PRIYA,
+        roster_change(&workspace, "priya", "expected"),
+    )
+    .await
+    .unwrap();
+    started(&state, &okta, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace).await;
+
+    let (_, connection) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connection["latestRun"]["failure"], "key_refused");
+    let scopes = connection["scopes"].as_array().unwrap();
+    assert_eq!(scopes.len(), 4);
+    for scope in scopes {
+        assert_eq!(scope["granted"], Value::Null, "{scope}");
+    }
+}
+
+/// An Okta connection disconnected on the Connectors screen says so: no next run, and Run now is
+/// refused while the connection is read as disconnected.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_disconnected_okta_connection_says_so() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeOkta::start().await;
+    let (_dir, key, _) = private_key();
+    let okta = Some(Config::fixture(&workspace, fake.origin.clone(), key));
+    let (_, connected) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connected["disconnected"], false);
+
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at,
+              updated_by_member_id)
+         VALUES ($1, 'okta', ARRAY[$2], 'priya', statement_timestamp(), 'priya')",
+    )
+    .bind(&workspace)
+    .bind(fake.origin.host_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, connection) = shown(&state, &okta, &operator).await.unwrap();
+    assert_eq!(connection["disconnected"], true);
+    assert_eq!(connection["nextRunAt"], Value::Null);
+    let (status, error) = started(&state, &okta, &operator, &workspace, "priya")
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "connector_disconnected");
 }
