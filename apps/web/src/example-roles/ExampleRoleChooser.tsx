@@ -26,7 +26,7 @@ export default function ExampleRoleChooser({ requested }: { requested: string })
       <VStack as="section" gap={3} aria-labelledby="example-role-heading" className="example-role-chooser">
         <VStack gap={1}>
           <Heading level={2} id="example-role-heading">Example workspace</Heading>
-          <Text type="supporting">Choose a role to see its start screen. Every record here is synthetic.</Text>
+          <Text type="supporting">Choose a role to sign in as that person. Every record here is synthetic.</Text>
         </VStack>
         <ExampleRoleNotice />
         <div className="example-role-list">
