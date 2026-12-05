@@ -135,6 +135,16 @@ fn manual_evidence(workspace: &str, actor: &str, request: &str) -> Value {
         "documentDigest":format!("sha256:{}", "a".repeat(64)),"evidenceOn":"2026-03-14"})
 }
 
+/// A review that confirms the control at `revision`.
+fn review(workspace: &str, actor: &str, request: &str, revision: i32) -> Value {
+    json!({"workspaceId":workspace,"memberId":actor,"requestId":request,"expectedRevision":revision,
+        "outcome":"confirmed_unchanged","note":"Still describes what is done."})
+}
+
+fn review_interval(workspace: &str, actor: &str, months: i32) -> Value {
+    json!({"workspaceId":workspace,"memberId":actor,"intervalMonths":months})
+}
+
 /// One body for every write to a control's evidence items: each route reads the fields it uses.
 fn evidence_item_write(workspace: &str, actor: &str, request: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":actor,"requestId":request,"expectedRevision":1,
@@ -271,16 +281,71 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         );
     }
 
+    // Reviews are changes to a control too: recorded and scheduled on the control they own, read
+    // on every control, and refused on another owner's.
+    let (status, read) = call(
+        &app,
+        Method::GET,
+        &format!("/api/controls/{other}/reviews"),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let (status, reviewed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{own}/reviews"),
+        &owner,
+        Some(review(&workspace, "omar", "own-review", 2)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let (status, scheduled) = call(
+        &app,
+        Method::PUT,
+        &format!("/api/controls/{own}/review-interval"),
+        &owner,
+        Some(review_interval(&workspace, "omar", 6)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scheduled}");
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/controls/{other}/reviews"),
+            &owner,
+            Some(review(&workspace, "omar", "other-review", 1)),
+        )
+        .await,
+        wrong_role()
+    );
+    assert_eq!(
+        call(
+            &app,
+            Method::PUT,
+            &format!("/api/controls/{other}/review-interval"),
+            &owner,
+            Some(review_interval(&workspace, "omar", 6)),
+        )
+        .await,
+        wrong_role()
+    );
+
     // Connector, member and engagement management, and adding controls, are refused.
     for (method, path) in [
         (Method::GET, "/api/connectors/inventory"),
+        (Method::GET, "/api/connectors/entra"),
+        (Method::POST, "/api/connectors/entra/runs"),
+        (Method::PUT, "/api/connectors/entra/schedule"),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
         (Method::POST, "/api/audit-engagements"),
         (Method::POST, "/api/controls"),
     ] {
-        let body = (method == Method::POST).then(|| json!({}));
+        let body = (method != Method::GET).then(|| json!({}));
         assert_eq!(
             call(&app, method.clone(), path, &owner, body).await,
             wrong_role(),
@@ -410,10 +475,11 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
 }
 
 /// One route of each capability group, for the boundary between presets.
-const BOUNDARY: [(&str, &str); 9] = [
+const BOUNDARY: [(&str, &str); 12] = [
     ("GET", "/members"),
     ("POST", "/members/{member_id}/role"),
     ("GET", "/connectors/inventory"),
+    ("GET", "/connectors/entra"),
     ("GET", "/program/policies/{id}"),
     ("GET", "/audit-engagements/{id}"),
     (
@@ -423,6 +489,8 @@ const BOUNDARY: [(&str, &str); 9] = [
     ("POST", "/vendors/{id}/approval"),
     ("GET", "/controls/{id}/revisions"),
     ("POST", "/controls/{id}/manual-evidence"),
+    ("POST", "/controls/{id}/reviews"),
+    ("PUT", "/controls/{id}/review-interval"),
 ];
 
 #[tokio::test]
@@ -723,11 +791,13 @@ const DUE_DATES: &str = "/api/remediations/due-dates?sourceKind=external_finding
 const TEST_CATALOG: &str = "/api/test-catalog";
 const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
+const ENTRA: &str = "/api/connectors/entra";
+const REVIEWS: &str = "/api/controls/1/reviews";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 15] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 21] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -786,6 +856,14 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 15] = [
         Pinned::Refused,
     ),
     (Preset::Contributor, "GET", GITHUB_COVERAGE, Pinned::Refused),
+    // Microsoft Entra ID is a connector: workspace administration alone reads it.
+    (Preset::Administrator, "GET", ENTRA, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", ENTRA, Pinned::Refused),
+    (Preset::Contributor, "GET", ENTRA, Pinned::Refused),
+    // A control's reviews are read with the control: by whoever reads controls.
+    (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
+    (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
+    (Preset::Contributor, "GET", REVIEWS, Pinned::Refused),
 ];
 
 #[tokio::test]
@@ -1313,6 +1391,35 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
+
+    // A review that changes the control names its owner as a revision does: a member who could
+    // change the control, not one who could only do assigned work.
+    let changed = |owner: &str, request: &str| {
+        Some(json!({"workspaceId":workspace,"memberId":"priya","requestId":request,
+            "expectedRevision":1,"outcome":"changed","note":"The owner moves.",
+            "definition":{"title":"Quarterly access review","objective":"Review who can reach production.",
+                "scope":"Production","ownerMemberId":owner,"applicability":"applicable",
+                "nextReviewOn":"2030-03-01"}}))
+    };
+    let reviews = format!("/api/controls/{owned}/reviews");
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        &reviews,
+        &manager,
+        changed("cara", "to-cara"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let (status, reviewed) = call(
+        &app,
+        Method::POST,
+        &reviews,
+        &manager,
+        changed("priya", "to-priya"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
 
     // A remediation task whose owner could not fix it reads as unowned.
     remediation_task(&pool, &workspace, "ada").await;
