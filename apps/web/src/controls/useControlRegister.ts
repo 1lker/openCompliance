@@ -342,9 +342,7 @@ export function useControlRegister(
     handleHistoryError,
     staleSince,
     relisting,
-    retryRelist: () => {
-      if (!pendingRelist.current) void relist();
-    },
+    retryRelist: () => void relist(),
     retry: () => setAttempt((value) => value + 1),
   };
 }
