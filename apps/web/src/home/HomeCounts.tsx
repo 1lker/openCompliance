@@ -86,17 +86,25 @@ function CheckCounts({ overview }: { overview: Overview }) {
 function FrameworkCounts({ access, onAccessChange }: { access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void }) {
   const packs = useQuery({ ...packsQuery(access), enabled: access.workspaceId !== "demo" });
   const narrow = useIsNarrow();
-  const scopeFailure = packs.error && isScopeFailure(packs.error) ? packs.error : undefined;
+  // Only a refused session asks the workspace to check it again. A scope that offers no packs, or an
+  // answer that is not a list of packs, takes these counts away and leaves the rest of Home alone.
+  const refused = packs.error instanceof ApiError && (packs.error.status === 401 || packs.error.status === 403)
+    ? packs.error
+    : undefined;
   useEffect(() => {
-    if (scopeFailure) onAccessChange(scopeFailure instanceof ApiError ? scopeFailure : undefined);
-  }, [scopeFailure, onAccessChange]);
-  if (scopeFailure) return null;
-  // A failed read keeps the counts last read, under the shared failure banner.
-  const failure = packs.isError && (
-    <Banner status="error" role="alert" title="Could not load framework counts"
-      endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />} />
-  );
+    if (refused) onAccessChange(refused);
+  }, [refused, onAccessChange]);
+  if (packs.error && isScopeFailure(packs.error)) return null;
   const active = packs.data?.filter((pack) => pack.active) ?? [];
+  // A failed read keeps the counts last read, under the shared refresh warning with their load time.
+  const retry = <Button label="Retry" variant="secondary" onClick={() => void packs.refetch()} />;
+  const failure = packs.isError && (active.length > 0 ? (
+    <Banner status="warning" role="status" title="Framework counts could not be refreshed"
+      description={<>Showing results loaded at <DateText value={new Date(packs.dataUpdatedAt).toISOString()} withTime />.</>}
+      endContent={retry} />
+  ) : (
+    <Banner status="error" role="alert" title="Could not load framework counts" endContent={retry} />
+  ));
   if (active.length === 0) return failure || null;
   return (
     <>
