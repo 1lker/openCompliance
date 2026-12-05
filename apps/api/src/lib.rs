@@ -2217,7 +2217,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/program/policies/templates",
-            route_guard::get(OPERATOR, control_register::policy_templates::list),
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::policy_templates::list,
+            ),
         )
         .route(
             "/program/policies/{id}/controls",
@@ -2690,7 +2693,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/vendors/{id}/review-questions",
-            route_guard::get(OPERATOR, vendors::questions::for_vendor),
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::questions::for_vendor),
         )
         .route(
             "/program/risks/{id}/vendor-findings",
