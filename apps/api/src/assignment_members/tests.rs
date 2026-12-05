@@ -220,7 +220,7 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
             "access":{"workspaceId":workspace,"memberId":"owner-primary","role":"operator"},
             "memberIds":(0..30).map(|n| format!("auditor_{n:02}")).collect::<Vec<_>>(),
             "members":(0..30)
-                .map(|n| json!({"memberId":format!("auditor_{n:02}"),"displayName":"","role":"reviewer"}))
+                .map(|n| json!({"memberId":format!("auditor_{n:02}"),"displayName":"","role":"reviewer","contactEmail":null}))
                 .collect::<Vec<_>>(),
             "nextAfter":"auditor_29",
         })
@@ -246,7 +246,33 @@ async fn assignment_member_pages_require_current_operator_workspace_and_exact_ro
     assert_eq!(status, StatusCode::OK, "{named}");
     assert_eq!(
         named["members"],
-        json!([{"memberId":"auditor-nearby","displayName":"Zoe Arden","role":"reviewer"}])
+        json!([{"memberId":"auditor-nearby","displayName":"Zoe Arden","role":"reviewer","contactEmail":null}])
+    );
+    // Two members who share a name are told apart by the contact email each recorded in this workspace.
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, 'auditor_03', 'Alex Rivera', 'alex.rivera@northwind.example'),
+                ($1, 'auditor_04', 'Alex Rivera', 'arivera@halden.example'),
+                ($2, 'auditor_03', 'Alex Rivera', 'foreign@elsewhere.example')",
+    )
+    .bind(&workspace)
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, same_name) = get(
+        &app,
+        &path(&workspace, "owner-primary", "reviewer", Some("alex"), None),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{same_name}");
+    assert_eq!(
+        same_name["members"],
+        json!([
+            {"memberId":"auditor_03","displayName":"Alex Rivera","role":"reviewer","contactEmail":"alex.rivera@northwind.example"},
+            {"memberId":"auditor_04","displayName":"Alex Rivera","role":"reviewer","contactEmail":"arivera@halden.example"},
+        ])
     );
     let (_, foreign_name) = get(
         &app,
