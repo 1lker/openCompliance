@@ -1,9 +1,7 @@
 mod approval_example;
-mod audit_engagement;
 mod connector_coverage;
 mod connector_inventory_routes;
 mod deployment_check;
-mod handoff_package;
 mod my_work;
 mod needs_attention;
 mod notifications;
@@ -11,7 +9,6 @@ mod route_guard_app;
 mod setup_check;
 mod test_catalog_routes;
 mod test_catalog_view;
-mod vendors;
 mod workspace_activity;
 
 /// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
@@ -217,6 +214,39 @@ mod remediation_tasks {
     #[cfg(test)]
     pub(crate) mod tests;
 }
+/// `open_compliance_audit::audit_engagement`, with the engagement tests that use the handoff
+/// package's test helpers.
+mod audit_engagement {
+    pub(crate) use open_compliance_audit::audit_engagement::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::github_store, axum::http::StatusCode,
+        chrono::NaiveDate, sha2::Digest, sha2::Sha256,
+    };
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_audit::handoff_package`, with the package tests that hand the router a signing
+/// secret of their own, and the helpers other modules' tests use.
+mod handoff_package {
+    pub(crate) use open_compliance_audit::handoff_package::*;
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
+/// helpers and the GitHub test harness.
+mod vendors {
+    pub(crate) use open_compliance_audit::vendors::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::access::Member, crate::access::Role,
+        crate::config::DueSoonWindow, crate::control_register::PAGE_SIZE,
+        crate::control_register::TEXT_MAX, crate::control_register::TODAY_UTC,
+        axum::http::StatusCode, chrono::Utc,
+    };
+    #[cfg(test)]
+    mod tests;
+}
 use std::{
     any::Any,
     env,
@@ -248,14 +278,16 @@ use utoipa::{OpenApi, ToSchema};
 use open_compliance_connectors::checks;
 #[cfg(test)]
 use open_compliance_connectors::collection_catch_up;
-use open_compliance_controls::{check_review_store, connector_record};
-use open_compliance_core::{
-    access, api_core, config, evidence_store, limits, oidc_provider, route_guard, server_secret,
-};
+#[cfg(test)]
+use open_compliance_controls::check_review_store;
+use open_compliance_controls::connector_record;
+#[cfg(test)]
+use open_compliance_core::server_secret;
+use open_compliance_core::{access, api_core, config, evidence_store, oidc_provider, route_guard};
 use open_compliance_github::{github_inventory, github_remediation, github_store, portable_bundle};
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};
-use open_compliance_github_client::{github_approval, github_source, github_transport};
+use open_compliance_github_client::{github_approval, github_transport};
 use open_compliance_google::google_schedule;
 use open_compliance_identity::{assignment_members, oidc_routes};
 

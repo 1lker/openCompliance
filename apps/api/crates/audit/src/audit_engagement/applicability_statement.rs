@@ -142,7 +142,7 @@ pub(super) async fn selected_receipt_links(
         (status = 500, description = "The selected statement could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

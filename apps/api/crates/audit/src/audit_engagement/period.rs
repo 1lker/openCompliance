@@ -239,7 +239,7 @@ pub(crate) struct RecordPeriod {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PeriodPreviewRequest {
+pub struct PeriodPreviewRequest {
     /// First included UTC date of an operating period. Not with `asOfOn`.
     #[serde(default)]
     period_from: Option<NaiveDate>,
@@ -270,7 +270,7 @@ pub(super) fn window_of(
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PeriodPreview {
+pub struct PeriodPreview {
     access: Member,
     /// One answer per requested record, in request order. Check records requested without a digest return the current one.
     records: Vec<RecordPeriod>,
@@ -278,7 +278,7 @@ pub(crate) struct PeriodPreview {
 
 /// Body of a 409 from engagement creation or a change of its assurance.
 #[derive(Serialize, ToSchema)]
-pub(crate) struct CreateConflict {
+pub struct CreateConflict {
     error: &'static str,
     /// Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -299,7 +299,7 @@ impl CreateConflict {
     }
 }
 
-pub(crate) enum CreateFailure {
+pub enum CreateFailure {
     Api(ApiFailure),
     Refused(CreateConflict),
 }
@@ -520,7 +520,7 @@ pub(super) async fn refusals(
         (status = 500, description = "Preview could not be computed, for example when selected evidence could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn preview(
+pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PeriodPreviewRequest>, axum::extract::rejection::JsonRejection>,

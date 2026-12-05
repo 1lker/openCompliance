@@ -103,7 +103,7 @@ impl PinGitHubWindowSample {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct AttachGitHubWindowSample {
+pub struct AttachGitHubWindowSample {
     workspace_id: String,
     member_id: String,
     collection_run_id: String,
@@ -119,14 +119,14 @@ pub(crate) struct GitHubWindowSample {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GitHubWindowSampleResponse {
+pub struct GitHubWindowSampleResponse {
     access: Member,
     github_window_sample: GitHubWindowSample,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GitHubCollectionWindowPage {
+pub struct GitHubCollectionWindowPage {
     access: Member,
     windows: Vec<GitHubCollectionWindow>,
     #[schema(required = true)]
@@ -141,7 +141,7 @@ struct GitHubWindowCandidate {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct GitHubCollectionWindowDetail {
+pub struct GitHubCollectionWindowDetail {
     access: Member,
     window: GitHubCollectionWindow,
     candidates: Vec<GitHubWindowCandidate>,
@@ -158,7 +158,7 @@ pub(crate) struct GitHubCollectionWindowDetail {
         (status = 500, description = "Windows could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
@@ -200,7 +200,7 @@ pub(crate) async fn list(
         (status = 500, description = "Window could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn detail(
+pub async fn detail(
     State(state): State<AppState>,
     Path(run_id): Path<String>,
     headers: HeaderMap,
@@ -237,7 +237,7 @@ pub(crate) async fn detail(
         (status = 500, description = "Window sample could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn attach(
+pub async fn attach(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

@@ -108,7 +108,7 @@ impl SelectedDocumentVersion {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct WithdrawnDocumentVersion {
+pub struct WithdrawnDocumentVersion {
     access: Member,
     selection: SelectedDocumentVersion,
 }
@@ -131,7 +131,7 @@ pub(crate) struct WithdrawnDocumentVersion {
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
 )]
-pub(crate) async fn download(
+pub async fn download(
     State(state): State<AppState>,
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,
@@ -198,7 +198,7 @@ pub(crate) async fn download(
         (status = 409, description = "The engagement is completed", body = ApiError)
     )
 )]
-pub(crate) async fn withdraw(
+pub async fn withdraw(
     State(state): State<AppState>,
     Path((id, document_id, version)): Path<(String, String, String)>,
     headers: HeaderMap,

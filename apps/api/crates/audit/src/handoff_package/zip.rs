@@ -50,11 +50,11 @@ const DOS_EPOCH_YEAR: i32 = 1980;
 
 /// A file name longer than a ZIP entry name can be.
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct TooLarge;
+pub struct TooLarge;
 
 /// Writes the headers of a stored archive. The caller sends each local header followed by the
 /// entry's bytes, then the bytes [`Writer::finish`] returns.
-pub(crate) struct Writer {
+pub struct Writer {
     time: u16,
     date: u16,
     offset: u64,
@@ -63,7 +63,7 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    pub(crate) fn new(modified: DateTime<Utc>) -> Self {
+    pub fn new(modified: DateTime<Utc>) -> Self {
         let year = u16::try_from((modified.year() - DOS_EPOCH_YEAR).clamp(0, 127)).unwrap_or(0);
         let date = (year << 9) | ((modified.month() as u16) << 5) | modified.day() as u16;
         let time = ((modified.hour() as u16) << 11)
@@ -83,7 +83,7 @@ impl Writer {
     }
 
     /// The local header for the next entry. Its bytes must follow it immediately.
-    pub(crate) fn entry(&mut self, name: &str, bytes: &[u8]) -> Result<Vec<u8>, TooLarge> {
+    pub fn entry(&mut self, name: &str, bytes: &[u8]) -> Result<Vec<u8>, TooLarge> {
         self.header(name, bytes.len() as u64, crc32(bytes))
     }
 
@@ -170,7 +170,7 @@ impl Writer {
     }
 
     /// The central directory and end records.
-    pub(crate) fn finish(self) -> Vec<u8> {
+    pub fn finish(self) -> Vec<u8> {
         let size = self.central.len() as u64;
         let offset = self.offset;
         let large = self.entries >= u64::from(ZIP64_MARK_16)
@@ -225,8 +225,8 @@ pub(crate) fn archive_len<'a>(
 
 /// One entry as the central directory records it.
 #[derive(Debug)]
-pub(crate) struct Entry {
-    pub(crate) name: String,
+pub struct Entry {
+    pub name: String,
     pub(crate) size: u64,
     crc: u32,
     /// Where the entry's bytes start, after its local header.
@@ -235,7 +235,7 @@ pub(crate) struct Entry {
 
 /// Why an archive cannot be read.
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum ReadError {
+pub enum ReadError {
     /// No end record: the file is cut short or is not a ZIP archive.
     Truncated,
     /// The records contradict each other, point outside the file, or are not laid out exactly as
@@ -264,7 +264,7 @@ struct Recorded {
 
 /// The entries of an archive, in central directory order, once the whole file is confirmed to
 /// be laid out exactly as [`Writer`] writes it.
-pub(crate) fn entries(file: &mut (impl Read + Seek)) -> Result<Vec<Entry>, ReadError> {
+pub fn entries(file: &mut (impl Read + Seek)) -> Result<Vec<Entry>, ReadError> {
     let len = file.seek(SeekFrom::End(0))?;
     if len < END_RECORD_LEN {
         return Err(ReadError::Truncated);
@@ -406,7 +406,7 @@ fn read_at(file: &mut (impl Read + Seek), offset: u64, len: u64) -> Result<Vec<u
 
 /// Streams an entry's bytes to `sink`. Returns whether they match the CRC-32 the archive
 /// recorded. The entry's headers were checked by [`entries`].
-pub(crate) fn read_entry(
+pub fn read_entry(
     file: &mut (impl Read + Seek),
     entry: &Entry,
     mut sink: impl FnMut(&[u8]),
@@ -490,7 +490,7 @@ impl Crc32 {
     }
 }
 
-pub(crate) fn crc32(bytes: &[u8]) -> u32 {
+pub fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = Crc32::new();
     crc.update(bytes);
     crc.finish()

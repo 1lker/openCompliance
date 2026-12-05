@@ -26,26 +26,26 @@ use super::{
 
 /// What the verifier found. The package verified only when `problems` is empty.
 #[derive(Debug, Default)]
-pub(crate) struct Report {
+pub struct Report {
     /// Lines describing what was verified.
-    pub(crate) verified: Vec<String>,
+    pub verified: Vec<String>,
     /// Lines describing what could not be verified, each naming the file or check.
-    pub(crate) problems: Vec<String>,
+    pub problems: Vec<String>,
     /// Lines describing what was not checked or is not in the package.
-    pub(crate) notes: Vec<String>,
+    pub notes: Vec<String>,
     /// Whether the signing key matched the fingerprint the auditor supplied.
-    pub(crate) origin_checked: bool,
+    pub origin_checked: bool,
 }
 
 impl Report {
-    pub(crate) fn passed(&self) -> bool {
+    pub fn passed(&self) -> bool {
         self.problems.is_empty()
     }
 
     /// The report as printed by `verify-handoff`. Names and manifest fields come from the
     /// package, so every control character in them is printed escaped: a package cannot move the
     /// cursor, erase a line or hide text on the auditor's terminal.
-    pub(crate) fn render(&self) -> String {
+    pub fn render(&self) -> String {
         let mut out = String::new();
         for line in &self.verified {
             let _ = writeln!(out, "Verified: {}", printable(line));
@@ -110,7 +110,7 @@ const USAGE_TEXT: &str =
 
 /// `verify-handoff <package> [--fingerprint <fingerprint>]`: prints the report and returns the
 /// exit status. Reads only the file it is given.
-pub(crate) fn command(arguments: &[String]) -> i32 {
+pub fn command(arguments: &[String]) -> i32 {
     let (path, fingerprint) = match arguments {
         [path] => (path, None),
         [path, flag, fingerprint] if flag == "--fingerprint" => (path, Some(fingerprint.as_str())),
@@ -138,7 +138,7 @@ pub(crate) fn command(arguments: &[String]) -> i32 {
 
 /// Verifies the package in `file`. `expected_fingerprint` is the fingerprint the auditor received
 /// out of band; without it the origin is reported as not checked.
-pub(crate) fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>) -> Report {
+pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>) -> Report {
     let mut report = Report::default();
     let entries = match zip::entries(file) {
         Ok(entries) => entries,

@@ -29,7 +29,7 @@ use crate::{
 
 pub(super) mod window;
 
-pub(crate) use window::{MaxAccessWindow, configure};
+pub use window::{MaxAccessWindow, configure};
 
 /// Where an engagement stands for its audit team. Checked in this order: completed, access
 /// ended (revoked or past its last access date), reviewer removed (no reviewer left after a
@@ -66,7 +66,7 @@ impl TryFrom<String> for EngagementState {
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EngagementReviewer {
+pub struct EngagementReviewer {
     member_id: String,
     #[schema(required = true)]
     display_name: Option<String>,
@@ -107,7 +107,7 @@ pub(crate) enum InvitedPerson {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct InviteReviewer {
+pub struct InviteReviewer {
     workspace_id: String,
     member_id: String,
     request_id: String,
@@ -119,7 +119,7 @@ pub(crate) struct InviteReviewer {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct InvitedReviewer {
+pub struct InvitedReviewer {
     access: Member,
     reviewer: EngagementReviewer,
     /// Shown once for a new reviewer in access-code mode. Never stored or logged.
@@ -129,7 +129,7 @@ pub(crate) struct InvitedReviewer {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ExtendAccess {
+pub struct ExtendAccess {
     workspace_id: String,
     member_id: String,
     /// New last UTC date of access, after the current one.
@@ -139,7 +139,7 @@ pub(crate) struct ExtendAccess {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ReopenEngagement {
+pub struct ReopenEngagement {
     workspace_id: String,
     member_id: String,
     reason: String,
@@ -332,7 +332,7 @@ pub(crate) async fn end_closed_sessions(
         (status = 500, description = "The reviewer could not be invited", body = ApiError)
     )
 )]
-pub(crate) async fn invite(
+pub async fn invite(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -438,7 +438,7 @@ pub(crate) async fn invite(
         (status = 409, description = "The engagement is completed (the team is locked until it is reopened) or revoked", body = ApiError)
     )
 )]
-pub(crate) async fn remove(
+pub async fn remove(
     State(state): State<AppState>,
     Path((id, reviewer_id)): Path<(String, String)>,
     headers: HeaderMap,
@@ -495,7 +495,7 @@ pub(crate) async fn remove(
         (status = 409, description = "The engagement is completed or revoked", body = ApiError)
     )
 )]
-pub(crate) async fn release(
+pub async fn release(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -546,7 +546,7 @@ pub(crate) async fn release(
         (status = 422, description = "The window would exceed the deployment's maximum", body = ApiError)
     )
 )]
-pub(crate) async fn extend(
+pub async fn extend(
     State(state): State<AppState>,
     maximum: Option<Extension<MaxAccessWindow>>,
     Path(id): Path<String>,
@@ -621,7 +621,7 @@ pub(crate) async fn extend(
         (status = 409, description = "The engagement is revoked", body = ApiError)
     )
 )]
-pub(crate) async fn complete(
+pub async fn complete(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -696,7 +696,7 @@ pub(crate) async fn complete(
         (status = 409, description = "The engagement is not completed, or is revoked", body = ApiError)
     )
 )]
-pub(crate) async fn reopen(
+pub async fn reopen(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

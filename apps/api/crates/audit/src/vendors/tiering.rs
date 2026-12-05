@@ -12,7 +12,10 @@ use utoipa::ToSchema;
 use super::{DataShared, ExaminedKind, Tier};
 use crate::{ApiFailure, api_error, control_register::starter_controls::library::ReviewInterval};
 
-const SHIPPED: &str = include_str!("../../vendor-tiering/tiering.json");
+const SHIPPED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../vendor-tiering/tiering.json"
+));
 const FORMAT_VERSION: u32 = 1;
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
@@ -53,7 +56,7 @@ pub(crate) struct TierRule {
 /// The tiering rule as shipped, served to the web so forms show the same questions.
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Tiering {
+pub struct Tiering {
     format_version: u32,
     note: String,
     data_shared: DataSharedTiers,
@@ -89,7 +92,7 @@ impl Tiering {
     }
 
     /// The next review date: the interval of the tier after the given day.
-    pub(crate) fn next_review(&self, tier: Tier, from: NaiveDate) -> Option<NaiveDate> {
+    pub fn next_review(&self, tier: Tier, from: NaiveDate) -> Option<NaiveDate> {
         from.checked_add_months(Months::new(self.rule(tier)?.review_interval.months()))
     }
 
@@ -141,7 +144,7 @@ pub(crate) fn shipped() -> &'static Result<Tiering, String> {
 }
 
 /// Validates the shipped tiering rule before the server starts.
-pub(crate) fn require_valid() -> io::Result<()> {
+pub fn require_valid() -> io::Result<()> {
     shipped()
         .as_ref()
         .map(|_| ())
@@ -149,7 +152,7 @@ pub(crate) fn require_valid() -> io::Result<()> {
 }
 
 /// The shipped rule; startup refuses an invalid one, so the error is only a safeguard.
-pub(crate) fn rule() -> Result<&'static Tiering, ApiFailure> {
+pub fn rule() -> Result<&'static Tiering, ApiFailure> {
     shipped().as_ref().map_err(|_| {
         api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

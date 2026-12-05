@@ -1914,6 +1914,7 @@ dependencies = [
  "jsonwebtoken",
  "lettre",
  "oauth2",
+ "open-compliance-audit",
  "open-compliance-azure",
  "open-compliance-connectors",
  "open-compliance-controls",
@@ -1951,6 +1952,30 @@ dependencies = [
  "utoipa",
  "webpki-roots 1.0.12",
  "x509-cert",
+]
+
+[[package]]
+name = "open-compliance-audit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures-util",
+ "open-compliance-connectors",
+ "open-compliance-controls",
+ "open-compliance-core",
+ "open-compliance-github",
+ "open-compliance-github-client",
+ "open-compliance-identity",
+ "open-compliance-remediation",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tracing",
+ "utoipa",
 ]
 
 [[package]]

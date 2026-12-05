@@ -17,9 +17,9 @@ pub(crate) const REASON_MAX_CHARS: usize = crate::limits::FOLLOW_UP_TEXT_LIMIT;
 /// The deployment's maximum access window. When it is not set, a window is limited only by the
 /// end date the operator chooses.
 #[derive(Clone, Copy)]
-pub(crate) struct MaxAccessWindow(u32);
+pub struct MaxAccessWindow(u32);
 
-pub(crate) fn configure() -> io::Result<Option<MaxAccessWindow>> {
+pub fn configure() -> io::Result<Option<MaxAccessWindow>> {
     setting(MAX_WINDOW_SETTING)
         .map(|value| {
             value
@@ -36,9 +36,9 @@ pub(crate) fn configure() -> io::Result<Option<MaxAccessWindow>> {
         .transpose()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl MaxAccessWindow {
-    pub(crate) fn days(days: u32) -> Self {
+    pub fn days(days: u32) -> Self {
         Self(days)
     }
 }

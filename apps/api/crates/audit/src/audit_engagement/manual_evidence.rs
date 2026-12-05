@@ -60,7 +60,7 @@ pub(super) struct SelectedManualEvidence {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct AuditManualEvidence {
+pub struct AuditManualEvidence {
     access: Member,
     evidence: ManualEvidence,
 }
@@ -79,7 +79,7 @@ pub(crate) struct AuditManualEvidence {
         (status = 404, description = "Manual evidence unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     Path((id, control_id, manual_evidence_id)): Path<(String, String, String)>,
     headers: HeaderMap,

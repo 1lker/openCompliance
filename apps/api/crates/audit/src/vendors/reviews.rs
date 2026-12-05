@@ -78,7 +78,7 @@ pub(crate) struct FindingInput {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RecordVendorReview {
+pub struct RecordVendorReview {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
     reviewed_on: NaiveDate,
@@ -230,7 +230,7 @@ impl NamesPeople for VendorReview {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct VendorReviewResponse {
+pub struct VendorReviewResponse {
     access: Member,
     vendor: Vendor,
     review: VendorReview,
@@ -403,7 +403,7 @@ async fn optional_version(
         (status = 500, description = "The review could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn record(
+pub async fn record(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -571,7 +571,7 @@ pub(crate) struct RiskVendorFinding {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RiskVendorFindings {
+pub struct RiskVendorFindings {
     access: Member,
     /// Up to 30 vendor review findings linked to the risk, newest first.
     findings: Vec<RiskVendorFinding>,
@@ -588,7 +588,7 @@ pub(crate) struct RiskVendorFindings {
         (status = 500, description = "Findings could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn for_risk(
+pub async fn for_risk(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

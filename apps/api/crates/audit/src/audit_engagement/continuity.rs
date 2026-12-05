@@ -63,7 +63,7 @@ pub(crate) struct CheckContinuity {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EngagementContinuity {
+pub struct EngagementContinuity {
     access: Member,
     /// Start of the period.
     from: DateTime<Utc>,
@@ -195,7 +195,7 @@ const CONNECTED_STATES: &str = "('configured', 'verified', 'degraded')";
         (status = 500, description = "Continuity could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

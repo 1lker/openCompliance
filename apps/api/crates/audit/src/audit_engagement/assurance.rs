@@ -438,7 +438,7 @@ pub(super) async fn store(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SetAssurance {
+pub struct SetAssurance {
     #[serde(flatten)]
     actor: EngagementActor,
     /// A point-in-time type for an engagement with an as-of date, a period type for one with a period.
@@ -472,7 +472,7 @@ pub(crate) struct SetAssurance {
         (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)", body = super::period::CreateConflict)
     )
 )]
-pub(crate) async fn set(
+pub async fn set(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

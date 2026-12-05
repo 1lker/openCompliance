@@ -24,7 +24,7 @@ use crate::{
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct HandoffExports {
+pub struct HandoffExports {
     access: Member,
     /// Whether this server can sign packages. Without it, export answers 409 handoff_signing_not_configured.
     signing_configured: bool,
@@ -73,7 +73,7 @@ impl NamesPeople for HandoffExport {
         (status = 500, description = "Export history unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     secret: Option<Extension<Arc<SigningSecret>>>,
     Path(id): Path<String>,

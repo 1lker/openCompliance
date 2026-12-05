@@ -33,11 +33,11 @@ use crate::{
 };
 use reviewer_reads::ReviewerRead;
 
-pub(crate) mod attention;
+pub mod attention;
 mod reviewer_reads;
-pub(crate) mod reviews;
+pub mod reviews;
 pub(crate) mod selection;
-pub(crate) mod tiering;
+pub mod tiering;
 
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
@@ -90,7 +90,7 @@ impl VendorStatus {
 )]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "vendor_tier", rename_all = "snake_case")]
-pub(crate) enum Tier {
+pub enum Tier {
     Low,
     Medium,
     High,
@@ -371,14 +371,14 @@ impl NamesPeople for Vendor {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct VendorResponse {
+pub struct VendorResponse {
     access: Member,
     vendor: Vendor,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VendorPage {
+pub struct VendorPage {
     access: Member,
     tiering: tiering::Tiering,
     vendors: Vec<Vendor>,
@@ -390,7 +390,7 @@ pub(crate) struct VendorPage {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VendorDetail {
+pub struct VendorDetail {
     access: Member,
     tiering: tiering::Tiering,
     vendor: Vendor,
@@ -405,7 +405,7 @@ pub(crate) struct VendorDetail {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VendorRevisionPage {
+pub struct VendorRevisionPage {
     access: Member,
     revisions: Vec<Vendor>,
     #[schema(required = true)]
@@ -414,7 +414,7 @@ pub(crate) struct VendorRevisionPage {
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum VendorView {
+pub enum VendorView {
     #[default]
     All,
     /// Vendors marked as subprocessors that are in use.
@@ -422,7 +422,7 @@ pub(crate) enum VendorView {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct ListQuery {
+pub struct ListQuery {
     before: Option<String>,
     search: Option<String>,
     #[serde(default)]
@@ -514,7 +514,7 @@ impl VendorWriteBinding {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CreateVendor {
+pub struct CreateVendor {
     #[serde(flatten)]
     binding: VendorWriteBinding,
     #[serde(flatten)]
@@ -532,7 +532,7 @@ pub(crate) struct VendorRevisionBinding {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EditVendor {
+pub struct EditVendor {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
     #[serde(flatten)]
@@ -546,7 +546,7 @@ pub(crate) struct EditVendor {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AnswerTierQuestions {
+pub struct AnswerTierQuestions {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
     /// One option ID for every tier question, by question ID.
@@ -555,7 +555,7 @@ pub(crate) struct AnswerTierQuestions {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ApproveVendor {
+pub struct ApproveVendor {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
     approved_on: NaiveDate,
@@ -569,14 +569,14 @@ pub(crate) struct ApproveVendor {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct StartVendorUse {
+pub struct StartVendorUse {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct OffboardVendor {
+pub struct OffboardVendor {
     #[serde(flatten)]
     revision: VendorRevisionBinding,
     ended_on: NaiveDate,
@@ -705,7 +705,7 @@ async fn readable_vendor(
         (status = 500, description = "Vendors could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
@@ -783,7 +783,7 @@ pub(crate) async fn list(
         (status = 500, description = "Vendor could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn detail(
+pub async fn detail(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -860,7 +860,7 @@ async fn revision_page(
         (status = 500, description = "Vendor revisions could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn revisions(
+pub async fn revisions(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -934,7 +934,7 @@ async fn at_revision(
         (status = 500, description = "The vendor could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn create(
+pub async fn create(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
@@ -1249,7 +1249,7 @@ pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, Ap
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn edit(
+pub async fn edit(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -1296,7 +1296,7 @@ pub(crate) async fn edit(
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn answer_tier(
+pub async fn answer_tier(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -1344,7 +1344,7 @@ pub(crate) async fn answer_tier(
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn approve(
+pub async fn approve(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -1399,7 +1399,7 @@ pub(crate) async fn approve(
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn start_use(
+pub async fn start_use(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -1443,7 +1443,7 @@ pub(crate) async fn start_use(
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
 )]
-pub(crate) async fn offboard(
+pub async fn offboard(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
@@ -1479,6 +1479,3 @@ pub(crate) async fn offboard(
     )
     .await
 }
-
-#[cfg(test)]
-mod tests;

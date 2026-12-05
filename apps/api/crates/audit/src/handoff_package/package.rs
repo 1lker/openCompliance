@@ -22,16 +22,16 @@ use super::{
 use crate::evidence_store::EvidenceStore;
 
 /// A selected document version whose exact bytes the package carries.
-pub(crate) struct PackageDocument {
-    pub(crate) path: String,
+pub struct PackageDocument {
+    pub path: String,
     /// Lowercase hexadecimal SHA-256 the evidence store keeps the bytes under.
-    pub(crate) digest: String,
-    pub(crate) size: u64,
+    pub digest: String,
+    pub size: u64,
 }
 
 /// The package path of a document version: its own file name, reduced to characters every
 /// operating system accepts.
-pub(crate) fn document_path(document_id: &str, version: i32, file_name: &str) -> String {
+pub fn document_path(document_id: &str, version: i32, file_name: &str) -> String {
     let name: String = file_name
         .chars()
         .map(|character| {
@@ -52,20 +52,20 @@ pub(crate) fn document_path(document_id: &str, version: i32, file_name: &str) ->
 }
 
 /// Which optional sections this engagement selected.
-pub(crate) struct Selected {
-    pub(crate) documents: bool,
-    pub(crate) statement_of_applicability: bool,
+pub struct Selected {
+    pub documents: bool,
+    pub statement_of_applicability: bool,
 }
 
 /// Everything the manifest header states besides the key and the files.
-pub(crate) struct Header {
-    pub(crate) exported_at: DateTime<Utc>,
-    pub(crate) exported_by: Exporter,
-    pub(crate) engagement: EngagementHeader,
+pub struct Header {
+    pub exported_at: DateTime<Utc>,
+    pub exported_by: Exporter,
+    pub engagement: EngagementHeader,
 }
 
 #[derive(Debug)]
-pub(crate) enum PackageError {
+pub enum PackageError {
     /// A file name is longer than a ZIP entry name can be.
     TooLarge,
     Signing(SigningError),
@@ -73,19 +73,19 @@ pub(crate) enum PackageError {
 }
 
 /// A package whose manifest is signed, ready to stream.
-pub(crate) struct SignedPackage {
+pub struct SignedPackage {
     /// Lowercase hexadecimal SHA-256 of the signed manifest bytes.
     pub(crate) digest: String,
-    pub(crate) length: u64,
+    pub length: u64,
     prefix: Vec<u8>,
     writer: zip::Writer,
     documents: Vec<PackageDocument>,
 }
 
-pub(crate) struct Signer<'a> {
-    pub(crate) key: &'a ActiveKey,
-    pub(crate) secret: &'a SigningSecret,
-    pub(crate) workspace: &'a str,
+pub struct Signer<'a> {
+    pub key: &'a ActiveKey,
+    pub secret: &'a SigningSecret,
+    pub workspace: &'a str,
 }
 
 fn sections(selected: &Selected) -> Vec<Section> {
@@ -113,7 +113,7 @@ fn sections(selected: &Selected) -> Vec<Section> {
 }
 
 /// Builds and signs the manifest over `handoff` and `documents`.
-pub(crate) fn sign(
+pub fn sign(
     header: Header,
     selected: &Selected,
     handoff: Vec<u8>,
@@ -198,7 +198,7 @@ struct Streaming {
 impl SignedPackage {
     /// The archive bytes. A document that can no longer be read with its digest and size ends
     /// the body early, short of its declared length.
-    pub(crate) fn into_stream(
+    pub fn into_stream(
         self,
         store: Option<EvidenceStore>,
     ) -> impl Stream<Item = io::Result<Bytes>> + Send + 'static {

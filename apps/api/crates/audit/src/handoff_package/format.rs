@@ -9,11 +9,11 @@ pub(crate) const FORMAT_VERSION: u32 = 1;
 pub(crate) const ALGORITHM: &str = "Ed25519";
 
 /// The signed manifest at the root of the archive.
-pub(crate) const MANIFEST_FILE: &str = "manifest.json";
+pub const MANIFEST_FILE: &str = "manifest.json";
 /// The detached Ed25519 signature over the exact bytes of [`MANIFEST_FILE`].
-pub(crate) const SIGNATURE_FILE: &str = "manifest.sig";
+pub const SIGNATURE_FILE: &str = "manifest.sig";
 /// The engagement record, selections with their frozen evidence, dispositions and follow-ups.
-pub(crate) const HANDOFF_FILE: &str = "handoff.json";
+pub const HANDOFF_FILE: &str = "handoff.json";
 /// Folder holding the exact bytes of each selected document version.
 pub(crate) const DOCUMENTS_FOLDER: &str = "documents";
 /// The file name used when a document's own name has no usable character left.

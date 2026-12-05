@@ -26,7 +26,7 @@ use crate::{
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SigningKeys {
+pub struct SigningKeys {
     access: Member,
     /// Whether this server has the secret that protects signing keys. Without it no package can be exported.
     configured: bool,
@@ -80,7 +80,7 @@ pub(crate) fn rotate_failure(error: RotateError) -> ApiFailure {
         (status = 500, description = "Keys unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     secret: Option<Extension<Arc<SigningSecret>>>,
     cursor: Result<Query<AfterQuery>, QueryRejection>,
@@ -113,7 +113,7 @@ pub(crate) async fn list(
         (status = 500, description = "The key could not be rotated", body = ApiError)
     )
 )]
-pub(crate) async fn rotate(
+pub async fn rotate(
     State(state): State<AppState>,
     secret: Option<Extension<Arc<SigningSecret>>>,
     headers: HeaderMap,

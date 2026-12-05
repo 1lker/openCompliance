@@ -171,7 +171,7 @@ impl AuditFeedbackAction {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WriteAuditFeedback {
+pub struct WriteAuditFeedback {
     #[serde(flatten)]
     binding: EngagementActor,
     /// Reuse this ID when retrying this exact submission.
@@ -182,7 +182,7 @@ pub(crate) struct WriteAuditFeedback {
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditFeedbackEvent {
+pub struct AuditFeedbackEvent {
     id: String,
     kind: AuditFeedbackKind,
     #[sqlx(json)]
@@ -209,13 +209,13 @@ impl NamesPeople for AuditFeedbackEvent {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct AuditFeedbackCursor {
+pub struct AuditFeedbackCursor {
     before: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditFeedbackPage {
+pub struct AuditFeedbackPage {
     access: Member,
     entries: Vec<AuditFeedbackEvent>,
     next_before: Option<String>,
@@ -223,7 +223,7 @@ pub(crate) struct AuditFeedbackPage {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditFeedbackThread {
+pub struct AuditFeedbackThread {
     #[serde(flatten)]
     page: AuditFeedbackPage,
     follow_up: AuditFeedbackEvent,
@@ -240,7 +240,7 @@ pub(crate) struct AuditFeedbackThread {
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -276,7 +276,7 @@ pub(crate) async fn list(
         (status = 404, description = "Follow-up unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn thread(
+pub async fn thread(
     State(state): State<AppState>,
     Path((id, follow_up_id)): Path<(String, String)>,
     headers: HeaderMap,
@@ -324,7 +324,7 @@ pub(crate) async fn thread(
         (status = 409, description = "Request ID conflict, follow-up already resolved, or the engagement is completed", body = ApiError)
     )
 )]
-pub(crate) async fn record(
+pub async fn record(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

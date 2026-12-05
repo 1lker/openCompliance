@@ -44,7 +44,7 @@ const PACKAGE_DIGEST_HEADER: header::HeaderName =
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Handoff {
+pub struct Handoff {
     format_version: u8,
     engagement: AuditEngagement,
     /// The audit team as the exporter sees it: current reviewers, and for operators removed ones too.
@@ -109,7 +109,7 @@ struct SelectedCheck {
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
     )
 )]
-pub(crate) async fn export(
+pub async fn export(
     State(state): State<AppState>,
     secret: Option<Extension<Arc<SigningSecret>>>,
     Path(id): Path<String>,

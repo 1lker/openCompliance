@@ -9,7 +9,7 @@ use crate::control_register::{TODAY_UTC, date_overdue};
 
 /// SQL join adding `certificate` (name and expiry) from the latest review of vendor revision `v`
 /// that recorded a certificate, up to that revision.
-pub(crate) const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
+pub const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
         SELECT certificate_name,certificate_expires_on FROM vendor_reviews review
         WHERE (review.workspace_id,review.vendor_id)=(v.workspace_id,v.vendor_id)
           AND review.vendor_revision<=v.revision AND review.certificate_expires_on IS NOT NULL
@@ -24,7 +24,7 @@ fn scheduled(vendor: &str) -> String {
 
 /// SQL: the date that governs the review of vendor revision `vendor`, its next review date, or
 /// NULL when it has none or the vendor is not approved or in use.
-pub(crate) fn review_due_on(vendor: &str) -> String {
+pub fn review_due_on(vendor: &str) -> String {
     format!(
         "CASE WHEN {} THEN {vendor}.next_review_on END",
         scheduled(vendor)
@@ -33,7 +33,7 @@ pub(crate) fn review_due_on(vendor: &str) -> String {
 
 /// SQL: the expiry date of the certificate `certificate` of vendor revision `vendor`, or NULL
 /// when it has none or the vendor is not approved or in use.
-pub(crate) fn certificate_due_on(vendor: &str, certificate: &str) -> String {
+pub fn certificate_due_on(vendor: &str, certificate: &str) -> String {
     format!(
         "CASE WHEN {} THEN {certificate}.certificate_expires_on END",
         scheduled(vendor)
@@ -71,7 +71,7 @@ pub(crate) fn certificate_state(vendor: &str, certificate: &str, due: &str) -> S
 /// (vendor), `name`, `owner_member_id`, `kind` (`review_overdue`, `review_due_soon`,
 /// `certificate_expiring` or `certificate_expired`) and `on_date` (the governing date). `due` is
 /// the placeholder of the due-soon window in days.
-pub(crate) fn items(due: &str) -> String {
+pub fn items(due: &str) -> String {
     format!(
         "SELECT * FROM (
             SELECT v.vendor_id AS id,v.name,v.owner_member_id,

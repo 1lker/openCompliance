@@ -37,6 +37,7 @@ use crate::{
 /// SQL condition under which the audit team may work in the engagement aliased `$e`: the
 /// operator released it, it is neither revoked nor completed, and the database's UTC date is
 /// inside its access window. Engagements recorded before access windows existed have none.
+#[macro_export]
 macro_rules! team_open {
     ($e:ident) => {
         concat!(
@@ -57,24 +58,24 @@ macro_rules! team_open {
         )
     };
 }
-pub(crate) use team_open;
+pub use crate::team_open;
 
-pub(crate) mod applicability_statement;
-pub(crate) mod assurance;
-pub(crate) mod continuity;
-pub(crate) mod document_versions;
-pub(crate) mod feedback;
-pub(crate) mod github_window_sample;
-pub(crate) mod handoff;
-pub(crate) mod handoff_history;
-pub(crate) mod manual_evidence;
-pub(crate) mod period;
+pub mod applicability_statement;
+pub mod assurance;
+pub mod continuity;
+pub mod document_versions;
+pub mod feedback;
+pub mod github_window_sample;
+pub mod handoff;
+pub mod handoff_history;
+pub mod manual_evidence;
+pub mod period;
 pub(crate) mod policies;
 mod prowler;
-pub(crate) mod team;
+pub mod team;
 
 const PAGE_SIZE: usize = 50;
-const MAX_SELECTIONS: usize = 50;
+pub const MAX_SELECTIONS: usize = 50;
 const SCOPE: &str = concat!(
     "e.workspace_id = $1 AND ($2 OR (",
     team_open!(e),
@@ -132,7 +133,7 @@ const ENGAGEMENT_FIELDS: &str = "
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EngagementActor {
+pub struct EngagementActor {
     workspace_id: String,
     member_id: String,
 }
@@ -192,7 +193,7 @@ pub(crate) enum PinnedSelection {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CreateAuditEngagement {
+pub struct CreateAuditEngagement {
     #[serde(flatten)]
     actor: EngagementActor,
     request_id: String,
@@ -252,7 +253,7 @@ pub(crate) struct CreateAuditEngagement {
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditEngagement {
+pub struct AuditEngagement {
     id: String,
     workspace_id: String,
     title: String,
@@ -384,7 +385,7 @@ const PEOPLE_SQL: &str = concat!(
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditEngagementPage {
+pub struct AuditEngagementPage {
     access: Member,
     engagements: Vec<AuditEngagement>,
     next_after: Option<String>,
@@ -392,7 +393,7 @@ pub(crate) struct AuditEngagementPage {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AuditEngagementDetail {
+pub struct AuditEngagementDetail {
     access: Member,
     engagement: AuditEngagement,
     /// The audit team. Reviewers see the current team; operators also see removed reviewers.
@@ -416,14 +417,14 @@ pub(crate) struct AuditEngagementDetail {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct AuditCheckEvidence {
+pub struct AuditCheckEvidence {
     access: Member,
     #[serde(flatten)]
     receipt: Receipt,
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct AuditReportEvidence {
+pub struct AuditReportEvidence {
     access: Member,
     report: Report,
 }
@@ -438,7 +439,7 @@ pub(crate) struct AuditReportEvidence {
         (status = 404, description = "Audit engagements unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
@@ -494,7 +495,7 @@ pub(crate) async fn list(
         (status = 500, description = "Engagement could not be recorded, or selected evidence could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn create(
+pub async fn create(
     State(state): State<AppState>,
     maximum: Option<Extension<team::MaxAccessWindow>>,
     headers: HeaderMap,
@@ -665,7 +666,7 @@ pub(crate) async fn create(
         (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -855,7 +856,7 @@ async fn selections(
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn revoke(
+pub async fn revoke(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
@@ -899,7 +900,7 @@ pub(crate) async fn revoke(
         (status = 404, description = "Check revision unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn read_check(
+pub async fn read_check(
     State(state): State<AppState>,
     Path((id, check_id, digest)): Path<(String, String, String)>,
     headers: HeaderMap,
@@ -957,7 +958,7 @@ async fn selected_check(
         (status = 404, description = "Report unavailable in this scope", body = ApiError)
     )
 )]
-pub(crate) async fn read_report(
+pub async fn read_report(
     State(state): State<AppState>,
     Path((id, finding_id, report_id)): Path<(String, String, String)>,
     headers: HeaderMap,
@@ -992,7 +993,7 @@ pub(crate) async fn read_report(
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
 )]
-pub(crate) async fn read_report_file(
+pub async fn read_report_file(
     State(state): State<AppState>,
     Path((id, finding_id, report_id)): Path<(String, String, String)>,
     headers: HeaderMap,
@@ -1308,7 +1309,7 @@ impl AuditSelection {
 
 /// Checks the request and returns the period to store: the operating period, or for a
 /// point-in-time type the one day of its as-of date.
-fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDate), ApiFailure> {
+pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDate), ApiFailure> {
     input.title = input.title.trim().to_owned();
     let window = period::window_of(input.period_from, input.period_until, input.as_of_on)
         .filter(|_| input.assurance_type.point_in_time() == input.as_of_on.is_some())
@@ -1418,6 +1419,3 @@ fn receipt_error(error: reviews::Error) -> ApiFailure {
 fn evidence_unavailable() -> ApiFailure {
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "evidence_unavailable")
 }
-
-#[cfg(test)]
-mod tests;

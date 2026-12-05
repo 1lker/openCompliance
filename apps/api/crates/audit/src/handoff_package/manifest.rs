@@ -9,53 +9,53 @@ use super::format::{FINGERPRINT_GROUP, SECTIONS};
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Manifest {
+pub struct Manifest {
     pub(crate) format: String,
     pub(crate) format_version: u32,
-    pub(crate) signing_key: SigningKeyHeader,
+    pub signing_key: SigningKeyHeader,
     pub(crate) exported_at: DateTime<Utc>,
-    pub(crate) exported_by: Exporter,
-    pub(crate) engagement: EngagementHeader,
+    pub exported_by: Exporter,
+    pub engagement: EngagementHeader,
     pub(crate) statement: String,
-    pub(crate) sections: Vec<Section>,
-    pub(crate) files: Vec<FileEntry>,
+    pub sections: Vec<Section>,
+    pub files: Vec<FileEntry>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct SigningKeyHeader {
+pub struct SigningKeyHeader {
     pub(crate) algorithm: String,
     /// The raw 32-byte Ed25519 public key, base64-encoded.
     pub(crate) public_key: String,
     /// SHA-256 of the raw public key in groups for reading aloud.
-    pub(crate) fingerprint: String,
+    pub fingerprint: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Exporter {
-    pub(crate) member_id: String,
-    pub(crate) display_name: Option<String>,
-    pub(crate) role: String,
+pub struct Exporter {
+    pub member_id: String,
+    pub display_name: Option<String>,
+    pub role: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct EngagementHeader {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    pub(crate) period_from: NaiveDate,
-    pub(crate) period_until: NaiveDate,
+pub struct EngagementHeader {
+    pub id: String,
+    pub title: String,
+    pub period_from: NaiveDate,
+    pub period_until: NaiveDate,
     /// The date a point-in-time engagement is judged at; its period is that one day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) as_of_on: Option<NaiveDate>,
+    pub as_of_on: Option<NaiveDate>,
     /// completed, revoked or open when the package was exported.
-    pub(crate) state_at_export: String,
+    pub state_at_export: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Section {
+pub struct Section {
     pub(crate) name: String,
     pub(crate) status: SectionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,15 +72,15 @@ pub(crate) enum SectionStatus {
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct FileEntry {
+pub struct FileEntry {
     pub(crate) path: String,
     pub(crate) size: u64,
     /// Lowercase hexadecimal SHA-256 of the file's bytes.
-    pub(crate) sha256: String,
+    pub sha256: String,
 }
 
 /// The fingerprint of a raw public key: its SHA-256 in lowercase hexadecimal groups.
-pub(crate) fn fingerprint(public_key: &[u8]) -> String {
+pub fn fingerprint(public_key: &[u8]) -> String {
     let hex = format!("{:x}", Sha256::digest(public_key));
     hex.as_bytes()
         .chunks(FINGERPRINT_GROUP)
@@ -104,7 +104,7 @@ pub(crate) fn normalized_fingerprint(value: &str) -> String {
 }
 
 /// Lowercase hexadecimal SHA-256.
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+pub fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -120,7 +120,7 @@ pub(crate) fn valid_path(path: &str) -> bool {
 }
 
 /// Whether the sections are exactly the version's sections, each once, in order.
-pub(crate) fn complete_sections(sections: &[Section]) -> bool {
+pub fn complete_sections(sections: &[Section]) -> bool {
     sections.len() == SECTIONS.len()
         && sections
             .iter()

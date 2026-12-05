@@ -24,11 +24,11 @@ use crate::{
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
-pub(crate) const KEY_CREATED: &str = "handoff_signing_key_created";
-pub(crate) const KEY_ROTATED: &str = "handoff_signing_key_rotated";
+pub const KEY_CREATED: &str = "handoff_signing_key_created";
+pub const KEY_ROTATED: &str = "handoff_signing_key_rotated";
 
 /// The key that seals the private signing keys. Its bytes never leave this value.
-pub(crate) struct SigningSecret(LessSafeKey);
+pub struct SigningSecret(LessSafeKey);
 
 impl fmt::Debug for SigningSecret {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -38,7 +38,7 @@ impl fmt::Debug for SigningSecret {
 
 /// Reads the server encryption secret at startup. `None` when unset: export then answers that
 /// signing is not set up. An unreadable or short secret stops the server.
-pub(crate) fn configure() -> io::Result<Option<Arc<SigningSecret>>> {
+pub fn configure() -> io::Result<Option<Arc<SigningSecret>>> {
     Ok(server_secret::configure()?.map(|secret| Arc::new(SigningSecret::new(&secret))))
 }
 
@@ -48,8 +48,8 @@ impl SigningSecret {
     }
 
     /// The signing secret derived from raw server secret bytes.
-    #[cfg(test)]
-    pub(crate) fn derive(secret: &[u8]) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn derive(secret: &[u8]) -> Self {
         Self::new(&EncryptionSecret::from_bytes(secret))
     }
 
@@ -67,7 +67,7 @@ impl SigningSecret {
 
 /// Why a manifest cannot be signed.
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum SigningError {
+pub enum SigningError {
     /// The stored key cannot be opened with the configured secret, for example after the secret changed.
     Unreadable,
     Unavailable,
@@ -304,11 +304,11 @@ pub(crate) async fn record_created_for_export(
 }
 
 /// The key that signs the next package. Its private part stays sealed until [`ActiveKey::sign`].
-pub(crate) struct ActiveKey {
+pub struct ActiveKey {
     pub(crate) id: i64,
     /// Whether this transaction created the key for its export.
     created_here: bool,
-    pub(crate) public_key: Vec<u8>,
+    pub public_key: Vec<u8>,
     sealed: Vec<u8>,
 }
 
@@ -323,7 +323,7 @@ impl fmt::Debug for ActiveKey {
 
 impl ActiveKey {
     /// The detached signature over `message`.
-    pub(crate) fn sign(
+    pub fn sign(
         &self,
         secret: &SigningSecret,
         workspace: &str,
@@ -338,8 +338,8 @@ impl ActiveKey {
 }
 
 /// A freshly generated key sealed for `workspace`, as the database would hold it.
-#[cfg(test)]
-pub(crate) fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {
+#[cfg(any(test, feature = "test-support"))]
+pub fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {
     let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
     let public_key = pair.public_key().as_ref().to_vec();
