@@ -398,8 +398,14 @@ test("the disconnected notice names Connectors in its sentence and keeps its tex
   await expect(notice).not.toContainText("Connections");
   // The link sits in the sentence, so the text is not squeezed beside it, even at 360 px.
   const width = (await notice.boundingBox())?.width ?? 0;
-  const text = (await notice.getByText("Scheduled runs are stopped", { exact: false }).boundingBox())?.width ?? 0;
+  const text = await notice.getByText("Scheduled runs are stopped", { exact: false })
+    .evaluate((element) => element.closest("div")?.getBoundingClientRect().width ?? 0);
   expect(text).toBeGreaterThan(width * 0.6);
+  // A link in running text keeps its line: the touch-target size does not stretch it at 360 px.
+  const link = await notice.getByRole("link", { name: "Connectors" }).evaluate((element) => ({
+    height: element.getBoundingClientRect().height, line: parseFloat(getComputedStyle(element).lineHeight),
+  }));
+  expect(link.height).toBeLessThanOrEqual(link.line);
 });
 
 test("a refresh that fails keeps the last result on screen with a warning and Retry", async ({ page }) => {
