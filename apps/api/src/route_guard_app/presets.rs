@@ -793,11 +793,13 @@ const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
 const REVIEWS: &str = "/api/controls/1/reviews";
+const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
+const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 21] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 29] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -864,6 +866,56 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 21] = [
     (Preset::Administrator, "GET", REVIEWS, Pinned::Refused),
     (Preset::ControlOwner, "GET", REVIEWS, Pinned::Admitted),
     (Preset::Contributor, "GET", REVIEWS, Pinned::Refused),
+    // Starter policy templates start a policy draft: whoever creates policies reads them.
+    (
+        Preset::Administrator,
+        "GET",
+        POLICY_TEMPLATES,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        POLICY_TEMPLATES,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        POLICY_TEMPLATES,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        POLICY_TEMPLATES,
+        Pinned::Refused,
+    ),
+    // A vendor's review questions serve its review: whoever records vendor reviews reads them.
+    (
+        Preset::Administrator,
+        "GET",
+        VENDOR_QUESTIONS,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        VENDOR_QUESTIONS,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ControlOwner,
+        "GET",
+        VENDOR_QUESTIONS,
+        Pinned::Refused,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        VENDOR_QUESTIONS,
+        Pinned::Refused,
+    ),
 ];
 
 #[tokio::test]
