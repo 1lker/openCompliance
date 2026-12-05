@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
 import type { Control } from "../src/controls/transport";
@@ -268,6 +268,56 @@ test("a contributor does their assigned task in place: reads its check, uploads 
   ]);
   expect(fixes).toEqual([{ workspaceId: "northwind", memberId: "cara", documentId: "81", documentVersion: 1 }]);
   expect(called).toEqual([]);
+});
+
+/** A failing check's task assigned to Cara, queued under no date, and the task as its drawer reads it. */
+function checkTask(id: string) {
+  const item = {
+    kind: "remediation_task", primaryAction: "open_check", id, parentId: null, revision: null, checkId: "chk-failed-101",
+    evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
+    waitingSince: null, count: 1,
+  };
+  const assigned = {
+    id, title: item.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    checkDetail: {
+      result: "failed", description: "Every merge to the main branch needs an approving review.",
+      observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
+    },
+  };
+  return { item, assigned };
+}
+
+async function queueOf(page: Page, access: WorkspaceAccess, item: object) {
+  const queue = workQueue(access);
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [item], nextCursor: null } } } }));
+}
+
+async function chooseFixDocument(drawer: Locator) {
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "branch-protection.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 settings"),
+  });
+  await drawer.getByLabel("Document title").fill("Branch protection settings");
+  await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
+}
+
+test("a task reassigned while its assignee records the fix keeps their session and says it moved", async ({ page }) => {
+  const { item, assigned } = checkTask("42");
+  await signedInAs(page, contributor);
+  await queueOf(page, contributor, item);
+  await page.route(/\/api\/remediations\/42(?:\?|$)/, (route) => route.fulfill({ json: assigned }));
+  // The API answers another member's task as not found, as it does another member's evidence request.
+  await page.route(/\/api\/remediations\/42\/documents\?/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/my-work");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: item.title });
+  await chooseFixDocument(drawer);
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert"))
+    .toHaveText("This task is no longer assigned to you.");
+  await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
 });
 
 test("a contributor who signs in with a code at the start page lands on their work", async ({ page }) => {

@@ -25242,7 +25242,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role refused, or the task is assigned to another member; or the route does not admit the member's role */
+            /** @description Role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25251,7 +25251,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Task unavailable in this workspace */
+            /** @description Task unavailable in this workspace, or assigned to another member */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25420,7 +25420,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, session binding or role refused, or the task is assigned to another member; or the route does not admit the member's role */
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25429,7 +25429,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Task unavailable in this workspace */
+            /** @description Task unavailable in this workspace, or assigned to another member */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25537,7 +25537,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Task or document version unavailable in this workspace */
+            /** @description Task or document version unavailable in this workspace, or the task is assigned to another member */
             404: {
                 headers: {
                     [name: string]: unknown;

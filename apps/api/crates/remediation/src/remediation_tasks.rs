@@ -260,7 +260,7 @@ pub async fn due_dates(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
-        (status = 404, description = "Task or document version unavailable in this workspace", body = ApiError),
+        (status = 404, description = "Task or document version unavailable in this workspace, or the task is assigned to another member", body = ApiError),
         (status = 409, description = "The source closes only by a later complete passing run, or the task closed with other evidence", body = ApiError),
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
@@ -293,8 +293,8 @@ pub async fn fix(
         (status = 200, description = "The task, with the result and observations of the check it names", body = RemediationTask),
         (status = 400, description = "Invalid task ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Role refused, or the task is assigned to another member", body = ApiError),
-        (status = 404, description = "Task unavailable in this workspace", body = ApiError),
+        (status = 403, description = "Role refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
         (status = 500, description = "Task unavailable", body = ApiError)
     )
 )]
@@ -331,8 +331,8 @@ pub async fn read(
         (status = 201, description = "Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it", body = DocumentUpload),
         (status = 400, description = "Invalid metadata, file name or empty file, or the declared hash does not match the bytes", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin, session binding or role refused, or the task is assigned to another member", body = ApiError),
-        (status = 404, description = "Task unavailable in this workspace", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
         (status = 409, description = "The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
@@ -469,8 +469,10 @@ fn valid_check(value: &str) -> bool {
 
 fn store_error(error: store::Error) -> ApiFailure {
     match error {
-        store::Error::NotFound => api_error(StatusCode::NOT_FOUND, "not_found"),
-        store::Error::NotAssigned => crate::route_guard::wrong_role(),
+        // Another member's task reads as not found, as another member's evidence request does.
+        store::Error::NotFound | store::Error::NotAssigned => {
+            api_error(StatusCode::NOT_FOUND, "not_found")
+        }
         store::Error::InvalidOwner => {
             api_error(StatusCode::BAD_REQUEST, "invalid_remediation_owner")
         }

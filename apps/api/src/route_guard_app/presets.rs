@@ -858,11 +858,12 @@ async fn a_contributor_fixes_their_own_task_and_answers_their_own_request_only()
     };
     let fix = |task: &str| fix_with(task, document);
 
-    // Another member's task is refused before it is read; their own closes with the document.
+    // Another member's task reads as not found, as their requests do; their own closes with the
+    // document.
     let (path, body) = fix(&others);
     assert_eq!(
         call(&app, Method::POST, &path, &cara, Some(body)).await,
-        wrong_role()
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
     );
     // A document of the register they cannot read is not theirs to name.
     let (path, body) = fix_with(&own, registered);
@@ -1026,8 +1027,16 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
                 "recordedAt":"2026-12-01T08:59:00Z"}]}),
         "{task}"
     );
-    // Another member's task, or a member who contributes nothing, is refused before it is read.
-    for (cookie, task) in [(cara, &others), (&cookies["ada"], &own)] {
+    // Another member's task reads as not found, so a reassigned task never reads as a session
+    // that lost its role; a member who contributes nothing is refused before it is read.
+    for (cookie, task, answer) in [
+        (
+            cara,
+            &others,
+            (StatusCode::NOT_FOUND, json!({"error":"not_found"})),
+        ),
+        (&cookies["ada"], &own, wrong_role()),
+    ] {
         assert_eq!(
             call(
                 &app,
@@ -1037,7 +1046,7 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
                 None
             )
             .await,
-            wrong_role(),
+            answer,
             "{task}"
         );
     }
@@ -1054,7 +1063,7 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
     };
     assert_eq!(
         upload_file(&app, &upload(&others, "steal"), cara, bytes).await,
-        wrong_role()
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
     );
     let (status, stored) = upload_file(&app, &upload(&own, "settings"), cara, bytes).await;
     assert_eq!(status, StatusCode::CREATED, "{stored}");
