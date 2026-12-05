@@ -66,7 +66,9 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
     : `The starter library has ${count} new or updated ${noun} for this control.`;
 }
 
-function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; onTask: (task: Task) => void }) {
+function ItemRow({ item, busy, canChange, onTask }: {
+  item: EvidenceItem; busy: boolean; canChange: boolean; onTask: (task: Task) => void;
+}) {
   const applicable = item.status === "active";
   return (
     <li>
@@ -100,7 +102,7 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
             </HStack>
           )}
         </VStack>
-        <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={[
+        <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={canChange ? [
           { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
           { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
           { label: "View history", onClick: () => onTask({ kind: "history", item }) },
@@ -108,6 +110,8 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
             ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
             : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
           { label: "Retire", variant: "destructive", onClick: () => onTask({ kind: "retire", item }) },
+        ] : [
+          { label: "View history", onClick: () => onTask({ kind: "history", item }) },
         ]} />
       </HStack>
     </li>
@@ -116,11 +120,13 @@ function ItemRow({ item, busy, onTask }: { item: EvidenceItem; busy: boolean; on
 
 /**
  * The evidence a control asks for, item by item, with each item's state. Adoption brings the
- * starter entry's items; operators add, edit, mark not applicable, retire, and link documents.
+ * starter entry's items; the members who change the control add, edit, mark not applicable,
+ * retire, and link documents. Every member who reads the control reads its items and their history.
  */
-export default function ControlEvidenceItems({ access, controlId, onAccessError }: {
+export default function ControlEvidenceItems({ access, controlId, canChange, onAccessError }: {
   access: WorkspaceAccess;
   controlId: string;
+  canChange: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const queryClient = useQueryClient();
@@ -232,15 +238,15 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
 
   return (
     <Region title="Evidence items" level={3} headingId="control-evidence-items-heading"
-      description={offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
-      actions={(
+      description={canChange && offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
+      actions={canChange ? (
         <>
           {offered.data && offered.data.changes.length > 0 && (
             <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
           )}
           <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
         </>
-      )}>
+      ) : undefined}>
       {list.status === "loading" && !list.page && (
         <Panel layout="rows" aria-busy>
           {[0, 1, 2].map((row) => (
@@ -257,11 +263,13 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
           endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
       )}
       {list.page && items.length === 0 && (
-        <Text as="p" color="secondary">This control names no evidence items yet. Add the evidence an auditor should see.</Text>
+        <Text as="p" color="secondary">
+          This control names no evidence items yet.{canChange && " Add the evidence an auditor should see."}
+        </Text>
       )}
       {items.length > 0 && (
         <Panel as="ul" layout="rows" aria-label="Evidence items">
-          {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} onTask={open} />)}
+          {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} canChange={canChange} onTask={open} />)}
         </Panel>
       )}
       {list.page?.nextBefore && (

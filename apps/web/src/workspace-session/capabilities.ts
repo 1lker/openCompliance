@@ -51,7 +51,7 @@ export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
 /**
  * What changing a control requires: `POST /api/controls/{id}/revisions`, and adding evidence to it
- * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`).
+ * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`).
  */
 export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
 

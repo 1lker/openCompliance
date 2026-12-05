@@ -7,6 +7,7 @@ import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, use
 import type { WorkspaceAccess } from "../api";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
+import { changesControl } from "../workspace-session/capabilities";
 import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidencePeriods from "./ControlEvidencePeriods";
@@ -115,7 +116,8 @@ export default function ControlDetailSection({
         <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
       <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
-      <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
+      <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
+        canChange={changesControl(access, control)} onAccessError={onAccessError} />
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button

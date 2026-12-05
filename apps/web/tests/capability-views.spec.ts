@@ -32,7 +32,10 @@ test("every view hides by the capability its route requires in the contract", ()
   }
   expect(contractRequirement("POST /api/controls")).toBe(CREATE_CONTROL_REQUIRES);
   expect(contractRequirement("POST /api/starter-controls/adoptions")).toBe(ADOPT_STARTER_CONTROLS_REQUIRES);
-  for (const action of ["revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins"]) {
+  for (const action of [
+    "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
+    "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
+  ]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(CHANGE_CONTROL_REQUIRES);
   }
   for (const action of ["evidence-requests", "framework-references", "scope-links"]) {

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
-import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
+import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, operator, type Write } from "./support/evidenceItems";
 import { person } from "./support/people";
 
 test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
@@ -357,6 +357,30 @@ test("a library answer with an item missing its description or providing role is
   await expect.poll(() => state.libraryReads).toBeGreaterThan(0);
   await expect(section.getByRole("listitem").first()).toBeVisible();
   await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+});
+
+const controlOwnerGrant = [{ capability: "contribution", reach: "own_controls" }];
+
+test("a control owner reads the evidence items of another owner's control and its history, with no action to change them", async ({ page }) => {
+  await mockEvidenceItems(page, [], {
+    session: { ...operator, memberId: "omar", presets: ["control_owner"], capabilities: controlOwnerGrant },
+  });
+  const section = await openControl(page);
+  const row = section.getByRole("listitem").filter({ hasText: evidenceItems[0].name });
+  await expect(row).toBeVisible();
+  await expect(section.getByRole("button", { name: "Add item" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+  await row.getByRole("button", { name: `More actions for ${evidenceItems[0].name}` }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["View history"]);
+});
+
+test("a control owner adds and changes the evidence items of their own control", async ({ page }) => {
+  await mockEvidenceItems(page, [], { session: { ...operator, presets: ["control_owner"], capabilities: controlOwnerGrant } });
+  const section = await openControl(page);
+  await expect(section.getByRole("button", { name: "Add item" })).toBeVisible();
+  await section.getByRole("listitem").filter({ hasText: evidenceItems[0].name })
+    .getByRole("button", { name: `More actions for ${evidenceItems[0].name}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
 });
 
 test("a history with a person without a name is refused instead of shown", async ({ page }) => {
