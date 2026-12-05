@@ -8,6 +8,7 @@ import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { Mark } from "../ui/marks/Mark";
 import { providerDisplay } from "./providerDisplay";
 import {
   type Connector, type ConnectorHealth, type SecretProblem,
@@ -116,7 +117,7 @@ function AwsSelection({ connector }: { connector: Connector }) {
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
   return (
     <VStack gap={0.5}>
-      <Text weight="semibold">{providerDisplay[connector.provider].label}</Text>
+      <Mark kind="connector" id={connector.provider}><Text weight="semibold">{providerDisplay[connector.provider].label}</Text></Mark>
       <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
       {connector.provider === "github" ? <GitHubRepositories connector={connector} />
         : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
