@@ -143,7 +143,7 @@ for (const mode of modes) {
       }
 
       await page.goto("/?view=tests&rule=github.change-approval");
-      await page.getByRole("tab", { name: "Mappings" }).click();
+      await page.getByRole("button", { name: "Mappings", exact: true }).click();
       const requirements = page.getByRole("region", { name: "Requirements it can support" });
       for (const name of ["SOC 2 Security (Common Criteria)", "ISO/IEC 27001"]) {
         const rows = requirements.getByText(name, { exact: true });
