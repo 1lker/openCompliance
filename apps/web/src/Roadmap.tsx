@@ -225,19 +225,12 @@ function useSnapshot(repository: string | undefined, trackedPullRequests: Readon
     }
 
     function onVisibilityChange() {
-      if (document.hidden) {
-        clearTimer();
-        return;
-      }
-      if (!stopped) {
-        void refresh();
-      }
+      if (document.hidden) clearTimer();
+      else void refresh();
     }
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    if (!document.hidden) {
-      void refresh();
-    }
+    void refresh();
     return () => {
       controller.abort();
       clearTimer();
@@ -266,13 +259,7 @@ function freshnessLabel(sync: SyncState, hasFullCoverage: boolean) {
 
 function PullRequestLink({ href, number }: { href: string; number: number }) {
   return (
-    <Link
-      href={href}
-      type="supporting"
-      target="_blank"
-      rel="noopener noreferrer"
-      hasUnderline
-    >
+    <Link href={href} type="supporting" isExternalLink hasUnderline>
       PR #{number}
     </Link>
   );
@@ -338,7 +325,7 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
             <Divider />
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <Heading level={2} id={headingId}>{milestone.title}</Heading>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
+              <Text type="supporting" color="secondary">
                 {milestone.done} of {milestone.items.length} complete
               </Text>
             </HStack>
