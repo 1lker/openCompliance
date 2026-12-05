@@ -60,7 +60,12 @@ impl Rule {
     /// The rules of the research that read a domain that sends mail, and the one that reads
     /// a parked domain.
     pub fn applies(self, domain: &Domain) -> bool {
-        (self == Self::ParkedDomain) != domain.sends_mail
+        self.reads(domain.sends_mail)
+    }
+
+    /// Whether the rule reads a domain that sends mail (`true`) or a parked one (`false`).
+    pub fn reads(self, sends_mail: bool) -> bool {
+        (self == Self::ParkedDomain) != sends_mail
     }
 }
 
