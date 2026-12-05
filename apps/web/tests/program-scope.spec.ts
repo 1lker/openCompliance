@@ -530,14 +530,14 @@ test("shows a scope entry retired on its first day without an inverted date rang
   await expect(detail).not.toContainText("4 Dec 2026");
   await expect(detail.locator('time[datetime="2026-12-04"]')).toHaveCount(0);
   const periodsList = detail.getByRole("list", { name: "In-scope periods" });
-  await expect(periodsList).toContainText("Never in scope (retired 5 Dec 2026)");
+  await expect(periodsList).toContainText("0 days in scope (retired 5 Dec 2026)");
   await expect(periodsList).toContainText("Out of scope from 5 Dec 2026");
   await expect(periodsList).not.toContainText("4 Dec 2026");
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
   const sameDayRow = table.getByRole("row").filter({ hasText: current.name });
-  await expect(sameDayRow).toContainText("Never in scope (retired 5 Dec 2026)");
+  await expect(sameDayRow).toContainText("0 days in scope (retired 5 Dec 2026)");
   await expect(sameDayRow).not.toContainText("4 Dec 2026");
   await expect(sameDayRow.locator('time[datetime="2026-12-05"]')).toBeVisible();
   const oneDayRow = table.getByRole("row").filter({ hasText: oneDayRetired.name });
@@ -546,4 +546,53 @@ test("shows a scope entry retired on its first day without an inverted date rang
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("a re-entered entry whose latest period retired on its first day keeps its earlier days and is not called never in scope", async ({ page }) => {
+  await mockSession(page);
+  const reentered: Entry = {
+    ...system, id: "26", name: "Billing service", description: "Invoicing.",
+    inScopeFrom: "2026-06-01", retiredOn: "2026-06-01", status: "retired", latestPeriodId: "12",
+  };
+  await page.route(scopePath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    return route.fulfill({ json: { access: operator, entries: status === "retired" ? [reentered] : [], nextBefore: null } });
+  });
+  const retiredBy = { retiredByMemberId: operator.memberId, retiredBy: person(operator.memberId, "Priya Shah") };
+  const period = {
+    enteredAt: "2025-01-01T09:00:00Z", enteredByMemberId: operator.memberId, enteredBy: person(operator.memberId, "Priya Shah"), entryReason: null,
+  };
+  // Newest first, as the register lists them: the period re-entered and retired on 1 Jun 2026, then the one that held 2025.
+  const periods = [
+    { ...period, ...retiredBy, id: "12", inScopeFrom: "2026-06-01", retiredOn: "2026-06-01", retiredAt: "2026-06-01T09:05:00Z", retirementReason: "Added again in error." },
+    { ...period, ...retiredBy, id: "11", inScopeFrom: "2025-01-01", retiredOn: "2026-01-01", retiredAt: "2025-12-31T09:05:00Z", retirementReason: "Replaced." },
+  ];
+  await page.route("**/api/program/scope/26", (route) => route.fulfill({ json: { access: operator, entry: reentered, periods } }));
+  await page.route("**/api/program/scope/26/revisions", (route) => route.fulfill({ json: {
+    access: operator,
+    revisions: [{
+      revision: 1, name: reentered.name, description: reentered.description, revisedAt: reentered.createdAt,
+      revisedByMemberId: operator.memberId, revisedBy: person(operator.memberId, "Priya Shah"),
+    }],
+    nextBefore: null,
+  } }));
+
+  await page.goto("/?view=program-scope");
+  await page.getByRole("combobox", { name: /^Show/ }).click();
+  await page.getByRole("option", { name: "Retired", exact: true }).click();
+  const table = page.getByRole("table", { name: "Scope entries" });
+  const row = table.getByRole("row").filter({ hasText: reentered.name });
+  await expect(row).toContainText("0 days in scope (retired 1 Jun 2026)");
+  await expect(row).not.toContainText("Never in scope");
+  await row.getByRole("button", { name: reentered.name }).click();
+
+  const detail = page.locator("#scope-entry-detail");
+  await expect(detail.getByRole("heading", { name: reentered.name, level: 2 })).toBeVisible();
+  const text = await detail.innerText();
+  expect(text.slice(0, text.indexOf("In-scope periods"))).toContain("1 Jan 2025 – 31 Dec 2025");
+  const items = detail.getByRole("list", { name: "In-scope periods" }).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("0 days in scope (retired 1 Jun 2026)");
+  await expect(items.nth(1)).toContainText("1 Jan 2025 – 31 Dec 2025");
+  await expect(detail).not.toContainText("Never in scope");
 });
