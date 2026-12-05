@@ -463,7 +463,9 @@ const statusOf = (page: Page, name: string) => connectorRow(page, name).locator(
 
 /** The Secret reference cell of a connector's row; the table has the column from 640 px. */
 async function secretCell(page: Page, name: string) {
-  const headers = await page.getByRole("table", { name: "Connectors" }).getByRole("columnheader").allInnerTexts();
+  const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table.getByRole("columnheader", { name: "Secret reference" })).toBeVisible();
+  const headers = await table.getByRole("columnheader").allInnerTexts();
   return connectorRow(page, name).getByRole("cell").nth(headers.indexOf("Secret reference"));
 }
 const noSecretColumn = "The secret reference has its own column from 640 px.";
