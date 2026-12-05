@@ -204,16 +204,39 @@ fn check_url(value: &str, field: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The file as read; each vendor is then parsed on its own so an error names the vendor.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CatalogFile {
+    format_version: u32,
+    note: String,
+    vendors: Vec<serde_json::Value>,
+}
+
 fn parse(source: &str) -> Result<VendorCatalog, String> {
-    let mut catalog: VendorCatalog =
-        serde_json::from_str(source).map_err(|error| error.to_string())?;
-    if catalog.format_version != FORMAT_VERSION {
+    let file: CatalogFile = serde_json::from_str(source).map_err(|error| error.to_string())?;
+    if file.format_version != FORMAT_VERSION {
         return Err(format!("format version must be {FORMAT_VERSION}"));
     }
-    catalog.note = check_text(&catalog.note, TEXT_MAX, "catalog note")?;
-    if catalog.vendors.is_empty() {
+    let note = check_text(&file.note, TEXT_MAX, "catalog note")?;
+    if file.vendors.is_empty() {
         return Err("catalog must contain at least one vendor".to_owned());
     }
+    let mut vendors = Vec::with_capacity(file.vendors.len());
+    for (index, value) in file.vendors.into_iter().enumerate() {
+        let label = value
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(|| format!("vendor {}", index + 1), str::to_owned);
+        let vendor = serde_json::from_value::<CatalogVendor>(value)
+            .map_err(|error| format!("{label}: {error}"))?;
+        vendors.push(vendor);
+    }
+    let mut catalog = VendorCatalog {
+        format_version: file.format_version,
+        note,
+        vendors,
+    };
     let mut ids = HashSet::with_capacity(catalog.vendors.len());
     for vendor in &mut catalog.vendors {
         if !valid_slug(&vendor.id) {
