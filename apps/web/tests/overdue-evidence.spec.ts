@@ -107,7 +107,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
 
   await page.goto("/");
   const overdue = panel(page);
-  await expect(overdue.getByRole("button", { name: "Assigned to me", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(overdue.getByRole("radio", { name: "Assigned to me", exact: true })).toBeChecked();
   await expect(overdue).toContainText("1 overdue · As of 10 Dec 2026 (UTC)");
   const link = overdue.getByRole("link", { name: old.prompt, exact: true });
   await expect(link).toHaveAttribute("href", focusPath);
@@ -169,12 +169,12 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await loadMore.press("Enter");
   await expect(overdue.getByRole("link", { name: last.prompt, exact: true })).toBeFocused();
   await expect(loadMore).toHaveCount(0);
-  await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
+  await overdue.getByRole("radio", { name: "All overdue", exact: true }).press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, former.prompt]);
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
   await expect(inactive).toContainText("Marco Alvarez (left the workspace)");
   await expect(inactive).not.toContainText(former.assigneeMemberId);
-  await expect(overdue.getByRole("button", { name: "All overdue", exact: true })).toBeFocused();
+  await expect(overdue.getByRole("radio", { name: "All overdue", exact: true })).toBeFocused();
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -213,7 +213,7 @@ test("terminal paging leaves focus where the user moved it while waiting", async
   await page.goto("/");
   const overdue = panel(page);
   const laterPage = page.waitForRequest((request) => readiness.test(request.url()) && new URL(request.url()).searchParams.has("afterId"));
-  const all = overdue.getByRole("button", { name: "All overdue", exact: true });
+  const all = overdue.getByRole("radio", { name: "All overdue", exact: true });
   try {
     await overdue.getByRole("button", { name: "Load more overdue requests", exact: true }).press("Enter");
     await laterPage;
@@ -247,7 +247,7 @@ test("ignores a held older-scope response after switching the filter", async ({ 
   try {
     await page.goto("/");
     await initial;
-    await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
+    await overdue.getByRole("radio", { name: "All overdue", exact: true }).press("Enter");
     await expect(overdue.getByRole("link", { name: former.prompt, exact: true })).toBeVisible();
   } finally {
     held.resolve();
@@ -285,7 +285,7 @@ test("withholds malformed ordered rows and inconsistent terminal totals", async 
   await expect(unavailable).toBeVisible();
   await expect(overdue.getByRole("link")).toHaveCount(0);
   const allRead = page.waitForResponse((response) => new URL(response.url()).searchParams.get("scope") === "all");
-  await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
+  await overdue.getByRole("radio", { name: "All overdue", exact: true }).press("Enter");
   await allRead;
   await expect(unavailable).toBeVisible();
   await expect(overdue.getByRole("link")).toHaveCount(0);

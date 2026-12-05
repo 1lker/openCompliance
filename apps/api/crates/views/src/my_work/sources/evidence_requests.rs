@@ -9,6 +9,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::EvidenceRequest,
     action: WorkAction::UploadEvidence,
     roles: roles::ASSIGNABLE_ROLES,
+    grouped: false,
     items,
 };
 

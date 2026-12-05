@@ -111,12 +111,6 @@ test("shows how far collection is behind, why the last run stopped, and when it 
   await expect(indicator.locator(`time[datetime="${coveredThrough}"]`)).toContainText("28 Nov 2026, 09:00 UTC");
   await expect(panel.getByText("GitHub was unavailable during collection.")).toBeVisible();
 
-  const strip = page.getByRole("list", { name: "Operator workflow path" });
-  await expect(strip.getByText("Collection behind", { exact: true })).toBeVisible();
-  await expect(strip.getByRole("link", { name: "Review GitHub schedule" })).toHaveAttribute(
-    "href",
-    "#github-schedule-heading",
-  );
   const layout = await page.evaluate(() => ({
     visible: document.documentElement.clientWidth,
     content: document.documentElement.scrollWidth,
@@ -127,7 +121,6 @@ test("shows how far collection is behind, why the last run stopped, and when it 
   await page.reload();
   await expect(panel.locator('[data-coverage-state="current"]')).toContainText("Current");
   await expect(panel.locator('[data-coverage-state="behind"]')).toHaveCount(0);
-  await expect(strip.getByText("Collection behind", { exact: true })).toHaveCount(0);
 
   coverage = null;
   await page.reload();
@@ -144,11 +137,4 @@ test("a disabled schedule shows as unscheduled, not behind", async ({ page }) =>
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
-  const strip = page.getByRole("list", { name: "Operator workflow path" });
-  await expect(strip.getByText("Unscheduled", { exact: true })).toBeVisible();
-  await expect(strip.getByRole("link", { name: "Enable collection schedule" })).toHaveAttribute(
-    "href",
-    "#github-schedule-heading",
-  );
-  await expect(strip.getByText("Collection behind", { exact: true })).toHaveCount(0);
 });

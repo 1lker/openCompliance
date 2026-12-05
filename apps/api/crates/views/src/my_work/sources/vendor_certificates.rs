@@ -10,6 +10,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::VendorCertificate,
     action: WorkAction::RecordVendorReview,
     roles: &[Role::Operator],
+    grouped: false,
     items,
 };
 
