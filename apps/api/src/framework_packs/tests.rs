@@ -562,3 +562,298 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         hidden
     );
 }
+
+/// A pack shaped like NIST SP 800-53: a family that only groups controls, a base control that is
+/// itself a requirement over its enhancement, and a family the pack marks as a section.
+fn marked_pack() -> Value {
+    json!({
+        "formatVersion": 2, "framework": "nist-sp-800-53", "name": "NIST SP 800-53",
+        "edition": "r5", "sourceEdition": "Revision 5, Release 5.2.0",
+        "sourceNote": "NIST SP 800-53 Rev. 5 control identifiers.",
+        "licenceNote": "Work of the United States Government.",
+        "requirements": [
+            {"identifier": "AC", "title": "Access control", "kind": "family"},
+            {"identifier": "AC-2", "title": "Account management", "parent": "AC", "section": false,
+             "kind": "base_control", "baselines": ["low", "moderate", "high"]},
+            {"identifier": "AC-2(1)", "title": "Automated account management", "parent": "AC-2",
+             "kind": "control_enhancement", "baselines": ["moderate", "high"]},
+            {"identifier": "AT", "title": "Awareness and training", "section": true},
+            {"identifier": "AT-2", "title": "Literacy training", "parent": "AT", "appliesFrom": "2027-01-01"}
+        ]
+    })
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_refuses() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let import = |request: &str, file: &Value| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,"format":"json",
+            "content":file.to_string()})
+    };
+
+    // The pack imports with its source's edition, identifiers and details.
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(import("preview-marked", &marked_pack())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["problems"], json!([]));
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(import("import-marked", &marked_pack())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    // AC-2, AC-2(1) and AT-2 are requirements; AC and AT are sections.
+    assert_eq!(imported["pack"]["requirementCount"], 3);
+    assert_eq!(
+        imported["pack"]["sourceEdition"],
+        "Revision 5, Release 5.2.0"
+    );
+
+    // A control maps to the base control and to its enhancement; a section refuses as before.
+    let pack = "/api/framework-packs/custom/nist-sp-800-53/r5";
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control",
+            "title":"Account management","objective":"Manage accounts.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let map = |request: &str, requirement: &str| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+            "requirementIdentifier":requirement,"controlId":control})
+    };
+    for (request, requirement) in [("map-ac-2", "AC-2"), ("map-ac-2-1", "AC-2(1)")] {
+        let (status, mapped) = call(
+            &app,
+            &format!("{pack}/mappings"),
+            Some(&operator),
+            Some(map(request, requirement)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{requirement}: {mapped}");
+    }
+    for (request, requirement) in [("map-ac", "AC"), ("map-at", "AT")] {
+        assert_eq!(
+            call(
+                &app,
+                &format!("{pack}/mappings"),
+                Some(&operator),
+                Some(map(request, requirement))
+            )
+            .await,
+            (
+                StatusCode::CONFLICT,
+                json!({"error":"requirement_is_section"})
+            ),
+            "{requirement}"
+        );
+    }
+
+    // Both count in the gap view and the pack list; the details come back as the pack gave them.
+    let (status, view) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["counts"], json!({"noControl":1,"mapped":2}));
+    assert_eq!(view["pack"]["requirementCount"], 3);
+    assert_eq!(view["pack"]["mappedRequirementCount"], 2);
+    let states: Vec<(&str, &str)> = view["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["identifier"].as_str().unwrap(),
+                item["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("AC", "section"),
+            ("AC-2", "mapped"),
+            ("AC-2(1)", "mapped"),
+            ("AT", "section"),
+            ("AT-2", "no_control")
+        ]
+    );
+    assert_eq!(
+        requirement(&view, "AC-2")["details"],
+        json!({"kind":"base_control","baselines":["low","moderate","high"]})
+    );
+    assert_eq!(
+        requirement(&view, "AT-2")["details"],
+        json!({"appliesFrom":"2027-01-01"})
+    );
+    assert!(requirement(&view, "AT")["details"].is_null());
+    let (_, list) = call(&app, PACKS, Some(&operator), None).await;
+    let listed = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["framework"] == "nist-sp-800-53")
+        .unwrap();
+    assert_eq!(
+        (
+            &listed["requirementCount"],
+            &listed["mappedRequirementCount"]
+        ),
+        (&json!(3), &json!(2))
+    );
+
+    // Importing a control list maps to the marked parent and refuses the section.
+    let control_list = |request: &str, requirement: &str| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+            "ownerMemberId":"operator","format":"json","content":json!({"formatVersion":1,"controls":[
+                {"title":format!("Imported {requirement}"),"objective":"Manage accounts","scope":"Production",
+                 "reviewInterval":"quarterly","requirements":[requirement]}
+            ]}).to_string()})
+    };
+    let (status, adopted) = call(
+        &app,
+        "/api/starter-controls/imports",
+        Some(&operator),
+        Some(control_list("list-ac-2", "AC-2")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let (status, refused) = call(
+        &app,
+        "/api/starter-controls/imports",
+        Some(&operator),
+        Some(control_list("list-ac", "AC")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(
+        refused["problems"],
+        json!([{"code":"unknown_requirement","line":1,"identifier":"AC"}])
+    );
+    let (_, view) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
+    assert_eq!(
+        requirement(&view, "AC-2")["controls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_import_names_the_requirement_field_and_rule_it_refuses() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let mut unknown = marked_pack();
+    unknown["baselineSummary"] = json!({"low": 149});
+    unknown["requirements"][1]["note"] = json!("Not a field of the format");
+    let mut older = marked_pack();
+    older["formatVersion"] = json!(1);
+    older.as_object_mut().unwrap().remove("sourceEdition");
+    older["requirements"] = json!([
+        {"identifier":"AT-2","title":"Literacy training","appliesFrom":"2027-01-01"}
+    ]);
+    let mut long_title = marked_pack();
+    long_title["requirements"][2]["title"] = json!("x".repeat(161));
+    let mut bad_value = marked_pack();
+    bad_value["requirements"][4]["appliesFrom"] = json!("1 January 2027");
+    let cases = [
+        (
+            unknown,
+            json!([
+                {"code":"unknown_field","line":null,"identifier":null,"field":"baselineSummary"},
+                {"code":"unknown_field","line":2,"identifier":"AC-2","field":"note"}
+            ]),
+        ),
+        (
+            older,
+            json!([{"code":"field_not_in_format_version","line":1,"identifier":"AT-2","field":"appliesFrom"}]),
+        ),
+        (
+            long_title,
+            json!([{"code":"invalid_title","line":3,"identifier":"AC-2(1)","field":"title"}]),
+        ),
+        (
+            bad_value,
+            json!([{"code":"invalid_field","line":5,"identifier":"AT-2","field":"appliesFrom"}]),
+        ),
+    ];
+    for (index, (file, problems)) in cases.into_iter().enumerate() {
+        let body = json!({"workspaceId":workspace,"memberId":"operator",
+            "requestId":format!("refused-{index}"),"format":"json","content":file.to_string()});
+        let (status, preview) = call(
+            &app,
+            &format!("{PACKS}/imports/preview"),
+            Some(&operator),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(preview["problems"], problems, "{file}");
+        assert_eq!(
+            call(
+                &app,
+                &format!("{PACKS}/imports"),
+                Some(&operator),
+                Some(body)
+            )
+            .await,
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error":"invalid_pack","problems":problems})
+            )
+        );
+    }
+}

@@ -848,10 +848,10 @@ mod tests {
         }
     }
 
-    /// Each problem as its rule, position, requirement or policy, and field.
-    fn named(
-        result: Result<ValidPack, Vec<PackProblem>>,
-    ) -> Vec<(ProblemCode, Option<usize>, Option<String>, Option<String>)> {
+    /// A problem as its rule, position, requirement or policy, and field.
+    type Named = (ProblemCode, Option<usize>, Option<String>, Option<String>);
+
+    fn named(result: Result<ValidPack, Vec<PackProblem>>) -> Vec<Named> {
         result
             .unwrap_err()
             .into_iter()
@@ -886,7 +886,7 @@ mod tests {
             {"identifier": "AC-2(1)", "title": "Automated account management", "kind": "control_enhancement",
              "baselines": ["moderate", "high"], "oscalId": "ac-2.1"},
             {"identifier": "164.308(a)(1)(i)", "title": "Security management process", "kind": "standard",
-             "specificationType": "required"},
+             "specificationType": "required", "description": "Implement policies to prevent security violations."},
             {"identifier": "GOVERN 1.1", "title": "Legal requirements are understood", "level": "L2",
              "criticalityLevel": "1,2,3", "maturityLevels": ["ML1", "ML2"]},
             {"identifier": "ART-79(2)&(4)", "title": "Procedure at national level", "baselines": []}
