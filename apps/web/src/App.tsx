@@ -31,7 +31,7 @@ import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, meets } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets } from "./workspace-session/capabilities";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -166,6 +166,8 @@ function WorkspaceApp({
     content = <WorkspaceRouteOutlet view="roadmap" />;
   } else if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
+  } else if (roleRestricted && access) {
+    content = <ViewUnavailable access={access} />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {
@@ -203,8 +205,6 @@ function WorkspaceApp({
         />
       </VStack>
     );
-  } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation
@@ -241,7 +241,8 @@ function WorkspaceApp({
           emailDomainsHeaderAction
         ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
           awsHeaderAction
-        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
+        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
+          && !lacksViewCapability(access, "overview") ? (
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (

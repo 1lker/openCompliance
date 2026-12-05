@@ -62,6 +62,27 @@ export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
 export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 
 /**
+ * What each section a view shows beside its first read requires, as the contract names the route
+ * the section reads or writes first. A member whose capabilities do not reach a section never sees
+ * it, so it never reads. `tests/capability-views.spec.ts` pins each one to the contract.
+ */
+export const sectionRequirements = {
+  frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
+  githubSchedule: { route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace" },
+  githubCoverage: { route: "GET /api/connectors/github/coverage", requires: "workspace_administration:workspace" },
+  overdueEvidenceRequests: {
+    route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
+  },
+  scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
+  assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
+  testCatalog: { route: "GET /api/test-catalog", requires: "program_management:workspace | reviewer" },
+} as const satisfies Record<string, { route: string; requires: string }>;
+
+export type Section = keyof typeof sectionRequirements;
+
+/**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement
  * the contract names: any of its ` | ` alternatives. External roles in it never admit an
  * internal member, and external members keep their own role rules, so only `any_internal_member`
@@ -95,4 +116,12 @@ export function changesControl(access: WorkspaceAccess, control: { ownerMemberId
   if (!meets(access, CHANGE_CONTROL_REQUIRES)) return false;
   const [capability] = CHANGE_CONTROL_REQUIRES.split(":");
   return meets(access, `${capability}:workspace`) || control.ownerMemberId === access.memberId;
+}
+
+/**
+ * Whether an internal member reaches a section of a view. External members keep their own role
+ * rules, so this answers only for an internal member.
+ */
+export function reachesSection(access: WorkspaceAccess, section: Section): boolean {
+  return meets(access, sectionRequirements[section].requires);
 }

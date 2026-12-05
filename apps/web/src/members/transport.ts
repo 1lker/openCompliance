@@ -63,8 +63,14 @@ function isRole(value: unknown): value is MemberRole {
   return typeof value === "string" && value in memberRoles;
 }
 
+/** An operator's presets, each one the matrix knows; absent or empty for an external member. */
+function isPresetList(value: unknown): boolean {
+  return value === undefined
+    || (Array.isArray(value) && value.every((preset) => typeof preset === "string" && Object.hasOwn(memberPresets, preset)));
+}
+
 function isMemberRow(value: unknown): value is MemberRow {
-  return isRecord(value) && isValidMemberId(value.memberId)
+  return isRecord(value) && isValidMemberId(value.memberId) && isPresetList(value.presets)
     && isOptionalText(value.displayName) && isOptionalText(value.contactEmail)
     && (value.role === null || isRole(value.role))
     && isOptionalTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)

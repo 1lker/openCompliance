@@ -35,7 +35,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(32rem, 100%)">
+    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
       <DialogHeader title={`Change presets for ${memberLabel(member)}`}
         subtitle={[!hasDisplayName(member) && member.memberId, current.length && `Current: ${presetLabels(current)}`]
           .filter(Boolean).join(" · ")}

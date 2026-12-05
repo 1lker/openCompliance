@@ -2,6 +2,7 @@ import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction }
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
 import { withRequestTimeout } from "../requestTimeout";
+import { lacksViewCapability } from "./capabilities";
 import { readEvidence } from "./readEvidence";
 import { accessFailure, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
@@ -194,7 +195,11 @@ export function useDataViewLifecycle({
           if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
         }
         if (isSuperseded()) return;
-        if (admitted && (landAfterSignIn(admitted, attempt) || admitted.role === "participant")) {
+        if (admitted && (
+          landAfterSignIn(admitted, attempt)
+          || admitted.role === "participant"
+          || lacksViewCapability(admitted, targetView)
+        )) {
           settleInFlight();
           resetScopeWatermarks();
           clearReviewScope();
@@ -206,6 +211,15 @@ export function useDataViewLifecycle({
         }
       }
       if (isSuperseded() || accessRef.current?.role === "participant") return;
+      // A member whose capabilities do not reach this view is shown it as unavailable, and their
+      // session stays; the view's own read would only be refused.
+      if (accessRef.current && lacksViewCapability(accessRef.current, targetView)) {
+        settleInFlight();
+        setSessionResolved(true);
+        setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        setState({ kind: "session_ready", loadedAt: new Date().toISOString() });
+        return;
+      }
       if (targetView === "overview") {
         const overview = await loadOverview(signal);
         settleInFlight();

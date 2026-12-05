@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewPaths, viewSearchForLocation } from "../routes/paths";
+import { lacksViewCapability } from "./capabilities";
 import { parseView } from "./selectors";
 
 /**
  * Where a person lands after signing in with a one-time code on the start page. A reviewer opens their
- * engagements instead of an Overview they have no use for, and a link to a specific view keeps that view.
+ * engagements instead of an Overview they have no use for, a member whose capabilities do not reach
+ * Overview opens their work list, and a link to a specific view keeps that view.
  *
  * The landing is decided from the first session read after the sign-in, before any Overview is read, and the
  * engagements view takes that read as its own instead of asking for the session again.
@@ -34,13 +36,19 @@ export function useSignInLanding({
     if (access) pendingRef.current = false;
   }, [access]);
 
-  /** Opens the reviewer's engagements for the session just read; false leaves the view as requested. */
+  /**
+   * Opens the reviewer's engagements, or the work list of a member whose capabilities do not reach
+   * Overview, for the session just read; false leaves the view as requested.
+   */
   const land = useCallback((admitted: WorkspaceAccess, attempt: number) => {
     if (!pendingRef.current) return false;
     pendingRef.current = false;
-    if (admitted.role !== "reviewer" || parseView(searchRef.current) !== "overview") return false;
+    if (parseView(searchRef.current) !== "overview") return false;
+    const landing = admitted.role === "reviewer" ? viewPaths.engagements
+      : lacksViewCapability(admitted, "overview") ? viewPaths["my-work"] : undefined;
+    if (landing === undefined) return false;
     landedAttemptRef.current = attempt;
-    onNavigateSearch(viewSearchForLocation(viewPaths.engagements, ""), { replace: true });
+    onNavigateSearch(viewSearchForLocation(landing, ""), { replace: true });
     return true;
   }, [onNavigateSearch, searchRef]);
 

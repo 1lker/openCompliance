@@ -7,6 +7,7 @@ import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { RecentChecks } from "../WorkspaceOverview";
+import { reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
 import HomeQueue from "./HomeQueue";
 
@@ -35,20 +36,30 @@ export default function OperatorHome({
       {!isDemoWorkspace && <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />}
       <HomeCounts access={access} overview={overview} />
       {overview && overview.total > 0 && <RecentChecks overview={overview} />}
-      <OverviewRemediationSection
-        key={`remediation:${sessionKey}`}
-        access={access}
-        checks={overview?.recentChecks ?? []}
-        onAccessChange={onAccessChange}
-      />
+      {reachesSection(access, "githubRemediations") && (
+        <OverviewRemediationSection
+          key={`remediation:${sessionKey}`}
+          access={access}
+          checks={overview?.recentChecks ?? []}
+          onAccessChange={onAccessChange}
+        />
+      )}
       {!isDemoWorkspace && (
         <>
-          <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-          <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-          <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          {reachesSection(access, "overdueEvidenceRequests") && (
+            <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          )}
+          {reachesSection(access, "scopedControlEvidence") && (
+            <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          )}
+          {reachesSection(access, "githubCoverage") && (
+            <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          )}
         </>
       )}
-      <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+      {reachesSection(access, "githubSchedule") && (
+        <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+      )}
     </VStack>
   );
 }

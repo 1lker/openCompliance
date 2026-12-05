@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import { sessionScopeKey } from "../data/queryClient";
 import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
 import { lacksViewCapability } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
@@ -120,12 +121,11 @@ export function accessFailure(error: unknown): WorkspaceState {
   return { kind: "error" };
 }
 
+/** The same session scope: workspace, member, role and presets, as `sessionScopeKey` names it. */
 export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
-  return (
-    current.workspaceId === next.workspaceId
-    && current.memberId === next.memberId
-    && current.role === next.role
-  );
+  const before = sessionScopeKey(current);
+  const after = sessionScopeKey(next);
+  return before.every((part, index) => part === after[index]);
 }
 
 export function resolveInternalNavigationTarget(

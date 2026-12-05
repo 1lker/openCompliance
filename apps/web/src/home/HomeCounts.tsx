@@ -12,6 +12,7 @@ import { DateText } from "../ui/DateText";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
+import { reachesSection } from "../workspace-session/capabilities";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -113,7 +114,7 @@ export default function HomeCounts({ access, overview }: { access: WorkspaceAcce
         {overview && hasChecks
           ? <CheckCounts overview={overview} />
           : <Text type="body" color="secondary">No checks recorded yet.</Text>}
-        <FrameworkCounts access={access} />
+        {reachesSection(access, "frameworkCounts") && <FrameworkCounts access={access} />}
       </VStack>
     </Region>
   );

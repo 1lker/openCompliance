@@ -32,6 +32,7 @@ import {
   workflowNavGroups,
   type View,
 } from "./workspace-nav";
+import { lacksViewCapability } from "./workspace-session/capabilities";
 import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
@@ -319,7 +320,8 @@ export default function WorkspaceShell({
     isSelected: view === key,
   }));
   const roleLabel = access ? roleLabels[access.role] : undefined;
-  const headingHref = access?.role === "tester" ? views.findings.href : "/";
+  const headingHref = access?.role === "tester" ? views.findings.href
+    : access && lacksViewCapability(access, "overview") ? views["my-work"].href : "/";
 
   const signedInSideNav =
     access && roleLabel ? (

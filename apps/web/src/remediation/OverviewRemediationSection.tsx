@@ -12,6 +12,7 @@ import { evidenceHref } from "../WorkspaceOverview";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { reachesSection } from "../workspace-session/capabilities";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
@@ -31,6 +32,8 @@ export function OverviewRemediationSection({
   checks,
   onAccessChange,
 }: OverviewRemediationSectionProps) {
+  // Assigning and verifying pick a scheduled run, which only members who read the schedule see.
+  const readsRuns = reachesSection(access, "githubSchedule");
   const {
     state,
     ready,
@@ -79,7 +82,7 @@ export function OverviewRemediationSection({
             isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
             onClick={reload}
           />
-          {ready && (
+          {ready && readsRuns && (
             <Button
               label={showAssignForm ? "Close assignment" : "Assign failed run"}
               variant="secondary"
@@ -182,7 +185,7 @@ export function OverviewRemediationSection({
                           Task {task.id}
                         </Code>
                       </HStack>
-                      {!isVerified && (
+                      {!isVerified && readsRuns && (
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
                           variant="secondary"

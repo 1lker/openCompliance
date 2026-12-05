@@ -6,7 +6,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
-  MANAGE_CONTROL_REQUIRES, meets, viewRequirements,
+  MANAGE_CONTROL_REQUIRES, meets, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
@@ -147,6 +147,12 @@ test("a contributor who opens a view beyond their work is sent to their work lis
   await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
 });
 
+test("every section a view shows hides by the capability its route requires in the contract", () => {
+  for (const [section, requirement] of Object.entries(sectionRequirements)) {
+    expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
+  }
+});
+
 const administrator: WorkspaceAccess = {
   workspaceId: "northwind", memberId: "ada", role: "operator", presets: ["administrator"],
   capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
@@ -162,9 +168,20 @@ const complianceManager: WorkspaceAccess = {
 const emptyGroup = { total: 0, items: [], nextCursor: null };
 const refusal = { status: 403, json: { error: "role_not_allowed" } };
 
+/** The kinds of work the API asks each of these members for, by their presets. */
+const askedOf: Record<string, string[]> = {
+  cara: ["evidence_request", "remediation_task"],
+  ada: ["connector_attention"],
+  omar: ["control_review", "evidence_request", "remediation_task"],
+  mia: [
+    "control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
+    "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner",
+  ],
+};
+
 function workQueue(access: WorkspaceAccess) {
   return {
-    access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7,
+    access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7, asked: askedOf[access.memberId] ?? [],
     groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
   };
 }
