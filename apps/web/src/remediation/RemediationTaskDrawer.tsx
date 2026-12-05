@@ -28,10 +28,15 @@ function TaskCheck({ check }: { check: NonNullable<AssignedTask["checkDetail"]> 
       <Heading level={3} id="remediation-task-check-heading">Check</Heading>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
-        <List aria-label="Observations" hasDividers density="compact">
+        <List aria-label="Observations" hasDividers edge="flush">
           {check.observations.map((observation) => (
             <ListItem key={`${observation.recordedAt}-${observation.label}`} label={observation.label}
-              description={<WrittenText type="supporting">{observation.detail}</WrittenText>} />
+              description={(
+                <VStack gap={1}>
+                  <WrittenText type="supporting">{observation.detail}</WrittenText>
+                  <Text type="supporting" color="secondary"><DateText value={observation.recordedAt} withTime /></Text>
+                </VStack>
+              )} />
           ))}
         </List>
       )}
@@ -123,13 +128,15 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
       isDirty={file !== null || title !== "" || classification !== "internal"}
       onSubmit={takesFix ? submit : undefined} submitLabel="Record fix" cancelLabel={takesFix ? "Cancel" : "Close"} error={error}
       disabledReason={takesFix && !file ? "Choose the fix document." : takesFix && !name ? "Name the fix document." : undefined}>
-      <MetadataList label={{ position: "top" }}>
-        {task.checkDetail && (
-          <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
-        )}
-        {task.dueOn && <MetadataListItem label="Due"><DateText value={task.dueOn} /></MetadataListItem>}
-        {task.fixDocument && <MetadataListItem label="Fix document"><Text>{task.fixDocument.title}</Text></MetadataListItem>}
-      </MetadataList>
+      {(task.checkDetail || task.dueOn || task.fixDocument) && (
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
+          {task.checkDetail && (
+            <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+          )}
+          {task.dueOn && <MetadataListItem label="Due"><DateText value={task.dueOn} /></MetadataListItem>}
+          {task.fixDocument && <MetadataListItem label="Fix document"><Text>{task.fixDocument.title}</Text></MetadataListItem>}
+        </MetadataList>
+      )}
       {task.checkDetail && <TaskCheck check={task.checkDetail} />}
       {takesFix ? (
         <>
