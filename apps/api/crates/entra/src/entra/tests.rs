@@ -1005,3 +1005,45 @@ async fn graph_ids_are_checked_before_they_shape_a_request_and_compared_without_
     );
     assert_eq!(account(&evidence, PRIYA).enforcement, Enforcement::Enforced);
 }
+
+/// The portable export of the check, replayed offline as an auditor would.
+fn replayed(
+    check: &crate::connector_contract::CheckResult,
+) -> std::io::Result<crate::connector_contract::portable::Verification> {
+    use sha2::{Digest, Sha256};
+    let mut record = serde_json::to_value(check).unwrap();
+    record.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&record).unwrap());
+    crate::connector_contract::portable::Bundle {
+        format: crate::connector_contract::portable::FORMAT.into(),
+        workspace_id: "northwind".into(),
+        check_id: format!("{}-{digest:x}", rules::RULE.check_prefix),
+        record,
+    }
+    .replay([rules::RULE])
+}
+
+#[tokio::test]
+async fn a_selected_guest_without_a_role_keeps_the_receipt_replayable() {
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN)] })),
+    );
+    let (evidence, check) = evaluated(&fetch, &[PRIYA, GUEST]).await;
+    let guest = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == GUEST)
+        .unwrap();
+    assert_eq!(guest.kind, HolderKind::Guest);
+    assert!(guest.roles.is_empty());
+    assert!(
+        check
+            .observations()
+            .iter()
+            .all(|fact| !fact.detail.is_empty())
+    );
+    let verified = replayed(&check).unwrap();
+    assert_eq!(verified.outcome, check.outcome());
+}

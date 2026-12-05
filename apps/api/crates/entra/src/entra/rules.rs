@@ -981,15 +981,21 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
             HolderKind::ServicePrincipal => "Service principal, not evaluated",
             HolderKind::NotSelected => "Not selected, not evaluated",
         };
+        // A selected guest that holds no role is listed too; a receipt fact is never empty.
+        let roles = holder
+            .roles
+            .iter()
+            .map(|role| format!("{} ({})", role.role, held_text(role.held)))
+            .collect::<Vec<_>>()
+            .join(", ");
         facts.push(observation(
             format!("holder:{}", holder.object_id),
             kind,
-            holder
-                .roles
-                .iter()
-                .map(|role| format!("{} ({})", role.role, held_text(role.held)))
-                .collect::<Vec<_>>()
-                .join(", "),
+            if roles.is_empty() {
+                "None observed".into()
+            } else {
+                roles
+            },
             snapshot.active.observed_at,
         ));
     }
