@@ -70,7 +70,6 @@ Below 640 px the peek fills the width. There a heavy record's title links straig
 Public guidance agrees on the split of duties, with one difference we accept on purpose:
 - Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
 - Atlassian: drawers suit secondary tasks while staying on the page, "should be used sparingly", and extended content should become a page. https://atlassian.design/components/drawer/usage
-- Comparable tools (links collected in the census, not re-read here): Vanta opens a control in a right panel (https://help.vanta.com/en/articles/11345434-custom-notes-for-controls); Sprinto opens a risk in a drawer and a control on a page (https://docs.sprinto.com/risks/dashboard-actions/edit-a-risk, https://docs.sprinto.com/compliance/controls/dashboard-actions/manage-a-control); Drata gives a risk a full page (https://help.drata.com/en/articles/13370793-assess-and-manage-individual-risks-new-experience).
 
 ### 1.3 Peek anatomy
 
