@@ -90,13 +90,15 @@ function Pending() {
 
 const NOT_AVAILABLE = "Not available";
 
-/** Connected, needs attention or not connected, drawn as connection health. */
-function StatusMark({ row }: { row: ConnectorRow }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={inventoryHealth[row.connector.health].state} />;
-  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" />;
-  if (row.read.status === "loading") return <Pending />;
-  if (row.read.status === "failed") return <Text type="supporting">{NOT_AVAILABLE}</Text>;
-  return <ConnectorHealthText state={row.read.connection.health} />;
+/** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
+function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
+  if (row.kind === "inventory") return <ConnectorHealthText state={inventoryHealth[row.connector.health].state} reason={reason} />;
+  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
+  if (row.read.status === "loading") {
+    return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
+  }
+  if (row.read.status === "failed") return <Text type="supporting">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
+  return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
 }
 
 /** The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled. */
@@ -153,12 +155,7 @@ function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: Connect
   return (
     <VStack gap={0.5}>
       <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
-      {layout === "narrow" ? (
-        <HStack gap={1} vAlign="center" wrap="wrap">
-          <StatusMark row={row} />
-          <Text type="supporting">· {supporting}</Text>
-        </HStack>
-      ) : <Text type="supporting">{supporting}</Text>}
+      {layout === "narrow" ? <StatusMark row={row} reason={supporting} /> : <Text type="supporting">{supporting}</Text>}
       {layout === "narrow" && detail ? <Text type="supporting">{detail}</Text> : layout !== "wide" && <LastRun row={row} />}
     </VStack>
   );
