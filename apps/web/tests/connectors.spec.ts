@@ -510,9 +510,10 @@ test("an Administrator, who holds only workspace administration, reads every con
   await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await expect(rail.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
 
+  // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length);
-  const hrefs = await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? ""));
+  const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
+  expect(hrefs).toHaveLength(contractProviders.length);
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
   for (const href of hrefs) {
     await page.goto(href);
