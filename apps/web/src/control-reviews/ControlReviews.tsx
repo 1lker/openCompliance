@@ -86,10 +86,11 @@ function RemediationPending() {
   return (
     <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
       <VisuallyHidden role="status">Loading remediation item</VisuallyHidden>
-      <HStack gap={4} vAlign="center" aria-hidden="true">
-        <Skeleton width="min(15vw, 3rem)" height="var(--spacing-4)" />
-        <Skeleton width="min(25vw, 6rem)" height="var(--spacing-4)" />
-        <Skeleton width="min(25vw, 6rem)" height="var(--spacing-4)" />
+      {/* One line each, as tall as the row's own lines, and wrapping as they do on a narrow screen. */}
+      <HStack gap={4} vAlign="center" wrap="wrap" aria-hidden="true">
+        <Skeleton width="3.5rem" height="var(--spacing-6)" />
+        <Skeleton width="9.5rem" height="var(--spacing-6)" />
+        <Skeleton width="7rem" height="var(--spacing-6)" />
       </HStack>
       {/* The same size as the row's menu button, so the row does not change height when it loads. */}
       <HStack aria-hidden="true"><Skeleton width="var(--spacing-7)" height="var(--spacing-7)" radius={1} /></HStack>
