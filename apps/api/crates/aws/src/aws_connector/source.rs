@@ -54,7 +54,10 @@ pub(crate) struct PublicAccessBlock {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Trail {
+    /// Identifies the trail in the calls that read it.
     pub(crate) arn: String,
+    /// Names the trail in evidence text.
+    pub(crate) name: String,
     pub(crate) home_region: String,
     pub(crate) multi_region: bool,
     pub(crate) organization: bool,

@@ -260,6 +260,41 @@ fn allowed_unless_denied(error: &impl ProvideErrorMetadata) -> Result<(), CallEr
     }
 }
 
+/// A trail DescribeTrails listed. A trail without its ARN or its multi-Region flag is
+/// unreadable, never single-Region.
+fn listed_trail(
+    trail: &aws_sdk_cloudtrail::types::Trail,
+    region: &str,
+) -> Result<Trail, CallError> {
+    let arn = trail.trail_arn().ok_or(CallError::Unavailable)?;
+    Ok(Trail {
+        arn: arn.to_owned(),
+        name: trail
+            .name()
+            .or_else(|| arn.rsplit('/').next())
+            .unwrap_or(arn)
+            .to_owned(),
+        home_region: trail.home_region().unwrap_or(region).to_owned(),
+        multi_region: trail
+            .is_multi_region_trail()
+            .ok_or(CallError::Unavailable)?,
+        organization: trail.is_organization_trail().unwrap_or(false),
+    })
+}
+
+/// A trail's status. A status without its logging flag is unreadable, never stopped.
+fn trail_status(
+    output: &aws_sdk_cloudtrail::operation::get_trail_status::GetTrailStatusOutput,
+) -> Result<TrailStatus, CallError> {
+    Ok(TrailStatus {
+        logging: output.is_logging().ok_or(CallError::Unavailable)?,
+        delivery_error: output
+            .latest_delivery_error()
+            .filter(|error| !error.is_empty())
+            .map(str::to_owned),
+    })
+}
+
 /// Reads a recorder's `lastStatus`: Success and Failure as such, anything else as no result yet.
 fn last_status(status: Option<&aws_sdk_config::types::RecorderStatus>) -> RecorderLastStatus {
     use aws_sdk_config::types::RecorderStatus;
@@ -362,14 +397,7 @@ impl Source for Session {
         output
             .trail_list()
             .iter()
-            .map(|trail| {
-                Ok(Trail {
-                    arn: trail.trail_arn().ok_or(CallError::Unavailable)?.to_owned(),
-                    home_region: trail.home_region().unwrap_or(region).to_owned(),
-                    multi_region: trail.is_multi_region_trail().unwrap_or(false),
-                    organization: trail.is_organization_trail().unwrap_or(false),
-                })
-            })
+            .map(|trail| listed_trail(trail, region))
             .collect()
     }
 
@@ -380,13 +408,7 @@ impl Source for Session {
             .send()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(TrailStatus {
-            logging: output.is_logging().unwrap_or(false),
-            delivery_error: output
-                .latest_delivery_error()
-                .filter(|error| !error.is_empty())
-                .map(str::to_owned),
-        })
+        trail_status(&output)
     }
 
     async fn management_events(
@@ -662,7 +684,43 @@ impl Source for Session {
 mod tests {
     use aws_sdk_config::types::RecorderStatus;
 
-    use super::{ConsolePasswords, RecorderLastStatus, last_status, parse_report};
+    use aws_sdk_cloudtrail::{
+        operation::get_trail_status::GetTrailStatusOutput, types::Trail as ListedTrail,
+    };
+
+    use super::{
+        CallError, ConsolePasswords, RecorderLastStatus, last_status, listed_trail, parse_report,
+        trail_status,
+    };
+
+    /// CloudTrail fields AWS may leave out are unreadable, never read as off.
+    #[test]
+    fn a_trail_without_its_flags_is_unreadable_not_off() {
+        const ARN: &str = "arn:aws:cloudtrail:us-east-1:111122223333:trail/organization-audit";
+        let listed = listed_trail(
+            &ListedTrail::builder()
+                .trail_arn(ARN)
+                .is_multi_region_trail(false)
+                .build(),
+            "us-east-1",
+        )
+        .unwrap();
+        assert!(!listed.multi_region);
+        assert_eq!(listed.name, "organization-audit");
+        assert_eq!(
+            listed_trail(&ListedTrail::builder().trail_arn(ARN).build(), "us-east-1"),
+            Err(CallError::Unavailable)
+        );
+        assert!(
+            !trail_status(&GetTrailStatusOutput::builder().is_logging(false).build())
+                .unwrap()
+                .logging
+        );
+        assert_eq!(
+            trail_status(&GetTrailStatusOutput::builder().build()),
+            Err(CallError::Unavailable)
+        );
+    }
 
     /// Each `lastStatus` AWS Config documents, a value it may add later and a missing one.
     #[test]

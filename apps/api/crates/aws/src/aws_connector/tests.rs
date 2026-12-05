@@ -68,6 +68,7 @@ fn page<T>(items: Vec<T>) -> Answer<Page<T>> {
 fn multi_region_trail() -> Trail {
     Trail {
         arn: MULTI.to_owned(),
+        name: "organization-audit".to_owned(),
         home_region: US.to_owned(),
         multi_region: true,
         organization: true,
@@ -350,6 +351,7 @@ async fn a_regional_trail_covers_only_its_region_and_cloudtrail_needs_a_multi_re
     let mut fake = healthy();
     let regional = Trail {
         arn: REGIONAL.to_owned(),
+        name: "eu-only".to_owned(),
         home_region: EU.to_owned(),
         multi_region: false,
         organization: false,
@@ -762,6 +764,32 @@ async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
     );
     assert_eq!(outcome(&fake, rules::ROOT_MFA).await, Outcome::Passed);
     assert_eq!(outcome(&fake, rules::ROOT_ACCESS_KEYS).await, Outcome::Passed);
+}
+
+/// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
+/// detector ID.
+#[tokio::test]
+async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
+    let regions = regions();
+    let evaluations =
+        collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+    for (rule, evaluation) in evaluations {
+        if rule.id != rules::CLOUDTRAIL.id && rule.id != rules::GUARDDUTY.id {
+            continue;
+        }
+        for fact in &evaluation.facts {
+            assert!(!fact.detail.contains("arn:"), "{}: {}", rule.id, fact.detail);
+            assert!(!fact.detail.contains("detector-"), "{}: {}", rule.id, fact.detail);
+        }
+        if rule.id == rules::CLOUDTRAIL.id {
+            assert!(
+                evaluation
+                    .facts
+                    .iter()
+                    .any(|fact| fact.detail.contains("organization-audit (us-east-1)"))
+            );
+        }
+    }
 }
 
 /// The healthy account, except that GetCredentialReport never answers.

@@ -220,7 +220,7 @@ impl TrailFacts {
     }
 
     fn describe(&self) -> String {
-        let name = &self.trail.arn;
+        let name = format!("{} ({})", self.trail.name, self.trail.home_region);
         match &self.read {
             Err((error, call)) => format!("{name}: {call} {}", error.describe()),
             Ok((status, all)) => {
@@ -585,9 +585,7 @@ pub(crate) async fn guardduty<S: Source>(source: &S, regions: &[String]) -> Eval
                     }
                 }
                 match (enabled, failed) {
-                    (Some(detector), _) => {
-                        RegionVerdict::Pass(format!("Detector {detector} is enabled."))
-                    }
+                    (Some(_), _) => RegionVerdict::Pass("GuardDuty is enabled.".to_owned()),
                     (None, Some(error)) => {
                         RegionVerdict::Unread(error, "GuardDuty GetDetector".to_owned())
                     }
