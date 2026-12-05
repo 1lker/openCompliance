@@ -17,11 +17,16 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
+    people::{PersonRef, person_sql},
 };
 
-const FIELDS: &str = "link.id::text AS id, link.risk_revision, link.control_id::text AS control_id,
-    link.control_revision, link.linked_at, link.linked_by_member_id,
-    CASE WHEN link.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title";
+const FIELDS: &str = concat!(
+    "link.id::text AS id, link.risk_revision, link.control_id::text AS control_id,
+    link.control_revision, link.linked_at, link.linked_by_member_id, ",
+    person_sql!("link.workspace_id", "link.linked_by_member_id"),
+    " AS linked_by,
+    CASE WHEN link.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title"
+);
 const CONTROL_JOIN: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(link.workspace_id,link.control_id)
     LEFT JOIN program_control_revisions revision
       ON (revision.workspace_id,revision.control_id,revision.revision)=(link.workspace_id,link.control_id,link.control_revision)";
@@ -62,6 +67,8 @@ struct TreatmentControlLink {
     control_title: String,
     linked_at: DateTime<Utc>,
     linked_by_member_id: String,
+    #[sqlx(json)]
+    linked_by: PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]

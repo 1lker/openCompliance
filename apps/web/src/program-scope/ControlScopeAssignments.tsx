@@ -103,7 +103,7 @@ export default function ControlScopeAssignments({
               <VStack gap={1}>
                 <Text type="supporting">{scopeKinds[link.scopeEntry.kind]} · Control revision {link.controlRevision}</Text>
                 <Text as="p">{link.scopeEntry.description}</Text>
-                <ScopeRecordTime member={link.linkedByMemberId} timestamp={link.linkedAt} label="Assigned by" />
+                <ScopeRecordTime member={link.linkedBy} timestamp={link.linkedAt} label="Assigned by" />
               </VStack>
             )} />
           ))}

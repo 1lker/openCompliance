@@ -13,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFrameworkPacks";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { EntryState, lastCompleteRun, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
@@ -69,7 +70,7 @@ function UnknownRules({ rules, narrow }: { rules: UnknownTestRule[]; narrow: boo
             key: "ruleId", header: "Rule",
             renderCell: (rule: UnknownTestRule) => (
               <VStack gap={1}>
-                <Text type="body" className="test-catalog-mono">{rule.ruleId}</Text>
+                <Mark kind="connector" id={rule.provider}><Text type="body" className="test-catalog-mono">{rule.ruleId}</Text></Mark>
                 <Text type="supporting" color="secondary">{providerDisplay[rule.provider].label} · Unknown rule</Text>
                 {narrow && results(rule)}
               </VStack>
@@ -105,7 +106,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
 
   const titleCell = (entry: TestCatalogEntry) => (
     <VStack gap={1}>
-      <Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link>
+      <Mark kind="connector" id={entry.provider}><Link href={testHref(entry.ruleId)} hasUnderline>{entry.title}</Link></Mark>
       <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} · {versionLabel(entry.version)}</Text>
       {narrow && <EntryState entry={entry} />}
       {narrow && <Text type="supporting" color="secondary">{cadenceText(entry.cadence)}</Text>}
