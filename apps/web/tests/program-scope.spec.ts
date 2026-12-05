@@ -470,7 +470,7 @@ test("shows a scope entry retired on its first day without an inverted date rang
     inScopeFrom: startDay, retiredOn: null, status: "active", latestPeriodId: "9",
   };
   const oneDayRetired: Entry = {
-    ...environment, id: "26", name: "One-day staging", description: "In scope for one day.",
+    ...environment, id: "24", name: "One-day staging", description: "In scope for one day.",
     inScopeFrom: startDay, retiredOn: "2026-12-06", status: "retired", latestPeriodId: "10",
   };
   await page.route(scopePath, (route) => {
