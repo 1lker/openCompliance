@@ -470,7 +470,7 @@ test("a certificate whose key is not RSA is its own reason, not an unreadable cr
 async function statusOf(region: Locator, label: string) {
   const labels = await factLabels(region);
   const mark = region.locator("dl dd").nth(labels.indexOf(label)).locator("[data-status-form]").first();
-  return (await mark.innerText()).split("·")[0].trim();
+  return (await mark.innerText()).split("·")[0]?.trim();
 }
 
 test("the latest run's coverage is the coverage of the check it stored", async ({ page }) => {
