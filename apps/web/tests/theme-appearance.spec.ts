@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { checkSummaryPage } from "./support/checkRoutes";
+import { memberPage } from "./support/personPicker";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
 type ScopeEvidenceControl = import("../src/scoped-control-evidence/transport").ScopeEvidenceControl;
@@ -531,11 +532,7 @@ async function mockSignedInWorkspace(
     }
     if (pathname === "/api/workspace/members") {
       return route.fulfill({
-        json: {
-          access,
-          memberIds: [operatorAccess.memberId],
-          nextAfter: null,
-        },
+        json: memberPage(access, [[operatorAccess.memberId, "Example Operator"]]),
       });
     }
     if (pathname === "/api/findings") {
@@ -895,7 +892,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   const baseWidth = page.viewportSize()?.width ?? 1440;
 
   if (baseWidth === 360) {
-    // 1. 360x560 Sign-in (placement="below") + public TopNav + signed-in mobile drawer (operator & tester)
+    // 1. 360x560 Sign-in (placement="below") + public mobile drawer + signed-in mobile drawer (operator & tester)
     await page.setViewportSize({ width: 360, height: 560 });
     activeAccess = null;
     await page.goto("/");
@@ -908,10 +905,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     publicView = true;
     await page.goto("/evidence");
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const publicDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(publicDrawer).toBeVisible();
     await verifyTriggerOnShortViewport(
-      page.getByRole("button", { name: "Appearance", exact: true }),
-      "360x560 public topnav",
+      publicDrawer.getByRole("button", { name: "Appearance", exact: true }),
+      "360x560 public drawer",
     );
+    await page.keyboard.press("Escape");
     publicView = false;
 
     activeAccess = operatorAccess;
@@ -970,10 +971,14 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
     await expectNoHorizontalOverflow(page);
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const narrowPublicDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(narrowPublicDrawer).toBeVisible();
     await verifyTriggerOnShortViewport(
-      page.getByRole("button", { name: "Appearance", exact: true }),
-      "320x568 200% public topnav",
+      narrowPublicDrawer.getByRole("button", { name: "Appearance", exact: true }),
+      "320x568 200% public drawer",
     );
+    await page.keyboard.press("Escape");
     publicView = false;
 
     activeAccess = operatorAccess;
@@ -1322,7 +1327,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.getByRole("button", { name: "Propose exception", exact: true }).click();
     const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
     await ownerCombo.click();
-    await page.getByRole("option", { name: operatorAccess.memberId }).click();
+    await page.getByRole("option", { name: "Example Operator" }).click();
     await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
     const expiryInput = page.getByLabel("Expires at (UTC)");
     await expiryInput.fill("2027-01-15T12:00");

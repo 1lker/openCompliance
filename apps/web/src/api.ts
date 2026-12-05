@@ -29,7 +29,7 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
-const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws"]);
+const validProviders = new Set<string>(["github", "google_workspace", "slack", "azure", "aws", "entra"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
 const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
@@ -277,12 +277,13 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
   return decodeOverview(await response.json());
 }
 
-export type CheckPageRequest = { cursor?: CheckCursor | null; search?: string };
+export type CheckPageRequest = { cursor?: CheckCursor | null; search?: string; results?: readonly CheckSummary["status"][] };
 
 /** One page of check summaries, newest first, from the cursor of the page before it. */
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
   if (request.search) params.set("search", request.search);
+  if (request.results?.length) params.set("result", request.results.join(","));
   if (request.cursor) {
     params.set("afterCheckedAt", request.cursor.checkedAt);
     params.set("afterId", request.cursor.id);

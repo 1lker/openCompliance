@@ -129,6 +129,13 @@ mod aws_connector {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_entra::entra`, with the Microsoft Entra ID tests that call handlers through
+/// the router's helper.
+mod entra {
+    pub(crate) use open_compliance_entra::entra::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -640,6 +647,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
         aws_connector::routes::configure_schedule,
+        entra::routes::read,
+        entra::routes::run_now,
+        entra::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval
@@ -962,6 +972,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
+    let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra_schedule = entra
+        .clone()
+        .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1010,6 +1024,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = aws {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = entra {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
@@ -1042,6 +1059,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = aws_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = entra_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1373,6 +1394,19 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/aws/schedule",
             route_guard::post(OPERATOR, aws_connector::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/entra",
+            route_guard::get(OPERATOR, entra::routes::read),
+        )
+        .route(
+            "/connectors/entra/runs",
+            route_guard::post(OPERATOR, entra::routes::run_now),
+        )
+        .route(
+            "/connectors/entra/schedule",
+            route_guard::put(OPERATOR, entra::routes::configure_schedule)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/connectors/inventory",
@@ -2461,19 +2495,21 @@ struct CheckSummaryQuery {
     after_checked_at: Option<DateTime<Utc>>,
     after_id: Option<String>,
     search: Option<String>,
+    result: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
-        ("search" = Option<String>, Query, description = "Text the check title or repository contains, ignoring case and surrounding whitespace"),
+        ("search" = Option<String>, Query, description = "Text the check title, repository or identifier contains, ignoring case and surrounding whitespace"),
+        ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
         (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
-        (status = 400, description = "Invalid page size or exclusive cursor", body = ApiError),
+        (status = 400, description = "Invalid page size, result or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
     )
@@ -2498,6 +2534,18 @@ async fn list_check_summaries(
     if search.is_some_and(|search| search.contains('\0')) {
         return Err(invalid());
     }
+    let results = query
+        .result
+        .as_deref()
+        .map(|list| {
+            list.split(',')
+                .map(|result| {
+                    serde_json::from_value::<checks::CheckStatus>(serde_json::Value::from(result))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()
+        .map_err(|_| invalid())?;
     let cursor = match (query.after_checked_at, query.after_id) {
         (None, None) => None,
         (Some(checked_at), Some(id))
@@ -2507,11 +2555,18 @@ async fn list_check_summaries(
         }
         _ => return Err(invalid()),
     };
-    // Later pages and searches are reads inside one visit; only opening the list leaves an event.
-    let opens_list = cursor.is_none() && search.is_none();
-    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor, search)
-        .await
-        .map_err(access::unavailable)?;
+    // Later pages, searches and filters are reads inside one visit; only opening the list leaves an event.
+    let opens_list = cursor.is_none() && search.is_none() && results.is_none();
+    let mut summaries = checks::summaries(
+        &mut tx,
+        member.as_ref(),
+        limit,
+        cursor,
+        search,
+        results.as_deref(),
+    )
+    .await
+    .map_err(access::unavailable)?;
     if opens_list {
         finish_checks_read(tx, member.as_ref(), None).await?;
     } else {

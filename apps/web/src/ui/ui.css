@@ -281,6 +281,17 @@
 }
 
 /*
+ * DESIGN.md 4.8: below 640 px the actions of a remediation card fill its width, whatever width the card has, so the
+ * rule keys on the screen and not on the card. The actions of a Region heading, a banner or a pagination row are not
+ * in a card and keep their size.
+ */
+@media (width < 40rem) {
+  .remediation-card .remediation-action-button {
+    inline-size: 100%;
+  }
+}
+
+/*
  * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
  * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
  * black and white versions are both in the page and the appearance shows one.
@@ -359,4 +370,56 @@
   :root:not([data-theme]) .oc-mark-image[data-appearance="dark"] {
     display: block;
   }
+}
+
+/*
+ * DESIGN.md pattern 9: the selection tray sits in the drawer footer above the button, so it never covers the form.
+ * The slot passes whatever a screen puts in it to the footer's own stack, and takes no room when it is empty.
+ */
+.oc-drawer-footer-slot {
+  display: contents;
+}
+
+.oc-tray {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.oc-tray-items {
+  display: flex;
+  gap: var(--spacing-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/*
+ * The tokens are one line. When they do not fit it, the line stays laid out but unseen (so that it can be measured
+ * again when the drawer widens or an item goes), and the list shows instead, a few rows tall, scrolling.
+ */
+.oc-tray-line,
+.oc-tray-folded {
+  flex-flow: row nowrap;
+  align-items: center;
+  overflow: hidden;
+}
+
+.oc-tray-line > *,
+.oc-tray-folded > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.oc-tray-folded {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.oc-tray-list {
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+  max-block-size: calc(var(--spacing-11) * 4);
 }

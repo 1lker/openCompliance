@@ -3,9 +3,9 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { Finding, Report } from "../src/external-findings/transport";
 import type { PersonRecord } from "../src/ui/Person";
-import { exampleStartHrefs } from "../src/example-roles/transport";
-import { roleViewKeys, views, type ViewKey } from "../src/workspace-nav";
+import { roleViewKeys, startHref, views, type ViewKey } from "../src/workspace-nav";
 import { person } from "./support/people";
+import { chosenPerson } from "./support/personPicker";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -56,9 +56,9 @@ for (const role of roles) {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
     await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
-    // The role's start screen is a path of its own (/audit-engagements, /external-findings, ...).
+    // The role's start screen is a path of its own (/my-work for every role but the operator).
     await expect(chooser).toHaveCount(0);
-    await page.waitForURL((url) => url.pathname === exampleStartHrefs[roleKeys[role]]);
+    await page.waitForURL((url) => url.pathname === startHref({ workspaceId: "approval-example", memberId: `example-${roleKeys[role]}`, role: roleKeys[role] }));
     const found = await memberIdLines(page, `${role} start`);
     const keys: readonly ViewKey[] = role === "Participant"
       ? ["assigned-policies"]
@@ -172,8 +172,8 @@ test.describe("a workspace outside the example", () => {
     const detail = page.getByRole("region", { name: control.title, exact: true });
     await detail.getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
-    await expect(form.getByRole("combobox", { name: /Evidence assignee/ })).toContainText(lena.displayName);
-    await expect(form.getByRole("combobox", { name: /Control owner/ })).toContainText(priya.displayName);
+    await expect(chosenPerson(form, "Evidence assignee")).toHaveText(lena.displayName);
+    await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);
     expect(await idLines(page)).toEqual([]);
   });
 });

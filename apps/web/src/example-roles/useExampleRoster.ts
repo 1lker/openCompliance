@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorkspaceAccess } from "../api";
+import { startHref } from "../workspace-nav";
 import {
-  exampleStartHrefs,
   loadExampleRoster,
   switchExampleRole,
   type ExampleRoster,
@@ -75,7 +75,8 @@ function switchTo(member: ExampleRosterMember) {
   switchExampleRole(member.memberId).then(
     () => {
       rememberSwitchedWorkspace(workspaceId);
-      window.location.assign(exampleStartHrefs[member.role]);
+      // The switch is a sign-in: it opens the role's start screen.
+      window.location.assign(startHref({ workspaceId, memberId: member.memberId, role: member.role }));
     },
     () => update({ pendingMemberId: null, failed: true }),
   );

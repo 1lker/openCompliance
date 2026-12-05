@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import type { CheckSummary } from "../api";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 
 export function CheckTable({
   checks,
@@ -73,7 +73,7 @@ export function CheckTable({
           {
             key: "status",
             header: "Status",
-            width: pixel(184),
+            width: pixel(CHECK_RESULT_COLUMN_WIDTH),
             renderCell: (check) => <CheckResultBadge result={check.status} />,
           },
         ]}

@@ -39,18 +39,20 @@ fn viewer(member: &Member) -> Viewer<'_> {
 pub(crate) type GoogleCloudConfig = Option<Extension<Arc<google_cloud::Config>>>;
 pub(crate) type AzureConfig = Option<Extension<Arc<azure::Config>>>;
 pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
+pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
 /// configured repository left out of the selection reads as not configured: its rules are
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
-/// GitHub, Google Cloud, Azure and AWS, configured by the deployment, read as configured until a
-/// run or validation records one.
+/// GitHub, Google Cloud, Azure, AWS and Microsoft Entra ID, configured by the deployment, read as
+/// configured until a run or validation records one.
 pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
     aws: &AwsConfig,
+    entra: EntraConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -200,6 +202,39 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // Microsoft Entra ID is configured by the deployment for one workspace; before its first
+    // run it reads as configured.
+    let entra_configured = crate::entra::routes::configured_for(entra, workspace).is_some();
+    let entra = if entra_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Entra, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Entra)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let entra_interval_hours = if entra != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM entra_check_schedules WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -209,12 +244,14 @@ pub(crate) async fn sources(
             (Provider::EmailDomain, email_domain),
             (Provider::Azure, azure_health),
             (Provider::Aws, aws),
+            (Provider::Entra, entra),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
         azure_interval_hours,
         aws_interval_hours,
+        entra_interval_hours,
     })
 }
 
@@ -236,6 +273,7 @@ pub async fn list(
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    entra: EntraConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -245,6 +283,7 @@ pub async fn list(
         &google_cloud,
         azure,
         &aws,
+        entra,
         &mut tx,
         &member.workspace_id,
     )
@@ -275,11 +314,13 @@ pub async fn list(
         (status = 500, description = "The rule could not be read", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
     aws: AwsConfig,
+    entra: EntraConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -293,6 +334,7 @@ pub async fn read(
         &google_cloud,
         azure,
         &aws,
+        entra,
         &mut tx,
         &member.workspace_id,
     )

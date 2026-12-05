@@ -10,7 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import RiskScopePicker from "./RiskScopePicker";
 import {
@@ -79,7 +79,7 @@ export default function RiskForm({
             status={fieldStatus(problem, "title")} />
           <TextArea label="Risk statement" value={riskStatement} onChange={setRiskStatement} rows={3} isRequired isDisabled={locked}
             status={fieldStatus(problem, "riskStatement")} />
-          <AssignmentMemberSelector access={access} role="operator" label="Risk owner" value={ownerMemberId}
+          <PersonPicker access={access} role="operator" label="Risk owner" value={ownerMemberId}
             onChange={setOwnerMemberId} onReturnedIdsChange={setOwners} onAuthFailure={onOwnerAccessError}
             isRequired isDisabled={locked} knownPeople={initial?.owner ? [initial.owner] : undefined}
             status={fieldStatus(problem, "owner")} />
