@@ -26,6 +26,7 @@ import {
   publicViewKeys,
   resolveWorkflowNavGroups,
   roleLabels,
+  viewLabel,
   views,
   workflowNavGroups,
   type View,
@@ -399,7 +400,7 @@ export default function WorkspaceShell({
     />
   ) : undefined;
 
-  const title = view === "github" ? "GitHub connection" : views[view].label;
+  const title = view === "github" ? "GitHub connection" : viewLabel(view, access);
 
   return (
     <AppShell
