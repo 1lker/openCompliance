@@ -1,19 +1,10 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { views } from "../workspace-nav";
 
 export type ExampleRoster = components["schemas"]["ExampleRoster"];
 export type ExampleRosterMember = components["schemas"]["RosterMember"];
 
 const requestTimeoutMs = 5_000;
-
-/** Where each role starts after a switch: the view that holds its assigned work. */
-export const exampleStartHrefs: Record<WorkspaceAccess["role"], string> = {
-  operator: views.overview.href,
-  reviewer: views.engagements.href,
-  tester: views.findings.href,
-  participant: views["assigned-policies"].href,
-};
 
 /** What each role does in the example workspace, one short line for the role chooser. */
 export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {

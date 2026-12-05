@@ -1,3 +1,4 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +14,7 @@ import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
+import { isRoleRestricted } from "../workspace-session/selectors";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -78,11 +80,39 @@ function CheckCounts({ overview }: { overview: Overview }) {
   );
 }
 
-/** One line per active framework: how many of its requirements have a control, linked to its gaps. */
+/** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
+function NoChecks() {
+  return (
+    <EmptyState
+      isCompact
+      headingLevel={3}
+      title="No checks recorded yet"
+      description="Checks appear here once a connected source records them."
+      actions={<Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
+    />
+  );
+}
+
+/**
+ * One line per active framework: how many of its requirements have a control, linked to its gaps. With none active,
+ * activating one is the next step.
+ */
 function FrameworkCounts({ access }: { access: WorkspaceAccess }) {
   const packs = useQuery(packsQuery(access));
-  const active = packs.data?.filter((pack) => pack.active) ?? [];
-  if (active.length === 0) return null;
+  if (!packs.data) return null;
+  const active = packs.data.filter((pack) => pack.active);
+  if (active.length === 0) {
+    if (isRoleRestricted(access, "frameworks")) return null;
+    return (
+      <EmptyState
+        isCompact
+        headingLevel={3}
+        title="No active framework"
+        description="Activate a framework to count how many of its requirements have a control."
+        actions={<Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>}
+      />
+    );
+  }
   return (
     <VStack as="ul" gap={1} aria-label="Active frameworks">
       {active.map((pack) => (
@@ -111,9 +141,7 @@ export default function HomeCounts({ access, overview }: { access: WorkspaceAcce
       meta={overview?.latestCheckedAt ? <>Latest check · <DateText value={overview.latestCheckedAt} withTime /></> : undefined}
     >
       <VStack gap={2}>
-        {overview && hasChecks
-          ? <CheckCounts overview={overview} />
-          : <Text type="body" color="secondary">No checks recorded yet.</Text>}
+        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks />}
         <FrameworkCounts access={access} />
       </VStack>
     </Region>
