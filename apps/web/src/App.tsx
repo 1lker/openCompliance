@@ -13,10 +13,13 @@ import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
+import { ConnectorRefusedBanner } from "./connector-return/ConnectorRefusedBanner";
+import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { documentsSearch } from "./evidence-documents/route";
+import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
@@ -36,12 +39,22 @@ import { participantRestrictedViews } from "./workspace-session/useWorkspaceSess
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
+import { viewDescription, type View } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 
 const accessGuidance =
   "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
 const demoAccessGuidance =
   "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
+
+/** The line a view's header shows under its title; a record or a section that the view's line does not describe has none. */
+function headerDescription(view: View, search: string): string | undefined {
+  if (view === "my-work") return MY_WORK_DESCRIPTION;
+  if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
+  if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
+  if (view === "evidence" && (isEvidenceDocumentsRoute(search) || isFocusedExceptionRoute(search))) return undefined;
+  return viewDescription(view);
+}
 
 function WorkspaceApp({
   appearanceMenu,
@@ -80,6 +93,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
@@ -132,24 +146,26 @@ function WorkspaceApp({
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
+    const connectorDenied = participantRestrictedViews.has(view);
+    const toAssignedPolicies = (
+      <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>Go to assigned policies</Link>
+    );
     return (
       <ParticipantShell access={access} appearanceMenu={appearanceMenu} roleSwitchMenu={roleSwitch("topbar")}
-        view={view === "my-work" ? "my-work" : "assigned-policies"}
+        view={connectorDenied ? view : view === "my-work" ? "my-work" : "assigned-policies"}
         description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {participantRestrictedViews.has(view) ? (
-          <EmptyState
-            title="View unavailable"
-            description="This view is not available for your current workspace role."
-            headingLevel={2}
-            actions={
-              <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
-                Go to assigned policies
-              </Link>
-            }
-          />
+        {connectorDenied ? (
+          refusedConnector ? <ConnectorRefusedBanner returned={refusedConnector} back={toAssignedPolicies} /> : (
+            <EmptyState
+              title="View unavailable"
+              description="This view is not available for your current workspace role."
+              headingLevel={2}
+              actions={toAssignedPolicies}
+            />
+          )
         ) : roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
           : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view={view} />
@@ -164,9 +180,7 @@ function WorkspaceApp({
   const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   let vendorHeader = false;
-  if (view === "roadmap") {
-    content = <WorkspaceRouteOutlet view="roadmap" />;
-  } else if (needsTesterHomeRedirect) {
+  if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
     content = <WorkspacePending view={view} />;
@@ -206,7 +220,7 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} />;
+    content = <ViewUnavailable access={access} refused={refusedConnector} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation
@@ -230,8 +244,7 @@ function WorkspaceApp({
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
-        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
-          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+        description={roleRestricted ? undefined : headerDescription(view, search)}
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
@@ -265,8 +278,6 @@ function WorkspaceApp({
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
           <UploadDocumentAction />
-        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
-          <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
         ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}

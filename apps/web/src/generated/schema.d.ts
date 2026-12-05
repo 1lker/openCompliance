@@ -1620,6 +1620,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlEvidenceItems"];
+        put?: never;
+        post: operations["addControlEvidenceItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-items/library-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readControlEvidenceItemLibraryChanges"];
+        put?: never;
+        post: operations["applyControlEvidenceItemLibraryChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-items/{item}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkControlEvidenceItemDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-items/{item}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlEvidenceItemRevisions"];
+        put?: never;
+        post: operations["reviseControlEvidenceItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-links": {
         parameters: {
             query?: never;
@@ -1806,6 +1870,38 @@ export interface paths {
         get: operations["listProwlerControlEvidence"];
         put?: never;
         post: operations["attachProwlerControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/review-interval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setControlReviewInterval"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlReviews"];
+        put?: never;
+        post: operations["recordControlReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3541,6 +3637,7 @@ export interface components {
             /** @description False for a parked domain that never sends mail. */
             sendsMail: boolean;
         };
+        AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
             contactEmail?: string | null;
             displayName: string;
@@ -3633,6 +3730,18 @@ export interface components {
             libraryVersion: number;
             /** Format: int32 */
             revision: number;
+        };
+        ApplyEvidenceItemLibraryChanges: components["schemas"]["WriteBinding"] & {
+            /**
+             * @description Offered shipped items to take: an added one is attached, a changed one gets the shipped
+             *     text as a new revision. Every other offered change stays offered.
+             */
+            libraryItemIds: string[];
+            /**
+             * Format: int32
+             * @description The item set version the operator read the changes from.
+             */
+            version: number;
         };
         ApplyLibraryUpdate: components["schemas"]["WriteBinding"] & {
             /** Format: int32 */
@@ -3825,7 +3934,10 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request";
         AttentionRow: {
             checkId: string | null;
-            /** @description The control an evidence request asks evidence for. */
+            /**
+             * @description The control an evidence request asks evidence for, or whose review opened a remediation
+             *     task.
+             */
             controlId?: string | null;
             evidenceRevisionDigest: string | null;
             /**
@@ -4668,6 +4780,19 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner may still own controls: an operator of this workspace. */
             ownerActive: boolean;
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with a review interval, the latest review's day plus the
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review. An
+             *     older revision shows the next review date it recorded.
+             */
+            reviewDueOn?: string | null;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none, and on an older revision.
+             */
+            reviewIntervalMonths?: number | null;
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -4733,6 +4858,109 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        /** @description One recorded review. */
+        ControlReview: {
+            id: string;
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            /** @description The remediation task a "needs work" review opened. */
+            remediationTaskId: string | null;
+            /**
+             * Format: int32
+             * @description The revision the review recorded, for "changed" and "not applicable".
+             */
+            resultRevision: number | null;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: int32
+             * @description The revision that was reviewed.
+             */
+            revision: number;
+        };
+        /** @description The review fields every outcome shares. The review route adds what opens a remediation task. */
+        ControlReviewInput: {
+            definition?: null | components["schemas"]["ControlDefinition"];
+            /**
+             * Format: int32
+             * @description The current revision, the one reviewed.
+             */
+            expectedRevision: number;
+            memberId: string;
+            /**
+             * Format: date
+             * @description For a control without a review interval: the day its next review is due, or null for none.
+             *     A review that leaves the key out keeps the date the control reads. A control with an
+             *     interval sets its next review itself, so a key here is refused.
+             */
+            nextReviewOn?: string | null;
+            /** @description What the reviewer found; for "not applicable", the reason the control no longer applies. */
+            note: string;
+            outcome: components["schemas"]["ControlReviewOutcome"];
+            requestId: string;
+            workspaceId: string;
+        };
+        /**
+         * @description What a review found.
+         * @enum {string}
+         */
+        ControlReviewOutcome: "confirmed_unchanged" | "changed" | "not_applicable" | "needs_work";
+        ControlReviewPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            /** @description Up to 30 reviews, newest first. */
+            reviews: components["schemas"]["ControlReview"][];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description The remediation task a "needs work" review opens. */
+        ControlReviewRemediation: {
+            /** @description An operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description How urgent the work is; the task is due on the severity's default date. */
+            severity: components["schemas"]["Severity"];
+        };
+        ControlReviewResponse: {
+            access: components["schemas"]["Member"];
+            review: components["schemas"]["ControlReview"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /** @description A control's review schedule. */
+        ControlReviewSchedule: {
+            /**
+             * Format: date
+             * @description UTC day the next review is due: with an interval, the latest review's day plus the
+             *     interval; otherwise the day the latest review set, or the next review date the definition
+             *     stores. Null when the latest review left the date empty: the control has no next review.
+             */
+            dueOn: string | null;
+            /**
+             * Format: int32
+             * @description Months between reviews; null when the control has none.
+             */
+            intervalMonths: number | null;
+            /**
+             * Format: int32
+             * @description The longest interval the control may take today: a review recorded today still falls due
+             *     by the last day of the date range.
+             */
+            intervalMonthsMax: number;
+            /**
+             * Format: int32
+             * @description The current revision, which a review confirms or changes.
+             */
+            revision: number;
+            state: null | components["schemas"]["ControlReviewState"];
+        };
+        ControlReviewScheduleResponse: {
+            access: components["schemas"]["Member"];
+            schedule: components["schemas"]["ControlReviewSchedule"];
+        };
+        /**
+         * @description How close a control is to its next review.
+         * @enum {string}
+         */
+        ControlReviewState: "due_soon" | "due" | "overdue";
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
             code: string;
@@ -5366,6 +5594,124 @@ export interface components {
          * @enum {string}
          */
         EvidenceInterval: "monthly" | "quarterly" | "half_yearly" | "yearly";
+        /** @description One item of a control with its state. */
+        EvidenceItem: components["schemas"]["EvidenceItemDefinition"] & {
+            /**
+             * Format: int64
+             * @description Document versions linked to the item.
+             */
+            documentCount: number;
+            /**
+             * Format: date
+             * @description When periodic evidence falls due again: the newest evidence date plus one interval.
+             */
+            dueOn: string | null;
+            id: string;
+            latestDocument: null | components["schemas"]["LinkedEvidenceDocument"];
+            /** @description The shipped item it was attached from; absent for items the team added. */
+            libraryItemId: string | null;
+            /** @description Why the item does not apply, while it is not applicable. */
+            notApplicableReason: string | null;
+            /** Format: date-time */
+            revisedAt: string;
+            /** @description Who recorded the item's current revision (for a not applicable item, who marked it). */
+            revisedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            revision: number;
+            state: components["schemas"]["EvidenceItemState"];
+            status: components["schemas"]["EvidenceItemStatus"];
+        };
+        /**
+         * @description How often an item's evidence is collected.
+         * @enum {string}
+         */
+        EvidenceItemCadence: "when_it_happens" | "kept_current" | "continuous" | "periodic";
+        /**
+         * @description How a shipped item differs from what the control holds.
+         * @enum {string}
+         */
+        EvidenceItemChangeKind: "added" | "changed";
+        /** @description What an item asks for. Shipped items and items the team writes share it. */
+        EvidenceItemDefinition: {
+            cadence: components["schemas"]["EvidenceItemCadence"];
+            /** @description One line on what the evidence shows. */
+            description: string;
+            interval: null | components["schemas"]["EvidenceInterval"];
+            name: string;
+            need: components["schemas"]["EvidenceItemNeed"];
+            /** @description The role that usually provides the evidence, such as HR or Engineering. */
+            providingRole: string;
+            /** @description For a required item, the condition under which it is required. */
+            requiredWhen: string | null;
+            /** @description For an automated item, the test that provides it, with its version. */
+            rule: string | null;
+            type: components["schemas"]["EvidenceItemType"];
+        };
+        /** @description One difference between the shipped item set and an adopted control's items. */
+        EvidenceItemLibraryChange: {
+            adopted: null | components["schemas"]["EvidenceItemDefinition"];
+            change: components["schemas"]["EvidenceItemChangeKind"];
+            /** @description The control's item a change applies to; absent for an added item. */
+            itemId: string | null;
+            libraryItemId: string;
+            /** @description The item as the current set ships it. */
+            shipped: components["schemas"]["EvidenceItemDefinition"];
+        };
+        EvidenceItemLibraryChanges: {
+            access: components["schemas"]["Member"];
+            changes: components["schemas"]["EvidenceItemLibraryChange"][];
+            /**
+             * Format: int32
+             * @description The shipped item set version the changes come from.
+             */
+            version: number;
+        };
+        /** @enum {string} */
+        EvidenceItemNeed: "required" | "suggested";
+        EvidenceItemPage: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Active and not applicable items, in the order they were added. Retired items stay in
+             *     each item's history only.
+             */
+            items: components["schemas"]["EvidenceItem"][];
+            nextAfter: string | null;
+        };
+        EvidenceItemResponse: {
+            access: components["schemas"]["Member"];
+            item: components["schemas"]["EvidenceItem"];
+        };
+        /** @description One recorded revision of an item. */
+        EvidenceItemRevision: {
+            definition: components["schemas"]["EvidenceItemDefinition"];
+            notApplicableReason: string | null;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["EvidenceItemStatus"];
+        };
+        EvidenceItemRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["EvidenceItemRevision"][];
+        };
+        /**
+         * @description What an item's evidence looks like today, on the server's clock.
+         * @enum {string}
+         */
+        EvidenceItemState: "missing" | "current" | "due_soon" | "stale" | "not_applicable";
+        /**
+         * @description Whether an item is in force.
+         * @enum {string}
+         */
+        EvidenceItemStatus: "active" | "not_applicable" | "retired";
+        /**
+         * @description What kind of evidence an item is.
+         * @enum {string}
+         */
+        EvidenceItemType: "document" | "record" | "recurring" | "automated";
         EvidenceLink: {
             checkId: string;
             checkTitle: string;
@@ -5593,8 +5939,16 @@ export interface components {
         ExceptionReadinessCounts: {
             /** Format: int64 */
             approved: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Approved, and past its date.
+             */
             expired: number;
+            /**
+             * Format: int64
+             * @description Proposed, never decided, and past its date.
+             */
+            lapsed: number;
             /**
              * Format: int64
              * @description Waiting for a decision a reviewer can still make.
@@ -5684,7 +6038,7 @@ export interface components {
             proposalWaitsFor?: string | null;
         };
         /** @enum {string} */
-        ExceptionState: "pending" | "approved" | "rejected" | "expired" | "undecidable";
+        ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
         ExportRequest: {
             workspaceId: string;
         };
@@ -6631,6 +6985,16 @@ export interface components {
          * @enum {string}
          */
         Lifecycle: "planned" | "fieldwork" | "closed";
+        LinkItemDocument: components["schemas"]["WriteBinding"] & {
+            documentId: string;
+            /**
+             * Format: date
+             * @description The date or period end the document is evidence for.
+             */
+            evidenceOn: string;
+            /** Format: int32 */
+            version: number;
+        };
         LinkPolicyControls: {
             /** @description Controls to link, none of them already linked to the policy; at most 30. */
             controlIds: string[];
@@ -6668,6 +7032,18 @@ export interface components {
             controlRevision: number;
             controlTitle: string;
             id: string;
+        };
+        /** @description The newest document linked to an item. */
+        LinkedEvidenceDocument: {
+            documentId: string;
+            /**
+             * Format: date
+             * @description The date the document is evidence for.
+             */
+            evidenceOn: string;
+            title: string;
+            /** Format: int32 */
+            version: number;
         };
         /** @description A requirement of an active framework that a control is mapped to. */
         LinkedRequirement: {
@@ -7853,6 +8229,9 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordControlReview: components["schemas"]["ControlReviewInput"] & {
+            remediation?: null | components["schemas"]["ControlReviewRemediation"];
+        };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
@@ -8339,6 +8718,13 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
         };
+        ReviseEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"] & {
+            /** Format: int32 */
+            expectedRevision: number;
+            /** @description Required when the status is not applicable, and refused otherwise. */
+            notApplicableReason?: string | null;
+            status: components["schemas"]["EvidenceItemStatus"];
+        };
         RevisePolicy: {
             /** @description Material changes require re-acknowledgement; minor changes need a reason. */
             changeClass: components["schemas"]["PolicyChangeClass"];
@@ -8763,6 +9149,15 @@ export interface components {
             /** @description Program scope entries of this workspace. Replaces the current list. */
             scopeEntryIds?: string[];
         };
+        SetControlReviewInterval: {
+            /**
+             * Format: int32
+             * @description Months between reviews; null removes the interval.
+             */
+            intervalMonths: number | null;
+            memberId: string;
+            workspaceId: string;
+        };
         SetEmailDomainSchedule: {
             /** Format: int32 */
             intervalHours: number;
@@ -8929,7 +9324,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
         StartLogin: {
             workspaceId: string;
         };
@@ -9679,7 +10074,10 @@ export interface components {
             /** @description Record ID, unique within its kind. */
             id: string;
             kind: components["schemas"]["WorkKind"];
-            /** @description Control that holds an evidence request. */
+            /**
+             * @description Control that holds an evidence request or whose review opened a remediation task; for a
+             *     vendor finding's remediation task, its vendor.
+             */
             parentId: string | null;
             /** @description The action that completes the work, for the row's button. */
             primaryAction: components["schemas"]["WorkAction"];
@@ -15203,6 +15601,13 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
+            /** @description Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Expired or invalid consent */
             400: {
                 headers: {
@@ -15210,14 +15615,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required; or a current session is required */
+            /** @description Sign-in required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Origin refused; or the route does not admit the member's role */
+            /** @description The member's role stopped admitting the connection while it was made; nothing was stored */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16386,22 +16791,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page */
             303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16997,6 +17388,582 @@ export interface operations {
                 };
             };
             /** @description Pin could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlEvidenceItems: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 evidence items of the control with their state, in the order they were added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Items could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addControlEvidenceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEvidenceItem"];
+            };
+        };
+        responses: {
+            /** @description The item already added for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Item added to the control at revision 1 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input or an unknown automated test */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different item */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readControlEvidenceItemLibraryChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shipped evidence items of the control's starter entry that the control does not hold, and items a newer set changed; empty for a control that did not come from the library */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemLibraryChanges"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The changes could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyControlEvidenceItemLibraryChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyEvidenceItemLibraryChanges"];
+            };
+        };
+        responses: {
+            /** @description The same request again: the changes still offered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemLibraryChanges"];
+                };
+            };
+            /** @description Chosen items attached or revised; the changes still offered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemLibraryChanges"];
+                };
+            };
+            /** @description Invalid input, an empty choice, or an item the changes do not offer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item set changed since it was read, or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The changes could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkControlEvidenceItemDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkItemDocument"];
+            };
+        };
+        responses: {
+            /** @description The link already recorded for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description The exact document version pinned to the control's current revision and linked to the item */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, item or document version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item was retired or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlEvidenceItemRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 revisions of the item, newest first, retired ones included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemRevisionPage"];
+                };
+            };
+            /** @description Invalid ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseControlEvidenceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseEvidenceItem"];
+            };
+        };
+        responses: {
+            /** @description The revision already recorded for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description New item revision recorded; earlier revisions stay as history */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input, not applicable without a reason, or an unknown automated test */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item changed since it was read, was retired, or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18546,6 +19513,239 @@ export interface operations {
                 };
             };
             /** @description Prowler evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setControlReviewInterval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetControlReviewInterval"];
+            };
+        };
+        responses: {
+            /** @description Review interval saved; the schedule after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewScheduleResponse"];
+                };
+            };
+            /** @description Invalid interval, or one that would put the next review after the last day of the date range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review interval could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlReviews: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control's review schedule and up to 30 recorded reviews, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewPage"];
+                };
+            };
+            /** @description Invalid control ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviews could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordControlReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordControlReview"];
+            };
+        };
+        responses: {
+            /** @description Original review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Review recorded, with the revision or remediation task its outcome made */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlReviewResponse"];
+                };
+            };
+            /** @description Invalid review, definition or remediation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or operator role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or the requested operator owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewed revision is stale, the outcome does not apply, the request ID belongs to a different review, or a next review date was given for a control that has a review interval */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -26127,7 +27327,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdoptionResponse"];
                 };
             };
-            /** @description Controls created at revision 1 with their requirement mappings; deselected entries recorded as not adopted */
+            /** @description Controls created at revision 1 with their requirement mappings and the shipped evidence items of their entries; deselected entries recorded as not adopted */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -27711,7 +28911,7 @@ export interface operations {
     listExceptionReadiness: {
         parameters: {
             query?: {
-                /** @description Open (default) for pending and approved, closed for expired, rejected and undecidable */
+                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected and undecidable */
                 scope?: components["schemas"]["ExceptionReadinessScope"];
                 /** @description UTC expiry from nextAfter */
                 afterExpiresAt?: string;

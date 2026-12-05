@@ -24,7 +24,7 @@ import { useSessionViewAccess } from "./useSessionViewAccess";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
 /** Connector views a participant may open by address: each answers View unavailable instead of falling back to their own views. */
-export const participantRestrictedViews: ReadonlySet<string> = new Set(["google-workspace", "aws", "okta"]);
+export const participantRestrictedViews: ReadonlySet<string> = new Set(["google-workspace", "slack", "aws", "okta"]);
 
 export function useWorkspaceSession() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });

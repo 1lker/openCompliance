@@ -60,6 +60,16 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
 
   useEffect(() => {
     if (!isOpen) return;
+    setFormat("csv");
+    setFile(null);
+    setFramework("");
+    setName("");
+    setEdition("");
+    setSourceNote("");
+    setLicenceNote("");
+    setPreview(undefined);
+    setError("");
+    requestId.current = newRequestId();
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
@@ -102,7 +112,8 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     <FormDrawer isOpen={isOpen} title="Import custom pack"
       subtitle="Custom packs are labelled custom and are never shown as an official edition." onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? "Import and activate" : "Check file"}
-      isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}>
+      isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
+      isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <RadioList label="File format" value={format} orientation="horizontal"
         onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
         <RadioListItem value="csv" label="CSV" />

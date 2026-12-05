@@ -158,6 +158,13 @@ mod control_register {
         #[cfg(test)]
         mod tests;
     }
+    /// `open_compliance_controls::control_register::evidence_items`, with the evidence item tests
+    /// that adopt starter entries and link documents through the router.
+    pub(crate) mod evidence_items {
+        pub(crate) use open_compliance_controls::control_register::evidence_items::*;
+        #[cfg(test)]
+        mod tests;
+    }
     #[cfg(test)]
     pub(crate) mod tests;
 }
@@ -570,6 +577,13 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         evidence_documents::holders::delete_version,
         control_register::document_pins::list,
         control_register::document_pins::pin,
+        control_register::evidence_items::list,
+        control_register::evidence_items::add,
+        control_register::evidence_items::revise,
+        control_register::evidence_items::revisions,
+        control_register::evidence_items::link_document,
+        control_register::evidence_items::read_library_changes,
+        control_register::evidence_items::apply_library_changes,
         audit_engagement::document_versions::download,
         audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
@@ -635,7 +649,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         okta_connector::routes::read,
         okta_connector::routes::run_now,
         okta_connector::routes::configure_schedule,
-        okta_connector::routes::decide
+        okta_connector::routes::decide,
+        control_register::reviews::list,
+        remediation_tasks::control_reviews::record,
+        control_register::reviews::set_interval
     ),
     components(schemas(
         Health,
@@ -1263,7 +1280,9 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/complete",
-            route_guard::post(OPERATOR, google_routes::complete).layer(DefaultBodyLimit::max(8192)),
+            route_guard::post(OPERATOR, google_routes::complete)
+                .presenting_refusals(google_routes::consent_not_allowed)
+                .layer(DefaultBodyLimit::max(8192)),
         )
         .route(
             "/connectors/google-workspace/latest",
@@ -1323,6 +1342,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/slack/complete",
             route_guard::post(OPERATOR, slack_connector::routes::complete)
+                .presenting_refusals(slack_connector::routes::install_not_allowed)
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route(
@@ -1723,6 +1743,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/controls/{id}/reviews",
+            route_guard::get(OPERATOR, control_register::reviews::list)
+                .post(OPERATOR, remediation_tasks::control_reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/review-interval",
+            route_guard::put(OPERATOR, control_register::reviews::set_interval)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/controls/{id}/evidence-links",
             route_guard::get(OPERATOR, control_register::evidence_links::list)
                 .post(OPERATOR, control_register::evidence_links::attach)
@@ -2099,6 +2130,35 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/controls/{id}/document-pins",
             route_guard::get(OPERATOR, control_register::document_pins::list)
                 .post(OPERATOR, control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-items",
+            route_guard::get(OPERATOR, control_register::evidence_items::list)
+                .post(OPERATOR, control_register::evidence_items::add)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/library-changes",
+            route_guard::get(
+                OPERATOR,
+                control_register::evidence_items::read_library_changes,
+            )
+            .post(
+                OPERATOR,
+                control_register::evidence_items::apply_library_changes,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/revisions",
+            route_guard::get(OPERATOR, control_register::evidence_items::revisions)
+                .post(OPERATOR, control_register::evidence_items::revise)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/documents",
+            route_guard::post(OPERATOR, control_register::evidence_items::link_document)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(

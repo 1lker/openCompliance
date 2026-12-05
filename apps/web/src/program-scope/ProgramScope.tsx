@@ -23,6 +23,7 @@ import {
 import { bounded, useScopeRecords } from "./useScopeRecords";
 import "./program-scope.css";
 import { useActionToast } from "../ui/feedback";
+import { PageHeaderActions } from "../ui/PageHeader";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -216,9 +217,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       <HStack gap={3} wrap="wrap" vAlign="end" hAlign="between" className="scope-toolbar">
         <Selector label="Show" options={filterOptions} value={filter} width="16rem"
           onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null })} />
-        <Button ref={addButton} label="Add scope entry" isDisabled={records.status === "loading" && !records.page}
-          onClick={() => { setError(""); setForm("create"); }} />
       </HStack>
+      <PageHeaderActions>
+        <Button ref={addButton} label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
+          onClick={() => { setError(""); setForm("create"); }} />
+      </PageHeaderActions>
       <div className={`scope-layout${selectedId ? " has-selection" : ""}`}>
         <VStack gap={3} className="scope-list-panel">
           {items.length > 0 && (

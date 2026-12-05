@@ -159,8 +159,8 @@ pub struct Progress {
     pub provider: Provider,
     pub health: HealthState,
     pub last_complete_run_at: Option<DateTime<Utc>>,
-    /// Whether the latest result of every scope the connector reads now read its whole scope,
-    /// and at least one scope has a result.
+    /// Whether every scope the connector is configured to read for the test has a latest result
+    /// that read its whole scope. A configured scope with no result has not been read.
     pub read_whole_scope: bool,
     /// The reasons the latest results of the scopes that were not read whole record.
     pub partial_reasons: Vec<CoverageReason>,

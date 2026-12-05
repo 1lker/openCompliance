@@ -45,12 +45,13 @@ pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
 /// configured repository left out of the selection reads as not configured: its rules are
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
-/// GitHub, configured by the deployment, reads as configured until a run or validation records
-/// one.
+/// GitHub, Google Cloud, Azure and AWS, configured by the deployment, read as configured until a
+/// run or validation records one.
 pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
+    aws: &AwsConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -168,24 +169,27 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // AWS reads as configured once a run or verification of this workspace recorded health.
-    let recorded = health::current(tx, workspace, Provider::Aws)
-        .await
-        .map_err(access::unavailable)?;
-    let aws = match connector_inventory::collection_state(
-        tx,
-        workspace,
-        Provider::Aws,
-        recorded != HealthState::NotConfigured,
-    )
-    .await
-    .map_err(access::unavailable)?
-    {
-        CollectionState::Connected => recorded,
-        CollectionState::NotConfigured | CollectionState::Disconnected => {
-            HealthState::NotConfigured
-        }
-    };
+    // AWS reads as configured where the deployment configures an account for this workspace and
+    // an operator has not disconnected it, until a run or verification records health.
+    let aws_configured = aws
+        .as_ref()
+        .is_some_and(|Extension(config)| config.workspace() == workspace);
+    let aws =
+        match connector_inventory::collection_state(tx, workspace, Provider::Aws, aws_configured)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Aws)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        };
     let aws_interval_hours = if aws != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
             "SELECT interval_hours FROM aws_check_schedules WHERE workspace_id = $1 AND enabled",
@@ -263,11 +267,20 @@ pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        &aws,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -298,6 +311,7 @@ pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -306,7 +320,15 @@ pub async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        &aws,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),

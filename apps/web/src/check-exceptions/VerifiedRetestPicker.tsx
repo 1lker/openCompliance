@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -106,7 +107,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
           <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
           <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
           <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
-          <MetadataListItem label="Verified by"><Code>{state.candidate.proof.verifiedBy}</Code></MetadataListItem>
+          <MetadataListItem label="Verified by"><MemberPerson person={state.candidate.proof.verifiedByPerson} /></MetadataListItem>
           <MetadataListItem label="Verified"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></MetadataListItem>
         </MetadataList>
       )}

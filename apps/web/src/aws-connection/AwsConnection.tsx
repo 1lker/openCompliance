@@ -129,7 +129,7 @@ export default function AwsConnection({ access, onHeaderAction }: {
   const running = load.kind === "ready" && load.connection.running;
   useEffect(() => {
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="primary" isLoading={starting || running} isDisabled={starting || running} onClick={runNow} />
+      <Button label="Run now" variant="secondary" isLoading={starting || running} isDisabled={starting || running} onClick={runNow} />
     ) : null);
   }, [configured, starting, running, runNow, onHeaderAction]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);

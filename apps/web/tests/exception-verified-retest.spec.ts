@@ -124,6 +124,9 @@ test("links the same verified scheduled retest to the expired historical excepti
   await expect(submit).toBeDisabled();
   await picker.getByRole("button", { name: "Search older remediations" }).click();
   await expect(picker).toContainText(link.proofCheckId);
+  // The verifier is named, never shown by member ID.
+  await expect(picker.getByText(verifier.displayName, { exact: true })).toBeVisible();
+  await expect(picker).not.toContainText(verifier.id);
   expect(writes).toHaveLength(0);
   expect(cursors.at(-1)).toBe("95");
   await submit.click();
