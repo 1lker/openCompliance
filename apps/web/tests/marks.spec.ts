@@ -169,7 +169,12 @@ test("a connector with a name-only decision shows its name alone, with no tile o
   await expect(mark.locator(".oc-mark-tile, img")).toHaveCount(0);
 });
 
-const githubFiles = { light: "github-invertocat-black.svg", dark: "github-invertocat-white.svg" } as const;
+/** GitHub's two Invertocat files, with the SHA-256 each has in GitHub's own brand zip. */
+const githubFiles = {
+  light: { name: "github-invertocat-black.svg", sha256: "693d7abe6f899646cc2e96856723b45e95f71885a54910b2749f6decdf7e1ee1" },
+  dark: { name: "github-invertocat-white.svg", sha256: "ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b" },
+} as const;
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 for (const mode of ["light", "dark"] as const) {
   test(`GitHub's row shows GitHub's own ${mode === "light" ? "black" : "white"} file, drawn as it was made, beside its name (${mode})`, async ({ page }) => {
@@ -187,19 +192,22 @@ for (const mode of ["light", "dark"] as const) {
     await expect(image).toHaveAttribute("data-appearance", mode);
     const shown = await image.evaluate((element: HTMLImageElement) => ({
       src: element.currentSrc, decoded: element.complete && element.naturalWidth > 0,
-      natural: [element.naturalWidth, element.naturalHeight], box: element.getBoundingClientRect().toJSON(),
-      filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
+      box: element.getBoundingClientRect().toJSON(), filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
     }));
     expect(shown.decoded).toBe(true);
 
-    // The file served is the file GitHub published: the same bytes as the one in the asset set.
+    // The file in the asset set, and the file the build serves, are the bytes GitHub published.
+    const published = githubFiles[mode];
+    const file = readFileSync(join(assetsDir, published.name));
+    expect(sha256(file)).toBe(published.sha256);
     const served = await page.request.get(shown.src);
     expect(served.ok()).toBe(true);
-    const bytes = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
-    expect(createHash("sha256").update(await served.body()).digest("hex")).toBe(bytes(join(assetsDir, githubFiles[mode])));
+    expect(sha256(await served.body())).toBe(published.sha256);
 
-    // Drawn at its own proportions (98:96), with no filter and no fade.
-    expect(shown.box.width / shown.box.height).toBeCloseTo(shown.natural[0] / shown.natural[1], 2);
+    // Drawn at the file's own proportions (its view box, 98 by 96), with no filter and no fade.
+    const viewBox = /viewBox="0 0 (\d+) (\d+)"/.exec(file.toString("utf8"));
+    expect(viewBox).not.toBeNull();
+    expect(shown.box.width / shown.box.height).toBeCloseTo(Number(viewBox?.[1]) / Number(viewBox?.[2]), 2);
     expect(shown.filter).toBe("none");
     expect(shown.opacity).toBe("1");
   });
