@@ -657,7 +657,10 @@ impl Synthetic {
                 (2, "tomas-berg", "enabled"),
                 (3, "amara-okafor", "enabled"),
             ],
-            outside_collaborators: vec![(11, "lena-fischer", "enabled")],
+            outside_collaborators: vec![
+                (11, "lena-fischer", "enabled"),
+                (12, "jonas-weber", "enabled"),
+            ],
             ..GitHub::default()
         })))
     }
