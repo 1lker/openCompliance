@@ -63,7 +63,6 @@ const operatorViews: ViewCase[] = [
   { name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true },
   { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
   { name: "Activity", path: viewPaths.activity, described: true },
-  { name: "Roadmap", path: viewPaths.roadmap },
   { name: "Tests", path: viewPaths.tests, described: true },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
   // Documents section's.
