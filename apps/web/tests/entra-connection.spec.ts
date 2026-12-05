@@ -1,0 +1,527 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { expectNotSetUp } from "./support/notSetUp";
+
+type Connection = components["schemas"]["EntraConnection"];
+type Evidence = components["schemas"]["EntraEvidence"];
+type Account = components["schemas"]["EntraAccount"];
+type Holder = components["schemas"]["EntraRoleHolder"];
+
+const connectionPath = "**/api/connectors/entra";
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+
+const tenant = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const readAt = "2026-12-04T06:00:00Z";
+
+const permissions: Connection["permissions"] = [
+  { permission: "RoleManagement.Read.Directory", unlocks: "Active directory role assignments and role names", licence: null },
+  {
+    permission: "RoleEligibilitySchedule.Read.Directory",
+    unlocks: "Eligible role assignments through Privileged Identity Management",
+    licence: "Microsoft Entra ID P2 or Microsoft Entra ID Governance",
+  },
+  { permission: "GroupMember.ReadBasic.All", unlocks: "Members of groups that hold a role", licence: null },
+  { permission: "User.Read.All", unlocks: "Whether each account is enabled and whether it is a guest", licence: null },
+  {
+    permission: "AuditLog.Read.All",
+    unlocks: "Registration details: MFA capable, MFA registered and the methods registered",
+    licence: "Microsoft Entra ID P1 or P2",
+  },
+  {
+    permission: "Policy.Read.All",
+    unlocks: "Security defaults and Conditional Access policies, which say whether MFA is enforced",
+    licence: "Microsoft Entra ID P1",
+  },
+];
+
+function account(objectId: string, overrides: Partial<Account>): Account {
+  return {
+    objectId,
+    displayName: null,
+    userPrincipalName: null,
+    enabled: true,
+    roles: [],
+    capability: "capable",
+    registered: true,
+    methods: [],
+    enforcement: "enforced",
+    enforcedBy: "conditional_access",
+    policies: ["Require MFA for administrators"],
+    outcome: "passed",
+    excluded: null,
+    accountObservedAt: readAt,
+    rolesObservedAt: readAt,
+    registrationObservedAt: "2026-12-03T18:30:00Z",
+    enforcementObservedAt: readAt,
+    ...overrides,
+  };
+}
+
+const priya = account("11111111-aaaa-4aaa-8aaa-000000000001", {
+  displayName: "Priya Shah",
+  userPrincipalName: "priya.shah@northwind.example",
+  roles: [{ role: "Global Administrator", held: "active" }],
+});
+const marcus = account("11111111-aaaa-4aaa-8aaa-000000000002", {
+  displayName: "Marcus Lee",
+  userPrincipalName: "marcus.lee@northwind.example",
+  roles: [{ role: "Privileged Role Administrator", held: "active" }],
+  capability: "registered_not_capable",
+  outcome: "failed",
+});
+const elif = account("11111111-aaaa-4aaa-8aaa-000000000003", {
+  displayName: "Elif Demir",
+  userPrincipalName: "elif.demir@northwind.example",
+  roles: [{ role: "User Administrator", held: "eligible" }],
+  enforcedBy: "security_defaults",
+  policies: [],
+});
+const hannah = account("11111111-aaaa-4aaa-8aaa-000000000004", {
+  displayName: "Hannah Brooks",
+  userPrincipalName: "hannah.brooks@northwind.example",
+  enabled: false,
+  roles: [{ role: "Helpdesk Administrator", held: "active" }],
+  capability: "not_registered",
+  registered: false,
+  outcome: "excluded",
+  excluded: "disabled",
+});
+const samir = account("11111111-aaaa-4aaa-8aaa-000000000005", {
+  userPrincipalName: "samir.patel@northwind.example",
+  roles: [{ role: "Security Administrator", held: "group" }],
+  capability: "not_read",
+  registered: null,
+  outcome: "insufficient_evidence",
+});
+
+const otherHolders: Holder[] = [
+  {
+    objectId: "22222222-bbbb-4bbb-8bbb-000000000001",
+    displayName: "Jordan Ellis",
+    kind: "guest",
+    roles: [{ role: "Security Reader", held: "active" }],
+  },
+  {
+    objectId: "22222222-bbbb-4bbb-8bbb-000000000002",
+    displayName: "Northwind Provisioning",
+    kind: "service_principal",
+    roles: [{ role: "User Administrator", held: "active" }],
+  },
+  {
+    objectId: "22222222-bbbb-4bbb-8bbb-000000000003",
+    displayName: "Chloe Martin",
+    kind: "not_selected",
+    roles: [{ role: "Reports Reader", held: "group" }],
+  },
+];
+
+const evidence: Evidence = {
+  capability: { satisfied: 2, total: 4 },
+  enforcement: { satisfied: 4, total: 4 },
+  securityDefaults: false,
+  eligibleAssignments: "read",
+  registrationDetails: "refused",
+  conditionalAccess: "read",
+  accounts: [priya, marcus, elif, hannah, samir],
+  otherHolders,
+};
+
+const configured: Connection = {
+  access: operator,
+  configured: true,
+  test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
+  permissions,
+  registrationLagHours: 36,
+  tenantId: tenant,
+  clientId: "12345678-90ab-cdef-1234-567890abcdef",
+  credentialSource: "client_secret",
+  selectedAccounts: 5,
+  schedule: { enabled: true, intervalHours: 24 },
+  health: "degraded",
+  disconnected: false,
+  lastRun: { startedAt: "2026-12-04T05:59:00Z", finishedAt: readAt, complete: false, requested: false, running: false },
+  nextRunAt: "2026-12-05T06:00:00Z",
+  result: {
+    result: "failed",
+    coverage: "partial",
+    coverageReasons: ["missing_permission", "out_of_licence"],
+    checkedAt: readAt,
+    checkId: "check-microsoft-entra-id-admin-mfa-1",
+    evidence,
+  },
+};
+
+const notConfigured: Connection = {
+  ...configured,
+  configured: false,
+  tenantId: null,
+  clientId: null,
+  credentialSource: null,
+  selectedAccounts: 0,
+  schedule: null,
+  health: "not_configured",
+  lastRun: null,
+  nextRunAt: null,
+  result: null,
+};
+
+/** The configured connection with the latest result's evidence changed. */
+function withEvidence(overrides: Partial<Evidence>): Connection {
+  return { ...configured, result: { ...configured.result!, evidence: { ...evidence, ...overrides } } };
+}
+
+const running: Connection = {
+  ...configured,
+  lastRun: { startedAt: "2026-12-05T06:00:00Z", finishedAt: null, complete: null, requested: true, running: true },
+  nextRunAt: null,
+};
+
+/** The fill of a button, which tells a primary action from a secondary one without reading its label. */
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+async function mockSession(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+}
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+/** The sidebar from 1024 px; below that, the navigation drawer, opened. */
+async function openNavigation(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(sidebar).toBeVisible();
+    return sidebar;
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+async function openConnection(page: Page, connection: Connection) {
+  await mockSession(page, operator);
+  let reads = 0;
+  let current = connection;
+  await page.route(connectionPath, (route) => {
+    reads += 1;
+    return route.fulfill({ json: current });
+  });
+  await page.goto("/entra");
+  await expect(page.getByRole("heading", { name: "Microsoft Entra ID", level: 1 })).toBeVisible();
+  return {
+    reads: () => reads,
+    serve: (next: Connection) => {
+      current = next;
+    },
+  };
+}
+
+const accountsTable = (page: Page) => page.getByRole("table", { name: "Selected accounts" });
+const holdersTable = (page: Page) => page.getByRole("table", { name: "Other role holders" });
+const rowOf = (table: Locator, name: string) => table.getByRole("row").filter({ hasText: name });
+
+test("an unconfigured connection says it is not set up and lists the permissions it would need", async ({ page }) => {
+  await openConnection(page, notConfigured);
+  await expectNotSetUp(page.getByRole("group", { name: "Microsoft Entra ID connection" }), { isOperator: true });
+  const list = page.getByRole("list", { name: "Microsoft Entra ID permissions" });
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  await expect(list).toContainText("AuditLog.Read.All");
+  await expect(page.getByRole("button", { name: /Run|Verify/ })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("shows each selected account by name with its roles, capability and enforcement kept apart", async ({ page }) => {
+  const { reads } = await openConnection(page, configured);
+  const table = accountsTable(page);
+  await expect(table.getByRole("row")).toHaveCount(6);
+
+  // Capable and enforced: passed, with the Conditional Access policy that enforces it.
+  const passed = rowOf(table, "Priya Shah");
+  await expect(passed).toContainText("Global Administrator");
+  await expect(passed).toContainText("Active");
+  await expect(passed).toContainText("Capable");
+  await expect(passed).toContainText("Enforced");
+  await expect(passed).toContainText("Conditional Access: Require MFA for administrators");
+  await expect(passed).toContainText("Passed");
+
+  // Registered is weaker than capable, and it fails the account.
+  const failed = rowOf(table, "Marcus Lee");
+  await expect(failed).toContainText("Registered, not capable");
+  await expect(failed).toContainText("Failed");
+
+  // An eligible assignment through PIM counts as holding the role; security defaults enforce it.
+  const eligible = rowOf(table, "Elif Demir");
+  await expect(eligible).toContainText("User Administrator");
+  await expect(eligible).toContainText("Eligible through PIM");
+  await expect(eligible).toContainText("Security defaults");
+  await expect(eligible).toContainText("Passed");
+
+  // A disabled account is listed and left out of the outcome, as plain text and not as a badge.
+  const disabled = rowOf(table, "Hannah Brooks");
+  await expect(disabled).toContainText("Excluded: disabled");
+  await expect(disabled.locator('[data-status-form="badge"]')).toHaveCount(0);
+  await expect(disabled).not.toContainText(/Passed|Failed|Insufficient evidence/);
+
+  // An account named only by its sign-in name is shown by it; a role held through a group says so.
+  const unread = rowOf(table, "samir.patel@northwind.example");
+  await expect(unread).toContainText("Security Administrator");
+  await expect(unread).toContainText("Through a group");
+  await expect(unread).toContainText("Not observed");
+  await expect(unread).toContainText("Insufficient evidence");
+
+  // Every fact says when it was read; the object ID is a copyable secondary fact, never the label.
+  await expect(passed.locator("time").first()).toHaveAttribute("datetime", /^2026-12-0\dT/);
+  await expect(page.getByRole("button", { name: "Copy object ID" })).toHaveCount(5 + otherHolders.length);
+  await expect(table).not.toContainText(priya.objectId);
+  expect(reads()).toBe(1);
+  await expectAccessible(page);
+});
+
+test("the result keeps the outcome, coverage and the two MFA counts as separate facts", async ({ page }) => {
+  await openConnection(page, configured);
+  const result = page.getByRole("region", { name: "Administrator MFA" });
+  await expect(result).toContainText("Failed");
+  await expect(result).toContainText("Partly covered");
+  await expect(result).toContainText("A permission is missing");
+  await expect(result).toContainText("Outside the provider licence");
+  await expect(result.locator("time").first()).toHaveAttribute("datetime", readAt);
+  await expect(result).toContainText(/MFA capable\s*2 of 4 accounts/);
+  await expect(result).toContainText(/MFA enforced\s*4 of 4 accounts/);
+  // Registration details can be a day and a half old, and the screen says how old.
+  await expect(result).toContainText("up to 36 hours");
+  // No digest, no raw date, no percentage in the body; the check opens from its link.
+  const text = await result.innerText();
+  expect(text).not.toContain("check-microsoft-entra-id-admin-mfa-1");
+  expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T|%/);
+  await expect(result.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /\/evidence\?.*check=/);
+});
+
+test("a read the tenant refused is named with its permission and licence and is not a failure", async ({ page }) => {
+  const { serve } = await openConnection(page, configured);
+  const result = page.getByRole("region", { name: "Administrator MFA" });
+  const refusals: { title: string; permission: string; licence: string; overrides: Partial<Evidence> }[] = [
+    { title: "Eligible role assignments were not observed", permission: "RoleEligibilitySchedule.Read.Directory",
+      licence: "Microsoft Entra ID P2 or Microsoft Entra ID Governance",
+      overrides: { registrationDetails: "read", eligibleAssignments: "refused" } },
+    { title: "Registration details were not observed", permission: "AuditLog.Read.All",
+      licence: "Microsoft Entra ID P1 or P2", overrides: { registrationDetails: "refused" } },
+    { title: "Conditional Access policies were not observed", permission: "Policy.Read.All",
+      licence: "Microsoft Entra ID P1", overrides: { registrationDetails: "read", conditionalAccess: "refused" } },
+  ];
+  // The default connection has registration details refused; the other two reads are named only when they are refused.
+  for (const refusal of refusals) {
+    serve(withEvidence(refusal.overrides));
+    await page.reload();
+    await expect(result).toContainText(refusal.title);
+    await expect(result).toContainText(refusal.permission);
+    await expect(result).toContainText(refusal.licence);
+    for (const other of refusals.filter((item) => item !== refusal)) {
+      await expect(result).not.toContainText(other.title);
+    }
+    // A refusal is missing evidence, never a failure and never an alert.
+    await expect(result.getByRole("alert")).toHaveCount(0);
+  }
+  // A read that failed for another reason is said differently and names no permission to grant.
+  serve(withEvidence({ registrationDetails: "unread" }));
+  await page.reload();
+  await expect(result).toContainText("Registration details could not be read in full");
+  await expect(result).not.toContainText("were not observed");
+  await expect(result).not.toContainText("AuditLog.Read.All");
+  // Nothing refused: no notice at all.
+  serve(withEvidence({ registrationDetails: "read" }));
+  await page.reload();
+  await expect(accountsTable(page)).toBeVisible();
+  await expect(result).not.toContainText(/were not observed|could not be read in full/);
+});
+
+test("guests, service principals and unselected accounts are listed apart and not evaluated", async ({ page }) => {
+  await openConnection(page, configured);
+  const table = holdersTable(page);
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(rowOf(table, "Jordan Ellis")).toContainText("Guest account");
+  await expect(rowOf(table, "Jordan Ellis")).toContainText("Security Reader");
+  await expect(rowOf(table, "Northwind Provisioning")).toContainText("Service principal");
+  await expect(rowOf(table, "Chloe Martin")).toContainText("Account not selected");
+  await expect(rowOf(table, "Chloe Martin")).toContainText("Through a group");
+  // Nothing evaluated about them: no outcome in the holders table.
+  await expect(table.locator('[data-status-form="badge"]')).toHaveCount(0);
+  await expect(accountsTable(page)).not.toContainText("Jordan Ellis");
+});
+
+test("lists every permission with the fact it unlocks and the licence it needs", async ({ page }) => {
+  await openConnection(page, configured);
+  const list = page.getByRole("list", { name: "Microsoft Entra ID permissions" });
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  const eligible = list.getByRole("listitem").filter({ hasText: "RoleEligibilitySchedule.Read.Directory" });
+  await expect(eligible).toContainText("Eligible role assignments through Privileged Identity Management");
+  await expect(eligible).toContainText("Microsoft Entra ID P2 or Microsoft Entra ID Governance");
+  await expect(list.getByRole("listitem").filter({ hasText: "User.Read.All" })).toContainText("No licence needed");
+  await expect(list.getByRole("listitem").filter({ hasText: "Policy.Read.All" })).toContainText("Microsoft Entra ID P1");
+});
+
+test("shows the connection facts and the schedule beside the result", async ({ page }) => {
+  await openConnection(page, configured);
+  const connection = page.getByRole("region", { name: "Connection" });
+  await expect(connection.locator('[data-status-form="attention"]').first()).toContainText("Needs attention");
+  await expect(connection).toContainText("Client secret file");
+  await expect(connection).toContainText("5 accounts");
+  await expect(connection.getByRole("button", { name: "Copy tenant ID" })).toBeVisible();
+  await expect(connection.getByRole("button", { name: "Copy application client ID" })).toBeVisible();
+  await expect(connection.locator("time").first()).toHaveAttribute("datetime", readAt);
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Every 24 hours");
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Next run");
+});
+
+test("has no primary action and runs again from the result region", async ({ page }) => {
+  const { reads, serve } = await openConnection(page, configured);
+  let started = 0;
+  await page.route("**/api/connectors/entra/runs", (route) => {
+    started += 1;
+    expect(route.request().method()).toBe("POST");
+    serve(running);
+    return route.fulfill({ status: 202, json: { access: operator, runId: "7" } });
+  });
+  // Every labelled button is secondary: the same fill, and there is no Verify connection.
+  const run = page.getByRole("button", { name: "Run again" });
+  const labelled = await page.getByRole("main").getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim() ?? ""));
+  expect(labelled.filter((label) => !label.startsWith("Copy "))).toEqual([
+    "Edit schedule", "Disable schedule", "Run again",
+  ]);
+  for (const name of ["Edit schedule", "Disable schedule"]) {
+    expect(await fillOf(page.getByRole("button", { name }))).toBe(await fillOf(run));
+  }
+  await run.click();
+  await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
+  expect(started).toBe(1);
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Running since");
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  expect(reads()).toBe(2);
+});
+
+test("a first run starts from Run now and records the result", async ({ page }) => {
+  const { serve } = await openConnection(page, { ...configured, health: "configured", lastRun: null, result: null });
+  await expect(page.getByRole("heading", { name: "No result yet" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("No run yet");
+  await expect(accountsTable(page)).toHaveCount(0);
+  let started = 0;
+  await page.route("**/api/connectors/entra/runs", (route) => {
+    started += 1;
+    serve({ ...configured, result: null, lastRun: { ...running.lastRun!, startedAt: "2026-12-05T06:00:00Z" } });
+    return route.fulfill({ status: 202, json: { access: operator, runId: "1" } });
+  });
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByLabel("Notifications").getByText("Run started.")).toBeVisible();
+  expect(started).toBe(1);
+  await expect(page.getByRole("heading", { name: "The first run is in progress" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+});
+
+test("a run already in progress says so, and the connection is read again", async ({ page }) => {
+  const { reads, serve } = await openConnection(page, configured);
+  let attempts = 0;
+  await page.route("**/api/connectors/entra/runs", (route) => {
+    attempts += 1;
+    serve(running);
+    return route.fulfill({ status: 409, json: { error: "entra_run_in_progress" } });
+  });
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(page.getByLabel("Notifications").getByText("A run is already in progress.")).toBeVisible();
+  expect(attempts).toBe(1);
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Running since");
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  expect(reads()).toBe(2);
+});
+
+test("a run that is under way when the screen opens keeps the earlier result and cannot be started again", async ({ page }) => {
+  await openConnection(page, running);
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Running since");
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(rowOf(accountsTable(page), "Priya Shah")).toBeVisible();
+});
+
+test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
+  await openConnection(page, { ...configured, schedule: null, disconnected: true, nextRunAt: null });
+  await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
+  await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("Stopped");
+  await expectAccessible(page);
+});
+
+test("an operator enables the schedule from a day's interval and disables it", async ({ page }) => {
+  const { reads } = await openConnection(page, { ...configured, schedule: null, nextRunAt: null });
+  const saved: unknown[] = [];
+  await page.route("**/api/connectors/entra/schedule", (route) => {
+    expect(route.request().method()).toBe("PUT");
+    const body = route.request().postDataJSON() as { enabled: boolean; intervalHours: number };
+    saved.push(body);
+    return route.fulfill({ json: {
+      ...configured,
+      schedule: body,
+      nextRunAt: body.enabled ? "2026-12-05T06:00:00Z" : null,
+    } });
+  });
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await expect(schedule).toContainText("Not set up");
+  await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(0);
+  await schedule.getByRole("button", { name: "Enable schedule" }).click();
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
+  await expectAccessible(page);
+  await drawer.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(schedule).toContainText("Every 24 hours");
+  await schedule.getByRole("button", { name: "Disable schedule" }).click();
+  await expect(schedule).toContainText("Off");
+  await expect(schedule.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  expect(saved).toEqual([{ enabled: true, intervalHours: 24 }, { enabled: false, intervalHours: 24 }]);
+  // The saved connection comes back with each change; nothing is read again.
+  expect(reads()).toBe(1);
+});
+
+test("fits a 360 px screen with long names and no horizontal scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const long = account("33333333-cccc-4ccc-8ccc-000000000001", {
+    displayName: "Alexandra Konstantinopoulos-Westmoreland",
+    userPrincipalName: "alexandra.konstantinopoulos-westmoreland@northwind-holdings.example",
+    roles: [
+      { role: "Privileged Authentication Administrator", held: "eligible" },
+      { role: "Conditional Access Administrator", held: "group" },
+    ],
+    enforcedBy: "conditional_access",
+    policies: ["Require multifactor authentication for every administrator role in every region"],
+  });
+  await openConnection(page, withEvidence({ accounts: [long, ...evidence.accounts] }));
+  await expect(rowOf(accountsTable(page), "Alexandra Konstantinopoulos-Westmoreland")).toContainText("Eligible through PIM");
+  await expect(rowOf(accountsTable(page), "Marcus Lee")).toContainText("Registered, not capable");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expectAccessible(page);
+});
+
+test("is in the navigation for an operator and not for a reviewer", async ({ page }) => {
+  await openConnection(page, configured);
+  const operatorNavigation = await openNavigation(page);
+  await expect(operatorNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveAttribute("href", "/entra");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockSession(page, reviewer);
+  let reads = 0;
+  await page.route(connectionPath, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/checks**", (route) => route.fulfill({ json: { access: reviewer, checks: [], nextCursor: null } }));
+  await page.goto("/entra");
+  const reviewerNavigation = await openNavigation(page);
+  await expect(reviewerNavigation.getByRole("link", { name: "Microsoft Entra ID", exact: true })).toHaveCount(0);
+  await expect(accountsTable(page)).toHaveCount(0);
+  expect(reads).toBe(0);
+});
