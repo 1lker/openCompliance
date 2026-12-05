@@ -331,7 +331,22 @@ async fn an_adopted_or_imported_control_takes_the_review_interval_it_declares() 
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     activate(&app, &operator, &workspace, SOC2).await;
     let soc2 = [("aicpa-soc2-security", "2017")];
-    let entries = offered(&soc2);
+    // One entry of each review interval the library declares, so the list stays on one page.
+    let mut entries: Vec<&str> = Vec::new();
+    let mut seen = Vec::new();
+    for id in offered(&soc2) {
+        let interval = shipped()
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap()
+            .review_interval;
+        if !seen.contains(&interval.months()) {
+            seen.push(interval.months());
+            entries.push(id);
+        }
+    }
+    assert!(entries.len() >= 2, "{entries:?}");
     let (status, created) = call(
         &app,
         ADOPTIONS,
@@ -375,7 +390,11 @@ async fn an_adopted_or_imported_control_takes_the_review_interval_it_declares() 
             .clone()
     };
     for id in &entries {
-        let entry = shipped().entries.iter().find(|entry| entry.id == *id).unwrap();
+        let entry = shipped()
+            .entries
+            .iter()
+            .find(|entry| entry.id == *id)
+            .unwrap();
         assert_eq!(
             months_of(&entry.title),
             json!(entry.review_interval.months()),
@@ -396,10 +415,13 @@ async fn an_adopted_or_imported_control_takes_the_review_interval_it_declares() 
         None,
     )
     .await;
-    assert_eq!(page["schedule"]["dueOn"], controls
-        .iter()
-        .find(|control| control["id"] == adopted)
-        .unwrap()["nextReviewOn"]);
+    assert_eq!(
+        page["schedule"]["dueOn"],
+        controls
+            .iter()
+            .find(|control| control["id"] == adopted)
+            .unwrap()["nextReviewOn"]
+    );
 }
 
 #[tokio::test]
