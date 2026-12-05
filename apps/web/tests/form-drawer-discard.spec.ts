@@ -77,12 +77,8 @@ type Kind = {
   /** Mocks the screen and opens its page. */
   setup: (page: Page) => Promise<void>;
   opener: (page: Page) => Locator;
-  /** Runs before each click on the opener, for an opener that sits in a menu. */
-  reveal?: (page: Page) => Promise<void>;
   drawer: string;
   field: (drawer: Locator) => Locator;
-  /** What is typed into the field; it differs from whatever the field opened with. */
-  value?: string;
 };
 
 const firstTextbox = (drawer: Locator) => drawer.getByRole("textbox").first();
@@ -138,19 +134,6 @@ const kinds: Kind[] = [
     opener: (page) => page.getByRole("button", { name: "Add domain", exact: true }).first(),
     drawer: "Add domain",
     field: (drawer) => drawer.getByRole("textbox", { name: "Domain" }),
-  },
-  {
-    name: "Edit schedule, which opens with its saved interval",
-    setup: async (page) => {
-      await mockSession(page);
-      await page.route(/\/api\/email-domains(?:\/[^?]*)?(?:\?|$)/, (route) => route.fulfill({ json: emailDomains }));
-      await page.goto("/email-domains");
-    },
-    reveal: (page) => page.getByRole("button", { name: "Schedule actions" }).click(),
-    opener: (page) => page.getByRole("menuitem", { name: "Edit schedule", exact: true }),
-    drawer: "Edit schedule",
-    field: (drawer) => drawer.getByRole("textbox", { name: "Interval (hours)" }),
-    value: "48",
   },
   {
     name: "Add vendor",
@@ -222,17 +205,15 @@ for (const kind of kinds) {
   test(`${kind.name}: closing with typed input asks first, and a drawer with nothing typed closes at once`, async ({ page }) => {
     await kind.setup(page);
     const open = async () => {
-      await kind.reveal?.(page);
       await kind.opener(page).click();
       const drawer = page.getByRole("dialog", { name: kind.drawer, exact: true });
       await expect(drawer).toBeVisible();
       return drawer;
     };
-    const value = kind.value ?? typed;
     await expectUntouchedClosesAtOnce(page, open);
     await expectChangedAsksFirst(page, open,
-      (drawer) => kind.field(drawer).fill(value),
-      (drawer) => expect(kind.field(drawer)).toHaveValue(value),
+      (drawer) => kind.field(drawer).fill(typed),
+      (drawer) => expect(kind.field(drawer)).toHaveValue(typed),
       kind.drawer);
   });
 }

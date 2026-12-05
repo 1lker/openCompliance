@@ -141,12 +141,13 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
   await page.getByRole("button", { name: "Schedule actions" }).click();
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit schedule" });
-  await drawer.getByLabel("Interval (hours)").fill("0");
-  await expect(drawer.getByRole("button", { name: "Save schedule" })).toBeDisabled();
-  await drawer.getByLabel("Interval (hours)").fill("12");
-  await drawer.getByRole("button", { name: "Save schedule" }).click();
-  await expect(page.getByText("Every 12 hours.")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Edit schedule" });
+  await dialog.getByLabel("Interval (hours)").fill("0");
+  await expect(dialog.getByRole("button", { name: "Save schedule" })).toBeDisabled();
+  await dialog.getByLabel("Interval (hours)").fill("12");
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("12 hours");
   await page.getByRole("button", { name: "Actions for northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
@@ -154,6 +155,25 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
   ]);
+  expect(writes.find(({ method }) => method === "PUT")?.body).toEqual({ intervalHours: 12 });
+});
+
+test("opens Edit schedule with the saved interval, and Cancel saves nothing and asks nothing", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, listed, writes);
+  const edit = async () => {
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+    return page.getByRole("dialog", { name: "Edit schedule" });
+  };
+  const dialog = await edit();
+  await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
+  await dialog.getByLabel("Interval (hours)").fill("48");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await expect((await edit()).getByLabel("Interval (hours)")).toHaveValue("24");
 });
 
 test("starts no schedule until the operator enables it, and offers 24 hours", async ({ page }) => {
@@ -162,10 +182,10 @@ test("starts no schedule until the operator enables it, and offers 24 hours", as
   await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
   await page.getByRole("button", { name: "Enable schedule" }).click();
-  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
-  await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
+  const dialog = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   expect(writes).toEqual([]);
-  await drawer.getByRole("button", { name: "Enable schedule" }).click();
+  await dialog.getByRole("button", { name: "Enable schedule" }).click();
   await expect(page.getByText("Every 24 hours.")).toBeVisible();
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });

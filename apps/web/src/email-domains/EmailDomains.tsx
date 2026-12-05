@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -17,6 +17,7 @@ import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
+import EmailDomainsScheduleDialog from "./EmailDomainsScheduleDialog";
 import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult } from "./transport";
 import { dnssecText, hoursText } from "./text";
@@ -78,6 +79,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   const running = state?.running === true;
 
   function openDrawer(kind: "add" | "schedule") {
+    toast.clearFailures();
     setDrawerError("");
     setDrawer(kind);
   }
@@ -160,10 +162,11 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     <>
       <AddDomainDrawer isOpen={drawer === "add"} busy={vm.busy} error={drawerError}
         onSave={(domain) => void add(domain)} onClose={() => setDrawer(undefined)} />
-      <ScheduleDrawer isOpen={drawer === "schedule"} enabled={schedule !== null}
-        intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
-        subtitle="Every listed domain is read again after this many hours."
-        onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
+      {drawer === "schedule" && (
+        <EmailDomainsScheduleDialog enabled={schedule !== null}
+          intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
+          onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
+      )}
     </>
   );
 
