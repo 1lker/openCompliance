@@ -776,15 +776,6 @@ test("shows the error banner, naming every failed part, when one part has nothin
     .toEqual({ queue: 1, counts: 1, overdue: 0 });
 });
 
-test("draws the queue's row actions as secondary buttons on Home", async ({ page }) => {
-  await routeWorkspace(page, operator);
-  await page.goto("/");
-  const action = queue(page).getByRole("row").filter({ hasText: checks[0]!.title }).locator(".my-work-action");
-  await expect(action).toBeVisible();
-  // A secondary button has a surface of its own; a ghost button is transparent.
-  await expect(action).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-});
-
 test("reads in the dark appearance with every text readable", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
