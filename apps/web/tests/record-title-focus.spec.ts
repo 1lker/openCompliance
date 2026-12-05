@@ -95,6 +95,8 @@ const kinds: RecordKind[] = [
         route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
       await page.route("**/api/controls/12/evidence-items", (route) =>
         route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+      await page.route("**/api/controls/12/evidence-items/library-changes", (route) =>
+        route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
     },
     opener: (page) => page.getByRole("button", { name: releases.title }),
   },
