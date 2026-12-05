@@ -1,0 +1,292 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Overview, WorkspaceAccess } from "../src/api";
+import type { MyWork, WorkGroup } from "../src/my-work/transport";
+import { routeChecks } from "./support/checkRoutes";
+
+const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lindqvist", role: "reviewer" } as const satisfies WorkspaceAccess;
+const tester = { workspaceId: "northwind", memberId: "amara-okafor", role: "tester" } as const satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" } as const satisfies WorkspaceAccess;
+const externalRoles = [reviewer, tester, participant] as const;
+const roleLabels = { operator: "Operator", reviewer: "Reviewer", tester: "Tester", participant: "Participant" } as const;
+/** The list each external role's empty queue leads to. */
+const roleLists = { reviewer: "/audit-engagements", tester: "/external-findings", participant: "/assigned-policies" } as const;
+const roleListLabels = { reviewer: "Audit engagements", tester: "External findings", participant: "Assigned policies" } as const;
+
+const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+
+function emptyQueue(access: WorkspaceAccess): MyWork {
+  return {
+    access,
+    asOf: "2026-12-03T09:15:00Z",
+    dueSoonDays: 7,
+    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  };
+}
+
+function overviewFor(access: WorkspaceAccess): Overview {
+  return {
+    access,
+    total: 6,
+    passed: 6,
+    failed: 0,
+    insufficientEvidence: 0,
+    tenantCount: 0,
+    repositoryCount: 1,
+    latestCheckedAt: "2026-12-03T09:00:00Z",
+    recentChecks: [],
+  };
+}
+
+type Reads = { overview: number; roadmap: number; myWork: number };
+
+/** Answers every read a role's screens make; `signedIn` decides whether the session exists yet. */
+async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { signedIn?: boolean; oidc?: boolean } = {}) {
+  const reads: Reads = { overview: 0, roadmap: 0, myWork: 0 };
+  let signedIn = options.signedIn ?? true;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", async (route) => {
+    if (route.request().method() === "POST") {
+      signedIn = true;
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    await route.fulfill(signedIn ? { json: access } : { status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: options.oidc === true } }));
+  await page.route("**/api/overview", (route) => {
+    reads.overview += 1;
+    return route.fulfill(signedIn ? { json: overviewFor(access) } : { status: 401, json: { error: "sign_in_required" } });
+  });
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
+  await page.route("**/api/my-work", (route) => {
+    reads.myWork += 1;
+    return route.fulfill({ json: emptyQueue(access) });
+  });
+  await page.route("**/api/audit-engagements*", (route) =>
+    route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
+  await page.route("**/api/external-findings*", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route("**/api/policy-acknowledgements*", (route) =>
+    route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
+  await page.route("**/roadmap.json", (route) => {
+    reads.roadmap += 1;
+    return route.fulfill({ json: { milestones: [] } });
+  });
+  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  return reads;
+}
+
+function isCompact(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 1024;
+}
+
+async function openNavigation(page: Page): Promise<Locator> {
+  if (!isCompact(page)) {
+    const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(rail).toBeVisible();
+    return rail;
+  }
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+async function closeNavigation(page: Page) {
+  if (!isCompact(page)) return;
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
+}
+
+test.describe("each role starts on its own work", () => {
+  for (const access of externalRoles) {
+    test(`a ${access.role} signing in with a code lands on My work without reading Overview`, async ({ page }) => {
+      const reads = await routeWorkspace(page, access, { signedIn: false });
+      await page.goto("/");
+      await page.getByLabel("Access code").fill("a".repeat(64));
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await expect(page).toHaveURL("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      expect(reads.overview).toBe(0);
+      expect(reads.myWork).toBeGreaterThan(0);
+    });
+
+    test(`a signed-in ${access.role} opening the home path lands on My work`, async ({ page }) => {
+      const reads = await routeWorkspace(page, access);
+      await page.goto("/");
+      await expect(page).toHaveURL("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      expect(reads.overview).toBe(0);
+    });
+  }
+
+  test("an operator keeps landing on Overview", async ({ page }) => {
+    const reads = await routeWorkspace(page, operator);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page).toHaveURL("/");
+    expect(reads.overview).toBeGreaterThan(0);
+  });
+
+  test("a link to a specific view keeps that view", async ({ page }) => {
+    await routeWorkspace(page, reviewer);
+    await page.goto("/audit-engagements");
+    await expect(page.getByRole("heading", { level: 1, name: "Audit engagements" })).toBeVisible();
+    await expect(page).toHaveURL("/audit-engagements");
+  });
+});
+
+test.describe("one shell for every role", () => {
+  for (const access of [operator, ...externalRoles]) {
+    test(`a ${access.role} gets the rail with the role, Appearance, About and Sign out`, async ({ page }) => {
+      await routeWorkspace(page, access);
+      await page.goto("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      const nav = await openNavigation(page);
+      await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
+      await expect(nav.getByText(access.workspaceId, { exact: true })).toBeVisible();
+      await expect(nav.getByRole("button", { name: /Appearance/ })).toBeVisible();
+      await expect(nav.getByRole("button", { name: "About" })).toBeVisible();
+      await expect(nav.getByRole("button", { name: "Sign out" })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "My work", exact: true })).toHaveAttribute("href", "/my-work");
+    });
+  }
+
+  test("the participant's navigation holds only their two views", async ({ page }) => {
+    await routeWorkspace(page, participant);
+    await page.goto("/my-work");
+    const nav = await openNavigation(page);
+    const links = nav.getByRole("link");
+    await expect(nav.getByRole("link", { name: "Assigned policies", exact: true })).toHaveAttribute("href", "/assigned-policies");
+    const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "Open Compliance");
+    expect(labels.sort()).toEqual(["Assigned policies", "My work"]);
+  });
+});
+
+test.describe("navigation per role", () => {
+  for (const access of externalRoles) {
+    test(`a ${access.role} has no Roadmap entry and a direct request for it is denied with a link home`, async ({ page }) => {
+      const reads = await routeWorkspace(page, access);
+      await page.goto("/my-work");
+      const nav = await openNavigation(page);
+      await expect(nav.getByRole("link", { name: "My work", exact: true })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Roadmap", exact: true })).toHaveCount(0);
+      await closeNavigation(page);
+
+      await page.goto("/roadmap");
+      const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
+      await expect(denied).toBeVisible();
+      await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
+      expect(reads.roadmap).toBe(0);
+      await denied.getByRole("link").click();
+      await expect(page).toHaveURL("/my-work");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    });
+  }
+
+  test("a role opening another role's view by URL gets the denied state naming its start screen", async ({ page }) => {
+    await routeWorkspace(page, participant);
+    for (const path of ["/controls", "/overview", "/audit-engagements", "/external-findings"]) {
+      await page.goto(path);
+      const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
+      await expect(denied).toBeVisible();
+      await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
+      await expect(page).toHaveURL(path);
+    }
+  });
+
+  test("an operator still reaches Roadmap from the rail", async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await page.goto("/");
+    const nav = await openNavigation(page);
+    await expect(nav.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("href", "/roadmap");
+  });
+});
+
+test.describe("empty start screens", () => {
+  for (const access of externalRoles) {
+    test(`a ${access.role} with nothing assigned gets one empty state with a next step`, async ({ page }) => {
+      await routeWorkspace(page, access);
+      await page.goto("/");
+      await expect(page).toHaveURL("/my-work");
+      const main = page.getByRole("main");
+      const empty = main.getByRole("heading", { level: 2 });
+      await expect(empty).toHaveCount(1);
+      await expect(main.getByRole("alert")).toHaveCount(0);
+      const next = main.locator(`a[href="${roleLists[access.role]}"]`);
+      await expect(next).toHaveCount(1);
+      await next.click();
+      await expect(page).toHaveURL(roleLists[access.role]);
+    });
+  }
+});
+
+test.describe("sign-in explains how access is obtained", () => {
+  for (const oidc of [false, true]) {
+    test(`in ${oidc ? "identity-provider" : "access-code"} mode, with a reason on the disabled button`, async ({ page }) => {
+      await routeWorkspace(page, reviewer, { signedIn: false, oidc });
+      await page.goto("/");
+      const form = page.locator("form");
+      const field = oidc ? form.getByLabel("Workspace ID") : form.getByLabel("Access code");
+      const submit = form.getByRole("button", { name: oidc ? "Continue with SSO" : "Sign in", exact: true });
+      await expect(field).toBeVisible();
+      // The form opens with how to get access, before its field.
+      const guidance = form.locator("p").first();
+      await expect(guidance).toBeVisible();
+      expect((await guidance.innerText()).trim().length).toBeGreaterThan(0);
+      expect(await guidance.evaluate((node, input) => Boolean(node.compareDocumentPosition(input!) & Node.DOCUMENT_POSITION_FOLLOWING),
+        await field.elementHandle())).toBe(true);
+
+      await expect(submit).toBeDisabled();
+      const reasonId = await submit.getAttribute("aria-describedby");
+      expect(reasonId).toBeTruthy();
+      const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
+      await expect(reason).toBeVisible();
+      expect((await reason.innerText()).trim().length).toBeGreaterThan(0);
+
+      await field.fill(oidc ? "northwind" : "a".repeat(64));
+      await expect(submit).toBeEnabled();
+      await expect(reason).toHaveCount(0);
+      expect(await submit.getAttribute("aria-describedby")).toBeNull();
+    });
+  }
+});
+
+test.describe("start screens on a phone", () => {
+  for (const access of externalRoles) {
+    test(`a ${access.role} works the start screen through the drawer with the keyboard`, async ({ page }) => {
+      test.skip(!isCompact(page), "The drawer replaces the rail below 1024 px.");
+      await routeWorkspace(page, access);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+      const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+      await expect(drawer).toBeVisible();
+      await expect.poll(() => drawer.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(toggle).toBeFocused();
+
+      for (const [label, path] of [[roleListLabels[access.role], roleLists[access.role]], ["My work", "/my-work"]] as const) {
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+        await expect(drawer).toBeVisible();
+        await drawer.getByRole("link", { name: label, exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await expect(drawer).toBeHidden();
+        await expect(page).toHaveURL(path);
+        await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true);
+      }
+      const next = page.getByRole("main").locator(`a[href="${roleLists[access.role]}"]`);
+      await next.focus();
+      await expect(next).toBeFocused();
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+  }
+});
