@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chooseEvidenceSource } from "./support/engagementPicker";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -175,7 +176,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("checkbox", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(opPage.getByRole("button", { name: "Remove Alpha in-window passed check", exact: true })).toBeVisible();
 
-    await opPage.getByRole("radio", { name: "External reports", exact: true }).click();
+    await chooseEvidenceSource(opPage, "External reports");
     await opPage.getByRole("button", { name: `Load reports for ${findingTitle}`, exact: true }).click();
     await expect(opPage.getByText(`e2e-retest-${suffix}.pdf · Resolved`, { exact: true })).toBeVisible();
     await opPage.getByRole("checkbox", { name: /Revision 2 · 18 Jan 2026/ }).check();

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { memberRow } from "./auditTeamMocks";
 import { chooseAuditType } from "./engagementAssurance";
@@ -65,4 +65,22 @@ export async function openCheckPicker(
   await prepareCheckPicker(page, checkIds, dates, others);
   await openEngagementDrawer(page);
   await fillEngagement(page);
+}
+
+/**
+ * Chooses the evidence source of the engagement's picker. The sources are one choice at a time, so a narrow drawer
+ * shows each name in full. `scope` is the drawer; the list opens on the page.
+ */
+export async function chooseEvidenceSource(page: Page, source: string, scope: Page | Locator = page) {
+  await scope.getByRole("combobox", { name: /^Evidence source/ }).click();
+  await page.getByRole("option", { name: source, exact: true }).click();
+}
+
+/**
+ * The selection tray shows its chosen items as one line of tokens, or only its count when they do not fit one line
+ * (DESIGN.md pattern 9). This opens the count so the items can be read; it does nothing when the line shows them.
+ */
+export async function showTrayItems(scope: Page | Locator) {
+  const count = scope.getByLabel("Selected items", { exact: true }).getByRole("button", { name: /^\d+ of \d+ selected$/ });
+  if ((await count.count()) > 0 && (await count.getAttribute("aria-expanded")) === "false") await count.click();
 }

@@ -3,6 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { showTrayItems } from "./support/engagementPicker";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -132,6 +133,7 @@ test("the list shows the server's governing date and names every record by its t
 
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   const selected = page.getByLabel("Selected items");
+  await showTrayItems(page);
   await expect(selected.getByText("Production change approval", { exact: true })).toBeVisible();
   // The check is named by its title: no digest or check id is printed in the list, the picker or the selection.
   await expect(page.getByText(digestA)).toHaveCount(0);
@@ -197,6 +199,7 @@ test("a failed period check shows the failure with retry, keeps earlier answers 
   const failure = page.getByRole("alert").filter({ hasText: "The period check could not be completed" });
   await expect(failure).toBeVisible();
   const selected = page.getByLabel("Selected items");
+  await showTrayItems(page);
   await expect(selected.getByText("Period check failed")).toBeVisible();
   await expect(selected.getByText("Checking period")).toHaveCount(0);
   await expect(candidate).toBeVisible();

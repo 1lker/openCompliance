@@ -5,6 +5,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { notifications } from "./support/toast";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { chooseEvidenceSource, showTrayItems } from "./support/engagementPicker";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -304,18 +305,20 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
   await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await showTrayItems(page);
   await expect(page.getByLabel("Selected items").getByText("Production change approval", { exact: true })).toBeVisible();
   await expect(page.getByText(digestA)).toHaveCount(0);
 
   // External reports picker indicates assessedOn coverage
-  await page.getByRole("radio", { name: "External reports" }).click();
+  await chooseEvidenceSource(page, "External reports");
   await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
   await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
   await page.getByRole("checkbox", { name: /Revision 1 · 14 Jan 2026/ }).check();
+  await showTrayItems(page);
   await expect(page.getByLabel("Selected items").getByText("External report · External API penetration test, revision 1", { exact: true })).toBeVisible();
 
   // Manual exact-selection input also adds & deduplicates
-  await page.getByRole("radio", { name: "Manual input" }).click();
+  await chooseEvidenceSource(page, "Manual input");
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Check ID").fill("check-manual");
   await drawer.getByLabel("Evidence revision digest").fill(digestB);

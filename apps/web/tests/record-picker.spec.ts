@@ -4,7 +4,7 @@ import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
-import { fillEngagement, openEngagementDrawer, operator, prepareCheckPicker } from "./support/engagementPicker";
+import { chooseEvidenceSource, fillEngagement, openEngagementDrawer, operator, prepareCheckPicker, showTrayItems } from "./support/engagementPicker";
 import { person } from "./support/people";
 
 // The engagement's record picker (DESIGN.md pattern 9): search, a result filter, a checkbox per row, a
@@ -132,6 +132,7 @@ test("selects twenty records with the keyboard alone and lists them in the tray"
     await expect(tray(drawer).getByRole("status")).toHaveText(`${n} of ${LIMIT} selected`);
     if (n < 20) await page.keyboard.press("Tab");
   }
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(20);
   for (let n = 1; n <= 20; n += 1) {
     await expect(tokens(drawer).nth(n - 1)).toContainText(`Change approval ${number(n)}`);
@@ -172,6 +173,7 @@ test("creates an engagement with twenty checks chosen by search and filter", asy
   await expect(rows(drawer).first()).toHaveAccessibleName("Change approval 0102");
   for (let n = 0; n < 10; n += 1) await rows(drawer).nth(n).check();
   await expect(tray(drawer).getByRole("status")).toHaveText(`20 of ${LIMIT} selected`);
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(20);
 
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
@@ -196,6 +198,7 @@ test("warns in the row and in the tray about a record outside the period before 
   await expect(inPeriod).not.toContainText("outside period");
 
   await row.getByRole("checkbox").check();
+  await showTrayItems(drawer);
   const item = tokens(drawer).filter({ hasText: early.title });
   await expect(item).toContainText("outside period");
   expect(posts).toHaveLength(0);
@@ -206,6 +209,7 @@ test("the drawer has one primary button: the picker's rows and tray carry none",
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
   await drawer.getByRole("checkbox", { name: "Change approval 0002", exact: true }).check();
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(2);
   const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeEnabled();
@@ -227,6 +231,7 @@ test("reaching the selection limit disables further ticks and says why, and a fa
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE * 2);
   await selectAll.check();
   await expect(tray(drawer).getByRole("status")).toHaveText(`${LIMIT} of ${LIMIT} selected`);
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT);
 
   await drawer.getByRole("button", { name: "Load more checks" }).click();
@@ -250,6 +255,7 @@ test("the picker and the tray pass the accessibility scan as named regions", asy
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
   await drawer.getByRole("checkbox", { name: early.title, exact: true }).check();
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(2);
   await expect(drawer.getByRole("region", { name: "Choose checks", exact: true })).toBeVisible();
   await expect(drawer.getByRole("region", { name: "Selected items", exact: true })).toBeVisible();
@@ -312,6 +318,7 @@ test("Retry after a failed Load more reads that page again and keeps the rows al
     ? new Promise(() => undefined)
     : route.fallback());
   await drawer.getByRole("checkbox", { name: "Change approval 0001", exact: true }).check();
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(1);
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(more).toBeDisabled();
@@ -339,6 +346,7 @@ test("a tick still waiting for its revision holds its place against the limit an
   await expect(takenBack).not.toBeChecked();
   release();
   await expect(tray(drawer).getByRole("status")).toHaveText(`${LIMIT - 1} of ${LIMIT} selected`);
+  await showTrayItems(drawer);
   await expect(tokens(drawer)).toHaveCount(LIMIT - 1);
   await expect(tokens(drawer).filter({ hasText: "Change approval 0003" })).toHaveCount(0);
   await expect(takenBack).not.toBeChecked();
@@ -364,4 +372,99 @@ test("select-all clears the rows shown when they do not all fit, instead of stan
   await selectAll.click();
   await expect(tray(drawer).getByRole("status")).toHaveText(`0 of ${LIMIT} selected`);
   await expect(selectAll).not.toBeChecked();
+});
+
+test("a check ticked, taken back, ticked and taken back again while its revision is read stays out of the selection", async ({ page }) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const { drawer, revisionReads } = await openPicker(page, { held });
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+  const wavering = drawer.getByRole("checkbox", { name: "Change approval 0003", exact: true });
+  await wavering.check();
+  await wavering.uncheck();
+  await wavering.check();
+  await wavering.uncheck();
+  await expect(wavering).not.toBeChecked();
+  await expect.poll(() => revisionReads.filter((id) => id === seeded[2]!.id).length).toBe(2);
+
+  const answered = Promise.all([0, 1].map(() => page.waitForResponse(
+    (response) => response.url().includes(`/api/checks/${encodeURIComponent(seeded[2]!.id)}/review`),
+  )));
+  release();
+  await answered;
+  // Both reads have ended. A later tick is then the only item chosen.
+  await drawer.getByRole("checkbox", { name: "Change approval 0004", exact: true }).check();
+  await expect(tray(drawer).getByRole("status")).toHaveText(`1 of ${LIMIT} selected`);
+  await showTrayItems(drawer);
+  await expect(tokens(drawer)).toHaveCount(1);
+  await expect(tokens(drawer).first()).toContainText("Change approval 0004");
+  await expect(wavering).not.toBeChecked();
+});
+
+test("the tray sits in the drawer footer above the button and never takes room from the form", async ({ page }) => {
+  const { drawer } = await openPicker(page);
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+  for (const n of [1, 2, 3]) await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
+  await expect(tray(drawer).getByRole("status")).toHaveText(`3 of ${LIMIT} selected`);
+
+  // The form scrolls and the footer does not: the tray is in the footer, whatever part of the form is shown.
+  const scrolls = await tray(drawer).evaluate((element) => {
+    const dialog = element.closest('dialog, [role="dialog"]');
+    for (let node = element.parentElement; node && node !== dialog; node = node.parentElement) {
+      const { overflowY } = getComputedStyle(node);
+      if (overflowY === "auto" || overflowY === "scroll") return true;
+    }
+    return false;
+  });
+  expect(scrolls).toBe(false);
+  await drawer.getByLabel("Engagement title").scrollIntoViewIfNeeded();
+  await expect(tray(drawer)).toBeInViewport();
+  const submit = drawer.getByRole("button", { name: "Create engagement", exact: true });
+  const [trayBox, submitBox] = [await tray(drawer).boundingBox(), await submit.boundingBox()];
+  expect(trayBox!.y + trayBox!.height).toBeLessThanOrEqual(submitBox!.y);
+});
+
+test("the tray is one line of tokens and shows only its count, which opens the list, when they do not fit one line", async ({ page }) => {
+  const { drawer } = await openPicker(page);
+  await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
+  const count = tray(drawer).getByRole("button", { name: /^\d+ of \d+ selected$/ });
+  for (let n = 1; n <= 20; n += 1) {
+    await drawer.getByRole("checkbox", { name: `Change approval ${number(n)}`, exact: true }).check();
+    await expect(tray(drawer).getByRole("status")).toHaveText(`${n} of ${LIMIT} selected`);
+    if ((await count.count()) === 0) {
+      // Every token is on the one line.
+      await expect(tokens(drawer)).toHaveCount(n);
+      const tops = await tokens(drawer).evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
+      expect(new Set(tops).size).toBe(1);
+    } else {
+      await expect(count).toHaveAttribute("aria-expanded", "false");
+      await expect(tokens(drawer)).toHaveCount(0);
+    }
+  }
+  // Twenty tokens never fit one line, at any width: the count stands alone, and it opens the list.
+  await expect(count).toBeVisible();
+  await expect(count).toHaveAttribute("aria-expanded", "false");
+  await count.click();
+  await expect(count).toHaveAttribute("aria-expanded", "true");
+  await expect(tokens(drawer)).toHaveCount(20);
+  await expect(tokens(drawer).first()).toBeVisible();
+  await count.click();
+  await expect(count).toHaveAttribute("aria-expanded", "false");
+  await expect(tokens(drawer)).toHaveCount(0);
+
+  // The drawer itself does not scroll sideways.
+  expect(await drawer.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test("the evidence source is one choice at a time, so every name reads in full at any width", async ({ page }) => {
+  const { drawer } = await openPicker(page);
+  const source = drawer.getByRole("combobox", { name: /^Evidence source/ });
+  await expect(source).toBeVisible();
+  for (const name of ["Checks", "External reports", "Manual evidence", "Manual input"]) {
+    await chooseEvidenceSource(page, name, drawer);
+    await expect(source).toContainText(name);
+    const cut = await source.evaluate((element) => [element, ...element.querySelectorAll("*")]
+      .some((node) => node.scrollWidth > node.clientWidth));
+    expect(cut).toBe(false);
+  }
 });

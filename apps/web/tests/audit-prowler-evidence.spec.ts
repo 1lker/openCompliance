@@ -9,6 +9,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
+import { chooseEvidenceSource, showTrayItems } from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -375,6 +376,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   const selectedItems = form.locator('[aria-label="Selected items"]');
   await form.getByLabel("Audit period start").fill("2026-01-02");
+  await showTrayItems(form);
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
   // The tray warns only about a record that needs attention; one inside the period carries no line.
   await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toHaveCount(0);
@@ -397,14 +399,15 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
 
-  await form.getByRole("radio", { name: "External reports", exact: true }).click();
-  await form.getByRole("radio", { name: "Checks", exact: true }).click();
+  await chooseEvidenceSource(page, "External reports", form);
+  await chooseEvidenceSource(page, "Checks", form);
   await form.getByRole("button", { name: "Hide Prowler results", exact: true }).click();
   await form.getByRole("button", { name: "Choose statement", exact: true }).click();
   await form.getByRole("button", { name: "Hide saved statements", exact: true }).click();
   await expect(form.getByLabel("Selected items", { exact: true }).getByRole("status")).toHaveText("2 of 50 selected");
 
   // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
+  await showTrayItems(form);
   await expect(selectedItems.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Coverage: Partial", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();

@@ -377,9 +377,13 @@ test("a reviewer already on the team is a disabled option that neither a press n
   await expect(onTeam).toHaveAttribute("aria-disabled", "true");
   await expect(free).not.toHaveAttribute("aria-disabled", "true");
 
-  // A press on the unavailable person keeps the search and the list.
+  // A press on the unavailable person keeps the search and the list, and keeps focus in the search box, so typing goes on.
   await onTeam.click({ force: true });
   await expect(field).toHaveValue("P");
+  await expect(onTeam).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("r");
+  await expect(field).toHaveValue("Pr");
   await expect(onTeam).toBeVisible();
 
   // So does Enter while the unavailable person is the active option.
@@ -387,7 +391,7 @@ test("a reviewer already on the team is a disabled option that neither a press n
   for (let step = 0; step < 3 && await field.getAttribute("aria-activedescendant") !== id; step += 1) await field.press("ArrowDown");
   await expect(field).toHaveAttribute("aria-activedescendant", id ?? "");
   await field.press("Enter");
-  await expect(field).toHaveValue("P");
+  await expect(field).toHaveValue("Pr");
   await expect(onTeam).toBeVisible();
   await expect(invite.getByRole("button", { name: /^Reviewer\b/ })).toHaveCount(0);
 });

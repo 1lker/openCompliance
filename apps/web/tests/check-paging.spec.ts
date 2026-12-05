@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { engagementRecord } from "./support/auditTeamMocks";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
-import { openCheckPicker, operator } from "./support/engagementPicker";
+import { openCheckPicker, operator, showTrayItems } from "./support/engagementPicker";
 
 const SEEDED_CHECKS = 1_000;
 const digest = `sha256:${"d".repeat(64)}`;
@@ -317,6 +317,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
   await searchBox(page).press("Enter");
   await expect(pickerRows(page)).toHaveCount(1);
   await pickerTable(page).getByRole("checkbox", { name: "Change approval 0777" }).check();
+  await showTrayItems(page);
   await expect(page.getByLabel("Selected items").getByText("Change approval 0777", { exact: true })).toBeVisible();
 
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();
