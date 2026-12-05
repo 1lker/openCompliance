@@ -16834,6 +16834,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request again: the changes still offered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemLibraryChanges"];
+                };
+            };
             /** @description Chosen items attached or revised; the changes still offered */
             201: {
                 headers: {

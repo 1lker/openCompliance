@@ -8620,6 +8620,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request again: the changes still offered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemLibraryChanges"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Chosen items attached or revised; the changes still offered",
             "content": {
