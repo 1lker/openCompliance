@@ -258,7 +258,7 @@
       ],
       "conditionalOn": null,
       "evidenceExpected": "Certificate validity date (recorded in certificate.expiresOn on the vendor review) or SOC 2 / attestation report coverage period end date and bridge letter if past period end.",
-      "findingTrigger": "Date is expired or missing for a High-tier vendor without an active renewal bridge letter, or audit report contains unqualified scope gaps or material exceptions.",
+      "findingTrigger": "Date is expired or missing for a High-tier vendor without an active renewal bridge letter, or the audit report has a qualified opinion, scope gaps or material exceptions.",
       "starterControls": [
         "supplier-security",
         "internal-audit"
