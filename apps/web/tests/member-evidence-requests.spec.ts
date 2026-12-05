@@ -127,6 +127,27 @@ test("a participant answers their own request from My work with a file and the q
   expect(reads).toEqual({ queue: 2, control: 0 });
 });
 
+test("only a member who reads a control's evidence is offered evidence already on it", async ({ page }) => {
+  const contributor: WorkspaceAccess = {
+    ...operator, memberId: "cara", presets: ["contributor"], capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+  };
+  const controlOwner: WorkspaceAccess = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  for (const [access, offered] of [[contributor, 0], [controlOwner, 1]] as const) {
+    await page.unrouteAll();
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...assigned, access, asked: ["evidence_request"] } }));
+    const own = { ...open, assigneeMemberId: access.memberId, assignee: { id: access.memberId, displayName: "Assigned member" } };
+    await page.route(/\/api\/controls\/17\/evidence-requests\/21$/, (route) => route.fulfill({ json: { access, request: own } }));
+    const drawer = await openSubmitPanel(page);
+    await expect(drawer.getByRole("radio", { name: "Upload a file" })).toBeVisible();
+    await expect(drawer.getByRole("radio", { name: "Use evidence already on this control" }), access.memberId).toHaveCount(offered);
+  }
+});
+
 test("the submit panel fills a narrow screen and stays readable", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await routeParticipant(page);

@@ -3,13 +3,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { sameSession } from "../src/auditor-review/selectors";
 import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES, lacksViewCapability,
   MANAGE_CONTROL_REQUIRES, meets, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type OpenApi = { paths: Record<string, Record<string, Record<string, unknown>>> };
 
@@ -214,22 +217,56 @@ for (const access of [contributor, administrator]) {
   });
 }
 
-test("a contributor who opens an assigned task's check from their work keeps their session", async ({ page }) => {
+test("a contributor does their assigned task in place: reads its check, uploads the fix document and records the fix", async ({ page }) => {
   const task = {
     kind: "remediation_task", primaryAction: "open_check", id: "41", parentId: null, revision: null, checkId: "chk-failed-101",
     evidenceRevisionDigest: null, title: "Enable branch protection on the payments repository", detail: null, dueOn: null,
     waitingSince: null, count: 1,
   };
+  const assigned = {
+    id: task.id, title: task.title, sourceKind: "review_disposition", status: "open", dueOn: null, fixDocument: null,
+    checkDetail: {
+      result: "failed", description: "Every merge to the main branch needs an approving review.",
+      observations: [{ label: "northwind/payments", detail: "The main branch accepts merges without a review.", recordedAt: "2026-12-01T08:59:00Z" }],
+    },
+  };
   const queue = workQueue(contributor);
+  let fixed = false;
   await signedInAs(page, contributor);
-  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: {
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: fixed ? queue : {
     ...queue, groups: { ...queue.groups, noDate: { total: 1, items: [task], nextCursor: null } } } }));
+  await page.route(/\/api\/remediations\/41(?:\?|$)/, (route) => route.fulfill({ json: assigned }));
+  const uploads: URLSearchParams[] = [];
+  await page.route(/\/api\/remediations\/41\/documents\?/, (route) => {
+    uploads.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } });
+  });
+  const fixes: unknown[] = [];
+  await page.route("**/api/remediations/41/fix", (route) => {
+    fixes.push(route.request().postDataJSON());
+    fixed = true;
+    return route.fulfill({ json: { ...assigned, status: "verified", fixDocument: { id: "81", version: 1, title: "Branch protection settings" } } });
+  });
   const called = await refuseAndRecord(page, [/\/api\/overview(?:\?|$)/, /\/api\/check-summaries(?:\?|$)/, /\/api\/checks\//]);
+
   await page.goto("/my-work");
-  await page.getByRole("link", { name: "Open check" }).first().click();
-  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Go to my work", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Open check" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open check" })).toHaveCount(0);
+  const drawer = page.getByRole("dialog", { name: task.title });
+  await expect(drawer.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(drawer.getByText(assigned.checkDetail.observations[0]!.detail)).toBeVisible();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "branch-protection.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 settings"),
+  });
+  await drawer.getByLabel("Document title").fill("Branch protection settings");
+  await drawer.getByRole("button", { name: "Record fix", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(notifications(page)).toContainText("Fix recorded.");
+  await expect(page.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  expect(uploads.map((params) => [params.get("title"), params.get("fileName"), params.get("classification")])).toEqual([
+    ["Branch protection settings", "branch-protection.pdf", "internal"],
+  ]);
+  expect(fixes).toEqual([{ workspaceId: "northwind", memberId: "cara", documentId: "81", documentVersion: 1 }]);
   expect(called).toEqual([]);
 });
 
@@ -270,11 +307,11 @@ const managementReads = [
   /\/api\/program\/scope(?:\?|$)/, /\/api\/workspace\/readiness\/control-evidence(?:\?|$)/,
   /\/api\/remediations\/github(?:\?|$)/,
 ];
-const administrationReads = [/\/api\/connectors\/github\/coverage(?:\?|$)/, /\/api\/connectors\/github\/schedule(?:\?|$)/];
+const githubReads = [/\/api\/connectors\/github\/coverage(?:\?|$)/, /\/api\/connectors\/github\/schedule(?:\?|$)/];
 
-for (const { access, refused } of [
-  { access: controlOwner, refused: [...managementReads, ...administrationReads] },
-  { access: complianceManager, refused: administrationReads },
+for (const { access, refused, read } of [
+  { access: controlOwner, refused: [...managementReads, ...githubReads], read: [] },
+  { access: complianceManager, refused: [], read: githubReads },
 ]) {
   test(`Home reads only what a ${access.presets?.join(", ")} may read`, async ({ page }) => {
     await signedInAs(page, access);
@@ -285,9 +322,19 @@ for (const { access, refused } of [
       recentChecks: [{ id: "chk-1", title: "Change approval", repository: "northwind/payments", checkedAt: "2026-12-03T09:00:00Z", status: "passed" }],
     } }));
     const called = await refuseAndRecord(page, refused);
+    const answered: string[] = [];
+    for (const pattern of read) {
+      await page.route(pattern, (route) => {
+        answered.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+        return route.fulfill({ status: 404, json: { error: "not_found" } });
+      });
+    }
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Coverage", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
+    await expect.poll(() => [...new Set(answered)].sort()).toEqual(read.length === 0 ? [] : [
+      "GET /api/connectors/github/coverage", "GET /api/connectors/github/schedule",
+    ]);
     expect(called).toEqual([]);
   });
 }
@@ -325,20 +372,36 @@ test("a control owner opens checks without reading follow-up drafts or GitHub re
   expect(called).toEqual([]);
 });
 
-test("a control owner reads an automated control without the test catalogue", async ({ page }) => {
-  const automated: Control = { ...ownControl, evidenceCadence: "continuous_automated", automatedRule: "github.branch_protection@1" };
+const changeApproval: components["schemas"]["TestCatalogEntry"] = {
+  ruleId: "github.change-approval", title: "Change approval", provider: "github", version: "github.change-approval@1",
+  permissions: [], resourceScope: "Merged pull requests.", cadence: { kind: "scheduled", intervalHours: 24 }, requirements: [],
+  howToFix: "Connect the source and run the test.",
+  versions: [{ version: "github.change-approval@1", checks: "It checks.", passesWhen: "It passes.", failsWhen: "It fails.",
+    insufficientWhen: "It cannot read." }],
+  connectorHealth: "configured", state: "never_run", scopes: [],
+};
+
+test("a control owner reads the test catalogue for their automated control", async ({ page }) => {
+  const automated: Control = { ...ownControl, evidenceCadence: "continuous_automated", automatedRule: changeApproval.version };
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: controlOwner, controls: [automated], nextBefore: null } }));
-  const called = await refuseAndRecord(page, [/\/api\/test-catalog(?:\/|\?|$)/]);
+  const reads: string[] = [];
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => {
+    reads.push(route.request().method());
+    return route.fulfill({ json: { access: controlOwner, entries: [changeApproval], unknown: [] } });
+  });
   await page.goto("/?view=controls");
+  const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Tests", exact: true })).toBeVisible();
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   await page.getByRole("button", { name: automated.title }).click();
   const detail = page.getByRole("region", { name: automated.title, exact: true });
-  await expect(detail.getByRole("heading", { name: "Automated test", exact: true })).toBeVisible();
+  await expect(detail.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
   await detail.getByRole("button", { name: "Edit control", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Edit control definition" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
-  expect(called).toEqual([]);
+  expect(new Set(reads)).toEqual(new Set(["GET"]));
 });
 
 test("a change of presets alone reaches the open tab at its next session read", async ({ page }) => {
@@ -360,4 +423,74 @@ test("a change of presets alone reaches the open tab at its next session read", 
   const navigation = await workspaceNavigation(page);
   await navigation.getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+});
+
+for (const access of [controlOwner, complianceManager]) {
+  test(`a member without workspace administration (${access.presets?.join(", ")}) keeps their session on Setup check and Notifications`,
+    async ({ page }) => {
+      await signedInAs(page, access);
+      const called = await refuseAndRecord(page, [/\/api\/workspace\/setup-check(?:\?|$)/, /\/api\/notifications(?:\?|$)/]);
+      for (const path of ["/setup-check", "/notifications"]) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
+      }
+      const navigation = await workspaceNavigation(page);
+      await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+      expect(called).toEqual([]);
+    });
+}
+
+test("a view a member may not open offers none of its page actions", async ({ page }) => {
+  for (const [access, path] of [[contributor, "/evidence?section=documents"], [controlOwner, "/frameworks"]] as const) {
+    await page.unrouteAll();
+    await signedInAs(page, access);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
+    for (const action of ["Upload document", "Import custom pack", "Add starter controls"]) {
+      await expect(page.getByRole("button", { name: action, exact: true }), `${path}: ${action}`).toHaveCount(0);
+    }
+  }
+});
+
+test("only program management is offered an exception proposal or a follow-up answer on a check", async ({ page }) => {
+  const failed = {
+    id: "branch-protection", title: "Main branch protection", description: "Every merge to main needs an approving review.",
+    repository: "northwind/payments-api", checkedAt: "2026-12-01T09:00:00Z", status: "failed",
+    rule: "An approving review precedes each merge.", observations: [],
+  } as const;
+  const digest = `sha256:${"e".repeat(64)}`;
+  const followUp = {
+    id: "3", status: "open", observationId: null, prompt: "Send the branch protection settings for the payments repository.",
+    requestedByMemberId: "marta", requestedBy: person("marta", "Marta Ruiz"), requestedAt: "2026-12-01T10:00:00Z",
+    evidenceRevisionDigest: digest, responses: [], resolvedByMemberId: null, resolvedBy: null, resolvedAt: null, resolutionNote: null,
+  };
+  for (const [access, offered] of [[controlOwner, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await signedInAs(page, access);
+    await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [failed] } }));
+    await page.route(/\/api\/checks\/[^/]+\/review(?:\?|$)/, (route) => route.fulfill({ json: {
+      ...access, checkId: failed.id, evidenceRevisionDigest: digest, evidence: failed,
+      disposition: "pending_review", currentDisposition: null, dispositionHistory: [], followUps: [followUp],
+    } }));
+    await page.route(/\/api\/checks\/[^/]+\/exceptions(?:\?|$)/, (route) => route.fulfill({ json: {
+      access, checkId: failed.id, evidenceRevisionDigest: digest, eligible: true, exception: null, earlier: [] } }));
+    await page.route(/\/api\/checks\/[^/]+\/drafts(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
+      access, memberIds: [access.memberId], members: [{ memberId: access.memberId, displayName: "Mia Chen" }], nextAfter: null } }));
+    await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({ json: { access, risks: [], nextBefore: null } }));
+    await page.goto(`/?view=evidence&check=${failed.id}`);
+    await expect(page.getByText(followUp.prompt), access.memberId).toBeVisible();
+    await expect(page.getByRole("button", { name: "Propose exception", exact: true }), access.memberId).toHaveCount(offered);
+    await expect(page.getByRole("button", { name: "Respond to follow-up", exact: true }), access.memberId).toHaveCount(offered);
+  }
+});
+
+test("a change of presets alone makes the check review read its session again", () => {
+  const narrowed: WorkspaceAccess = {
+    ...complianceManager, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  expect(sameSession(complianceManager, { ...complianceManager })).toBe(true);
+  expect(sameSession(complianceManager, narrowed)).toBe(false);
 });
