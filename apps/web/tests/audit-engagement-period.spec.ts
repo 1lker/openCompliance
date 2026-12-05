@@ -90,7 +90,7 @@ async function openForm(page: Page) {
   await page.getByLabel("Access ends").fill("2027-12-31");
 }
 
-test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
+test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", { tag: "@matrix" }, async ({ page }) => {
   await setUp(page);
   // Hold the engagements screen's code until the press has landed.
   let releaseScreen = () => {};
@@ -120,7 +120,7 @@ test("a Create engagement press before the engagements screen has loaded opens t
   await expect(drawer).toHaveCount(0);
 });
 
-test("the list shows the server's governing date and names every record by its title", async ({ page }) => {
+test("the list shows the server's governing date and names every record by its title", { tag: "@matrix" }, async ({ page }) => {
   const requests: Array<Record<string, unknown>> = [];
   await setUp(page, requests);
   await openForm(page);

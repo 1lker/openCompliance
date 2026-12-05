@@ -110,7 +110,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
 });
 
-test("assigned reviewer reads only the pinned statement and loses it on a later revocation", async ({ page }) => {
+test("assigned reviewer reads only the pinned statement and loses it on a later revocation", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let catalogueReads = 0;
   let revoked = false;

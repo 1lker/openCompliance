@@ -118,7 +118,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(viewport.document).toBeLessThanOrEqual(viewport.available);
 }
 
-test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", async ({ page }) => {
+test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@matrix" }, async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
 
   const createdFinding: Finding = {
@@ -302,7 +302,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await expectAccessible(page);
 });
 
-test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", async ({ page }) => {
+test("tester records original report then retest with validation, requestId stability, immediate retirement, and 409 conflict handling", { tag: "@matrix" }, async ({ page }) => {
   await setupCommonRoutes(page, testerAccess);
 
   let reports: Report[] = [];
@@ -662,7 +662,7 @@ test("keeps previous tester assignments hidden until the scoped findings list re
   expect(await leakWatch.evaluate((watch) => watch.stop())).toBe(false);
 });
 
-test("supports narrow-viewport focus flow, 44px touch targets, dark/accent accessibility, and 320px 200% text scaling reflow", async ({ page }) => {
+test("supports narrow-viewport focus flow, 44px touch targets, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       "open-compliance.appearance",

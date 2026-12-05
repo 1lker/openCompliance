@@ -127,7 +127,7 @@ test("a participant answers their own request from My work with a file and the q
   expect(reads).toEqual({ queue: 2, control: 0 });
 });
 
-test("the submit panel fills a narrow screen and stays readable", async ({ page }) => {
+test("the submit panel fills a narrow screen and stays readable", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await routeParticipant(page);
   const drawer = await openSubmitPanel(page);

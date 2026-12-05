@@ -44,7 +44,7 @@ async function mockWorkspace(page: Page, access: typeof operator | typeof review
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
 }
 
-test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", async ({ page }) => {
+test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, operator);
   await mockPeriodPreview(page, {
     "23": { date: evidence.evidenceOn, kind: "evidence_dated" },
@@ -123,7 +123,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   });
 });
 
-test("assigned reviewer opens a manual feedback thread and inspects its exact custody record", async ({ page }) => {
+test("assigned reviewer opens a manual feedback thread and inspects its exact custody record", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let privateReads = 0;
   await page.route(/\/api\/controls(?:\/|\?|$)/, (route) => {

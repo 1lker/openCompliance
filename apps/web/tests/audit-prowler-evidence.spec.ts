@@ -237,7 +237,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   return form;
 }
 
-test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", async ({ page }) => {
+test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
   const periodRequests: Array<Record<string, unknown>> = [];
   await mockBaseWorkspace(page, operator, [], periodRequests);
   let controlsReads = 0;
@@ -654,7 +654,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   expect(requestIds[2]).not.toBe(requestIds[1]);
 });
 
-test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", async ({ page }) => {
+test("assigned reviewer inspects frozen Prowler projections with zero operator catalog calls, strips untrusted fields, and passes WCAG 2.2 AA", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
 
   let operatorCatalogCalls = 0;

@@ -47,7 +47,7 @@ function deferred() {
   return { promise, release };
 }
 
-test("shows an exact complete zero or positive count, separate from freshness and scheduling", async ({ page }) => {
+test("shows an exact complete zero or positive count, separate from freshness and scheduling", { tag: "@matrix" }, async ({ page }) => {
   await workspace(page);
   const forbidden: string[] = [];
   page.on("request", (request) => {

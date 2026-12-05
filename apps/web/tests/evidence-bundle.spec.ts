@@ -55,7 +55,7 @@ function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized
   });
 }
 
-test("downloads the exact scoped verification bundle and preserves the JSON action", async ({ page }) => {
+test("downloads the exact scoped verification bundle and preserves the JSON action", { tag: "@matrix" }, async ({ page }) => {
   await routeChecks(page, (route) => route.fulfill({ json: {
     checks: [jsonCheck, bundledCheck], access,
   } }));

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectHierarchy, expectNavigationHierarchy, mockWorkspace } from "./support/visualHierarchy";
 
-test("Home reads in one type scale, one frame level and full-size touch targets", async ({ page }) => {
+test("Home reads in one type scale, one frame level and full-size touch targets", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
@@ -11,7 +11,7 @@ test("Home reads in one type scale, one frame level and full-size touch targets"
   await expectNavigationHierarchy(page);
 });
 
-test("the controls list reads in one type scale, one frame level and full-size touch targets", async ({ page }) => {
+test("the controls list reads in one type scale, one frame level and full-size touch targets", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();

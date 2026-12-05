@@ -231,7 +231,7 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 
-test("lists the same work as the first page of My work, from one read of the same queue", async ({ page }) => {
+test("lists the same work as the first page of My work, from one read of the same queue", { tag: "@matrix" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   const reads: string[] = [];
   page.on("request", (request) => {
@@ -269,7 +269,7 @@ test("shows every count with its total, linked to its records", async ({ page })
   await expect(coverage.getByText("%")).toHaveCount(0);
 });
 
-test("gives each row one action below 640 px and a title link with its action above", async ({ page }) => {
+test("gives each row one action below 640 px and a title link with its action above", { tag: "@matrix" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const rows = queue(page).getByRole("row").filter({ has: page.getByRole("cell") });

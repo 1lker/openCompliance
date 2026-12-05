@@ -61,7 +61,7 @@ function activityList(page: Page) {
   return page.getByRole("list", { name: "Activity events", exact: true });
 }
 
-test("reads activity only after authorization and retries history by exact cursor", async ({ page }) => {
+test("reads activity only after authorization and retries history by exact cursor", { tag: "@matrix" }, async ({ page }) => {
   const session = deferred();
   await mockSession(page, async () => { await session.promise; return operator; });
   let initialUnavailable = true;
@@ -145,7 +145,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
 });
 
-test("shows control and policy revision targets alongside legacy activity", async ({ page }) => {
+test("shows control and policy revision targets alongside legacy activity", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const kinds = [
     ["control_evidence_submission_reviewed", "Control evidence submission reviewed", 1],
@@ -390,7 +390,7 @@ const vendorRead = {
   auditEngagementId: "engagement-fixture", auditItemId: "12",
 } satisfies LegacyEvent;
 
-test("lists an audit reviewer's vendor reads with the reviewer, the engagement and the vendor by name", async ({ page }) => {
+test("lists an audit reviewer's vendor reads with the reviewer, the engagement and the vendor by name", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const named = {
     auditEngagementTitle: "2026 SOC 2 audit", vendorName: "Payments processor",
@@ -449,7 +449,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
   }
 });
 
-test("hides Activity navigation and blocks direct reads for anonymous, demo and restricted roles", async ({ page }) => {
+test("hides Activity navigation and blocks direct reads for anonymous, demo and restricted roles", { tag: "@matrix" }, async ({ page }) => {
   let access: WorkspaceAccess | undefined;
   let activityReads = 0;
   await mockSession(page, () => access);
@@ -563,7 +563,7 @@ test("clears recorded activity when the next successful response is unreadable",
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
 });
 
-test("opens Activity through workspace navigation and ignores an older page after leaving", async ({ page }) => {
+test("opens Activity through workspace navigation and ignores an older page after leaving", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/overview", (route) => route.fulfill({ json: {
     access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
@@ -610,7 +610,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(activityList(page)).toHaveCount(0);
 });
 
-test("names the GitHub repository each repository decision is about", async ({ page }) => {
+test("names the GitHub repository each repository decision is about", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const decision = {
     ...first, kind: "github_repository_out_of_scope", memberId: "fixture-operator",
@@ -629,7 +629,7 @@ test("names the GitHub repository each repository decision is about", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("names the Google administrator, the roster decision and its reason", async ({ page }) => {
+test("names the Google administrator, the roster decision and its reason", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const decision = {
     ...first, kind: "google_roster_changed", memberId: "fixture-operator", auditItemId: "41",

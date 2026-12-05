@@ -21,7 +21,7 @@ const connectorRow = (page: Page, name: string) =>
 const testOf = (panel: Locator, page: Page, title: string) =>
   panel.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) }).first();
 
-test("an operator sees the counts of each active framework and each connector's state", async ({ page }) => {
+test("an operator sees the counts of each active framework and each connector's state", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const reads = await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
@@ -47,7 +47,7 @@ test("an operator sees the counts of each active framework and each connector's 
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
-test("a connector opens its tests, controls and requirements in a side panel the URL names", async ({ page }) => {
+test("a connector opens its tests, controls and requirements in a side panel the URL names", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");
@@ -109,7 +109,7 @@ for (const [state, reason] of [
   });
 }
 
-test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", async ({ page }) => {
+test("a degraded connector still counts a test whose latest run read its whole scope, and not one that was rate limited", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page, githubDegraded());
   await page.goto("/connector-coverage");
@@ -148,7 +148,7 @@ test("a connected connector whose first run read part of its scope says why, as 
   expect(firstRun).not.toBe(noReasonRecorded);
 });
 
-test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", async ({ page }) => {
+test("before any framework is active the view says so and links to Frameworks once, and the connectors stay listed", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const view = nothingConnected();
   await mockConnectorCoverage(page, {
@@ -186,7 +186,7 @@ test("a link that names no connector, or two, opens no panel", async ({ page }) 
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, async ({ page }) => {
+  test(`the list and each connector's panel fit the viewport without sideways scroll in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await mockSession(page);
     await mockConnectorCoverage(page);
     await page.addInitScript((appearance) => {
@@ -238,7 +238,7 @@ for (const [role, access] of [["reviewer", reviewer], ["tester", tester]] as con
   });
 }
 
-test("the operator's navigation lists the view", async ({ page }) => {
+test("the operator's navigation lists the view", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockConnectorCoverage(page);
   await page.goto("/connector-coverage");

@@ -75,7 +75,7 @@ async function openControl(page: Page) {
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
 }
 
-test("records a review that confirms the control and clears the overdue state", async ({ page }) => {
+test("records a review that confirms the control and clears the overdue state", { tag: "@matrix" }, async ({ page }) => {
   let page1: ControlReviewPage = { access: operator, schedule: overdue, reviews: [earlier], nextBefore: null };
   await mockControl(page, () => page1);
   const posted: components["schemas"]["RecordControlReview"][] = [];
@@ -352,7 +352,7 @@ test("a review that cannot load says so and retries, and focus returns to the bu
   await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
 });
 
-test("the interval dialog keeps the next review within the date range", async ({ page }) => {
+test("the interval dialog keeps the next review within the date range", { tag: "@matrix" }, async ({ page }) => {
   // The interval fitted the range when it was set; a month later it reaches past December 9999.
   await mockControl(page, () => reviewsPage([earlier], { ...overdue, intervalMonths: INTERVAL_MAX + 1 }));
   const sent: unknown[] = [];
@@ -470,7 +470,7 @@ test("not applicable any more excludes the control with the note as its reason, 
   await expect(reviews.getByRole("button", { name: "More review actions" })).toBeFocused();
 });
 
-test("the Reviews section reads as a heading row with its action, a facts strip, then the history", async ({ page }) => {
+test("the Reviews section reads as a heading row with its action, a facts strip, then the history", { tag: "@matrix" }, async ({ page }) => {
   const needsWork: ControlReview = {
     ...earlier, id: "9", outcome: "needs_work", note: "Two releases went out with a single approval.", remediationTaskId: "31",
     reviewedAt: "2026-12-01T10:00:00Z", reviewedBy: person("priya-shah", "Priya Shah"),
@@ -743,7 +743,7 @@ for (const { name, reply, ends } of unloadable) {
   });
 }
 
-test("a review's remediation item holds its place while it loads, and says when it cannot refresh", async ({ page }) => {
+test("a review's remediation item holds its place while it loads, and says when it cannot refresh", { tag: "@matrix" }, async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = () => resolve(); });
   let task = remediationTask();

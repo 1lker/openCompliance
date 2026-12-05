@@ -204,7 +204,7 @@ async function openNavigation(page: Page) {
 }
 
 for (const view of operatorViews) {
-  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, async ({ page }) => {
+  test(`${view.name} opens with the shared header, its action in the header, and the same margins`, { tag: "@matrix" }, async ({ page }) => {
     const { unanswered } = await mockOperatorWorkspace(page);
     await view.mock?.(page);
     const wide = (page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH;
@@ -279,7 +279,7 @@ test("an exception's evidence page does not carry the line that describes the li
   expect(await headerDescription(pageHeader(page))).toBe("");
 });
 
-test("each navigation label is the title of the page it opens", async ({ page }) => {
+test("each navigation label is the title of the page it opens", { tag: "@matrix" }, async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

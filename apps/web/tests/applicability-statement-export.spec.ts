@@ -45,7 +45,7 @@ async function openStatement(page: Page) {
   return page.getByRole("region", { name: "Statement details" });
 }
 
-test("hands off the original complete statement bytes after the exact scoped request", async ({ page }) => {
+test("hands off the original complete statement bytes after the exact scoped request", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   const bodies: unknown[] = [];
   await page.route(exportPath, (route) => {

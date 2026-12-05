@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
 });
 
-test("collects a scoped UTC window and distinguishes source coverage from check outcomes", async ({ page }) => {
+test("collects a scoped UTC window and distinguishes source coverage from check outcomes", { tag: "@matrix" }, async ({ page }) => {
   await page.clock.setFixedTime(today);
   await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
   let complete = false;

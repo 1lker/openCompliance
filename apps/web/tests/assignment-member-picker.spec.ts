@@ -568,7 +568,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
   await expect(page.getByText("alpha-tester")).toHaveCount(0);
 });
 
-test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", async ({ page }) => {
+test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact targets, and 320px reflow", { tag: "@matrix" }, async ({ page }) => {
   await setupBaseRoutes(page);
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");

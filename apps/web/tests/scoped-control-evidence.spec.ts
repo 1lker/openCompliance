@@ -601,7 +601,7 @@ test("handles empty scope catalogue, rejects malformed or forged states, and res
   }
 });
 
-test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark modes", async ({ page }) => {
+test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark modes", { tag: "@matrix" }, async ({ page }) => {
   await mockOverviewShell(page);
   const longScope: ScopeEntry = {
     ...primaryScope,
@@ -652,7 +652,7 @@ test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark
   expect(darkScan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 });
 
-test("restores selected scope, requested page depth, and exact opening row focus on browser Back across 32 controls", async ({ page }) => {
+test("restores selected scope, requested page depth, and exact opening row focus on browser Back across 32 controls", { tag: "@matrix" }, async ({ page }) => {
   await mockOverviewShell(page);
   const controls32: ScopeEvidenceControl[] = Array.from({ length: 32 }, (_, index) => ({
     id: String(9007199254741232n - BigInt(index)),

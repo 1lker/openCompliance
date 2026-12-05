@@ -51,7 +51,7 @@ async function expectWorkspaceIdentity(page: Page, workspace: string, role: "Ope
   await expect(nav.getByText(role, { exact: true })).toBeVisible();
 }
 
-test("operators and reviewers see their scope in the browser", async ({ page, browser, baseURL }, info) => {
+test("operators and reviewers see their scope in the browser", { tag: "@matrix" }, async ({ page, browser, baseURL }, info) => {
   const operator = `operator-${info.project.name}`;
   const reviewer = `reviewer-${info.project.name}`;
   const operatorCode = codeFor(operator, "operator");
@@ -112,7 +112,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
-test("export stays bound to the workspace shown after the shared cookie changes", async ({ page, baseURL }, info) => {
+test("export stays bound to the workspace shown after the shared cookie changes", { tag: "@matrix" }, async ({ page, baseURL }, info) => {
   const suffix = info.project.name;
   const alphaCode = codeFor("switch-alpha-" + suffix, "operator");
   const betaCode = codeFor("switch-beta-" + suffix, "operator", "beta");
@@ -159,7 +159,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(evidence.observations[0].label).toBe("Beta observation");
 });
 
-test("codes are single-use and revoke or expiry invalidates reads and exports", async ({ request, baseURL }, info) => {
+test("codes are single-use and revoke or expiry invalidates reads and exports", { tag: "@matrix" }, async ({ request, baseURL }, info) => {
   const origin = new URL(baseURL!).origin;
   const headers = { Origin: origin };
   const member = `scope-${info.project.name}`;
@@ -215,7 +215,7 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
   expect((await request.post("/api/session", { headers, data: { code: contender } })).status()).toBe(401);
 });
 
-test("re-verifies session scope on Overview to Evidence and history navigation after cookie replacement", async ({ page, baseURL }, info) => {
+test("re-verifies session scope on Overview to Evidence and history navigation after cookie replacement", { tag: "@matrix" }, async ({ page, baseURL }, info) => {
   const suffix = info.project.name;
   const alphaOperator = `nav-op-${suffix}`;
   const alphaReviewer = `nav-rev-${suffix}`;
@@ -299,7 +299,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   expect(await readLeaks()).toEqual([]);
 });
 
-test("refreshes authorized checks when re-issued access for the same reviewer narrows review_grants", async ({ page, baseURL }, info) => {
+test("refreshes authorized checks when re-issued access for the same reviewer narrows review_grants", { tag: "@matrix" }, async ({ page, baseURL }, info) => {
   const reviewer = `external-reviewer-${info.project.name}`;
   const headers = { Origin: new URL(baseURL!).origin };
   const signIn = (code: string) => page.request.post("/api/session", { headers, data: { code } });

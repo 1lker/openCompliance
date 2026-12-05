@@ -111,7 +111,7 @@ async function expectRoleBadgeAndLinks(
   await closeCompactNavigation(page);
 }
 
-test.describe("Mocked shell & role-scoped navigation", () => {
+test.describe("Mocked shell & role-scoped navigation", { tag: "@matrix" }, () => {
   test.skip(Boolean(project), "Run without Compose project for mocked shell verification.");
 
   test("public TopNav shows only Overview and Evidence while protected sign-in supports engagements and findings", async ({ page }) => {
@@ -331,7 +331,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   });
 });
 
-test.describe("Isolated Docker Compose role & fixture boundaries", () => {
+test.describe("Isolated Docker Compose role & fixture boundaries", { tag: "@matrix" }, () => {
   test.skip(!project, "Run scripts/test-audit-workspace.sh for the isolated Docker Compose stack.");
 
   test("verifies operator, engagement auditor, unassigned reviewer, tester, and foreign workspace isolation", async ({

@@ -114,7 +114,7 @@ async function enterDecision(page: Page) {
   return form;
 }
 
-test("an operator records an owned UTC proposal with a stable canonical retry", async ({ page }) => {
+test("an operator records an owned UTC proposal with a stable canonical retry", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const writes: unknown[] = [];
   await page.route(readPath, (request) => {
@@ -242,7 +242,7 @@ test("a reviewer decides independently while Failed and the legacy disposition r
   }]);
 });
 
-test("pins the exact older compensating control explicitly, removes it and retries the same proposal", async ({ page }) => {
+test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let catalogReads = 0;
   let historyReads = 0;
@@ -684,7 +684,7 @@ test("shows check exception activity alongside the original recorded review even
   await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText(`Check: ${check.title}`);
 });
 
-test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", async ({ page }) => {
+test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   const expired: CheckException = { ...proposal, state: "expired", decision: approval, expiresAt: "2026-12-03T13:14:00Z" };
   const renewal: CheckException = { ...proposal, id: "13", proposedAt: "2026-12-03T13:20:00Z", riskTitle: acceptedRisk.title };

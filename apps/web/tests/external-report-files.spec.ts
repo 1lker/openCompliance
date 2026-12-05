@@ -61,7 +61,7 @@ async function expectNoViolations(page: Page, scope = "#finding-detail") {
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
 }
 
-test("tester attaches the report file and the record shows the server's fingerprint", async ({ page }) => {
+test("tester attaches the report file and the record shows the server's fingerprint", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, tester);
   const uploads: { url: URL; contentType: string | null; body: string }[] = [];
   const records: RecordReport[] = [];
@@ -130,7 +130,7 @@ test("tester attaches the report file and the record shows the server's fingerpr
   await expectNoViolations(page);
 });
 
-test("without private storage the tester sees why up front and records the custodian reference", async ({ page }) => {
+test("without private storage the tester sees why up front and records the custodian reference", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, tester);
   const records: RecordReport[] = [];
   let reports: Report[] = [];
@@ -180,7 +180,7 @@ test("without private storage the tester sees why up front and records the custo
   await expect(history.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
 });
 
-test("an operator reads the recorded report file from the finding", async ({ page }) => {
+test("an operator reads the recorded report file from the finding", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, operator);
   await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
     const url = new URL(route.request().url());
@@ -199,7 +199,7 @@ test("an operator reads the recorded report file from the finding", async ({ pag
   await expectNoViolations(page);
 });
 
-test("a reviewer downloads the selected report's file through the engagement", async ({ page }) => {
+test("a reviewer downloads the selected report's file through the engagement", { tag: "@matrix" }, async ({ page }) => {
   const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marta-ruiz", role: "reviewer" };
   const engagement = {
     id: "eng-q4",

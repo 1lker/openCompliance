@@ -85,7 +85,7 @@ async function selectOption(page: Page, form: Locator, field: RegExp, option: st
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-test("records qualitative risk and treatment with multiple exact scope choices and a canonical retry", async ({ page }) => {
+test("records qualitative risk and treatment with multiple exact scope choices and a canonical retry", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const writes: CreateRisk[] = [];
   const catalogCursors: Array<string | null> = [];
@@ -188,7 +188,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("lists the check exceptions that name a risk and links each to its check", async ({ page }) => {
+test("lists the check exceptions that name a risk and links each to its check", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const named: Risk = { ...original, exceptions: namingExceptions };
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [named, { ...original, id: "28", title: "Backups are never restored" }], nextBefore: null } }));
@@ -268,7 +268,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await expect(page.getByRole("list", { name: "Recorded risks" })).not.toContainText(/Likelihood|Impact|Treatment plan/);
 });
 
-test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
+test("loses old risks when the next page lacks authority and makes no public or restricted reads", { tag: "@matrix" }, async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;
   await mockSession(page, () => active);
@@ -350,7 +350,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   await expect(page.getByText("Risk saved.", { exact: true })).toHaveCount(0);
 });
 
-test("prefills existing choices, explicitly reloads a stale risk and pages its preserved revisions", async ({ page }) => {
+test("prefills existing choices, explicitly reloads a stale risk and pages its preserved revisions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   let memberReads = 0;
   await page.route("**/api/workspace/members?*", (route) => {

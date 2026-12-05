@@ -52,7 +52,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await expect(page.getByRole("heading", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
 });
 
-test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", async ({ page }) => {
+test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", { tag: "@matrix" }, async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   await page.goto("/?view=engagements&engagement=eng-1");
@@ -250,7 +250,7 @@ for (const { start, view, lands } of [
   });
 }
 
-test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", async ({ page }) => {
+test("activity names the engagement, the reviewer and the recorded reason of an access change and a fieldwork change", { tag: "@matrix" }, async ({ page }) => {
   await mockOperatorWorld(page, northwindWorld());
   const event = {
     memberId: operator.memberId, member: { id: operator.memberId, displayName: "Ilker Yoru", active: true },

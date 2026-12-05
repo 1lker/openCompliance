@@ -75,7 +75,7 @@ test("keeps the current session and reports a refused switch", async ({ page }) 
   await expect(chooser.getByRole("button", { name: /^Tester/ })).toBeEnabled();
 });
 
-test("shows no role switch or example marker outside the example mode", async ({ page }) => {
+test("shows no role switch or example marker outside the example mode", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, { rosterStatus: 404 });
   await page.goto("/");
   await expect(page.getByLabel("Access code")).toBeVisible();
@@ -90,7 +90,7 @@ test("shows no role switch or example marker outside the example mode", async ({
   await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
 });
 
-test("switches role from the account area with keyboard dismissal and focus return", async ({ page }) => {
+test("switches role from the account area with keyboard dismissal and focus return", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, { access: operator });
   const switched: unknown[] = [];
   await page.route("**/api/example/session", (route) => {

@@ -101,7 +101,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-test("operator creates engagement with period checks, stable requestId retry, immediate retirement, pagination, and revocation", async ({ page }) => {
+test("operator creates engagement with period checks, stable requestId retry, immediate retirement, pagination, and revocation", { tag: "@matrix" }, async ({ page }) => {
   const engagements: Array<Record<string, unknown>> = [
     {
       id: "eng-older",
@@ -373,7 +373,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expectNoHorizontalOverflow(page);
 });
 
-test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", async ({ page }) => {
+test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
   let forbiddenCalls = 0;
   let revoked = false;
   let threadResolved = false;
@@ -671,7 +671,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   expect(forbiddenCalls).toBe(0);
 });
 
-test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", async ({ page }) => {
+test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: {
@@ -722,7 +722,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
-test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
+test("shows a reviewer with nothing assigned one empty state and no empty list", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
   await page.route("**/api/audit-engagements", (route) => route.fulfill({
     json: { access: reviewerScope, engagements: [], nextAfter: null },

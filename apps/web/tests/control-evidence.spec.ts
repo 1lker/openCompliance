@@ -123,7 +123,7 @@ function attached(input: Attach, sourceCheck: Check = check): Link {
   };
 }
 
-test("pins an exact check, requires reselection after stale evidence and pages older links", async ({ page }) => {
+test("pins an exact check, requires reselection after stale evidence and pages older links", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   let digest = firstDigest;
   let saved: Link | undefined;
@@ -273,7 +273,7 @@ test("discards a held preview on control switch and rejects results from another
   }
 });
 
-test("opens a verified pinned receipt, shows observations or empty state, and restores exact trigger focus", async ({ page }) => {
+test("opens a verified pinned receipt, shows observations or empty state, and restores exact trigger focus", { tag: "@matrix" }, async ({ page }) => {
   const pinnedCaptureDigest = "sha256:" + "d".repeat(64);
   const pinnedCheck: Check = {
     id: "check-12",
@@ -418,7 +418,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   await expect(emptyObsRow.getByRole("button", { name: "Inspect receipt" })).toBeFocused();
 });
 
-test("keeps pinned snapshot after live check changes and shows historic control revision after control edit", async ({ page }) => {
+test("keeps pinned snapshot after live check changes and shows historic control revision after control edit", { tag: "@matrix" }, async ({ page }) => {
   const pinnedCheck: Check = {
     ...check,
     observations: [
@@ -537,7 +537,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await expect(historicTrigger).toBeFocused();
 });
 
-test("preserves historic control context when opened from an older control revision URL", async ({ page }) => {
+test("preserves historic control context when opened from an older control revision URL", { tag: "@matrix" }, async ({ page }) => {
   const historicCheck: Check = {
     ...check,
     observations: [
@@ -596,7 +596,7 @@ test("preserves historic control context when opened from an older control revis
   await expect(trigger).toBeFocused();
 });
 
-test("handles 404 retry and close and rejects tampered or mismatched receipt payloads", async ({ page }) => {
+test("handles 404 retry and close and rejects tampered or mismatched receipt payloads", { tag: "@matrix" }, async ({ page }) => {
   const validCheck: Check = {
     ...check,
     observations: [

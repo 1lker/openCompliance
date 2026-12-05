@@ -77,7 +77,7 @@ async function signInUi(
   await input.press("Enter");
 }
 
-test("assigned tester reports and auditor reviews only selected evidence in Compose", async ({
+test("assigned tester reports and auditor reviews only selected evidence in Compose", { tag: "@matrix" }, async ({
   browser,
   baseURL,
   viewport,

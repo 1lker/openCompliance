@@ -111,7 +111,7 @@ test("every shipped framework and every connector has a decision, with the owner
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`a shipped framework shows our own text tile and an unknown one the neutral tile, each before its name (${mode})`, async ({ page }) => {
+  test(`a shipped framework shows our own text tile and an unknown one the neutral tile, each before its name (${mode})`, { tag: "@matrix" }, async ({ page }) => {
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: { access: operator, packs: [soc2, custom], nextBefore: null },
     }));
@@ -141,7 +141,7 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
-test("a long name beside a mark in a narrow column wraps between its words, never inside one", async ({ page }) => {
+test("a long name beside a mark in a narrow column wraps between its words, never inside one", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   const longName = { ...soc2, name: "SOC 2 Security (Common Criteria)" };
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({

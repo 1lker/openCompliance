@@ -140,7 +140,7 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, entries: Entry[]
 const scanPage = (page: Page) =>
   scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
 
-test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", async ({ page }) => {
+test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", { tag: "@matrix" }, async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
@@ -174,7 +174,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(page).toHaveURL(/\/tests$/);
 });
 
-test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
+test("a test no control names yet points the operator to the starter control meant for it", { tag: "@matrix" }, async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests");
   const googleRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
@@ -195,7 +195,7 @@ test("a test no control names yet points the operator to the starter control mea
   expect((await scanPage(page)).violations).toEqual([]);
 });
 
-test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
+test("an adopted starter control is not offered again, and one revised away from the test is linked", { tag: "@matrix" }, async ({ page }) => {
   const mappings = async (adoption: Adoption) => {
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, operator, [github, google], adoption);
@@ -227,7 +227,7 @@ test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
-test("a disabled test's record sends the operator to connect its source", async ({ page }) => {
+test("a disabled test's record sends the operator to connect its source", { tag: "@matrix" }, async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByRole("heading", { name: "Super admin 2-Step Verification", level: 2 })).toBeVisible();

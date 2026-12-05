@@ -68,7 +68,7 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows an operator the channels, reminder settings and every delivery by person and status", async ({ page }) => {
+test("shows an operator the channels, reminder settings and every delivery by person and status", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(notificationsPath, (route) => route.fulfill({ json: log() }));
   await page.goto("/?view=notifications");
@@ -113,7 +113,7 @@ test("sends a test message from the header and shows it in the log", async ({ pa
   expect(posted).toBe(1);
 });
 
-test("explains that nothing is sent until the server has a channel, and offers no test", async ({ page }) => {
+test("explains that nothing is sent until the server has a channel, and offers no test", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(notificationsPath, (route) => route.fulfill({ json: log({ settings: null, channels: notSetUp, deliveries: [] }) }));
   await page.goto("/?view=notifications");
@@ -126,7 +126,7 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expectAccessible(page);
 });
 
-test("filters the delivery log by status on the server and offers the way back to every message", async ({ page }) => {
+test("filters the delivery log by status on the server and offers the way back to every message", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const statuses: (string | null)[] = [];
   await page.route(notificationsPath, (route) => {

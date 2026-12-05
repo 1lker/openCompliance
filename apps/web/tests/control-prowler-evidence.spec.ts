@@ -116,7 +116,7 @@ async function selectValidFile(form: Locator, name: string, content: string | Bu
   await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
 }
 
-test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", async ({ page }) => {
+test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries with a stable requestId, and renders retained results cleanly", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: AttachProwler[] = [];
   const cursors: Array<string | null> = [];

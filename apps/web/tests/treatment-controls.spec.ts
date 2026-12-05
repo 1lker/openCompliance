@@ -59,7 +59,7 @@ async function chooseControl(page: Page, form: Locator, id: string) {
   await page.getByRole("option", { name: /^Approve deployments/ }).filter({ hasText: `Control ${id}` }).click();
 }
 
-test("previews matching titles, pins an exact older revision and accepts the canonical replay", async ({ page }) => {
+test("previews matching titles, pins an exact older revision and accepts the canonical replay", { tag: "@matrix" }, async ({ page }) => {
   await sessions(page);
   const controlCursors: Array<string | null> = [];
   const revisionCursors: Array<string | null> = [];

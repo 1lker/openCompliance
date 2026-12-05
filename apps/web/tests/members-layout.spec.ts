@@ -79,7 +79,7 @@ async function renderedLines(element: Locator) {
 }
 
 for (const width of [768, 1024, 1440]) {
-  test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, async ({ page }) => {
+  test(`at ${width} px the member table shows every column, Last sign-in and Actions included, with no scrolling area`, { tag: "@matrix" }, async ({ page }) => {
     await openMembers(page, width);
     const table = page.getByRole("table", { name: "Workspace members" });
     await expect(table.getByRole("columnheader")).toHaveCount(6);
@@ -100,7 +100,7 @@ for (const width of [768, 1024, 1440]) {
   });
 }
 
-test("a line of a member's entry never ends or begins with the separator, and never holds the zone alone", async ({ page }) => {
+test("a line of a member's entry never ends or begins with the separator, and never holds the zone alone", { tag: "@matrix" }, async ({ page }) => {
   await openMembers(page, page.viewportSize()!.width);
   const rows = page.getByRole("table", { name: "Workspace members" }).getByRole("row");
   for (const name of ["Olivia Operator", "Marcus Lee", "Tess Tester", "Rex Reviewer", "Nina Okafor"]) {
@@ -113,7 +113,7 @@ test("a line of a member's entry never ends or begins with the separator, and ne
   }
 });
 
-test("a narrow entry says the status and the last sign-in in one sentence, not in two blocks", async ({ page }) => {
+test("a narrow entry says the status and the last sign-in in one sentence, not in two blocks", { tag: "@matrix" }, async ({ page }) => {
   const width = page.viewportSize()!.width;
   test.skip(width >= 768, "Wide screens show a column for each");
   await openMembers(page, width);
@@ -124,7 +124,7 @@ test("a narrow entry says the status and the last sign-in in one sentence, not i
   expect(lines.filter((line) => line.startsWith("Last sign-in"))).toEqual([]);
 });
 
-test("a value that is not there reads in the body size, with the other values of its column", async ({ page }) => {
+test("a value that is not there reads in the body size, with the other values of its column", { tag: "@matrix" }, async ({ page }) => {
   const width = page.viewportSize()!.width;
   test.skip(width < 768, "Narrow screens have no Sign-in or Last sign-in column");
   await openMembers(page, width);
@@ -136,7 +136,7 @@ test("a value that is not there reads in the body size, with the other values of
   expect(await fontSize(table.getByText("Not yet", { exact: true }))).toBe(date);
 });
 
-test("a status mark stands beside the first line of its text, on one line and where the text wraps", async ({ page }) => {
+test("a status mark stands beside the first line of its text, on one line and where the text wraps", { tag: "@matrix" }, async ({ page }) => {
   const width = page.viewportSize()!.width;
   await openMembers(page, width);
   const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Olivia Operator" });
@@ -155,7 +155,7 @@ test("a status mark stands beside the first line of its text, on one line and wh
 });
 
 for (const width of [360, 768, 1024, 1440]) {
-  test(`at ${width} px an address and an ID on one supporting line keep the separator between them and never at a line's edge`, async ({ page }) => {
+  test(`at ${width} px an address and an ID on one supporting line keep the separator between them and never at a line's edge`, { tag: "@matrix" }, async ({ page }) => {
     await openMembers(page, width, [owner, caseyOne, caseyTwo]);
     const rows = page.getByRole("table", { name: "Workspace members" }).getByRole("row");
     for (const twin of [caseyOne, caseyTwo]) {

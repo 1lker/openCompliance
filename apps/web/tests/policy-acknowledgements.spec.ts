@@ -65,7 +65,7 @@ async function openAssigned(page: Page) {
   return page.getByRole("region", { name: "Assigned policy revision", exact: true });
 }
 
-test("identifies staff before any legacy route reads and acknowledges only verified assigned text", async ({ page }) => {
+test("identifies staff before any legacy route reads and acknowledges only verified assigned text", { tag: "@matrix" }, async ({ page }) => {
   const admission = deferred();
   const forbidden: string[] = [];
   page.on("request", (request) => {
@@ -390,7 +390,7 @@ test("rejects the participant route for other authenticated roles without readin
   expect(reads).toBe(0);
 });
 
-test("an authoritative participant session retires a later in-flight legacy view", async ({ page }) => {
+test("an authoritative participant session retires a later in-flight legacy view", { tag: "@matrix" }, async ({ page }) => {
   const sessionGate = deferred();
   const evidenceGate = deferred();
   const evidenceFinished = deferred();
