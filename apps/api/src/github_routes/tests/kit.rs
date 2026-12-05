@@ -8,9 +8,9 @@ use open_compliance_api::google_workspace::{
 };
 use sqlx::{PgPool, Postgres, Transaction};
 
-use super::{google, health::HealthChange, health::HealthState, store};
 use crate::{
     access,
+    connector_contract::{google, health::HealthChange, health::HealthState, store},
     github_approval::{ApprovalSnapshot, CommitSha, Review, ReviewState},
     github_store,
     github_transport::{Capture, Repository, SourceError as GitHubError},
@@ -198,7 +198,7 @@ async fn deliver_github(
 }
 
 /// A passing GitHub check stored through the provider's own capture store.
-pub(super) async fn github_check(tx: &mut Transaction<'_, Postgres>, workspace: &str) -> String {
+pub(crate) async fn github_check(tx: &mut Transaction<'_, Postgres>, workspace: &str) -> String {
     deliver_github(tx, workspace, Scenario::MultiPage)
         .await
         .check_id

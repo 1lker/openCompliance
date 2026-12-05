@@ -15,8 +15,6 @@ pub(crate) mod schedule;
 pub(crate) mod store;
 
 #[cfg(test)]
-mod kit;
-#[cfg(test)]
 mod tests;
 
 use chrono::{DateTime, Utc};

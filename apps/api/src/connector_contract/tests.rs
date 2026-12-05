@@ -464,7 +464,7 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     assert!(portable::verify(bytes.as_slice(), &partial_digest).is_err());
     // A GitHub check exports and replays through the same route.
     let mut tx = pool.begin().await.unwrap();
-    let github = super::kit::github_check(&mut tx, &workspace).await;
+    let github = crate::github_routes::tests::kit::github_check(&mut tx, &workspace).await;
     tx.commit().await.unwrap();
     let (code, github_digest, github_bytes) = export(&app, &github, &operator, &workspace).await;
     assert_eq!(code, StatusCode::OK);
