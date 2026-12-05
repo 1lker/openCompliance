@@ -1,0 +1,285 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { HStack } from "@astryxdesign/core/HStack";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Token } from "@astryxdesign/core/Token";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+/** One row the record picker offers. */
+export type PickerRecord = {
+  key: string;
+  title: string;
+  /** The record type, said in words (`Check`). */
+  kind: string;
+  /** A shortened identifier, as supporting text. */
+  reference?: string;
+  /** The record's own result or state. */
+  result?: ReactNode;
+  /** The governing date, with the server's answer for it (outside the period, unavailable). */
+  date?: ReactNode;
+};
+
+/** One filter above the list. The host applies it, on the server when the list is paged. */
+export type PickerFilter = {
+  label: string;
+  options: readonly { value: string; label: string }[];
+  value: string[];
+  onChange: (value: string[]) => void;
+};
+
+/** One chosen record in the tray. `warning` is the server's answer the person should see before submitting. */
+export type TrayItem = {
+  key: string;
+  label: string;
+  warning?: ReactNode;
+  /** Marks the item the server refused on submit, so the form's banner can move focus to it. */
+  isRefused?: boolean;
+  onRemove: () => void;
+};
+
+/** `3 of 50 selected`: the count against the documented limit. */
+export function selectionCountText(count: number, limit: number): string {
+  return `${count} of ${limit} selected`;
+}
+
+/** Why a record cannot be ticked once the limit is reached. */
+export function limitReason(limit: number): string {
+  return `The limit of ${limit} is reached. Remove an item to add another.`;
+}
+
+/**
+ * The one record picker (pattern 9): search, filters, a table with a checkbox per row and a select-all
+ * for the rows the search and filters show. It has no button of its own to submit: the host's footer holds
+ * the one primary action, and the tray of chosen records is `SelectionTray`.
+ */
+export function RecordPicker({
+  label,
+  records,
+  selectedKeys,
+  pendingKeys,
+  count,
+  limit,
+  onToggle,
+  onToggleAll,
+  search,
+  onSearch,
+  searchLabel,
+  searchDescription,
+  filters = [],
+  loading,
+  error,
+  onRetry,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+  isDisabled = false,
+  emptyText,
+  noMatchText,
+}: {
+  /** Plural noun for the records (`Checks`). */
+  label: string;
+  records: readonly PickerRecord[];
+  selectedKeys: ReadonlySet<string>;
+  /** Rows whose choice is still being confirmed by the server. */
+  pendingKeys?: ReadonlySet<string>;
+  count: number;
+  limit: number;
+  onToggle: (record: PickerRecord, checked: boolean) => void;
+  onToggleAll: (records: PickerRecord[], checked: boolean) => void;
+  search: string;
+  onSearch: (search: string) => void;
+  searchLabel: string;
+  searchDescription?: string;
+  filters?: readonly PickerFilter[];
+  loading: boolean;
+  error?: string;
+  onRetry?: () => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  isDisabled?: boolean;
+  emptyText: string;
+  noMatchText: string;
+}) {
+  const [draft, setDraft] = useState(search);
+  useEffect(() => setDraft(search), [search]);
+  const noun = label.toLowerCase();
+  const atLimit = count >= limit;
+  const unselected = records.filter((record) => !selectedKeys.has(record.key));
+  const shownSelected = records.length - unselected.length;
+  const allShown = records.length > 0 && unselected.length === 0;
+  const roomLeft = Math.max(limit - count, 0);
+  const allFit = unselected.length <= roomLeft;
+  const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
+
+  const columns: TableColumn<PickerRecord>[] = [
+    {
+      key: "title",
+      header: "Record",
+      renderCell: (record) => {
+        const checked = selectedKeys.has(record.key);
+        return (
+          <CheckboxInput
+            label={record.title}
+            description={[record.kind, record.reference].filter(Boolean).join(" · ")}
+            value={checked}
+            isLoading={pendingKeys?.has(record.key) ?? false}
+            isDisabled={isDisabled || (!checked && atLimit)}
+            disabledMessage={!checked && atLimit ? limitReason(limit) : undefined}
+            onChange={(next) => onToggle(record, next)}
+          />
+        );
+      },
+    },
+    { key: "result", header: "Result", renderCell: (record) => record.result },
+    { key: "date", header: "Date", renderCell: (record) => record.date },
+  ];
+
+  return (
+    <VStack gap={3} aria-label={`Choose ${noun}`}>
+      <TextInput
+        label={searchLabel}
+        description={searchDescription}
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        hasClear
+        value={draft}
+        isDisabled={isDisabled}
+        onChange={(text) => {
+          setDraft(text);
+          if (text === "") onSearch("");
+        }}
+        onEnter={() => onSearch(draft.trim())}
+      />
+      {filters.length > 0 && (
+        <HStack gap={2} wrap="wrap">
+          {filters.map((filter) => (
+            <MultiSelector
+              key={filter.label}
+              label={filter.label}
+              options={filter.options.map((option) => ({ ...option }))}
+              value={filter.value}
+              onChange={filter.onChange}
+              placeholder="Any"
+              hasClear
+              isDisabled={isDisabled}
+            />
+          ))}
+        </HStack>
+      )}
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title={error}
+          description="Your selection is kept."
+          endContent={onRetry ? <Button label="Retry" variant="secondary" onClick={onRetry} /> : undefined}
+        />
+      )}
+      {loading ? (
+        <VStack gap={2} role="status" aria-label={`Loading ${noun}`}>
+          <Skeleton width="100%" height={40} />
+          <Skeleton width="100%" height={40} />
+          <Skeleton width="100%" height={40} />
+        </VStack>
+      ) : records.length === 0 ? (
+        !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
+      ) : (
+        <>
+          <CheckboxInput
+            label={`Select all ${records.length} shown`}
+            value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
+            isDisabled={isDisabled || (!allShown && (unselected.length === 0 || !allFit))}
+            disabledMessage={!allShown && !allFit ? limitReason(limit) : undefined}
+            onChange={(checked) => {
+              if (checked && !allShown) onToggleAll(unselected, true);
+              else onToggleAll(records.filter((record) => selectedKeys.has(record.key)), false);
+            }}
+          />
+          <Table data={[...records]} columns={columns} idKey="key" density="compact" verticalAlign="top" />
+        </>
+      )}
+      {atLimit && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {hasMore && !loading && (
+        <Button
+          label={`Load more ${noun}`}
+          variant="secondary"
+          size="sm"
+          isLoading={loadingMore}
+          isDisabled={loadingMore}
+          onClick={onLoadMore}
+        />
+      )}
+    </VStack>
+  );
+}
+
+/**
+ * The tray of chosen records: removable tokens with the server's warning beside each, and the count against
+ * the limit, announced to screen readers. Removing an item moves focus to the next one.
+ */
+export function SelectionTray({
+  items,
+  count,
+  limit,
+  isDisabled = false,
+}: {
+  items: readonly TrayItem[];
+  count: number;
+  limit: number;
+  isDisabled?: boolean;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [focusAfterRemove, setFocusAfterRemove] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusAfterRemove === null) return;
+    const remove = (key: string) => list.current?.querySelector<HTMLElement>(`[data-tray-key="${CSS.escape(key)}"] button`);
+    (remove(focusAfterRemove) ?? list.current?.querySelector<HTMLElement>("[data-tray-key] button"))?.focus();
+    setFocusAfterRemove(null);
+  }, [focusAfterRemove, items]);
+
+  return (
+    <VStack gap={2} aria-label="Selected items">
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        <Text type="label" weight="semibold">Selected items</Text>
+        <Text type="supporting" color="secondary" role="status" aria-live="polite">
+          {selectionCountText(count, limit)}
+        </Text>
+      </HStack>
+      {items.length > 0 && (
+        <VStack gap={2} ref={list} role="list">
+          {items.map((item, index) => (
+            <HStack
+              role="listitem"
+              key={item.key}
+              gap={2}
+              vAlign="center"
+              wrap="wrap"
+              data-tray-key={item.key}
+              data-refused-row={item.isRefused ? "" : undefined}
+              tabIndex={item.isRefused ? -1 : undefined}
+            >
+              <Token
+                label={item.label}
+                isDisabled={isDisabled}
+                onRemove={() => {
+                  setFocusAfterRemove(items[index + 1]?.key ?? items[index - 1]?.key ?? null);
+                  item.onRemove();
+                }}
+              />
+              {item.warning}
+            </HStack>
+          ))}
+        </VStack>
+      )}
+    </VStack>
+  );
+}
