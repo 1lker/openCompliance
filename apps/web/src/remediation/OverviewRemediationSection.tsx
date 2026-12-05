@@ -15,7 +15,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
-import { selectEligibleProofCandidates, taskOwner } from "./selectors";
+import { selectEligibleProofCandidates } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
@@ -161,7 +161,6 @@ export function OverviewRemediationSection({
             <Panel layout="rows">
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
-                const owner = taskOwner(task);
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
                 const proofCandidates = runs
                   ? selectEligibleProofCandidates(task, failureRun, runs, checks)
@@ -206,7 +205,7 @@ export function OverviewRemediationSection({
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
                       <MetadataListItem label="Owner">
-                        <RemediationPerson person={owner} viewer={access} />
+                        <RemediationPerson person={task.owner ?? null} viewer={access} />
                       </MetadataListItem>
                       <MetadataListItem label="History entries">
                         <Text type="supporting" hasTabularNumbers>

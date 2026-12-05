@@ -694,7 +694,8 @@ test("renders truncated history notice, retains history after owner removal, and
   const owner = remediation.locator(".oc-person", { hasText: "Dana Okafor" });
   await expect(owner.first()).toContainText("Left the workspace");
   await expect(owner.filter({ hasNotText: "Left the workspace" })).toHaveCount(0);
-  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(0);
+  // Nobody owns the task now: the Owner slot says so, and the timeline keeps naming Dana.
+  await expect(remediation.getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(remediation.getByText("Retained remediation history")).toBeVisible();
   await expect(remediation.getByText("Latest 30 entries shown", { exact: true })).toBeVisible();
   await expect(remediation.getByText("Showing the latest 30 remediation history entries")).toBeVisible();
@@ -724,7 +725,7 @@ test("renders truncated history notice, retains history after owner removal, and
   await expect(section.getByText("30+ retained", { exact: true })).toBeVisible();
   await expect(section.getByText("Dana Okafor").first()).toBeVisible();
   await expect(section.getByText("Unknown member")).toHaveCount(0);
-  await expect(section.getByText("No owner", { exact: true })).toHaveCount(0);
+  await expect(section.getByText("No owner", { exact: true })).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
@@ -2118,7 +2119,7 @@ function unownedTask(id: string, history: RemediationHistoryEntry[]): Remediatio
   };
 }
 
-test("a former owner who rejoined the workspace still reads as having left, on Evidence and Overview", async ({ page }) => {
+test("a task whose owner left says No owner on Evidence and Overview, even when that owner has rejoined", async ({ page }) => {
   // Marco owned the task, was removed, and joined again: the task has no owner, yet the server finds
   // him in the workspace again and sends his assignment with `active: true`.
   const rejoined = person("operator-2", "Marco Alvarez", true);
@@ -2135,19 +2136,18 @@ test("a former owner who rejoined the workspace still reads as having left, on E
     has: page.getByRole("heading", { name: "Ownership", exact: true }),
   });
   await expect(ownership.getByRole("button", { name: "Assign new owner" })).toBeVisible();
-  const owner = ownership.locator(".oc-person", { hasText: "Marco Alvarez" });
-  await expect(owner).toHaveCount(1);
-  await expect(owner).toContainText("Left the workspace");
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(ownership.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(0);
+  await expect(ownership).not.toContainText("Left the workspace");
 
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   const card = section.locator(".remediation-card").filter({ hasText: "Task 110" });
-  const overviewOwner = card.locator(".oc-person", { hasText: "Marco Alvarez" });
-  await expect(overviewOwner).toHaveCount(1);
-  await expect(overviewOwner).toContainText("Left the workspace");
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
 });
 
-test("the Evidence timeline marks a former owner who rejoined as having left, as the Ownership card does", async ({ page }) => {
+test("the Evidence timeline names a former owner who rejoined as a member, as the server reports them", async ({ page }) => {
   const rejoined = person("operator-2", "Marco Alvarez", true);
   await routeOperatorRemediation(page, [unownedTask("115", [{
     kind: "assigned", taskId: "115", actorMemberId: "operator-1", actor: named("operator-1"),
@@ -2158,7 +2158,8 @@ test("the Evidence timeline marks a former owner who rejoined as having left, as
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const timeline = page.getByRole("region", { name: "Remediation", exact: true })
     .getByRole("list", { name: "Remediation timeline" });
-  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toContainText("Left the workspace");
+  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(1);
+  await expect(timeline).not.toContainText("Left the workspace");
 });
 
 test("the Ownership card does not say a former owner who rejoined is out of the workspace", async ({ page }) => {
@@ -2176,9 +2177,104 @@ test("the Ownership card does not say a former owner who rejoined is out of the 
   await expect(ownership.getByText("Retained remediation history")).toBeVisible();
   // He is a member again; only the task has no owner.
   await expect(ownership).not.toContainText("no longer a workspace member");
+  await expect(ownership).not.toContainText("Left the workspace");
 });
 
-test("Overview says a removed owner left once, in the owner's own mark", async ({ page }) => {
+test("a signed-in member who owned a task and rejoined never reads as having left", async ({ page }) => {
+  // Priya is signed in. She was the owner, was removed, and joined again: the task has no owner, and
+  // the server sends her in the history as an active member.
+  const self = named(scope.memberId);
+  await routeOperatorRemediation(page, [unownedTask("117", [{
+    kind: "assigned", taskId: "117", actorMemberId: self.id, actor: self,
+    ownerMemberId: self.id, owner: self, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const people = timeline.locator(".oc-person", { hasText: "Priya Shah" });
+  await expect(people).toHaveCount(2);
+  for (const entry of await people.all()) {
+    await expect(entry).toContainText("You");
+    await expect(entry).not.toContainText("Left the workspace");
+  }
+  await expect(remediation).not.toContainText("Left the workspace");
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 117" });
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
+});
+
+/** A task Marco assigned to himself and then verified, whose owner slot is empty because he left. */
+function selfAssignedAndVerifiedTask(id: string, marco: ReturnType<typeof person>): RemediationTask {
+  return {
+    ...unownedTask(id, [
+      {
+        kind: "verified", taskId: id, actorMemberId: marco.id, actor: marco, ownerMemberId: null, owner: null,
+        proofRunId: laterPassedRun.id, proofCheckId: laterPassedCheckId, recordedAt: "2026-11-26T09:10:00Z",
+      },
+      {
+        kind: "assigned", taskId: id, actorMemberId: marco.id, actor: marco,
+        ownerMemberId: marco.id, owner: marco, proofRunId: null, proofCheckId: null,
+        recordedAt: "2026-11-25T02:15:00Z",
+      },
+    ]),
+    proof: {
+      runId: laterPassedRun.id, checkId: laterPassedCheckId, observedAt: laterPassedAt,
+      verifiedAt: "2026-11-26T09:10:00Z", verifiedBy: marco.id, verifiedByPerson: marco,
+    },
+  };
+}
+
+test("another operator sees a self-assigned and verified owner who rejoined as a member on every row", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [selfAssignedAndVerifiedTask("118", marco)]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  // Assigned by, owner, and verified by: Marco three times, each the same.
+  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(3);
+  await expect(remediation).not.toContainText("Left the workspace");
+  const ownership = remediation.locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 118" });
+  await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toHaveCount(1);
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+  await expect(card).not.toContainText("Left the workspace");
+});
+
+test("a self-assigned and verified owner who really left reads as having left on every row that names them", async ({ page }) => {
+  const marco = person("operator-2", "Marco Alvarez", false);
+  await routeOperatorRemediation(page, [selfAssignedAndVerifiedTask("119", marco)]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const rows = remediation.getByRole("list", { name: "Remediation timeline" })
+    .locator(".oc-person", { hasText: "Marco Alvarez" });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Left the workspace" })).toHaveCount(3);
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  const card = section.locator(".remediation-card").filter({ hasText: "Task 119" });
+  await expect(card.locator(".oc-person", { hasText: "Marco Alvarez" })).toContainText("Left the workspace");
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
+});
+
+test("Overview says No owner for a task whose owner was removed, with no second mark", async ({ page }) => {
   const former = person("former-operator", "Dana Okafor", false);
   const task = unownedTask("113", [{
     kind: "assigned", taskId: "113", actorMemberId: "operator-1", actor: named("operator-1"),
@@ -2190,8 +2286,7 @@ test("Overview says a removed owner left once, in the owner's own mark", async (
   await page.goto("/");
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   const card = section.locator(".remediation-card").filter({ hasText: "Task 113" });
-  await expect(card.locator(".oc-person", { hasText: "Dana Okafor" })).toContainText("Left the workspace");
-  await expect(card.getByText("Left the workspace")).toHaveCount(1);
+  await expect(card.locator(".oc-person").getByText("No owner", { exact: true })).toHaveCount(1);
   await expect(card.getByText("Former operator removed")).toHaveCount(0);
 });
 

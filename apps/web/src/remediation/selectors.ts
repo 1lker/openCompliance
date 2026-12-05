@@ -1,4 +1,3 @@
-import type { PersonRecord } from "../ui/Person";
 import { RemediationApiError } from "./transport";
 import type {
   EligibleFailureCandidate,
@@ -181,17 +180,6 @@ export function selectAssignableFailures(
   );
 }
 
-/**
- * The person who owns the task. When the owner left the workspace the task no longer names
- * them, so this is the owner of the latest assignment in the retained history (newest first),
- * marked as having left: a member who joined again does not own the task again.
- */
-export function taskOwner(task: RemediationTask): PersonRecord | null {
-  if (task.owner) return task.owner;
-  const former = task.history.find((entry) => entry.kind === "assigned" && entry.owner)?.owner;
-  return former ? { ...former, active: false } : null;
-}
-
 export function buildTimelineFromHistory(
   failureCheckId: string,
   failureRunId: string | null,
@@ -215,15 +203,10 @@ export function buildTimelineFromHistory(
 
   const chronologicalHistory: RemediationHistoryEntry[] = [...task.history].reverse();
   const proof: VerifiedProof | null = task.proof ?? null;
-  let lastAssignedIndex = -1;
-  for (let index = 0; index < chronologicalHistory.length; index += 1) {
-    if (chronologicalHistory[index]?.kind === "assigned") lastAssignedIndex = index;
-  }
 
   chronologicalHistory.forEach((item, index) => {
     if (item.kind === "assigned") {
       const isInitialOpen = !task.historyTruncated && index === 0;
-      const isLatestAssignmentWithRemovedOwner = index === lastAssignedIndex && !task.ownerMemberId;
       entries.push({
         id: `history-${index}-${item.recordedAt}-${item.actorMemberId}`,
         kind: "assigned",
@@ -232,8 +215,7 @@ export function buildTimelineFromHistory(
           ? "Remediation opened and owner assigned"
           : "Remediation owner assigned",
         actor: item.actor,
-        owner: isLatestAssignmentWithRemovedOwner && item.owner ? { ...item.owner, active: false } : item.owner,
-        currentOwnerRemoved: isLatestAssignmentWithRemovedOwner,
+        owner: item.owner,
         taskId: item.taskId,
       });
     } else {
