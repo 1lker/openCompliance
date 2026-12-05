@@ -45,9 +45,10 @@ export type ReviewChoice = {
   nextReviewOn?: string | null;
 };
 
-/** The next review date a control without an interval keeps by default: the one still ahead, never an overdue one. */
+/** The next review date a control without an interval keeps by default: one still ahead, never one that has come. */
 function offeredDate(schedule: ControlReviewSchedule): ISODateString | undefined {
-  return schedule.state !== "overdue" && schedule.dueOn !== null && isControlDate(schedule.dueOn)
+  const ahead = schedule.state !== "overdue" && schedule.state !== "due";
+  return ahead && schedule.dueOn !== null && isControlDate(schedule.dueOn)
     ? schedule.dueOn as ISODateString : undefined;
 }
 
@@ -60,6 +61,8 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   // With an interval the review sets the next one itself; without, the reviewer says when it is due.
   const asksForDate = schedule.intervalMonths === null;
   const [nextReview, setNextReview] = useState<ISODateString | undefined>(() => offeredDate(schedule));
+  // Text the date field holds and rejects never reaches onChange, so the date above is not what the field shows.
+  const [dateRejected, setDateRejected] = useState(false);
   const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
   const [severity, setSeverity] = useState<Severity | null>(null);
   const needsWork = outcome === "needs_work";
@@ -67,8 +70,9 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const missing = !trimmed
     ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
     : [...trimmed].length > NOTE_LIMIT ? "Use up to 2,000 characters."
-      : needsWork && !owner ? "Choose who owns the fix."
-        : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
+      : asksForDate && dateRejected ? "Correct the next review date, or clear it."
+        : needsWork && !owner ? "Choose who owns the fix."
+          : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
 
   function submit() {
     if (missing) return;
@@ -95,6 +99,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
         maxLength={NOTE_LIMIT} isRequired isDisabled={busy} />
       {asksForDate && (
         <DateField label="Next review" value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
+          onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
           description="The day the next review is due. Leave empty if the control has none." isOptional isDisabled={busy} />
       )}
       {needsWork && (
