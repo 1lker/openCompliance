@@ -1492,6 +1492,12 @@ async fn okta_is_not_set_up_where_the_deployment_does_not_configure_it_for_the_w
         assert_eq!(status, StatusCode::OK, "{view}");
         assert_eq!(connector(&view, "okta")["state"], "not_set_up");
         assert_eq!(test_of(&view, "okta", rule)["covers"], false);
+        // No result of the earlier org stands for a deployment that reads none.
+        assert_eq!(connector(&view, "okta")["lastCompleteRunAt"], Value::Null);
+        assert_eq!(
+            test_of(&view, "okta", rule)["lastCompleteRunAt"],
+            Value::Null
+        );
         for entry in okta_catalog_entries(deployment, &operator).await {
             assert_eq!(entry["connectorHealth"], "not_configured");
             assert_eq!(entry["cadence"], json!({"kind": "on_request"}));

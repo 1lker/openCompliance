@@ -103,12 +103,17 @@ impl Configured {
                 _ => BTreeSet::new(),
             }),
         ));
-        if let Some(config) = okta_connector::routes::configured_for(okta, workspace) {
-            listed.push((
-                Provider::Okta,
-                Listed::Only(BTreeSet::from([config.org().to_owned()])),
-            ));
-        }
+        // Okta reads the deployment's org; with no org set for this workspace, no earlier org's
+        // result counts.
+        listed.push((
+            Provider::Okta,
+            Listed::Only(
+                match okta_connector::routes::configured_for(okta, workspace) {
+                    Some(config) => BTreeSet::from([config.org().to_owned()]),
+                    None => BTreeSet::new(),
+                },
+            ),
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

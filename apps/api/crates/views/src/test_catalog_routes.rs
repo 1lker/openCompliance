@@ -46,14 +46,16 @@ pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
 /// configured repository left out of the selection reads as not configured: its rules are
 /// disabled and no view calls it connected. A source that collects reads its recorded health;
-/// GitHub, Google Cloud, Azure, AWS and Microsoft Entra ID, configured by the deployment, read as
-/// configured until a run or validation records one.
+/// GitHub, Google Cloud, Azure, AWS, Microsoft Entra ID and Okta, configured by the deployment,
+/// read as configured until a run or validation records one.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
     aws: &AwsConfig,
     entra: EntraConfig,
+    okta: &OktaConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -236,23 +238,27 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // Okta reads as configured once a run of this workspace recorded health.
-    let recorded = health::current(tx, workspace, Provider::Okta)
-        .await
-        .map_err(access::unavailable)?;
-    let okta = match connector_inventory::collection_state(
-        tx,
-        workspace,
-        Provider::Okta,
-        recorded != HealthState::NotConfigured,
-    )
-    .await
-    .map_err(access::unavailable)?
-    {
-        CollectionState::Connected => recorded,
-        CollectionState::NotConfigured | CollectionState::Disconnected => {
-            HealthState::NotConfigured
+    // Okta is configured by the deployment for one workspace; before its first run it reads as
+    // configured.
+    let okta_configured = okta_connector::routes::configured_for(okta, workspace).is_some();
+    let okta = if okta_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Okta, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Okta)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
         }
+    } else {
+        HealthState::NotConfigured
     };
     let okta_interval_hours = if okta != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
@@ -306,6 +312,7 @@ pub async fn list(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -316,6 +323,7 @@ pub async fn list(
         azure,
         &aws,
         entra,
+        &okta,
         &mut tx,
         &member.workspace_id,
     )
@@ -353,6 +361,7 @@ pub async fn read(
     azure: AzureConfig,
     aws: AwsConfig,
     entra: EntraConfig,
+    okta: OktaConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -367,6 +376,7 @@ pub async fn read(
         azure,
         &aws,
         entra,
+        &okta,
         &mut tx,
         &member.workspace_id,
     )

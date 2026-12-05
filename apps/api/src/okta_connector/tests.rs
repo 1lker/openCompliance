@@ -176,7 +176,11 @@ async fn scheduled(
 }
 
 /// The Okta entry of the test catalog: its cadence follows the operator's schedule.
-async fn catalog_cadence(state: &AppState, headers: &HeaderMap) -> Value {
+async fn catalog_cadence(
+    state: &AppState,
+    okta: &Option<Arc<Config>>,
+    headers: &HeaderMap,
+) -> Value {
     let Json(catalog) = serving(
         &state.access,
         Method::GET,
@@ -187,6 +191,7 @@ async fn catalog_cadence(state: &AppState, headers: &HeaderMap) -> Value {
             None,
             None,
             None,
+            okta.clone().map(Extension),
             headers.clone(),
         ),
     )
@@ -654,7 +659,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
     assert!(!inventory_next_run(&pool, &config, &workspace).await);
     assert_eq!(
-        catalog_cadence(&state, &operator).await,
+        catalog_cadence(&state, &okta, &operator).await,
         json!({"kind": "on_request"})
     );
 
@@ -673,7 +678,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     assert!(on["nextRunAt"].is_string());
     assert!(inventory_next_run(&pool, &config, &workspace).await);
     assert_eq!(
-        catalog_cadence(&state, &operator).await,
+        catalog_cadence(&state, &okta, &operator).await,
         json!({"kind": "scheduled", "intervalHours": 6})
     );
     let claim = claim_due(&pool, &workspace).await.unwrap();
@@ -689,7 +694,7 @@ async fn the_schedule_is_off_until_an_operator_enables_it() {
     assert_eq!(off["nextRunAt"], Value::Null);
     assert!(!inventory_next_run(&pool, &config, &workspace).await);
     assert_eq!(
-        catalog_cadence(&state, &operator).await,
+        catalog_cadence(&state, &okta, &operator).await,
         json!({"kind": "on_request"})
     );
     sqlx::query("UPDATE okta_check_schedules SET lease_until = NULL WHERE workspace_id = $1")

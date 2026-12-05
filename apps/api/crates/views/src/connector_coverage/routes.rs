@@ -46,6 +46,7 @@ pub async fn read(
         azure.clone(),
         &aws,
         entra.clone(),
+        &okta,
         &mut tx,
         &member.workspace_id,
     )

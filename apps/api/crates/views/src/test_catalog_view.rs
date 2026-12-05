@@ -44,7 +44,8 @@ pub struct Sources {
     /// The interval of the Microsoft Entra ID schedule, when the connector is connected, a run
     /// recorded health and an operator turned the schedule on.
     pub entra_interval_hours: Option<i32>,
-    /// The interval of the Okta schedule, when the connector is connected and has run.
+    /// The interval of the Okta schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
     pub okta_interval_hours: Option<i32>,
 }
 
