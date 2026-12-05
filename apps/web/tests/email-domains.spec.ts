@@ -179,31 +179,29 @@ test("opens Edit schedule with the saved interval, and Cancel saves nothing and 
 test("starts no schedule until the operator enables it, and offers 24 hours", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, { ...listed, schedule: null, lastRun: null }, writes);
-  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
   await page.getByRole("button", { name: "Enable schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });
 
 test("turns the schedule off, keeps the domains for Run now, and turns it on again", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
-  await expect(page.getByText("Every 24 hours.")).toBeVisible();
   await page.getByRole("button", { name: "Schedule actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
-  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
   expect(writes).toEqual([{ method: "DELETE", path: "/api/email-domains/schedule", body: null }]);
   await page.getByRole("button", { name: "Enable schedule" }).click();
   await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "DELETE /api/email-domains/schedule", "PUT /api/email-domains/schedule",
   ]);
@@ -232,6 +230,10 @@ test("cannot edit the schedule while it is being turned off", async ({ page }) =
 
 test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
   let failing = true;
+  const deletes: number[] = [];
+  page.on("response", (response) => {
+    if (response.request().method() === "DELETE" && response.url().endsWith("/api/email-domains/schedule")) deletes.push(response.status());
+  });
   await open(page, listed);
   await page.route("**/api/email-domains/schedule", (route) => {
     if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
@@ -241,10 +243,13 @@ test("keeps the schedule on when turning it off fails, and turns it off on Retry
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
-  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   failing = false;
   await retry.click();
-  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  expect(deletes).toEqual([500, 200]);
 });
 
 test("a turn-off that fails and is then done from the menu leaves no failure toast behind", async ({ page }) => {

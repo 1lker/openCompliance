@@ -3,6 +3,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -19,7 +20,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import EmailDomainsScheduleDialog from "./EmailDomainsScheduleDialog";
 import ResultDrawer from "./ResultDrawer";
-import type { EmailDomain, EmailDomainResult } from "./transport";
+import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText, hoursText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 
@@ -58,6 +59,22 @@ function DomainMeta({ domain }: { domain: EmailDomain }) {
   if (domain.dnssec) parts.push(dnssecText(domain.dnssec));
   if (domain.lastCheckedAt) parts.push(<>Checked <DateText value={domain.lastCheckedAt} withTime /></>);
   return <>{parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>)}</>;
+}
+
+/** The schedule's three facts (DESIGN.md pattern 18): its interval, the latest run and the next. */
+function ScheduleFacts({ state }: { state: EmailDomainsState }) {
+  const { schedule, lastRun, running } = state;
+  return (
+    <MetadataList orientation="horizontal">
+      <MetadataListItem label="Schedule">{schedule ? `Every ${hoursText(schedule.intervalHours)}` : "Off"}</MetadataListItem>
+      <MetadataListItem label="Latest run">{lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "None yet"}</MetadataListItem>
+      {(!schedule || !running) && (
+        <MetadataListItem label="Next run">
+          {schedule ? <DateText value={schedule.nextRunAt} withTime /> : "Not scheduled"}
+        </MetadataListItem>
+      )}
+    </MetadataList>
+  );
 }
 
 export default function EmailDomains({ access, onAccessChange, onHeaderAction }: {
@@ -202,15 +219,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
         ) : undefined}
         actions={schedule ? undefined : <Button label="Enable schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
         description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
-        <Panel>
-          <VStack gap={1}>
-            <Text>{schedule ? `Every ${hoursText(schedule.intervalHours)}.` : "No schedule. Domains are read when you choose Run now."}</Text>
-            <Text type="supporting" color="secondary">
-              Last run: {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "none yet"}
-              {schedule && !running && <> · Next run: <DateText value={schedule.nextRunAt} withTime /></>}
-            </Text>
-          </VStack>
-        </Panel>
+        <Panel><ScheduleFacts state={state} /></Panel>
       </ActionRegion>
       {state.domains.map((domain) => (
         <Region key={domain.name} title={domain.name} meta={<DomainMeta domain={domain} />}
