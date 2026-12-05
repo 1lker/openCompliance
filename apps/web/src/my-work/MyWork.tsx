@@ -19,6 +19,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { views } from "../workspace-nav";
 import {
   isGroupedRow,
   workGroupKeys,
@@ -66,6 +67,13 @@ const actionLabels: Record<WorkAction, string> = {
   review_policy: "Review policy",
   assign_owner: "Assign owner",
   open_connection: "Open connection",
+};
+
+/** The next step an empty queue offers: the list that holds this role's work. */
+const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
+  reviewer: { view: "engagements", label: "Open audit engagements" },
+  tester: { view: "findings", label: "Open external findings" },
+  participant: { view: "assigned-policies", label: "Open assigned policies" },
 };
 
 /** A row that stands for every item of its kind in its group, by the kinds the server groups. */
@@ -302,14 +310,22 @@ const askedPhrases: Record<WorkKind, string> = {
   connector_attention: "connections that need attention",
 };
 
+/** Who sends an external member their work, said after what arrives in an empty queue. */
+const askedBy: Partial<Record<WorkspaceAccess["role"], string>> = {
+  reviewer: "An operator of this workspace invites you to an audit.",
+  tester: "An operator of this workspace assigns them to you.",
+  participant: "Your compliance team assigns them.",
+};
+
 const askedList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-/** What an empty queue says will appear in it: the kinds of work the API asks this member for. */
-export function askedDescription(asked: readonly WorkKind[]): string | undefined {
+/** What an empty queue says will appear in it: the kinds of work the API asks this member for, and who sends it. */
+export function askedDescription(asked: readonly WorkKind[], role: WorkspaceAccess["role"]): string | undefined {
   const phrases = [...new Set(asked.map((kind) => askedPhrases[kind]))];
   if (phrases.length === 0) return undefined;
   const list = askedList.format(phrases);
-  return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.`;
+  const sender = askedBy[role];
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} appear here.${sender ? ` ${sender}` : ""}`;
 }
 
 /** The noDate group shows why only for rows that carry a reason other than a date. */
@@ -401,6 +417,7 @@ export default function MyWork({
   }
 
   const total = workTotal(data.groups);
+  const nextStep = emptyNextSteps[access.role];
   return (
     <VStack gap={5} className="my-work">
       {status === "error" && loadedAt && (
@@ -415,8 +432,9 @@ export default function MyWork({
       {total === 0 ? (
         <EmptyState
           title="Nothing is assigned to you"
-          description={askedDescription(data.asked)}
+          description={askedDescription(data.asked, access.role)}
           headingLevel={2}
+          actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
         />
       ) : (
         <>

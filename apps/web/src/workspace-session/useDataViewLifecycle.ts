@@ -73,7 +73,7 @@ export function useDataViewLifecycle({
   onFailure: (error: unknown) => void;
   /** Called when the server refuses the page cursor in the Evidence URL; the caller drops it from the URL. */
   onInvalidEvidenceCursor: () => void;
-  /** Called with the session just read after a code sign-in; true when it opened the reviewer's engagements instead. */
+  /** Called with the session just read after a code sign-in; true when it opened the role's start screen instead. */
   landAfterSignIn: (admitted: WorkspaceAccess, attempt: number) => boolean;
   setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
   setSessionResolved: Dispatch<SetStateAction<boolean>>;
@@ -186,7 +186,9 @@ export function useDataViewLifecycle({
     };
 
     async function loadData() {
-      if (!accessRef.current) {
+      const known = accessRef.current;
+      // A participant has no checks to read, so for them, as before the first read, the session answers for the view.
+      if (!known || known.role === "participant") {
         let admitted: WorkspaceAccess | undefined;
         try {
           admitted = await loadSession(signal);
@@ -201,16 +203,18 @@ export function useDataViewLifecycle({
           || lacksViewCapability(admitted, targetView)
         )) {
           settleInFlight();
-          resetScopeWatermarks();
-          clearReviewScope();
-          setAccess(admitted);
+          if (!known || !sameAccess(known, admitted)) {
+            resetScopeWatermarks();
+            clearReviewScope();
+            setAccess(admitted);
+          }
           setSessionResolved(true);
           setVerifiedNavRevision((current) => Math.max(current, startedNav));
           setState({ kind: "session_ready", loadedAt: new Date().toISOString() });
           return;
         }
       }
-      if (isSuperseded() || accessRef.current?.role === "participant") return;
+      if (isSuperseded()) return;
       // A member whose capabilities do not reach this view is shown it as unavailable, and their
       // session stays; the view's own read would only be refused.
       if (accessRef.current && lacksViewCapability(accessRef.current, targetView)) {

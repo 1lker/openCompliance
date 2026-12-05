@@ -56,7 +56,7 @@ test("enters a roster role from the sign-in page and lands on its start screen",
   await expect(chooser.getByRole("button")).toHaveCount(roster.members.length);
   await expect(page.getByLabel("Access code")).toBeVisible();
 
-  const navigation = page.waitForURL(/\/audit-engagements$/);
+  const navigation = page.waitForURL(/\/my-work$/);
   await chooser.getByRole("button", { name: /^Reviewer/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-reviewer" }]);
@@ -102,6 +102,7 @@ test("switches role from the account area with keyboard dismissal and focus retu
   const area = await accountArea(page);
   await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
   await expect(area.locator(".workspace-identity-name")).toHaveText("Priya Shah");
+  await expect(area.locator(".workspace-identity-meta").getByText("Operator", { exact: true })).toBeVisible();
   await expect(area.getByText(operator.memberId)).toHaveCount(0);
   await expect(area.getByText(workspaceId)).toHaveCount(0);
   const trigger = area.getByRole("button", { name: "Switch role" });
@@ -116,13 +117,28 @@ test("switches role from the account area with keyboard dismissal and focus retu
   expect(switched).toEqual([]);
 
   await trigger.click();
-  const navigation = page.waitForURL(/\/assigned-policies$/);
+  const navigation = page.waitForURL(/\/my-work$/);
   await page.getByRole("menuitemradio", { name: /Marco Alvarez/ }).click();
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
 });
 
-test("a participant entered through the switch can leave from the top bar; a direct participant reads no roster", async ({ page }) => {
+test("the initials in the account row sit on the line of the name, not between its supporting lines", async ({ page }) => {
+  await mockWorkspace(page, { access: operator });
+  await page.goto("/");
+  const area = await accountArea(page);
+  const name = area.locator(".workspace-identity-name");
+  await expect(name).toHaveText("Priya Shah");
+  const { centre, top, bottom } = await area.locator(".workspace-monogram").evaluate((monogram) => {
+    const line = monogram.closest(".workspace-identity-row")!.querySelector(".workspace-identity-name")!.getBoundingClientRect();
+    const box = monogram.getBoundingClientRect();
+    return { centre: box.top + box.height / 2, top: line.top, bottom: line.bottom };
+  });
+  expect(centre).toBeGreaterThanOrEqual(top);
+  expect(centre).toBeLessThanOrEqual(bottom);
+});
+
+test("a participant entered through the switch can leave from the account area; a direct participant reads no roster", async ({ page }) => {
   const participant = { workspaceId, memberId: "example-participant", role: "participant" } satisfies WorkspaceAccess;
   let access: WorkspaceAccess | undefined = participant;
   const rosterReads: string[] = [];
@@ -136,6 +152,8 @@ test("a participant entered through the switch can leave from the top bar; a dir
   await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
   await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { access, asOf: "2026-12-03T09:15:00Z", dueSoonDays: 7,
+    groups: Object.fromEntries(["overdue", "dueSoon", "upcoming", "waiting", "noDate"].map((key) => [key, { total: 0, items: [], nextCursor: null }])) } }));
   const switched: unknown[] = [];
   await page.route("**/api/example/session", (route) => {
     switched.push(route.request().postDataJSON());
@@ -144,8 +162,9 @@ test("a participant entered through the switch can leave from the top bar; a dir
 
   await page.goto("/?view=assigned-policies");
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Appearance" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Switch role" })).toHaveCount(0);
+  const directArea = await accountArea(page);
+  await expect(directArea.getByRole("button", { name: "Appearance" })).toBeVisible();
+  await expect(directArea.getByRole("button", { name: "Switch role" })).toHaveCount(0);
   expect(rosterReads).toEqual([]);
 
   access = undefined;
@@ -153,13 +172,14 @@ test("a participant entered through the switch can leave from the top bar; a dir
   const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ });
   await expect(enter).toBeEnabled();
   access = participant;
-  const arrival = page.waitForURL(/\/assigned-policies$/);
+  const arrival = page.waitForURL(/\/my-work$/);
   await enter.click();
   await arrival;
-  await expect(page.getByText("Example workspace", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Marco Alvarez", { exact: true })).toBeVisible();
+  const area = await accountArea(page);
+  await expect(area.getByText("Example workspace", { exact: true })).toBeVisible();
+  await expect(area.locator(".workspace-identity-name")).toHaveText("Marco Alvarez");
   await expect(page.getByText(participant.memberId)).toHaveCount(0);
-  const trigger = page.getByRole("button", { name: "Switch role" });
+  const trigger = area.getByRole("button", { name: "Switch role" });
   await trigger.click();
   await expect(page.getByRole("menuitemradio", { checked: true })).toContainText("Marco Alvarez");
   access = operator;

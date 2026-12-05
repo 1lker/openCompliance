@@ -106,6 +106,18 @@ export function isRoleRestricted(
   );
 }
 
+/**
+ * The view a role starts on after sign-in, and the one its denied state leads back to: the member's own
+ * work queue, or the list that holds their work where the queue is closed. The operator keeps Overview.
+ */
+export function roleStartView(
+  access: WorkspaceAccess,
+): "overview" | "my-work" | "engagements" | "findings" | "assigned-policies" {
+  if (access.role === "operator") return "overview";
+  if (!isRoleRestricted(access, "my-work")) return "my-work";
+  return access.role === "reviewer" ? "engagements" : access.role === "tester" ? "findings" : "assigned-policies";
+}
+
 export function isRouteRestricted(
   access: WorkspaceAccess | undefined,
   view: WorkspaceView,
