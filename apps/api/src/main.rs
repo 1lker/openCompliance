@@ -14,6 +14,7 @@ mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
 mod connector_inventory_routes;
+mod connector_record;
 mod control_register;
 mod deployment_check;
 mod email_domain;
@@ -214,7 +215,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         slack_connector::routes::verify,
         slack_connector::routes::run_now,
         slack_connector::routes::disconnect,
-        connector_contract::routes::export,
+        connector_record::export,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -432,7 +433,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-connector-check"
     {
-        let result = connector_contract::portable::verify(File::open(path)?, digest)?;
+        let result = connector_contract::portable::verify(
+            File::open(path)?,
+            digest,
+            test_catalog::replayable_rules(),
+        )?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
@@ -1810,7 +1815,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/checks/{id}/connector-record",
             route_guard::post(
                 Members(&[Role::Operator, Role::Reviewer, Role::Tester]),
-                connector_contract::routes::export,
+                connector_record::export,
             )
             .layer(DefaultBodyLimit::max(1024)),
         )

@@ -8,17 +8,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, github, google, settle};
+use super::{Coverage, CoverageReason, CoverageState, Outcome, Provider, settle};
 
 pub(crate) const FORMAT: &str = "open-compliance.connector-check.v1";
-
-/// Rules whose recorded checks can be replayed offline.
-fn rules() -> impl Iterator<Item = super::RuleIdentity> {
-    [github::RULE, google::RULE, google::ADMIN_RULE]
-        .into_iter()
-        .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
-        .chain(crate::azure::rules::RULES)
-}
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -120,11 +112,15 @@ fn invalid() -> io::Error {
 }
 
 impl Bundle {
-    /// Confirms the check ID addresses this exact record, the rule is known, and
+    /// Confirms the check ID addresses this exact record, the rule is one of `rules`, and
     /// the outcome obeys the coverage rule.
-    pub(crate) fn replay(&self) -> io::Result<Verification> {
+    pub(crate) fn replay(
+        &self,
+        rules: impl IntoIterator<Item = super::RuleIdentity>,
+    ) -> io::Result<Verification> {
         let record: Record = serde_json::from_value(self.record.clone()).map_err(|_| invalid())?;
-        let rule = rules()
+        let rule = rules
+            .into_iter()
             .find(|rule| {
                 rule.id == record.rule.id
                     && rule.version == record.rule.version
@@ -177,8 +173,13 @@ impl Bundle {
     }
 }
 
-/// Verifies a downloaded export against the digest the server returned with it.
-pub(crate) fn verify(reader: impl Read, expected: &str) -> io::Result<Verification> {
+/// Verifies a downloaded export against the digest the server returned with it; `rules` are
+/// the rules whose records can be replayed.
+pub(crate) fn verify(
+    reader: impl Read,
+    expected: &str,
+    rules: impl IntoIterator<Item = super::RuleIdentity>,
+) -> io::Result<Verification> {
     let mut bytes = Vec::new();
     reader.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > MAX_BYTES || digest(&bytes) != expected {
@@ -186,5 +187,5 @@ pub(crate) fn verify(reader: impl Read, expected: &str) -> io::Result<Verificati
     }
     serde_json::from_slice::<Bundle>(&bytes)
         .map_err(|_| invalid())?
-        .replay()
+        .replay(rules)
 }

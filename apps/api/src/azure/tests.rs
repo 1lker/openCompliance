@@ -2457,7 +2457,7 @@ mod routes {
             &state.access,
             Method::POST,
             "/checks/{id}/connector-record",
-            crate::connector_contract::routes::export(
+            crate::connector_record::export(
                 State(state.clone()),
                 axum::extract::Path(check_id.clone()),
                 operator.clone(),
@@ -2476,7 +2476,12 @@ mod routes {
             .await
             .unwrap();
         // The download replays offline, as `verify-connector-check` replays it.
-        let replayed = crate::connector_contract::portable::verify(&bytes[..], &digest).unwrap();
+        let replayed = crate::connector_contract::portable::verify(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
         assert_eq!(replayed.check_id, check_id);
     }
 

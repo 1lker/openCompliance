@@ -11,7 +11,6 @@ pub(crate) mod github;
 pub(crate) mod google;
 pub(crate) mod health;
 pub(crate) mod portable;
-pub(crate) mod routes;
 pub(crate) mod schedule;
 pub(crate) mod store;
 

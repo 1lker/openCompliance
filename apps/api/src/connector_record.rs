@@ -5,16 +5,21 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use super::portable::{self, Bundle};
 use crate::{
     ApiFailure, AppState, access, api_error,
     checks::export::{ExportRequest, finish_export, scoped_export},
+    connector_contract::portable::{self, Bundle},
+    test_catalog,
 };
+
+/// The OpenAPI tag the published contract groups this route under.
+const OPENAPI_TAG: &str = "connector_contract::routes";
 
 #[utoipa::path(
     post,
     path = "/api/checks/{id}/connector-record",
     operation_id = "exportConnectorCheck",
+    tag = OPENAPI_TAG,
     params(("id" = String, Path, description = "Check identifier within the session workspace")),
     request_body = ExportRequest,
     responses(
@@ -58,7 +63,9 @@ pub(crate) async fn export(
         check_id: id.clone(),
         record: record.0,
     };
-    bundle.replay().map_err(|_| refused())?;
+    bundle
+        .replay(test_catalog::replayable_rules())
+        .map_err(|_| refused())?;
     let bytes = serde_json::to_vec(&bundle).map_err(|_| refused())?;
     if bytes.len() > open_compliance_api::google_workspace::portable::MAX_BYTES {
         return Err(refused());

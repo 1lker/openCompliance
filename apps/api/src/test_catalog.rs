@@ -11,7 +11,7 @@ use std::{collections::HashSet, fmt, io};
 pub(crate) use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     azure::rules as azure,
-    connector_contract::{github, google},
+    connector_contract::{RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
     google_cloud::rules as gcp,
@@ -232,6 +232,14 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
     azure::CATALOG[9],
     azure::CATALOG[10],
 ];
+
+/// Rules whose recorded checks can be replayed offline.
+pub(crate) fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
+    [github::RULE, google::RULE, google::ADMIN_RULE]
+        .into_iter()
+        .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
+        .chain(crate::azure::rules::RULES)
+}
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control
 /// library. Any problem stops the API from starting.
