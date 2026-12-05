@@ -484,12 +484,14 @@ async fn a_next_link_back_to_the_first_page_is_refused_without_reading_it_again(
 }
 
 /// A rate limit whose reset cannot be waited for ends the read as rate limited at once: a reset
-/// no clock reaches does not panic, and one already past is not asked again in a loop.
+/// no clock reaches does not panic, one already past is not asked again in a loop, and one after
+/// the run's end is not waited for.
 #[tokio::test]
 async fn a_rate_limit_whose_reset_cannot_be_waited_for_ends_the_read() {
     let (_dir, key, _) = private_key();
-    let past = chrono::Utc::now().timestamp() - 5;
-    for reset in [i64::MAX, i64::MIN, 0, past] {
+    let now = chrono::Utc::now().timestamp();
+    let (past, after_the_run) = (now - 5, now + 3600);
+    for reset in [i64::MAX, i64::MIN, 0, past, after_the_run] {
         let fake = FakeOkta::start().await;
         fake.set(
             "/api/v1/iam/assignees/users",
