@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type {
@@ -38,6 +38,15 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
       status,
     })),
   };
+}
+
+/** Opens the dialog that changes the owner, from the Ownership menu, and returns its form. */
+async function openOwnerChange(page: Page, remediation: Locator) {
+  await remediation.getByRole("button", { name: "Ownership actions" }).click();
+  await page.getByRole("menuitem", { name: "Reassign owner" }).click();
+  const form = page.getByRole("form", { name: "Remediation ownership" });
+  await expect(form).toBeVisible();
+  return form;
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
@@ -487,9 +496,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
 
   // 2. Idempotent no-op submission with the SAME already-assigned owner rotates to a fresh `requestId`
   //    (because the previous attempt succeeded) and records a receipt WITHOUT adding a history entry!
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   expect(assignRequests).toHaveLength(3);
   expect(assignRequests[2]?.requestId).not.toBe(assignRequests[1]?.requestId);
   const timelineAfterNoop = remediation.getByRole("list", { name: "Remediation timeline" }).getByRole("listitem");
@@ -497,8 +504,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await expect(timelineAfterNoop).toHaveCount(2);
 
   // 3. Changing target after a failed attempt rotates to a fresh `requestId`.
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  const editForm = remediation.getByRole("form", { name: "Remediation ownership" });
+  const editForm = await openOwnerChange(page, remediation);
   failNextPost = true;
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
@@ -942,16 +948,12 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(alertBanner).toHaveCount(0);
 
   mode = "401-recover";
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
   await expect(remediation.getByText("Priya Shah").first()).toBeVisible();
 
   mode = "401-expired";
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  await remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("button", { name: "Save owner" }).click();
+  await (await openOwnerChange(page, remediation)).getByRole("button", { name: "Save owner" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
@@ -2343,9 +2345,7 @@ test("reassigning names the current owner in the owner picker before the member 
 
   await page.goto(`/?view=evidence&check=${failedCheckId}`);
   const remediation = page.getByRole("region", { name: "Remediation", exact: true });
-  await remediation.getByRole("button", { name: "Reassign owner" }).click();
-  const picker = remediation.getByRole("form", { name: "Remediation ownership" })
-    .getByRole("combobox", { name: /Remediation owner/ });
+  const picker = (await openOwnerChange(page, remediation)).getByRole("combobox", { name: /Remediation owner/ });
   await expect(picker).toContainText("Priya Shah");
   await expect(picker).not.toContainText("operator-1");
 });

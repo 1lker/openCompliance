@@ -224,6 +224,7 @@ export function EvidenceRemediationWorkflow({
                 canAssign={Boolean(failureRunId) && !reloading}
                 editing={editing}
                 busy={busyMutation === "assign"}
+                feedback={feedback}
                 onStartEdit={startEditing}
                 onCancelEdit={cancelEditing}
                 onAssign={(ownerMemberId) => void submitOwner(ownerMemberId)}
