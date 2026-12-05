@@ -37,6 +37,13 @@ const tiering = {
   tiers: [],
 };
 
+const activityEvent = {
+  id: "14", kind: "check_exception_proposed", memberId: "priya-shah", recordedAt: "2026-12-03T09:00:00Z",
+  member: { id: "priya-shah", displayName: "Priya Shah", active: true },
+  checkId: "check-1", checkTitle: "Change approval for release 4.2", externalFindingId: null, auditEngagementId: null,
+  auditItemId: null,
+};
+
 const documentLimits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "text/plain"] };
 
 const notificationSettings = {
@@ -214,7 +221,7 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/audit-engagements(?:\?|$)/, { engagements: [], nextAfter: null }],
     [/\/api\/members(?:\?|$)/, { signInMethod: "accessCode", members: [], nextAfter: null }],
     [/\/api\/framework-packs(?:\?|$)/, { packs: [] }],
-    [/\/api\/workspace\/activity(?:\?|$)/, { events: [], nextBefore: null }],
+    [/\/api\/workspace\/activity(?:\?|$)/, { events: [activityEvent], nextBefore: null }],
     [/\/api\/test-catalog(?:\?|$)/, { entries: [], unknown: [] }],
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
