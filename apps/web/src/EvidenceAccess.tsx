@@ -53,7 +53,10 @@ export function EvidenceSignIn({
   );
 }
 
-/** One line under a sign-in form's submit while it cannot be pressed, saying what it needs. */
+/**
+ * One line above a sign-in form's submit while it cannot be pressed, saying what it needs. It sits with the submit,
+ * as a form drawer's footer sets its reason, not between the submit and the field.
+ */
 function SignInBlocked({ id, children }: { id: string; children: string }) {
   return <Text id={id} type="supporting" color="secondary">{children}</Text>;
 }
@@ -81,9 +84,11 @@ function OidcSignIn() {
           value={workspaceId}
           onChange={setWorkspaceId}
         />
-        {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
-        <Button type="submit" label="Continue with SSO" isDisabled={blocked}
-          aria-describedby={blocked ? blockedId : undefined} />
+        <VStack gap={2}>
+          {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
+          <Button type="submit" label="Continue with SSO" isDisabled={blocked}
+            aria-describedby={blocked ? blockedId : undefined} />
+        </VStack>
       </VStack>
     </form>
   );
@@ -134,9 +139,11 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
           onChange={setCode}
         />
         {error && <Banner status="error" role="alert" title={error} />}
-        {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
-        <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
-          aria-describedby={blocked ? blockedId : undefined} />
+        <VStack gap={2}>
+          {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
+          <Button type="submit" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+            aria-describedby={blocked ? blockedId : undefined} />
+        </VStack>
       </VStack>
     </form>
   );
