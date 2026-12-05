@@ -11,7 +11,8 @@ It prints:
   1. the runs per project before and after (a run is a test that was not skipped);
   2. every test that ran somewhere before and nowhere after, which must be empty;
   3. every test that ran in a project other than chromium-1440 (a narrow width or WebKit) before and no longer
-     does after, with the projects it left.
+     does after, with the projects it left, and the ones where it failed before (a result that may depend on
+     the width or the engine, so the test should carry the tag).
 
 Exit status: 0 when list 2 is empty, 1 when it is not, 2 for a usage error, an unreadable report or a missing chromium-1440.
 """
@@ -129,7 +130,9 @@ def main(argv):
     )
     print(f"\nRan in a narrow or WebKit project before and no longer does: {len(left)}")
     for key, gone in left:
-        print(f"- {show(key)} (left {', '.join(gone)})")
+        failed = [project for project in gone if before[project][key] == "unexpected"]
+        note = f"; failed there before: {', '.join(failed)}, so its result may depend on the width or the engine" if failed else ""
+        print(f"- {show(key)} (left {', '.join(gone)}{note})")
 
     return 1 if stopped else 0
 
