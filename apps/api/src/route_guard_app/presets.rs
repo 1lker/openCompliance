@@ -23,8 +23,8 @@ use crate::{
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
-/// The last migration before presets existed.
-const BEFORE_PRESETS: i64 = 97;
+/// The migration that adds presets.
+const PRESETS_MIGRATION: i64 = 107;
 
 fn state(pool: PgPool) -> AppState {
     AppState {
@@ -581,14 +581,14 @@ async fn an_administrator_changes_presets_and_the_last_administrator_keeps_admin
     assert_eq!(presets, [Preset::Administrator]);
 }
 
-/// The migrations up to and including `version`.
-fn migrator_through(version: i64) -> Migrator {
+/// The migrations before the one numbered `version`.
+fn migrator_before(version: i64) -> Migrator {
     let all = &open_compliance_migrations::MIGRATOR;
     Migrator {
         migrations: Cow::Owned(
             all.migrations
                 .iter()
-                .filter(|migration| migration.version <= version)
+                .filter(|migration| migration.version < version)
                 .cloned()
                 .collect(),
         ),
@@ -622,7 +622,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
         .connect(&url)
         .await
         .unwrap();
-    migrator_through(BEFORE_PRESETS).run(&pool).await.unwrap();
+    migrator_before(PRESETS_MIGRATION).run(&pool).await.unwrap();
 
     let workspace = access::random_token().unwrap();
     let mut connection = pool.acquire().await.unwrap();

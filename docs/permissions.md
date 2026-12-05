@@ -59,4 +59,4 @@ Values are joined with ` | ` when a route admits more than one. A route is regis
 
 ## Upgrades
 
-Migration `0098_member_presets.sql` gives every existing internal member (role `operator`) the Administrator and Compliance manager presets. Together they grant every capability across the workspace, which is what an operator could do before, so nothing changes for current installs. An internal member added without presets, for example by the `grant` operator command, gets the same two.
+Migration `0107_member_presets.sql` gives every existing internal member (role `operator`) the Administrator and Compliance manager presets. Together they grant every capability across the workspace, which is what an operator could do before, so nothing changes for current installs. An internal member added without presets, for example by the `grant` operator command, gets the same two.

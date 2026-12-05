@@ -131,7 +131,7 @@ pub const MATRIX: [(Preset, &[Grant]); 4] = [
 ];
 
 /// The presets an internal member holds when none are named: those every internal member held
-/// before presets existed, so an upgrade or an older client changes nothing. Migration 0098 gives
+/// before presets existed, so an upgrade or an older client changes nothing. Migration 0107 gives
 /// them to every existing internal member and to one added without presets.
 pub const UNCHANGED_INTERNAL_MEMBER: [Preset; 2] =
     [Preset::Administrator, Preset::ComplianceManager];
