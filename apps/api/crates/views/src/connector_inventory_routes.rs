@@ -318,14 +318,14 @@ pub async fn list(
                 .await
                 .map_err(access::unavailable)?;
         }
-        if bootstrap.provider == Provider::Entra
-            && connector.disconnected.is_none()
-            && let Some(config) = entra::routes::configured_for(entra.clone(), &member.workspace_id)
-        {
-            connector.next_run_at = entra::schedule::next_run_at(&mut tx, &config)
-                .await
-                .map_err(access::unavailable)?;
-        }
+        entra_next_run(
+            &mut tx,
+            &mut connector,
+            bootstrap.provider,
+            &entra,
+            &member.workspace_id,
+        )
+        .await?;
         connectors.push(connector);
     }
     tx.commit().await.map_err(access::unavailable)?;
@@ -743,14 +743,42 @@ async fn set_connected(
         )
         .await?;
     }
-    let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
+    let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
         .map_err(access::unavailable)?;
+    entra_next_run(
+        &mut tx,
+        &mut connector,
+        bootstrap.provider,
+        &entra,
+        &member.workspace_id,
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(Change {
         access: member,
         connector,
     }))
+}
+
+/// The Microsoft Entra ID schedule runs one interval after the latest start while it is on and
+/// the connector is connected.
+async fn entra_next_run(
+    connection: &mut PgConnection,
+    connector: &mut Connector,
+    provider: Provider,
+    entra: &EntraConfig,
+    workspace: &str,
+) -> Result<(), ApiFailure> {
+    if provider == Provider::Entra
+        && connector.disconnected.is_none()
+        && let Some(config) = entra::routes::configured_for(entra.clone(), workspace)
+    {
+        connector.next_run_at = entra::schedule::next_run_at(connection, &config)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    Ok(())
 }
 
 #[utoipa::path(

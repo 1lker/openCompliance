@@ -20,6 +20,7 @@ use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
     Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
+    settle,
 };
 
 const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
@@ -119,6 +120,12 @@ pub const CATALOG: CatalogRule = CatalogRule {
         insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; or no selected account holds a role.",
     }],
 };
+
+/// The stored check's description of each result.
+pub(crate) const PASSED: &str = "Every selected administrator is MFA capable and MFA is enforced.";
+pub(crate) const FAILED: &str =
+    "A selected administrator is not MFA capable or MFA is not enforced for them.";
+pub(crate) const INSUFFICIENT: &str = "Not every fact the rule needs could be read.";
 
 /// How many of the evaluated accounts satisfy one part of the rule.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -298,21 +305,80 @@ enum Applies {
     Open,
 }
 
-/// Whether the policy's grant requires MFA on its own: `mfa` or an authentication strength, and
-/// under OR no other control beside it.
-fn requires_mfa(policy: &Value) -> bool {
+/// What one grant control says about MFA.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Control {
+    Mfa,
+    NotMfa,
+    /// A control that may or may not be MFA: an authentication strength that does not say what
+    /// it satisfies, or a custom control.
+    Unknown,
+}
+
+/// Whether the policy's grant requires MFA on its own. Every control counts: the built-in
+/// controls, an authentication strength, terms of use and custom controls. An authentication
+/// strength is MFA only when it says it satisfies MFA. Under OR, a control that is not MFA lets
+/// a sign-in through without it; several controls joined by neither AND nor OR leave it open.
+fn requires_mfa(policy: &Value) -> Applies {
     let grant = &policy["grantControls"];
-    let builtin = strings(&grant["builtInControls"]);
-    let strength = !grant["authenticationStrength"].is_null();
-    let mfa = builtin
+    let mut controls: Vec<Control> = strings(&grant["builtInControls"])
         .iter()
-        .any(|control| control.eq_ignore_ascii_case("mfa"))
-        || strength;
-    let controls = builtin.len() + usize::from(strength);
-    let or = grant["operator"]
-        .as_str()
-        .is_some_and(|operator| operator.eq_ignore_ascii_case("OR"));
-    mfa && !(or && controls > 1)
+        .map(|control| {
+            if control.eq_ignore_ascii_case("mfa") {
+                Control::Mfa
+            } else {
+                Control::NotMfa
+            }
+        })
+        .collect();
+    let strength = &grant["authenticationStrength"];
+    if !strength.is_null() {
+        controls.push(match strength["requirementsSatisfied"].as_str() {
+            Some(satisfied) if satisfied.eq_ignore_ascii_case("mfa") => Control::Mfa,
+            Some(satisfied) if satisfied.eq_ignore_ascii_case("none") => Control::NotMfa,
+            _ => Control::Unknown,
+        });
+    }
+    controls.extend(
+        strings(&grant["termsOfUse"])
+            .iter()
+            .map(|_| Control::NotMfa),
+    );
+    controls.extend(
+        strings(&grant["customAuthenticationFactors"])
+            .iter()
+            .map(|_| Control::Unknown),
+    );
+    if controls.iter().all(|control| *control == Control::NotMfa) {
+        return Applies::No;
+    }
+    if controls.iter().all(|control| *control == Control::Mfa) {
+        return Applies::Yes;
+    }
+    match grant["operator"].as_str() {
+        Some(operator)
+            if operator.eq_ignore_ascii_case("AND") && controls.contains(&Control::Mfa) =>
+        {
+            Applies::Yes
+        }
+        Some(operator)
+            if operator.eq_ignore_ascii_case("OR") && controls.contains(&Control::NotMfa) =>
+        {
+            Applies::No
+        }
+        _ => Applies::Open,
+    }
+}
+
+/// Whether a condition holds anything: a value other than null or an empty text, list or object.
+fn set(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => items.iter().any(set),
+        Value::Object(fields) => fields.values().any(set),
+        Value::Bool(_) | Value::Number(_) => true,
+    }
 }
 
 /// Conditions that narrow which sign-ins a policy covers.
@@ -328,17 +394,29 @@ fn narrowed(conditions: &Value) -> bool {
         || !strings(&conditions["userRiskLevels"]).is_empty()
         || (!client_apps.is_empty() && !all(client_apps))
         || !strings(&conditions["applications"]["excludeApplications"]).is_empty()
+        || set(&conditions["applications"]["applicationFilter"])
+        || set(&conditions["devices"])
+        || set(&conditions["authenticationFlows"])
+        || set(&conditions["insiderRiskLevels"])
+}
+
+/// The templates of the roles an account holds: every role it holds, and those active now.
+struct Templates {
+    held: BTreeSet<String>,
+    active: BTreeSet<String>,
 }
 
 /// `roles_known` says whether every role holding was read: when one was not, the account may
-/// hold a role the policy includes or excludes that `templates` does not show.
-fn applies(
-    policy: &Value,
-    account: &str,
-    templates: &BTreeSet<String>,
-    roles_known: bool,
-) -> Applies {
-    if policy["state"].as_str() != Some("enabled") || !requires_mfa(policy) {
+/// hold a role the policy includes or excludes that `templates` does not show. A policy that
+/// includes roles covers an account only through a role active now: Conditional Access applies
+/// to a role only while it is active, so an account that is only eligible for an included role
+/// is left open. A policy that excludes a role the account may activate does not cover it.
+fn applies(policy: &Value, account: &str, templates: &Templates, roles_known: bool) -> Applies {
+    if policy["state"].as_str() != Some("enabled") {
+        return Applies::No;
+    }
+    let required = requires_mfa(policy);
+    if required == Applies::No {
         return Applies::No;
     }
     let conditions = &policy["conditions"];
@@ -352,19 +430,20 @@ fn applies(
             .iter()
             .any(|id| id.eq_ignore_ascii_case(account))
     };
-    let role = |key: &str| {
+    let role = |key: &str, held: &BTreeSet<String>| {
         strings(&users[key])
             .iter()
-            .any(|id| templates.contains(&id.to_ascii_lowercase()))
+            .any(|id| held.contains(&id.to_ascii_lowercase()))
     };
-    if named("excludeUsers") || role("excludeRoles") {
+    if named("excludeUsers") || role("excludeRoles", &templates.held) {
         return Applies::No;
     }
-    let included =
-        all(strings(&users["includeUsers"])) || named("includeUsers") || role("includeRoles");
+    let included = all(strings(&users["includeUsers"]))
+        || named("includeUsers")
+        || role("includeRoles", &templates.active);
     let by_group = !strings(&users["includeGroups"]).is_empty();
     let unread = |key: &str| !roles_known && !strings(&users[key]).is_empty();
-    let maybe_included = unread("includeRoles");
+    let maybe_included = unread("includeRoles") || role("includeRoles", &templates.held);
     if !included && !by_group && !maybe_included {
         return Applies::No;
     }
@@ -372,6 +451,7 @@ fn applies(
         || unread("excludeRoles")
         || !strings(&users["excludeGroups"]).is_empty()
         || narrowed(conditions)
+        || required == Applies::Open
     {
         return Applies::Open;
     }
@@ -383,7 +463,7 @@ fn applies(
 fn enforcement(
     snapshot: &Snapshot,
     account: &str,
-    templates: &BTreeSet<String>,
+    templates: &Templates,
     roles_known: bool,
 ) -> (Enforcement, Option<EnforcementSource>, Vec<String>) {
     if snapshot.security_defaults.value == Ok(true) {
@@ -456,6 +536,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
         .into_iter()
         .filter_map(|read| read.value.as_ref().ok())
         .flatten()
+        .chain(&snapshot.unfinished)
         .collect();
     let roles_of = |id: &str| -> Vec<RoleHolding> {
         let mut roles: Vec<RoleHolding> = holdings
@@ -473,6 +554,23 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
     let roles_read = snapshot.active.value.is_ok()
         && snapshot.eligible.value.is_ok()
         && snapshot.via_groups.value.is_ok();
+    // Conditional Access names roles by template: without the role definitions a role held
+    // under another ID may be one a policy includes or excludes.
+    let templates_known = roles_read && snapshot.roles.value.is_ok();
+    let user_of = |id: &str| {
+        snapshot
+            .users
+            .get(id)
+            .and_then(|read| read.value.as_ref().ok())
+            .and_then(Option::as_ref)
+    };
+    // Guests and service principals are listed, not evaluated, even when selected.
+    let not_member = |id: &str| {
+        user_of(id).is_some_and(|user| user.guest)
+            || holdings.iter().any(|holding| {
+                holding.principal_id == id && holding.kind == PrincipalKind::ServicePrincipal
+            })
+    };
     let roles_observed_at = snapshot
         .active
         .observed_at
@@ -487,6 +585,9 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
     let mut accounts = Vec::new();
     let mut unread = false;
     for id in &config.accounts {
+        if not_member(id.as_str()) {
+            continue;
+        }
         let account = snapshot.users.get(id);
         let user = account
             .and_then(|read| read.value.as_ref().ok())
@@ -498,11 +599,17 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             .cloned()
             .flatten();
         let roles = roles_of(id);
-        let templates: BTreeSet<String> = holdings
-            .iter()
-            .filter(|holding| holding.principal_id == *id)
-            .map(|holding| template(snapshot, &holding.role_id))
-            .collect();
+        let templates_of = |active_only: bool| -> BTreeSet<String> {
+            holdings
+                .iter()
+                .filter(|holding| holding.principal_id == *id && (holding.active || !active_only))
+                .map(|holding| template(snapshot, &holding.role_id))
+                .collect()
+        };
+        let templates = Templates {
+            held: templates_of(false),
+            active: templates_of(true),
+        };
         let capable = match &details {
             Some(details) if details.capable => Capability::Capable,
             Some(details) if details.registered => Capability::RegisteredNotCapable,
@@ -510,7 +617,7 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             None => Capability::NotRead,
         };
         let (enforcement, enforced_by, policies) =
-            enforcement(snapshot, id, &templates, roles_read);
+            enforcement(snapshot, id, &templates, templates_known);
         let enabled = user.as_ref().and_then(|user| user.enabled);
         let excluded = if enabled == Some(false) {
             Some(Exclusion::Disabled)
@@ -570,15 +677,13 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
     // Guests, service principals and unselected member accounts are listed, not evaluated.
     let mut others: BTreeMap<String, HolderEvidence> = BTreeMap::new();
     for holding in &holdings {
-        if config.accounts.contains(&holding.principal_id) || holding.kind == PrincipalKind::Group {
+        if holding.kind == PrincipalKind::Group
+            || (config.accounts.contains(&holding.principal_id)
+                && !not_member(holding.principal_id.as_str()))
+        {
             continue;
         }
-        let guest = snapshot
-            .users
-            .get(&holding.principal_id)
-            .and_then(|read| read.value.as_ref().ok())
-            .and_then(Option::as_ref)
-            .is_some_and(|user| user.guest);
+        let guest = user_of(holding.principal_id.as_str()).is_some_and(|user| user.guest);
         let kind = match holding.kind {
             PrincipalKind::ServicePrincipal => HolderKind::ServicePrincipal,
             _ if guest => HolderKind::Guest,
@@ -600,8 +705,32 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
             holder.roles.push(role);
         }
     }
+    // A selected guest that holds no role is still listed apart.
+    for id in &config.accounts {
+        if let Some(user) = user_of(id.as_str()).filter(|user| user.guest) {
+            others.entry(id.clone()).or_insert_with(|| HolderEvidence {
+                object_id: id.clone(),
+                display_name: user.display_name.clone(),
+                kind: HolderKind::Guest,
+                roles: Vec::new(),
+            });
+        }
+    }
+    // Whether Microsoft Graph answered anything at all: a run that read nothing has unknown
+    // coverage, not partial.
+    let observed = snapshot.roles.value.is_ok()
+        || snapshot.active.value.is_ok()
+        || snapshot.eligible.value.is_ok()
+        || !snapshot.unfinished.is_empty()
+        || snapshot.security_defaults.value.is_ok()
+        || snapshot.policies.value.is_ok()
+        || snapshot.users.values().any(|read| read.value.is_ok())
+        || snapshot
+            .registration
+            .values()
+            .any(|read| read.value.is_ok());
     let mut coverage = Coverage::complete();
-    let refused = |coverage: Coverage, observed: bool, licensed: bool| {
+    let refused = |coverage: Coverage, licensed: bool| {
         let coverage = coverage.and(observed, CoverageReason::MissingPermission);
         if licensed {
             coverage.and(observed, CoverageReason::OutOfLicence)
@@ -610,8 +739,8 @@ pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Ou
         }
     };
     let gap = |coverage: Coverage, error: SourceError, licensed: bool| match error {
-        SourceError::Refused => refused(coverage, true, licensed),
-        error => coverage.and(true, error.reason()),
+        SourceError::Refused => refused(coverage, licensed),
+        error => coverage.and(observed, error.reason()),
     };
     for (read, licensed) in [
         (&snapshot.active.value.as_ref().err(), false),
@@ -697,13 +826,29 @@ fn observation(key: String, label: &str, detail: String, at: DateTime<Utc>) -> O
     }
 }
 
-fn refusal(state: ReadState, permission: &str, licence: &str) -> String {
-    match state {
-        ReadState::Read => "Read".to_owned(),
-        ReadState::Refused => format!(
-            "Not observed: Microsoft Graph refused it. It needs {permission} and {licence}."
-        ),
-        ReadState::Unread => "Not observed: Microsoft Graph could not be read in full.".to_owned(),
+/// The first error of the reads behind one fact, if any.
+fn first_error<'a, T: 'a>(reads: impl IntoIterator<Item = &'a Read<T>>) -> Option<SourceError> {
+    reads
+        .into_iter()
+        .find_map(|read| read.value.as_ref().err().copied())
+}
+
+/// Why a fact was not observed: a refusal names the permission and any licence it needs; a run
+/// that had no token asked nothing.
+fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) -> String {
+    match error {
+        None => "Read".to_owned(),
+        Some(SourceError::Refused) => match licence {
+            Some(licence) => format!(
+                "Not observed: Microsoft Graph refused it. It needs {permission} and {licence}."
+            ),
+            None => format!("Not observed: Microsoft Graph refused it. It needs {permission}."),
+        },
+        Some(SourceError::NoToken) => {
+            "Not observed: the app registration had no token, so Microsoft Graph was not asked."
+                .to_owned()
+        }
+        Some(_) => "Not observed: Microsoft Graph could not be read in full.".to_owned(),
     }
 }
 
@@ -713,16 +858,27 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
         observation(
             "eligible-assignments".into(),
             "Eligible assignments",
-            refusal(evidence.eligible_assignments, ROLE_ELIGIBILITY, PIM_LICENCE),
+            refusal(
+                first_error([&snapshot.eligible]),
+                ROLE_ELIGIBILITY,
+                Some(PIM_LICENCE),
+            ),
             snapshot.eligible.observed_at,
         ),
         observation(
             "registration-details".into(),
             "Registration details",
             refusal(
-                evidence.registration_details,
+                // A refusal of any account names the permission and the licence.
+                first_error(
+                    snapshot
+                        .registration
+                        .values()
+                        .filter(|read| read.value == Err(SourceError::Refused)),
+                )
+                .or_else(|| first_error(snapshot.registration.values())),
                 AUDIT_LOG,
-                REGISTRATION_LICENCE,
+                Some(REGISTRATION_LICENCE),
             ),
             snapshot
                 .registration
@@ -735,9 +891,9 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
             "conditional-access".into(),
             "Conditional Access",
             refusal(
-                evidence.conditional_access,
+                first_error([&snapshot.policies]),
                 POLICIES,
-                CONDITIONAL_ACCESS_LICENCE,
+                Some(CONDITIONAL_ACCESS_LICENCE),
             ),
             snapshot.policies.observed_at,
         ),
@@ -747,7 +903,7 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
             match evidence.security_defaults {
                 Some(true) => "On".into(),
                 Some(false) => "Off".into(),
-                None => format!("Not observed: it needs {POLICIES}."),
+                None => refusal(first_error([&snapshot.security_defaults]), POLICIES, None),
             },
             snapshot.security_defaults.observed_at,
         ),
@@ -848,6 +1004,13 @@ pub fn result(
     finished_at: DateTime<Utc>,
 ) -> (CheckResult, Evidence) {
     let (evidence, coverage, outcome) = evaluate(snapshot, config);
+    // The description says what the stored result says: a pass on partial coverage is stored
+    // as insufficient evidence.
+    let description = match settle(&coverage, outcome) {
+        Outcome::Passed => PASSED,
+        Outcome::Failed => FAILED,
+        _ => INSUFFICIENT,
+    };
     let collection = Collection {
         rule: RULE,
         target: Target {
@@ -864,13 +1027,6 @@ pub fn result(
         },
         coverage,
     };
-    let description = match outcome {
-        Outcome::Passed => "Every selected administrator is MFA capable and MFA is enforced.",
-        Outcome::Failed => {
-            "A selected administrator is not MFA capable or MFA is not enforced for them."
-        }
-        _ => "Not every fact the rule needs could be read.",
-    };
     let check = CheckResult::new(
         collection,
         outcome,
@@ -878,9 +1034,4 @@ pub fn result(
         description.to_owned(),
     );
     (check, evidence)
-}
-
-/// Every permission the rule reads with.
-pub fn permissions() -> Vec<&'static str> {
-    RULE.permissions.to_vec()
 }

@@ -99,7 +99,8 @@ pub struct Listing {
 
 /// Reads a listing to its last page by following `@odata.nextLink`. A next link that repeats an
 /// earlier page, is not text, or is not a Microsoft Graph address ends it with a pagination gap,
-/// never as the last page.
+/// never as the last page. A page without a `value` array is an invalid answer, never an empty
+/// page. The items of the pages read before a gap are kept.
 pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
@@ -111,9 +112,11 @@ pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
         }
         match fetch.get(url).await {
             Ok(page) => {
-                if let Some(items) = page["value"].as_array() {
-                    listing.items.extend(items.iter().cloned());
-                }
+                let Some(items) = page["value"].as_array() else {
+                    listing.gap = Some(SourceError::Unavailable);
+                    break;
+                };
+                listing.items.extend(items.iter().cloned());
                 match page.get("@odata.nextLink") {
                     None | Some(Value::Null) => {}
                     Some(Value::String(link)) if link.starts_with(&format!("{GRAPH}/")) => {

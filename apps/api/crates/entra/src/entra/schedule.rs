@@ -47,25 +47,27 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
         .map(|_| ())
 }
 
-/// Starts a run when the workspace's schedule is on, the connector is connected, no run
-/// started within the schedule's interval and no run is in progress. A run whose lease has
-/// expired is closed first, so it no longer counts as in progress. Returns the new run's ID.
+/// Starts a run when the workspace's schedule is on, the connector is connected, no run of the
+/// configured tenant started within the schedule's interval and no run is in progress. A run
+/// whose lease has expired is closed first, so it no longer counts as in progress. Returns the
+/// new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
     close_expired(&mut tx, config).await?;
     let id = sqlx::query_scalar(
-        "INSERT INTO entra_runs (workspace_id, lease_expires_at)
-         SELECT schedule.workspace_id, statement_timestamp() + make_interval(secs => $3)
+        "INSERT INTO entra_runs (workspace_id, tenant_id, lease_expires_at)
+         SELECT schedule.workspace_id, $4, statement_timestamp() + make_interval(secs => $3)
          FROM entra_check_schedules schedule
          WHERE schedule.workspace_id = $1 AND schedule.enabled
            AND NOT EXISTS (
              SELECT 1 FROM entra_runs
              WHERE workspace_id = $1
                AND (finished_at IS NULL
-                    OR started_at > statement_timestamp()
-                        - make_interval(hours => schedule.interval_hours)))
+                    OR (tenant_id = $4
+                        AND started_at > statement_timestamp()
+                            - make_interval(hours => schedule.interval_hours))))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
              WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
@@ -74,6 +76,7 @@ pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, 
     .bind(&config.workspace)
     .bind(Provider::Entra.as_str())
     .bind(f64::from(LEASE_SECONDS))
+    .bind(&config.tenant_id)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -100,14 +103,15 @@ pub async fn claim_requested(
     let fence = changed_at(&mut *connection, &config.workspace).await?;
     close_expired(&mut *connection, config).await?;
     let id = sqlx::query_scalar(
-        "INSERT INTO entra_runs (workspace_id, requested_by_member_id, lease_expires_at)
-         SELECT $1, $3, statement_timestamp() + make_interval(secs => $2) WHERE NOT EXISTS (
+        "INSERT INTO entra_runs (workspace_id, tenant_id, requested_by_member_id, lease_expires_at)
+         SELECT $1, $4, $3, statement_timestamp() + make_interval(secs => $2) WHERE NOT EXISTS (
              SELECT 1 FROM entra_runs WHERE workspace_id = $1 AND finished_at IS NULL)
          RETURNING id",
     )
     .bind(&config.workspace)
     .bind(f64::from(LEASE_SECONDS))
     .bind(member)
+    .bind(&config.tenant_id)
     .fetch_optional(connection)
     .await?;
     Ok(id.map(|id| Claim { id, fence }))
@@ -188,21 +192,23 @@ async fn close_expired(connection: &mut PgConnection, config: &Config) -> Result
     .map(|done| done.rows_affected())
 }
 
-/// When the next scheduled run is due: one interval after the latest start. None while the
-/// schedule is off or was never set up.
+/// When the next scheduled run is due: one interval after the latest start of a run of the
+/// configured tenant. None while the schedule is off or was never set up.
 pub async fn next_run_at(
     connection: &mut PgConnection,
     config: &Config,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
     Ok(sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
         "SELECT COALESCE(
-                    (SELECT max(started_at) FROM entra_runs WHERE workspace_id = $1)
+                    (SELECT max(started_at) FROM entra_runs
+                     WHERE workspace_id = $1 AND tenant_id = $2)
                         + make_interval(hours => schedule.interval_hours),
                     statement_timestamp())
          FROM entra_check_schedules schedule
          WHERE schedule.workspace_id = $1 AND schedule.enabled",
     )
     .bind(&config.workspace)
+    .bind(&config.tenant_id)
     .fetch_optional(connection)
     .await?
     .flatten())
@@ -248,7 +254,8 @@ pub async fn save(
     .map(|_| ())
 }
 
-pub(crate) async fn execute_logged(
+/// Runs the rule once and logs how the run ended, as every scheduled run and Run now do.
+pub async fn execute_logged(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,

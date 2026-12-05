@@ -11,11 +11,15 @@ ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_chec
 
 -- One run of the Microsoft Entra ID administrator MFA rule over the tenant, scheduled or
 -- started by an operator. The evidence holds the outcome per selected account and the role
--- holders that were listed but not evaluated; it is empty while the run reads and when the
--- connector was disconnected during the run.
+-- holders that were listed but not evaluated, beside the check it decided; both are empty
+-- while the run reads, when the connector was disconnected during the run, and when the check
+-- could not be stored.
 CREATE TABLE entra_runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    -- The tenant the run read: a deployment can be pointed at another tenant between runs.
+    tenant_id text NOT NULL
+        CHECK (tenant_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
     -- The operator who chose Run now; empty for a scheduled run.
     requested_by_member_id text CHECK (length(requested_by_member_id) BETWEEN 1 AND 128),
     started_at timestamptz NOT NULL DEFAULT statement_timestamp(),
@@ -23,13 +27,16 @@ CREATE TABLE entra_runs (
     -- Whether every part of the tenant was read in full.
     complete boolean,
     evidence jsonb CHECK (evidence IS NULL OR jsonb_typeof(evidence) = 'object'),
+    -- The check the run stored; its evidence is the evidence above.
+    check_id text,
     -- A run in progress renews this once it has read the tenant; a lease nobody renews is a
     -- run no server instance is working on, and the next run claim closes it.
     lease_expires_at timestamptz NOT NULL,
     CHECK ((finished_at IS NULL) = (complete IS NULL)),
-    CHECK (finished_at IS NOT NULL OR evidence IS NULL)
+    CHECK (finished_at IS NOT NULL OR evidence IS NULL),
+    CHECK ((evidence IS NULL) = (check_id IS NULL))
 );
-CREATE INDEX entra_runs_latest ON entra_runs (workspace_id, id DESC);
+CREATE INDEX entra_runs_latest ON entra_runs (workspace_id, tenant_id, id DESC);
 
 -- The Microsoft Entra ID schedule of a workspace, set by an operator on the Entra connection
 -- screen. No schedule runs until one is saved; nothing turns a saved one off but an operator.

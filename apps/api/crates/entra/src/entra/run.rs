@@ -103,11 +103,13 @@ pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence
 }
 
 /// The check of a run whose token could not be had: nothing was read, so it is insufficient
-/// evidence and names why.
+/// evidence and names why. Only Microsoft Entra ID refusing the credential reads as a refusal;
+/// a credential file the server cannot read and an unreachable token endpoint read as the
+/// source being unavailable.
 pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
     let error = match error {
-        AuthError::Unreadable | AuthError::Refused => SourceError::NoToken,
-        AuthError::Unavailable => SourceError::Unavailable,
+        AuthError::Refused => SourceError::NoToken,
+        AuthError::Unreadable | AuthError::Unavailable => SourceError::Unavailable,
     };
     let now = Utc::now();
     let snapshot = Snapshot {
@@ -116,6 +118,7 @@ pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
         active: failed_read(error, now),
         eligible: failed_read(error, now),
         via_groups: failed_read(error, now),
+        unfinished: Vec::new(),
         users: config
             .accounts
             .iter()
@@ -154,7 +157,7 @@ pub async fn execute(
             collect(&Graph::new(client.clone(), token), config, Some(lease)).await?,
             false,
         ),
-        Err(error) => (unread(config, error), error != AuthError::Unavailable),
+        Err(error) => (unread(config, error), error == AuthError::Refused),
     };
     record_run(pool, config, claim, &result, refused).await
 }
@@ -176,32 +179,37 @@ pub async fn record_run(
     if !unfinished(&mut tx, &config.workspace, claim.id).await? {
         return Err(RunError::Closed);
     }
-    let summary = if connected {
-        if let Err(error) = store::record(&mut tx, &config.workspace, check).await {
-            tracing::warn!(rule = check.collection().rule.id, %error, "Entra check was not stored");
-        }
-        Summary {
-            accounts: config.accounts.len(),
-            gap: check.collection().coverage.reasons().first().copied(),
-            refused,
-            disconnected: false,
-        }
+    let (summary, stored) = if connected {
+        // The evidence is kept only beside the check it decided: a check that was not stored
+        // leaves the run without a result.
+        let stored = match store::record(&mut tx, &config.workspace, check).await {
+            Ok(check_id) => Some((check_id, evidence)),
+            Err(error) => {
+                tracing::warn!(rule = check.collection().rule.id, %error, "Entra check was not stored");
+                None
+            }
+        };
+        (
+            Summary {
+                accounts: config.accounts.len(),
+                gap: check.collection().coverage.reasons().first().copied(),
+                refused,
+                disconnected: false,
+            },
+            stored,
+        )
     } else {
-        Summary {
-            accounts: config.accounts.len(),
-            gap: None,
-            refused: false,
-            disconnected: true,
-        }
+        (
+            Summary {
+                accounts: config.accounts.len(),
+                gap: None,
+                refused: false,
+                disconnected: true,
+            },
+            None,
+        )
     };
-    finish(
-        &mut tx,
-        config,
-        claim.id,
-        &summary,
-        (!summary.disconnected).then_some(evidence),
-    )
-    .await?;
+    finish(&mut tx, config, claim.id, &summary, stored).await?;
     tx.commit().await?;
     Ok(summary)
 }
@@ -223,26 +231,34 @@ async fn unfinished(
     .map(|row| row.is_some())
 }
 
+/// Finishes the run, with the stored check and the evidence it was decided on when there is one.
 async fn finish(
     tx: &mut PgConnection,
     config: &Config,
     run_id: i64,
     summary: &Summary,
-    evidence: Option<&Evidence>,
+    stored: Option<(String, &Evidence)>,
 ) -> Result<(), sqlx::Error> {
-    let evidence = evidence
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    let (check_id, evidence) = match stored {
+        Some((check_id, evidence)) => (
+            Some(check_id),
+            Some(
+                serde_json::to_value(evidence)
+                    .map_err(|error| sqlx::Error::Encode(Box::new(error)))?,
+            ),
+        ),
+        None => (None, None),
+    };
     sqlx::query(
         "UPDATE entra_runs
-         SET finished_at = statement_timestamp(), complete = $3, evidence = $4
+         SET finished_at = statement_timestamp(), complete = $3, evidence = $4, check_id = $5
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&config.workspace)
     .bind(run_id)
     .bind(summary.complete())
     .bind(evidence)
+    .bind(check_id)
     .execute(&mut *tx)
     .await?;
     if !summary.disconnected {

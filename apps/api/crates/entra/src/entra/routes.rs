@@ -230,9 +230,10 @@ async fn describe(
         "SELECT started_at, finished_at, complete,
                 requested_by_member_id IS NOT NULL AS requested,
                 finished_at IS NULL AND lease_expires_at > statement_timestamp() AS running
-         FROM entra_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+         FROM entra_runs WHERE workspace_id = $1 AND tenant_id = $2 ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
+    .bind(&config.tenant_id)
     .fetch_optional(&mut *tx)
     .await?;
     let disconnected = disconnected(&mut *tx, workspace).await?;
@@ -261,14 +262,21 @@ async fn describe(
     .bind(rules::RULE.id)
     .fetch_optional(&mut *tx)
     .await?;
-    let evidence = sqlx::query_scalar::<_, serde_json::Value>(
-        "SELECT evidence FROM entra_runs
-         WHERE workspace_id = $1 AND evidence IS NOT NULL ORDER BY id DESC LIMIT 1",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .and_then(|value| serde_json::from_value::<Evidence>(value).ok());
+    // The evidence the shown check was decided on, from the run that stored it.
+    let evidence = match &row {
+        Some(row) => sqlx::query_scalar::<_, serde_json::Value>(
+            "SELECT evidence FROM entra_runs
+             WHERE workspace_id = $1 AND tenant_id = $2 AND check_id = $3
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(workspace)
+        .bind(&config.tenant_id)
+        .bind(&row.check_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .and_then(|value| serde_json::from_value::<Evidence>(value).ok()),
+        None => None,
+    };
     Ok(Connection {
         access: member,
         configured: true,

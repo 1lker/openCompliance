@@ -223,7 +223,7 @@ impl Outcome {
 
 /// The single coverage rule. Only complete coverage keeps a passing or
 /// not-applicable evaluation; a failure observed in partial data stays a failure.
-pub(crate) fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
+pub fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
     match (coverage.state, evaluated) {
         (CoverageState::Complete, outcome) | (_, outcome @ Outcome::Failed) => outcome,
         _ => Outcome::InsufficientEvidence,

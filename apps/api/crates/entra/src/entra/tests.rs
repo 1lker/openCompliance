@@ -225,10 +225,14 @@ async fn each_fixture_account_gets_its_stated_outcome() {
     assert_eq!(ines.excluded, Some(Exclusion::Disabled));
     assert_eq!(ines.outcome, AccountOutcome::Excluded);
 
+    // Eligible only: held for capability, but a role-targeted policy covers her only once the
+    // role is active.
     let lena = account(&evidence, LENA);
     assert_eq!(lena.roles.len(), 1);
     assert_eq!(lena.roles[0].held, Held::Eligible);
-    assert_eq!(lena.outcome, AccountOutcome::Passed);
+    assert_eq!(lena.capability, Capability::Capable);
+    assert_eq!(lena.enforcement, Enforcement::NotDetermined);
+    assert_eq!(lena.outcome, AccountOutcome::InsufficientEvidence);
 
     // Disabled accounts are excluded from both parts; capability and enforcement stay separate.
     assert_eq!(
@@ -237,7 +241,7 @@ async fn each_fixture_account_gets_its_stated_outcome() {
     );
     assert_eq!(
         (evidence.enforcement.satisfied, evidence.enforcement.total),
-        (3, 3)
+        (2, 3)
     );
     // Guests and service principals with roles are listed separately and not evaluated.
     let kinds: Vec<(String, HolderKind)> = evidence
@@ -254,8 +258,44 @@ async fn each_fixture_account_gets_its_stated_outcome() {
     );
     assert_eq!(check.outcome(), Outcome::Failed);
 
-    let (_, passing) = evaluated(&tenant(), &[PRIYA, INES, LENA]).await;
+    let (_, passing) = evaluated(&tenant(), &[PRIYA, INES]).await;
     assert_eq!(passing.outcome(), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn a_role_targeted_policy_covers_an_eligible_only_administrator_only_once_the_role_is_active()
+{
+    // Lena is only eligible for a role the policy names: enforcement is not determined.
+    let (evidence, check) = evaluated(&tenant(), &[LENA]).await;
+    assert_eq!(account(&evidence, LENA).capability, Capability::Capable);
+    assert_eq!(
+        account(&evidence, LENA).enforcement,
+        Enforcement::NotDetermined
+    );
+    assert_eq!(
+        account(&evidence, LENA).policies,
+        vec!["Require MFA for administrators".to_owned()]
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // With the same role active she is covered.
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(LENA, "user", "Lena Vogel", PRIVILEGED_ROLE_ADMIN)] })),
+    );
+    fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let (evidence, check) = evaluated(&fetch, &[LENA]).await;
+    assert_eq!(account(&evidence, LENA).enforcement, Enforcement::Enforced);
+    assert_eq!(check.outcome(), Outcome::Passed);
+
+    // A policy that names her account covers her while she is only eligible.
+    let mut policy = admin_policy();
+    policy["conditions"]["users"]["includeUsers"] = json!([LENA]);
+    let mut fetch = tenant();
+    fetch.set(collect::policies_url(), Ok(json!({ "value": [policy] })));
+    let (evidence, _) = evaluated(&fetch, &[LENA]).await;
+    assert_eq!(account(&evidence, LENA).enforcement, Enforcement::Enforced);
 }
 
 #[tokio::test]
@@ -581,4 +621,387 @@ fn a_run_without_a_token_reports_no_read_as_refused_for_a_permission_or_licence(
     assert!(reasons.contains(&CoverageReason::MissingPermission));
     assert!(!reasons.contains(&CoverageReason::OutOfLicence));
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+}
+
+/// The enforcement Priya gets from `policy` alone, with security defaults off.
+async fn enforcement_under(policy: Value) -> Enforcement {
+    let mut fetch = tenant();
+    fetch.set(collect::policies_url(), Ok(json!({ "value": [policy] })));
+    let (evidence, _) = evaluated(&fetch, &[PRIYA]).await;
+    account(&evidence, PRIYA).enforcement
+}
+
+#[tokio::test]
+async fn a_policy_that_lets_some_sign_ins_through_without_mfa_never_enforces() {
+    let with = |path: &[&str], value: Value| {
+        let mut policy = admin_policy();
+        let mut slot = &mut policy;
+        for key in path {
+            slot = &mut slot[*key];
+        }
+        *slot = value;
+        policy
+    };
+    let cases = [
+        // A custom authentication strength that satisfies no MFA requirement.
+        (
+            "single-factor strength",
+            with(
+                &["grantControls"],
+                json!({ "operator": "OR", "builtInControls": [],
+                        "authenticationStrength": { "id": "s1", "requirementsSatisfied": "none" } }),
+            ),
+            Enforcement::NotEnforced,
+        ),
+        // A strength that does not say what it satisfies proves nothing.
+        (
+            "strength of unknown requirements",
+            with(
+                &["grantControls"],
+                json!({ "operator": "OR", "builtInControls": [],
+                        "authenticationStrength": { "id": "s2" } }),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        // Terms of use beside MFA under OR: accepting them is enough.
+        (
+            "terms of use under OR",
+            with(&["grantControls", "termsOfUse"], json!(["tou-1"])),
+            Enforcement::NotEnforced,
+        ),
+        // A custom control beside MFA under OR may or may not be MFA.
+        (
+            "custom control under OR",
+            with(
+                &["grantControls", "customAuthenticationFactors"],
+                json!(["duo"]),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        // Two controls joined by no operator.
+        (
+            "missing operator",
+            with(
+                &["grantControls"],
+                json!({ "builtInControls": ["mfa", "compliantDevice"] }),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        (
+            "device filter",
+            with(
+                &["conditions", "devices"],
+                json!({ "deviceFilter": { "mode": "exclude",
+                        "rule": "device.isCompliant -eq True" } }),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        (
+            "authentication flows",
+            with(
+                &["conditions", "authenticationFlows"],
+                json!({ "transferMethods": "deviceCodeFlow" }),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        (
+            "application filter",
+            with(
+                &["conditions", "applications", "applicationFilter"],
+                json!({ "mode": "exclude", "rule": "CustomSecurityAttribute.tier -eq \"low\"" }),
+            ),
+            Enforcement::NotDetermined,
+        ),
+        (
+            "insider risk levels",
+            with(
+                &["conditions", "insiderRiskLevels"],
+                json!("minor,moderate"),
+            ),
+            Enforcement::NotDetermined,
+        ),
+    ];
+    for (case, policy, expected) in cases {
+        assert_eq!(enforcement_under(policy).await, expected, "{case}");
+    }
+    // A strength that satisfies MFA, and MFA under AND, still enforce.
+    assert_eq!(
+        enforcement_under(with(
+            &["grantControls"],
+            json!({ "operator": "OR", "builtInControls": [],
+                    "authenticationStrength": { "id": "s3", "requirementsSatisfied": "mfa" } }),
+        ))
+        .await,
+        Enforcement::Enforced
+    );
+    assert_eq!(
+        enforcement_under(with(
+            &["grantControls"],
+            json!({ "operator": "AND", "builtInControls": ["mfa", "compliantDevice"] }),
+        ))
+        .await,
+        Enforcement::Enforced
+    );
+    // Empty conditions narrow nothing.
+    assert_eq!(
+        enforcement_under(with(
+            &["conditions", "devices"],
+            json!({ "includeDevices": [], "excludeDevices": [], "deviceFilter": null }),
+        ))
+        .await,
+        Enforcement::Enforced
+    );
+}
+
+#[tokio::test]
+async fn a_page_without_a_value_list_or_registration_flags_is_never_read_as_empty_or_incapable() {
+    // An eligible listing answered with an object that lists nothing is not an empty listing.
+    let mut fetch = tenant();
+    fetch.set(collect::eligible_url(), Ok(json!({})));
+    let (evidence, check) = evaluated(&fetch, &[LENA]).await;
+    assert_eq!(evidence.eligible_assignments, ReadState::Unread);
+    assert_eq!(account(&evidence, LENA).excluded, None);
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // Nor is a Conditional Access listing whose value is null.
+    let mut fetch = tenant();
+    fetch.set(collect::policies_url(), Ok(json!({ "value": null })));
+    let (evidence, check) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(evidence.conditional_access, ReadState::Unread);
+    assert_eq!(
+        account(&evidence, PRIYA).enforcement,
+        Enforcement::NotDetermined
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+
+    // Registration details without the capable flag are not read, not "not capable".
+    for body in [
+        json!({ "isMfaRegistered": true, "methodsRegistered": ["email"] }),
+        json!({ "isMfaRegistered": true, "isMfaCapable": null }),
+        json!({ "isMfaCapable": true }),
+    ] {
+        let mut fetch = tenant();
+        fetch.set(collect::registration_url(PRIYA), Ok(body.clone()));
+        let (evidence, check) = evaluated(&fetch, &[PRIYA]).await;
+        let priya = account(&evidence, PRIYA);
+        assert_eq!(priya.capability, Capability::NotRead, "{body}");
+        assert_eq!(
+            priya.outcome,
+            AccountOutcome::InsufficientEvidence,
+            "{body}"
+        );
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn selected_guests_and_service_principals_are_listed_apart_and_never_evaluated() {
+    let kinds = |evidence: &rules::Evidence| -> Vec<(String, HolderKind)> {
+        evidence
+            .other_holders
+            .iter()
+            .map(|holder| (holder.object_id.clone(), holder.kind))
+            .collect()
+    };
+    // A selected guest is not an evaluated member account.
+    let (evidence, _) = evaluated(&tenant(), &[PRIYA, GUEST]).await;
+    assert!(
+        evidence
+            .accounts
+            .iter()
+            .all(|account| account.object_id != GUEST)
+    );
+    assert!(kinds(&evidence).contains(&(GUEST.to_owned(), HolderKind::Guest)));
+    assert_eq!(evidence.capability.total, 1);
+
+    // A selected service principal is listed as one, not as an account that holds no role.
+    let (evidence, _) = evaluated(&tenant(), &[PRIYA, AUTOMATION]).await;
+    assert!(
+        evidence
+            .accounts
+            .iter()
+            .all(|account| account.object_id != AUTOMATION)
+    );
+    assert!(kinds(&evidence).contains(&(AUTOMATION.to_owned(), HolderKind::ServicePrincipal)));
+
+    // A service principal that holds a role through a group is listed.
+    const GROUP: &str = "0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07";
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(GROUP, "group", "Tier 0 admins", GLOBAL_ADMIN)] })),
+    );
+    fetch.set(
+        collect::members_url(GROUP),
+        Ok(json!({ "value": [
+            principal(PRIYA, "user", "Priya Shah"),
+            principal(AUTOMATION, "servicePrincipal", "Northwind deploy")
+        ] })),
+    );
+    let (evidence, _) = evaluated(&fetch, &[PRIYA]).await;
+    let automation = evidence
+        .other_holders
+        .iter()
+        .find(|holder| holder.object_id == AUTOMATION)
+        .unwrap();
+    assert_eq!(automation.kind, HolderKind::ServicePrincipal);
+    assert_eq!(automation.roles[0].held, Held::Group);
+}
+
+#[tokio::test]
+async fn a_role_read_before_a_later_page_or_group_failed_still_fails_an_incapable_administrator() {
+    // Marcus holds Global Administrator on the first page; the second page is rate limited.
+    let next = format!("{}&$skiptoken=2", collect::active_url());
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({
+            "value": [assignment(MARCUS, "user", "Marcus Lee", GLOBAL_ADMIN)],
+            "@odata.nextLink": next,
+        })),
+    );
+    fetch.set(next, Err(SourceError::RateLimited));
+    let (evidence, check) = evaluated(&fetch, &[MARCUS]).await;
+    assert_eq!(account(&evidence, MARCUS).roles[0].held, Held::Active);
+    assert_eq!(account(&evidence, MARCUS).outcome, AccountOutcome::Failed);
+    assert_eq!(check.outcome(), Outcome::Failed);
+    assert!(
+        check
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::RateLimit)
+    );
+
+    // Marcus is in role-holding group A; group B could not be read.
+    const GROUP_A: &str = "0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07";
+    const GROUP_B: &str = "0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08";
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(GROUP_A, "group", "Tier 0 admins", GLOBAL_ADMIN),
+            assignment(GROUP_B, "group", "Tier 1 admins", PRIVILEGED_ROLE_ADMIN)
+        ] })),
+    );
+    fetch.set(
+        collect::members_url(GROUP_A),
+        Ok(json!({ "value": [principal(MARCUS, "user", "Marcus Lee")] })),
+    );
+    fetch.refuse(collect::members_url(GROUP_B));
+    let (evidence, check) = evaluated(&fetch, &[MARCUS]).await;
+    assert_eq!(account(&evidence, MARCUS).roles[0].held, Held::Group);
+    assert_eq!(check.outcome(), Outcome::Failed);
+}
+
+#[test]
+fn a_run_that_read_nothing_has_unknown_coverage_and_does_not_blame_a_permission() {
+    let config = config(&[PRIYA]);
+    for error in [
+        super::auth::AuthError::Refused,
+        super::auth::AuthError::Unavailable,
+        super::auth::AuthError::Unreadable,
+    ] {
+        let (check, _) = super::run::unread(&config, error);
+        assert_eq!(
+            check.collection().coverage.state(),
+            crate::connector_contract::CoverageState::Unknown,
+            "{error:?}"
+        );
+        let defaults = check
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "security-defaults")
+            .unwrap();
+        assert!(!defaults.detail.contains(rules::POLICIES), "{error:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_refused_security_defaults_read_names_its_permission_and_a_partial_read_is_partial() {
+    let mut fetch = tenant();
+    fetch.refuse(collect::security_defaults_url());
+    let (_, check) = evaluated(&fetch, &[PRIYA]).await;
+    let defaults = check
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "security-defaults")
+        .unwrap();
+    assert!(defaults.detail.contains(rules::POLICIES));
+    assert_eq!(
+        check.collection().coverage.state(),
+        crate::connector_contract::CoverageState::Partial
+    );
+}
+
+#[tokio::test]
+async fn a_pass_on_partial_coverage_is_described_as_the_insufficient_evidence_it_is_stored_as() {
+    // Priya is capable and covered by security defaults, but eligible roles were refused.
+    let mut fetch = tenant();
+    fetch.set(
+        collect::security_defaults_url(),
+        Ok(json!({ "isEnabled": true })),
+    );
+    fetch.refuse(collect::eligible_url());
+    let (_, check) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    let (insufficient, _) = super::run::unread(&config(&[PRIYA]), super::auth::AuthError::Refused);
+    assert_eq!(check.description(), insufficient.description());
+}
+
+#[tokio::test]
+async fn a_role_whose_definition_was_not_read_leaves_a_role_targeted_policy_open() {
+    // A custom role's assignment ID is not the template Conditional Access names it by.
+    const CUSTOM: &str = "c0ffee00-0000-4000-8000-0000000000aa";
+    let mut fetch = tenant();
+    fetch.refuse(collect::roles_url());
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Shah", CUSTOM)] })),
+    );
+    let (evidence, check) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(
+        account(&evidence, PRIYA).enforcement,
+        Enforcement::NotDetermined
+    );
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn graph_ids_are_checked_before_they_shape_a_request_and_compared_without_case() {
+    // A principal ID that is not a GUID never reaches a request path.
+    let mut fetch = tenant();
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(PRIYA, "user", "Priya Shah", GLOBAL_ADMIN),
+            assignment("../../users/elsewhere", "user", "Elsewhere", GLOBAL_ADMIN)
+        ] })),
+    );
+    let (_, check) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(check.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        fetch
+            .requested
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|url| !url.contains("elsewhere"))
+    );
+
+    // Role definition IDs in another case than the assignment still name the role.
+    let mut fetch = tenant();
+    fetch.set(
+        collect::roles_url(),
+        Ok(json!({ "value": [
+            { "id": GLOBAL_ADMIN.to_ascii_uppercase(), "displayName": "Global Administrator",
+              "templateId": GLOBAL_ADMIN.to_ascii_uppercase() }
+        ] })),
+    );
+    let (evidence, _) = evaluated(&fetch, &[PRIYA]).await;
+    assert_eq!(
+        account(&evidence, PRIYA).roles[0].role,
+        "Global Administrator"
+    );
+    assert_eq!(account(&evidence, PRIYA).enforcement, Enforcement::Enforced);
 }

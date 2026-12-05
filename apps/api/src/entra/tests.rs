@@ -18,10 +18,9 @@ use crate::{
     connector_contract::Provider,
     entra::{
         Config, Credentials,
-        auth::AuthError,
         collect::{Held, Holding, PrincipalKind, Read, Registration, Snapshot, User},
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
-        rules, run, schedule,
+        run, schedule,
     },
     route_guard_app::serving,
 };
@@ -159,9 +158,11 @@ fn compliant() -> Snapshot {
             display_name: Some("Priya Shah".into()),
             role_id: GLOBAL_ADMIN.into(),
             held: Held::Active,
+            active: true,
         }]),
         eligible: observed(Vec::new()),
         via_groups: observed(Vec::new()),
+        unfinished: Vec::new(),
         users: BTreeMap::from([(
             PRIYA.to_owned(),
             observed(Some(User {
@@ -342,19 +343,264 @@ async fn an_entra_receipt_is_exported_and_replays_offline() {
     assert_eq!(replayed.outcome, crate::connector_contract::Outcome::Passed);
 }
 
+/// A local stand-in for Microsoft Entra ID's token endpoint and Microsoft Graph, served over TLS
+/// under their own host names to a client that trusts its test authority. Graph answers the
+/// security defaults read with 429.
+mod microsoft {
+    use std::{
+        io,
+        net::SocketAddr,
+        sync::{Arc, Mutex},
+    };
+
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
+    use rustls::{
+        ServerConfig,
+        crypto::ring,
+        pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
+    };
+    use serde_json::json;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+        task::JoinHandle,
+    };
+    use tokio_rustls::TlsAcceptor;
+    use tracing_subscriber::fmt::MakeWriter;
+
+    use super::{GLOBAL_ADMIN, PRIYA, TENANT};
+
+    pub(super) const BEARER: &str = "synthetic-graph-bearer-token-for-test-only";
+    const HOSTS: [&str; 2] = ["login.microsoftonline.com", "graph.microsoft.com"];
+
+    pub(super) struct Microsoft {
+        address: SocketAddr,
+        authority: Vec<u8>,
+        /// Every request as it arrived: request line, headers and body.
+        pub(super) requests: Arc<Mutex<Vec<String>>>,
+        task: JoinHandle<()>,
+    }
+
+    impl Drop for Microsoft {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    impl Microsoft {
+        /// The connector's HTTP client, as `schedule::client` builds it, sent to this server.
+        pub(super) fn client(&self) -> reqwest::Client {
+            let mut builder = reqwest::Client::builder()
+                .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                .add_root_certificate(reqwest::Certificate::from_der(&self.authority).unwrap());
+            for host in HOSTS {
+                builder = builder.resolve(host, self.address);
+            }
+            builder.build().unwrap()
+        }
+    }
+
+    fn answer(method: &str, path: &str) -> (u16, String) {
+        let path = path.split('?').next().unwrap_or_default();
+        let graph = |rest: &str| format!("/v1.0/{rest}");
+        let body = if method == "POST" && path == format!("/{TENANT}/oauth2/v2.0/token") {
+            json!({ "token_type": "Bearer", "expires_in": 3599, "access_token": BEARER })
+        } else if path == graph("roleManagement/directory/roleDefinitions") {
+            json!({ "value": [{ "id": GLOBAL_ADMIN, "displayName": "Global Administrator",
+                                "templateId": GLOBAL_ADMIN }] })
+        } else if path == graph("roleManagement/directory/roleAssignments") {
+            json!({ "value": [{ "principalId": PRIYA, "roleDefinitionId": GLOBAL_ADMIN,
+                "principal": { "@odata.type": "#microsoft.graph.user", "id": PRIYA,
+                               "displayName": "Priya Shah" } }] })
+        } else if path == graph("roleManagement/directory/roleEligibilityScheduleInstances")
+            || path == graph("identity/conditionalAccess/policies")
+        {
+            json!({ "value": [] })
+        } else if path == graph(&format!("users/{PRIYA}")) {
+            json!({ "id": PRIYA, "displayName": "Priya Shah",
+                    "userPrincipalName": "priya.shah@northwind.example",
+                    "accountEnabled": true, "userType": "Member" })
+        } else if path
+            == graph(&format!(
+                "reports/authenticationMethods/userRegistrationDetails/{PRIYA}"
+            ))
+        {
+            json!({ "isMfaCapable": true, "isMfaRegistered": true, "methodsRegistered": ["fido2"] })
+        } else if path == graph("policies/identitySecurityDefaultsEnforcementPolicy") {
+            return (
+                429,
+                json!({ "error": { "code": "TooManyRequests" } }).to_string(),
+            );
+        } else {
+            return (
+                404,
+                json!({ "error": { "code": "Request_ResourceNotFound" } }).to_string(),
+            );
+        };
+        (200, body.to_string())
+    }
+
+    async fn serve(
+        stream: &mut tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
+        requests: &Mutex<Vec<String>>,
+    ) -> io::Result<()> {
+        let mut received = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let head_end = loop {
+            let read = stream.read(&mut buffer).await?;
+            if read == 0 {
+                return Ok(());
+            }
+            received.extend_from_slice(&buffer[..read]);
+            if let Some(end) = received.windows(4).position(|window| window == b"\r\n\r\n") {
+                break end + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&received[..head_end]).into_owned();
+        let length = head
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().ok())?
+            })
+            .unwrap_or(0);
+        while received.len() < head_end + length {
+            let read = stream.read(&mut buffer).await?;
+            if read == 0 {
+                break;
+            }
+            received.extend_from_slice(&buffer[..read]);
+        }
+        requests
+            .lock()
+            .unwrap()
+            .push(String::from_utf8_lossy(&received).into_owned());
+        let mut line = head.lines().next().unwrap_or_default().split(' ');
+        let (method, path) = (
+            line.next().unwrap_or_default(),
+            line.next().unwrap_or_default(),
+        );
+        let (status, body) = answer(method, path);
+        let response = format!(
+            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await?;
+        stream.shutdown().await
+    }
+
+    pub(super) async fn start() -> Microsoft {
+        let mut params = CertificateParams::new(Vec::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params
+            .distinguished_name
+            .push(DnType::CommonName, "Test authority");
+        let authority_key = KeyPair::generate().unwrap();
+        let authority = params.self_signed(&authority_key).unwrap();
+        let key = KeyPair::generate().unwrap();
+        let leaf = CertificateParams::new(HOSTS.map(str::to_owned).to_vec())
+            .unwrap()
+            .signed_by(&key, &authority, &authority_key)
+            .unwrap();
+        let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![leaf.der().clone()],
+                PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            )
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        let task = tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let (acceptor, seen) = (acceptor.clone(), seen.clone());
+                tokio::spawn(async move {
+                    if let Ok(mut stream) = acceptor.accept(tcp).await {
+                        let _ = serve(&mut stream, &seen).await;
+                    }
+                });
+            }
+        });
+        Microsoft {
+            address,
+            authority: authority.der().to_vec(),
+            requests,
+            task,
+        }
+    }
+
+    /// Log lines written while a future runs.
+    #[derive(Clone, Default)]
+    pub(super) struct Sink(pub(super) Arc<Mutex<Vec<u8>>>);
+
+    pub(super) struct SinkWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for SinkWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Sink {
+        type Writer = SinkWriter;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            SinkWriter(self.0.clone())
+        }
+    }
+}
+
+/// A fresh RSA certificate and its key, as one multi-line PEM file holds them.
+fn certificate_pem() -> String {
+    // Some openssl builds (LibreSSL) treat `-` as a file name, so the key and certificate go to
+    // files in a fresh directory.
+    let directory = tempfile::tempdir().unwrap();
+    let (key, certificate) = (
+        directory.path().join("key.pem"),
+        directory.path().join("certificate.pem"),
+    );
+    let generated = std::process::Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&certificate)
+        .args(["-subj", "/CN=open-compliance-entra-test", "-days", "1"])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    std::fs::read_to_string(&key).unwrap() + &std::fs::read_to_string(&certificate).unwrap()
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn no_client_secret_or_certificate_key_reaches_a_response_or_a_receipt() {
+async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_response_or_record() {
+    use tracing::instrument::WithSubscriber;
+
     let (pool, state) = setup().await;
     let workspace = access::random_token().unwrap();
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let microsoft = microsoft::start().await;
+    let client = microsoft.client();
     let directory = tempfile::tempdir().unwrap();
     let secret = "northwind-entra-client-secret-value";
-    let key = "-----BEGIN PRIVATE KEY-----\nnorthwindentrakeymaterial\n-----END PRIVATE KEY-----";
+    let pem = certificate_pem();
     let secret_file = directory.path().join("entra-secret");
-    let key_file = directory.path().join("entra.pem");
+    let pem_file = directory.path().join("entra.pem");
     std::fs::write(&secret_file, secret).unwrap();
-    std::fs::write(&key_file, key).unwrap();
+    std::fs::write(&pem_file, &pem).unwrap();
+    let sink = microsoft::Sink::default();
     for credentials in [
         Credentials::ClientSecret {
             client_id: CLIENT.into(),
@@ -362,7 +608,7 @@ async fn no_client_secret_or_certificate_key_reaches_a_response_or_a_receipt() {
         },
         Credentials::ClientCertificate {
             client_id: CLIENT.into(),
-            file: key_file.clone(),
+            file: pem_file.clone(),
         },
     ] {
         let settings = Arc::new(Config {
@@ -372,37 +618,295 @@ async fn no_client_secret_or_certificate_key_reaches_a_response_or_a_receipt() {
             credentials,
         });
         let claim = requested(&pool, &settings).await;
-        // A credential that was refused records insufficient evidence and names no secret.
-        let result = run::unread(&settings, AuthError::Refused);
-        run::record_run(&pool, &settings, &claim, &result, true)
-            .await
-            .unwrap();
-        let view = serde_json::to_string(&json(
-            read_as(&state, Some(Extension(settings.clone())), operator.clone()).await,
-        ))
-        .unwrap();
-        let records: Vec<serde_json::Value> = sqlx::query_scalar(
-            "SELECT to_jsonb(record) FROM connector_check_records record
-             WHERE workspace_id = $1 AND provider = $2",
-        )
-        .bind(&workspace)
-        .bind(Provider::Entra.as_str())
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        let evidence: Vec<serde_json::Value> = sqlx::query_scalar(
-            "SELECT evidence FROM entra_runs WHERE workspace_id = $1 AND evidence IS NOT NULL",
-        )
-        .bind(&workspace)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        let stored = serde_json::to_string(&(records, evidence)).unwrap();
-        for leaked in [secret, "northwindentrakeymaterial", "PRIVATE KEY"] {
-            assert!(!view.contains(leaked));
-            assert!(!stored.contains(leaked));
-        }
-        assert!(view.contains("\"result\":\"insufficient_evidence\""));
-        assert_eq!(rules::RULE.id, "microsoft-entra-id-admin-mfa");
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(sink.clone())
+            .with_max_level(tracing::Level::TRACE)
+            .finish();
+        schedule::execute_logged(&pool, &settings, &client, &claim)
+            .with_subscriber(subscriber)
+            .await;
+        // The run signed in, read Microsoft Graph with its token and recorded the rate-limited
+        // security defaults read as a gap.
+        let view = json(read_as(&state, Some(Extension(settings.clone())), operator.clone()).await);
+        assert_eq!(view["result"]["result"], "insufficient_evidence", "{view}");
+        assert_eq!(
+            view["result"]["coverageReasons"],
+            serde_json::json!(["rate_limit"])
+        );
+        assert_eq!(
+            view["result"]["evidence"]["accounts"][0]["capability"],
+            "capable"
+        );
+        assert_eq!(view["health"], "degraded");
     }
+    let requests = microsoft.requests.lock().unwrap().clone();
+    let token_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("POST "))
+        .collect();
+    assert_eq!(token_requests.len(), 2);
+    assert!(token_requests[0].contains(secret));
+    // The certificate signs a PS256 client assertion that names its SHA-256 thumbprint and the
+    // token endpoint.
+    let assertion = token_requests[1]
+        .split(['&', '\n'])
+        .find_map(|pair| pair.trim().strip_prefix("client_assertion="))
+        .unwrap()
+        .to_owned();
+    let header = jsonwebtoken::decode_header(&assertion).unwrap();
+    assert_eq!(header.alg, jsonwebtoken::Algorithm::PS256);
+    assert_eq!(header.x5t_s256, crate::entra::auth::thumbprint(&pem));
+    assert_eq!(header.x5t_s256.as_deref().map(str::len), Some(43));
+    let claims: serde_json::Value = serde_json::from_slice(
+        &base64::Engine::decode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            assertion.split('.').nth(1).unwrap(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        claims["aud"],
+        crate::entra::auth::token_endpoint(TENANT).as_str()
+    );
+    assert_eq!(
+        (&claims["iss"], &claims["sub"]),
+        (&serde_json::json!(CLIENT), &serde_json::json!(CLIENT))
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|request| request.starts_with("GET /v1.0/"))
+            .all(|request| request
+                .to_ascii_lowercase()
+                .contains(&format!("authorization: bearer {}", microsoft::BEARER)))
+    );
+
+    // Nothing secret is in a log line, a response or a stored record.
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(!logs.is_empty());
+    let view = serde_json::to_string(&json(
+        read_as(
+            &state,
+            Some(Extension(settings_for(&workspace))),
+            operator.clone(),
+        )
+        .await,
+    ))
+    .unwrap();
+    let stored: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
+         UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
+         UNION ALL SELECT to_jsonb(run) FROM entra_runs run WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(stored.len() >= 4);
+    let stored = serde_json::to_string(&stored).unwrap();
+    let pem_lines: Vec<&str> = pem
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("-----"))
+        .collect();
+    assert!(pem_lines.len() > 10);
+    let leaks = [secret, "PRIVATE KEY", assertion.as_str(), microsoft::BEARER]
+        .into_iter()
+        .chain(pem_lines);
+    for leaked in leaks {
+        assert!(!logs.contains(leaked), "a log line leaked {leaked}");
+        assert!(!view.contains(leaked), "the connection leaked {leaked}");
+        assert!(!stored.contains(leaked), "a stored record leaked {leaked}");
+    }
+}
+
+const OTHER_TENANT: &str = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+
+fn tenant_settings(workspace: &str, tenant: &str) -> Arc<Config> {
+    Arc::new(Config {
+        workspace: workspace.to_owned(),
+        tenant_id: tenant.to_owned(),
+        accounts: vec![PRIYA.into()],
+        credentials: Credentials::ClientSecret {
+            client_id: CLIENT.into(),
+            file: SECRET_FILE.into(),
+        },
+    })
+}
+
+/// A run of `snapshot`'s tenant whose one selected administrator cannot do MFA.
+fn incapable(mut snapshot: Snapshot) -> Snapshot {
+    snapshot.registration.insert(
+        PRIYA.to_owned(),
+        observed(Some(Registration {
+            registered: true,
+            capable: false,
+            methods: Vec::new(),
+        })),
+    );
+    snapshot
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_result_evidence_and_schedule_belong_to_the_tenant_the_deployment_reads_now() {
+    let (pool, state) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let first = settings_for(&workspace);
+    let other = tenant_settings(&workspace, OTHER_TENANT);
+    let view_of = |settings: &Arc<Config>| {
+        read_as(&state, Some(Extension(settings.clone())), operator.clone())
+    };
+    json(
+        schedule_as(
+            &state,
+            Some(Extension(first.clone())),
+            operator.clone(),
+            every(24, true),
+        )
+        .await,
+    );
+    let claim = schedule::claim_due(&pool, &first).await.unwrap().unwrap();
+    run::record_run(
+        &pool,
+        &first,
+        &claim,
+        &run::result_of(&compliant(), &first),
+        false,
+    )
+    .await
+    .unwrap();
+    let first_view = json(view_of(&first).await);
+    assert_eq!(first_view["result"]["result"], "passed");
+
+    // A tenant that never ran shows no run and no result, and its schedule is due at once.
+    let never = json(view_of(&other).await);
+    assert!(never["lastRun"].is_null(), "{never}");
+    assert!(never["result"].is_null(), "{never}");
+    let claim = schedule::claim_due(&pool, &other)
+        .await
+        .unwrap()
+        .expect("a tenant that never ran is due");
+    let mut snapshot = incapable(compliant());
+    snapshot.tenant_id = OTHER_TENANT.into();
+    run::record_run(
+        &pool,
+        &other,
+        &claim,
+        &run::result_of(&snapshot, &other),
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(json(view_of(&other).await)["result"]["result"], "failed");
+
+    // Back on the first tenant: its own check, the evidence that check was decided on, and its
+    // own last run.
+    let back = json(view_of(&first).await);
+    assert_eq!(back["result"]["checkId"], first_view["result"]["checkId"]);
+    assert_eq!(back["result"]["evidence"], first_view["result"]["evidence"]);
+    assert_eq!(back["lastRun"], first_view["lastRun"]);
+    let runs: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT tenant_id, check_id FROM entra_runs WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].0, TENANT);
+    assert_eq!(runs[1].0, OTHER_TENANT);
+    assert_eq!(
+        runs[0].1.as_deref(),
+        first_view["result"]["checkId"].as_str()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_credential_file_the_server_cannot_read_degrades_the_connection_and_is_no_revocation() {
+    let (pool, state) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    // The secret file does not exist, so the run reads nothing and asks Microsoft nothing.
+    let settings = settings_for(&workspace);
+    let claim = requested(&pool, &settings).await;
+    let summary = run::execute(&pool, &settings, &schedule::client().unwrap(), &claim)
+        .await
+        .unwrap();
+    assert!(!summary.refused);
+    let view = json(read_as(&state, Some(Extension(settings.clone())), operator.clone()).await);
+    assert_eq!(view["health"], "degraded");
+    assert_eq!(view["result"]["result"], "insufficient_evidence");
+    assert_eq!(view["result"]["coverage"], "unknown");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connectors_shows_the_configured_tenants_runs_and_its_next_run_after_a_reconnect() {
+    use crate::test_catalog::tests::{app, database, get, post, sign_in};
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let first = settings_for(&workspace);
+    let other = tenant_settings(&workspace, OTHER_TENANT);
+    let with = |settings: &Arc<Config>| app(&pool, None).layer(Extension(settings.clone()));
+    let operator = sign_in(&pool, &with(&first), &workspace, "priya", Role::Operator).await;
+    let mut tx = pool.begin().await.unwrap();
+    schedule::save(&mut tx, &workspace, 24, true, "priya")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let claim = schedule::claim_due(&pool, &first).await.unwrap().unwrap();
+    run::record_run(
+        &pool,
+        &first,
+        &claim,
+        &run::result_of(&compliant(), &first),
+        false,
+    )
+    .await
+    .unwrap();
+    let entra = |inventory: &serde_json::Value| {
+        inventory["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|connector| connector["provider"] == "entra")
+            .cloned()
+            .unwrap()
+    };
+    let (status, inventory) = get(&with(&first), "/api/connectors/inventory", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let listed = entra(&inventory);
+    assert!(!listed["lastAttemptAt"].is_null());
+    assert!(!listed["nextRunAt"].is_null());
+    // Another tenant has no run of its own.
+    let (_, inventory) = get(&with(&other), "/api/connectors/inventory", &operator).await;
+    assert!(entra(&inventory)["lastAttemptAt"].is_null(), "{inventory}");
+    assert!(
+        entra(&inventory)["lastCompleteRunAt"].is_null(),
+        "{inventory}"
+    );
+
+    // Reconnecting answers with the next run, as the list does.
+    let (status, change) = post(
+        &with(&first),
+        "/api/connectors/inventory/entra/disconnect",
+        &operator,
+        serde_json::Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    assert!(change["connector"]["nextRunAt"].is_null());
+    let (status, change) = post(
+        &with(&first),
+        "/api/connectors/inventory/entra/reconnect",
+        &operator,
+        serde_json::Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    assert_eq!(change["connector"]["nextRunAt"], listed["nextRunAt"]);
 }

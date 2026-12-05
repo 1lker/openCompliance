@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::{
     Config,
     source::{Fetch, GRAPH, SourceError, list_all},
+    valid_guid,
 };
 
 /// What one read returned and when it was read.
@@ -62,6 +63,9 @@ pub struct Holding {
     pub display_name: Option<String>,
     pub role_id: String,
     pub held: Held,
+    /// Whether the role is active now: an active assignment, or membership of a group whose
+    /// assignment is active. Conditional Access applies to a role only while it is active.
+    pub active: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,8 +98,12 @@ pub struct Snapshot {
     pub roles: Read<BTreeMap<String, RoleDefinition>>,
     pub active: Read<Vec<Holding>>,
     pub eligible: Read<Vec<Holding>>,
-    /// Users who hold a role through a role-holding group, one holding per group role.
+    /// Users and service principals who hold a role through a role-holding group, one holding
+    /// per group role.
     pub via_groups: Read<Vec<Holding>>,
+    /// Holdings read from a role listing or a group before it stopped early. They were observed,
+    /// so they count, while the listing they come from stays incomplete.
+    pub unfinished: Vec<Holding>,
     /// Every user who holds a role or was selected; `None` when Graph has no such user.
     pub users: BTreeMap<String, Read<Option<User>>>,
     /// Every selected account; `None` when the report does not list it.
@@ -149,22 +157,31 @@ fn kind(principal: &Value) -> PrincipalKind {
     }
 }
 
+/// An object ID Microsoft Graph returned, in lowercase; None when it is not a GUID, so it never
+/// shapes a request path.
+fn object_id(value: &Value, key: &str) -> Option<String> {
+    text(value, key)
+        .map(|id| id.to_ascii_lowercase())
+        .filter(|id| valid_guid(id))
+}
+
 /// The holdings of a role assignment or eligibility listing. An item without a principal or
 /// role is refused as an invalid answer.
 fn holdings(items: &[Value], held: Held) -> Result<Vec<Holding>, SourceError> {
     items
         .iter()
         .map(|item| {
-            let principal_id = text(item, "principalId")
+            let principal_id = object_id(item, "principalId").ok_or(SourceError::Unavailable)?;
+            let role_id = text(item, "roleDefinitionId")
                 .map(|id| id.to_ascii_lowercase())
                 .ok_or(SourceError::Unavailable)?;
-            let role_id = text(item, "roleDefinitionId").ok_or(SourceError::Unavailable)?;
             Ok(Holding {
                 kind: kind(&item["principal"]),
                 display_name: text(&item["principal"], "displayName"),
                 principal_id,
                 role_id,
                 held,
+                active: held == Held::Active,
             })
         })
         .collect()
@@ -182,34 +199,52 @@ async fn listing<T>(
     })
 }
 
+/// A role holding listing, and the holdings of the pages read before it stopped early.
+async fn holding_listing(
+    fetch: &impl Fetch,
+    url: String,
+    held: Held,
+) -> (Read<Vec<Holding>>, Vec<Holding>) {
+    let listing = list_all(fetch, url).await;
+    let parsed = holdings(&listing.items, held);
+    match (listing.gap, parsed) {
+        (None, parsed) => (Read::now(parsed), Vec::new()),
+        (Some(error), Ok(read)) => (Read::now(Err(error)), read),
+        (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
+    }
+}
+
 /// One read that answers `None` when Graph has no such object.
 async fn single<T>(
     fetch: &impl Fetch,
     url: String,
-    parse: impl FnOnce(&Value) -> T,
+    parse: impl FnOnce(&Value) -> Result<T, SourceError>,
 ) -> Read<Option<T>> {
     Read::now(match fetch.get(url).await {
-        Ok(body) => Ok(Some(parse(&body))),
+        Ok(body) => parse(&body).map(Some),
         Err(SourceError::NotFound) => Ok(None),
         Err(error) => Err(error),
     })
 }
 
-fn user(body: &Value) -> User {
-    User {
+fn user(body: &Value) -> Result<User, SourceError> {
+    Ok(User {
         display_name: text(body, "displayName"),
         user_principal_name: text(body, "userPrincipalName"),
         enabled: body["accountEnabled"].as_bool(),
         guest: body["userType"]
             .as_str()
             .is_some_and(|kind| kind.eq_ignore_ascii_case("guest")),
-    }
+    })
 }
 
-fn registration(body: &Value) -> Registration {
-    Registration {
-        registered: body["isMfaRegistered"].as_bool().unwrap_or(false),
-        capable: body["isMfaCapable"].as_bool().unwrap_or(false),
+/// The registration details of one account. Both flags must be booleans: a missing one is an
+/// invalid answer, never "not capable".
+fn registration(body: &Value) -> Result<Registration, SourceError> {
+    let flag = |key: &str| body[key].as_bool().ok_or(SourceError::Unavailable);
+    Ok(Registration {
+        registered: flag("isMfaRegistered")?,
+        capable: flag("isMfaCapable")?,
         methods: body["methodsRegistered"]
             .as_array()
             .into_iter()
@@ -217,7 +252,7 @@ fn registration(body: &Value) -> Registration {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect(),
-    }
+    })
 }
 
 /// Reads everything the administrator MFA rule needs for the configured tenant.
@@ -226,77 +261,93 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
         Ok(items
             .iter()
             .filter_map(|item| {
-                let id = text(item, "id")?;
+                let id = text(item, "id")?.to_ascii_lowercase();
                 Some((
                     id.clone(),
                     RoleDefinition {
                         name: text(item, "displayName").unwrap_or_else(|| id.clone()),
-                        template_id: text(item, "templateId").unwrap_or(id),
+                        template_id: text(item, "templateId")
+                            .map_or_else(|| id.clone(), |template| template.to_ascii_lowercase()),
                     },
                 ))
             })
             .collect())
     })
     .await;
-    let active = listing(fetch, active_url(), |items| holdings(items, Held::Active)).await;
-    let eligible = listing(fetch, eligible_url(), |items| {
-        holdings(items, Held::Eligible)
-    })
-    .await;
+    let (active, active_unfinished) = holding_listing(fetch, active_url(), Held::Active).await;
+    let (eligible, eligible_unfinished) =
+        holding_listing(fetch, eligible_url(), Held::Eligible).await;
+    let mut unfinished: Vec<Holding> = active_unfinished
+        .into_iter()
+        .chain(eligible_unfinished)
+        .collect();
     // Role-assignable groups cannot be nested, so one transitive listing names every member.
-    let groups: BTreeSet<(String, String)> = [&active, &eligible]
+    let groups: BTreeSet<(String, String, bool)> = [&active, &eligible]
         .into_iter()
         .filter_map(|read| read.value.as_ref().ok())
         .flatten()
+        .chain(&unfinished)
         .filter(|holding| holding.kind == PrincipalKind::Group)
-        .map(|holding| (holding.principal_id.clone(), holding.role_id.clone()))
+        .map(|holding| {
+            (
+                holding.principal_id.clone(),
+                holding.role_id.clone(),
+                holding.active,
+            )
+        })
         .collect();
     let mut members = Vec::new();
     let mut members_error = None;
     for group in groups
         .iter()
-        .map(|(group, _)| group)
+        .map(|(group, _, _)| group)
         .collect::<BTreeSet<_>>()
     {
         let listing = list_all(fetch, members_url(group)).await;
         if let Some(error) = listing.gap {
             members_error.get_or_insert(error);
-            continue;
         }
         for member in listing.items {
-            if kind(&member) != PrincipalKind::User {
+            let member_kind = kind(&member);
+            if !matches!(
+                member_kind,
+                PrincipalKind::User | PrincipalKind::ServicePrincipal
+            ) {
                 continue;
             }
-            let Some(id) = text(&member, "id").map(|id| id.to_ascii_lowercase()) else {
+            let Some(id) = object_id(&member, "id") else {
                 members_error.get_or_insert(SourceError::Unavailable);
                 continue;
             };
-            for (_, role) in groups.iter().filter(|(held_by, _)| held_by == group) {
+            for (_, role, active) in groups.iter().filter(|(held_by, _, _)| held_by == group) {
                 members.push(Holding {
                     principal_id: id.clone(),
-                    kind: PrincipalKind::User,
+                    kind: member_kind,
                     display_name: text(&member, "displayName"),
                     role_id: role.clone(),
                     held: Held::Group,
+                    active: *active,
                 });
             }
         }
     }
     let via_groups = Read::now(match members_error {
-        Some(error) => Err(error),
+        Some(error) => {
+            unfinished.extend(members);
+            Err(error)
+        }
         None => Ok(members),
     });
     let mut user_ids: BTreeSet<String> = config.accounts.iter().cloned().collect();
-    for read in [&active, &eligible, &via_groups] {
-        if let Ok(holdings) = &read.value {
-            user_ids.extend(
-                holdings
-                    .iter()
-                    .filter(|holding| holding.kind == PrincipalKind::User)
-                    .map(|holding| holding.principal_id.clone()),
-            );
-        }
-    }
+    user_ids.extend(
+        [&active, &eligible, &via_groups]
+            .into_iter()
+            .filter_map(|read| read.value.as_ref().ok())
+            .flatten()
+            .chain(&unfinished)
+            .filter(|holding| holding.kind == PrincipalKind::User)
+            .map(|holding| holding.principal_id.clone()),
+    );
     let mut users = BTreeMap::new();
     for id in user_ids {
         let read = single(fetch, user_url(&id), user).await;
@@ -320,6 +371,7 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
         active,
         eligible,
         via_groups,
+        unfinished,
         users,
         registration: registrations,
         security_defaults,
