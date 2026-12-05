@@ -8314,6 +8314,722 @@
         }
       }
     },
+    "/api/controls/{id}/evidence-items": {
+      "get": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "listControlEvidenceItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 evidence items of the control with their state, in the order they were added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Items could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "addControlEvidenceItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEvidenceItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The item already added for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Item added to the control at revision 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or an unknown automated test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The item could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/evidence-items/library-changes": {
+      "get": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "readControlEvidenceItemLibraryChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shipped evidence items of the control's starter entry that the control does not hold, and items a newer set changed; empty for a control that did not come from the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemLibraryChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The changes could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "applyControlEvidenceItemLibraryChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyEvidenceItemLibraryChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Chosen items attached or revised; the changes still offered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemLibraryChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, an empty choice, or an item the changes do not offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item set changed since it was read, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The changes could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/documents": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "linkControlEvidenceItemDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkItemDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The exact document version pinned to the control's current revision and linked to the item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, item or document version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was retired or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/revisions": {
+      "get": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "listControlEvidenceItemRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 revisions of the item, newest first, retired ones included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_items"
+        ],
+        "operationId": "reviseControlEvidenceItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseEvidenceItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The revision already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New item revision recorded; earlier revisions stay as history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, not applicable without a reason, or an unknown automated test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item changed since it was read, was retired, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-links": {
       "get": {
         "tags": [
@@ -19691,7 +20407,7 @@
             }
           },
           "201": {
-            "description": "Controls created at revision 1 with their requirement mappings; deselected entries recorded as not adopted",
+            "description": "Controls created at revision 1 with their requirement mappings and the shipped evidence items of their entries; deselected entries recorded as not adopted",
             "content": {
               "application/json": {
                 "schema": {
@@ -22336,6 +23052,16 @@
         },
         "additionalProperties": false
       },
+      "AddEvidenceItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceItemDefinition"
+          }
+        ]
+      },
       "AddMember": {
         "type": "object",
         "required": [
@@ -22678,6 +23404,34 @@
             "format": "int32"
           }
         }
+      },
+      "ApplyEvidenceItemLibraryChanges": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "libraryItemIds"
+            ],
+            "properties": {
+              "libraryItemIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Offered shipped items to take: an added one is attached, a changed one gets the shipped\ntext as a new revision. Every other offered change stays offered."
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The item set version the operator read the changes from."
+              }
+            }
+          }
+        ]
       },
       "ApplyLibraryUpdate": {
         "allOf": [
@@ -28688,6 +29442,375 @@
           "yearly"
         ]
       },
+      "EvidenceItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceItemDefinition"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "libraryItemId",
+              "revision",
+              "status",
+              "notApplicableReason",
+              "state",
+              "dueOn",
+              "latestDocument",
+              "documentCount",
+              "revisedBy",
+              "revisedAt"
+            ],
+            "properties": {
+              "documentCount": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Document versions linked to the item."
+              },
+              "dueOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "When periodic evidence falls due again: the newest evidence date plus one interval."
+              },
+              "id": {
+                "type": "string"
+              },
+              "latestDocument": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LinkedEvidenceDocument"
+                  }
+                ]
+              },
+              "libraryItemId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The shipped item it was attached from; absent for items the team added."
+              },
+              "notApplicableReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why the item does not apply, while it is not applicable."
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revisedBy": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who recorded the item's current revision (for a not applicable item, who marked it)."
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "state": {
+                "$ref": "#/components/schemas/EvidenceItemState"
+              },
+              "status": {
+                "$ref": "#/components/schemas/EvidenceItemStatus"
+              }
+            }
+          }
+        ],
+        "description": "One item of a control with its state."
+      },
+      "EvidenceItemCadence": {
+        "type": "string",
+        "description": "How often an item's evidence is collected.",
+        "enum": [
+          "when_it_happens",
+          "kept_current",
+          "continuous",
+          "periodic"
+        ]
+      },
+      "EvidenceItemChangeKind": {
+        "type": "string",
+        "description": "How a shipped item differs from what the control holds.",
+        "enum": [
+          "added",
+          "changed"
+        ]
+      },
+      "EvidenceItemDefinition": {
+        "type": "object",
+        "description": "What an item asks for. Shipped items and items the team writes share it.",
+        "required": [
+          "name",
+          "description",
+          "type",
+          "cadence",
+          "interval",
+          "providingRole",
+          "need",
+          "requiredWhen",
+          "rule"
+        ],
+        "properties": {
+          "cadence": {
+            "$ref": "#/components/schemas/EvidenceItemCadence"
+          },
+          "description": {
+            "type": "string",
+            "description": "One line on what the evidence shows."
+          },
+          "interval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceInterval",
+                "description": "The collection interval of a periodic item, once the team sets one. Evidence older than\none interval is stale."
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "need": {
+            "$ref": "#/components/schemas/EvidenceItemNeed"
+          },
+          "providingRole": {
+            "type": "string",
+            "description": "The role that usually provides the evidence, such as HR or Engineering."
+          },
+          "requiredWhen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a required item, the condition under which it is required."
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an automated item, the test that provides it, with its version."
+          },
+          "type": {
+            "$ref": "#/components/schemas/EvidenceItemType"
+          }
+        }
+      },
+      "EvidenceItemLibraryChange": {
+        "type": "object",
+        "description": "One difference between the shipped item set and an adopted control's items.",
+        "required": [
+          "libraryItemId",
+          "change",
+          "itemId",
+          "shipped",
+          "adopted"
+        ],
+        "properties": {
+          "adopted": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceItemDefinition",
+                "description": "The shipped definition the item was attached from; absent for an added item."
+              }
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/EvidenceItemChangeKind"
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control's item a change applies to; absent for an added item."
+          },
+          "libraryItemId": {
+            "type": "string"
+          },
+          "shipped": {
+            "$ref": "#/components/schemas/EvidenceItemDefinition",
+            "description": "The item as the current set ships it."
+          }
+        }
+      },
+      "EvidenceItemLibraryChanges": {
+        "type": "object",
+        "required": [
+          "access",
+          "version",
+          "changes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItemLibraryChange"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The shipped item set version the changes come from."
+          }
+        }
+      },
+      "EvidenceItemNeed": {
+        "type": "string",
+        "enum": [
+          "required",
+          "suggested"
+        ]
+      },
+      "EvidenceItemPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "description": "Active and not applicable items, in the order they were added. Retired items stay in\neach item's history only."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvidenceItemResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "item"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "item": {
+            "$ref": "#/components/schemas/EvidenceItem"
+          }
+        }
+      },
+      "EvidenceItemRevision": {
+        "type": "object",
+        "description": "One recorded revision of an item.",
+        "required": [
+          "revision",
+          "definition",
+          "status",
+          "notApplicableReason",
+          "revisedBy",
+          "revisedAt"
+        ],
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/EvidenceItemDefinition"
+          },
+          "notApplicableReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvidenceItemStatus"
+          }
+        }
+      },
+      "EvidenceItemRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItemRevision"
+            }
+          }
+        }
+      },
+      "EvidenceItemState": {
+        "type": "string",
+        "description": "What an item's evidence looks like today, on the server's clock.",
+        "enum": [
+          "missing",
+          "current",
+          "due_soon",
+          "stale",
+          "not_applicable"
+        ]
+      },
+      "EvidenceItemStatus": {
+        "type": "string",
+        "description": "Whether an item is in force.",
+        "enum": [
+          "active",
+          "not_applicable",
+          "retired"
+        ]
+      },
+      "EvidenceItemType": {
+        "type": "string",
+        "description": "What kind of evidence an item is.",
+        "enum": [
+          "document",
+          "record",
+          "recurring",
+          "automated"
+        ]
+      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -33119,6 +34242,35 @@
           "closed"
         ]
       },
+      "LinkItemDocument": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "documentId",
+              "version",
+              "evidenceOn"
+            ],
+            "properties": {
+              "documentId": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date",
+                "description": "The date or period end the document is evidence for."
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "LinkPolicyControls": {
         "type": "object",
         "required": [
@@ -33252,6 +34404,33 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "LinkedEvidenceDocument": {
+        "type": "object",
+        "description": "The newest document linked to an item.",
+        "required": [
+          "documentId",
+          "title",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date the document is evidence for."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -38200,6 +39379,39 @@
               "expectedRevision": {
                 "type": "integer",
                 "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "ReviseEvidenceItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "$ref": "#/components/schemas/EvidenceItemDefinition"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expectedRevision",
+              "status"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "notApplicableReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Required when the status is not applicable, and refused otherwise."
+              },
+              "status": {
+                "$ref": "#/components/schemas/EvidenceItemStatus"
               }
             }
           }
