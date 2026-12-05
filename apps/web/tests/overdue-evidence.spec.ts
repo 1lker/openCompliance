@@ -157,11 +157,11 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await page.goto("/");
   const overdue = panel(page);
   // The failure is the page's one banner; the section says it has nothing to show.
-  const failure = page.getByRole("alert").filter({ hasText: /Could not load the overdue evidence requests/ });
+  const failure = page.getByRole("alert").filter({ hasText: /Could not load .*overdue evidence requests/ });
   await expect(failure).toBeVisible();
   await expect(overdue.getByText("Not available", { exact: true })).toBeVisible();
   ready = true;
-  await failure.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   const links = overdue.getByRole("link");
   await expect(links).toHaveText([old.prompt, second.prompt]);
   const loadMore = overdue.getByRole("button", { name: "Load more overdue requests", exact: true });

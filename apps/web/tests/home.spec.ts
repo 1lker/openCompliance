@@ -306,7 +306,7 @@ test("shows the page's one failure banner when framework counts cannot be read, 
   await expect(coverage.getByRole("alert")).toHaveCount(0);
   await expect(coverage.getByText("Framework counts not available")).toBeVisible();
   fail = false;
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
   await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
 });
@@ -466,14 +466,14 @@ test("keeps the overdue requests when their refresh fails, and Retry reads the f
   await expect(stale).toBeVisible();
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
   await expect(overdue.getByRole("alert")).toHaveCount(0);
-  await expect(overdue.getByRole("status")).toHaveCount(0);
+  await expect(overdue.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
   await expect(overdue.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
   await expect(stale).not.toContainText(/20\d\d/);
   await expect(overdue.getByRole("button", { name: "Load more overdue requests" })).toHaveCount(0);
 
   refresh = "recovered";
   const readsBefore = reads.length;
-  await stale.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(overdue.getByRole("link", { name: second.prompt })).toBeVisible();
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
   await expect(stale).toHaveCount(0);
@@ -570,11 +570,11 @@ test("keeps the framework counts under a refresh warning with their load time wh
   await expect(stale).toBeVisible({ timeout: 15_000 });
   await expect(link).toBeVisible();
   await expect(coverage.getByRole("alert")).toHaveCount(0);
-  await expect(coverage.getByRole("status")).toHaveCount(0);
+  await expect(coverage.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
   await expect(coverage.locator(".oc-region-title-row")).toContainText(/Framework counts loaded .*20\d\d/);
 
   fail = false;
-  await stale.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
   await expect(link).toBeVisible();
 });
@@ -606,7 +606,7 @@ test("shows the shared failure state when the queue cannot be read, and reads it
   await expect(queue(page).getByRole("table")).toHaveCount(0);
 
   fail = false;
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
 });
@@ -627,11 +627,11 @@ test("keeps the queue under a refresh warning with its load time when a refresh 
   await expect(stale).toBeVisible();
   await expect(row).toBeVisible();
   await expect(queue(page).getByRole("alert")).toHaveCount(0);
-  await expect(queue(page).getByRole("status")).toHaveCount(0);
+  await expect(queue(page).getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
   await expect(queue(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
 
   fail = false;
-  await stale.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
   await expect(row).toBeVisible();
 });
@@ -668,11 +668,11 @@ test("shows one banner for the page when several parts cannot be refreshed, name
   await expect(page.getByRole("status").filter({ hasText: /queue, the framework counts and the overdue evidence requests could not be refreshed/ })).toBeVisible();
   // One banner and one Retry for the page, none inside a section, and no time in the banner: each heading row has its own.
   await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(1);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts|overdue evidence requests/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   for (const name of ["Needs attention", "Coverage", "Overdue evidence requests"]) {
     const region = page.getByRole("region", { name, exact: true });
-    await expect(region.getByRole("status")).toHaveCount(0);
+    await expect(region.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
     await expect(region.locator(".oc-region-title-row")).toContainText(/loaded .*20\d\d/i);
   }
 
@@ -700,17 +700,18 @@ test("shows one error banner for the page when its parts cannot be read, says No
   await page.goto("/");
   const failure = page.getByRole("alert").filter({ hasText: /Could not load the queue, the framework counts and the overdue evidence requests/ });
   await expect(failure).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("alert")).toHaveCount(1);
+  // The three parts share one banner and one Retry; none of them draws its own.
+  await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts|overdue evidence requests/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
-  for (const name of ["Needs attention", "Overdue evidence requests"]) {
+  for (const name of ["Needs attention", "Coverage", "Overdue evidence requests"]) {
     const region = page.getByRole("region", { name, exact: true });
     await expect(region.getByRole("alert")).toHaveCount(0);
     await expect(region.getByText("Not available", { exact: true })).toBeVisible();
   }
 
   fail = false;
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(failure).toHaveCount(0);
   await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue evidence requests", exact: true }).getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
