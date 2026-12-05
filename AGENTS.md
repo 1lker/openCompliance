@@ -40,16 +40,24 @@ The API is a Cargo workspace (`Cargo.toml` at the root lists `apps/api` and `app
 
 | Package | Path | Holds |
 |---|---|---|
-| `open-compliance-api` | `apps/api` | The library `open_compliance_api` (`src/lib.rs`): every feature module, `api_routes`, the `Api` OpenAPI document and `contract()`, and `route_guard_app` (`app()`, `serving`, the route tests and `PUBLIC_ROUTES`). The binary `open-compliance-api` (`src/main.rs`) only calls `open_compliance_api::run()`. `apps/api/tests/` stays here. |
+| `open-compliance-api` | `apps/api` | The library `open_compliance_api` (`src/lib.rs`): the feature modules not yet in a crate, the tests of lower crates that must drive the router from here, `api_routes`, the `Api` OpenAPI document and `contract()`, and `route_guard_app` (`app()`, `serving`, the route tests and `PUBLIC_ROUTES`). The binary `open-compliance-api` (`src/main.rs`) only calls `open_compliance_api::run()`. `apps/api/tests/` stays here. |
 | `open-compliance-core` | `apps/api/crates/core` | `AppState`, `ApiError`, `ApiFailure`, `api_error`, `valid_id`, `access`, the `route_guard` mechanism, `people`, `page_cursor`, `oidc_provider`, `oidc_store`, `evidence_store`, `server_secret`, `config`, `limits`. It uses no other crate of ours. |
 | `open-compliance-github-client` | `apps/api/crates/github-client` | `github_approval`, `github_source`, `github_transport`. |
 | `open-compliance-google-workspace` | `apps/api/crates/google-workspace` | `google_workspace`, named `open_compliance_google_workspace::…`. |
 | `open-compliance-migrations` | `apps/api/crates/migrations` | `MIGRATOR`, the one `sqlx::migrate!` of the migrations in `apps/api/migrations`, which stay there. |
+| `open-compliance-connectors` | `apps/api/crates/connectors` | `connector_contract`, `checks`, `collection_catch_up`, `connector_inventory`: the platform every connector uses. Uses `core` and the two client crates. |
+| `open-compliance-github` | `apps/api/crates/github` | `github_routes`, `github_repositories`, `github_schedule`, `github_schedule_store`, `github_store`, `github_window_store`, `github_inventory`, `github_remediation`, `github_remediation_store`, `portable_bundle`. |
+| `open-compliance-google` | `apps/api/crates/google` | `google_routes`, `google_schedule`. |
+| `open-compliance-azure` | `apps/api/crates/azure` | `azure`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |
+| `open-compliance-google-cloud` | `apps/api/crates/google-cloud` | `google_cloud`. Uses `core`, `connectors` and `google-workspace` (its request timeout). |
+| `open-compliance-email-domain` | `apps/api/crates/email-domain` | `email_domain`; the only user of `hickory-resolver`. |
+| `open-compliance-slack` | `apps/api/crates/slack` | `slack_connector`. |
 
 - A crate's `lib.rs` declares its modules under their old names and imports the modules of the crates below at its root, so `crate::access::…` keeps working in moved files and test names keep their module path. A new module goes into the crate of its neighbours. A crate never depends on a crate above it, and nothing depends on `open-compliance-api`'s library except as a dev-dependency.
 - Make an item `pub` only when another crate uses it. A test helper another crate's tests use is `#[cfg(any(test, feature = "test-support"))]`; the crate's `test-support` feature is enabled only from `[dev-dependencies]`, so the binary never ships it.
 - Database tests run `open_compliance_migrations::MIGRATOR.run(&pool)`, never their own `sqlx::migrate!`.
-- A test below the router that drives it takes `open-compliance-api` as a dev-dependency and reaches the router only through HTTP and through types of crates below its own: its own crate is linked twice, so a value of its own types is a different type to the router. A test that cannot do that lives in `open-compliance-api`, under its old module path (`people::tests`, `page_cursor::tests` and `oidc_store::tests` there are such tests of `core`).
+- A test below the router that drives it takes `open-compliance-api` as a dev-dependency and reaches the router only through HTTP and through types of crates below its own: its own crate is linked twice, so a value of its own types is a different type to the router. A test that cannot do that lives in `open-compliance-api`, under its old module path (`people::tests`, `page_cursor::tests` and `oidc_store::tests` there are such tests of `core`); the connector crates' tests that hand the router a connection, a connector configuration or a resolver of their own, or that use a router-package helper such as `serving`, are such tests too). Its module there is a facade, `mod x { pub(crate) use open_compliance_<crate>::x::*; #[cfg(test)] mod tests; }`, which also restates, under `#[cfg(test)]`, the imports the tests used to reach through `use super::*`.
+- A new connector gets its own crate, copied from `crates/slack`, that depends on `core`, `connectors` and the client crates below them; it never depends on a sibling connector crate.
 - Run `cargo test --workspace`, never one `-p` crate alone, so dependency features stay the same as in the gate's build.
 
 ## Web routes and data
