@@ -25,6 +25,7 @@ import { newRequestId, packKey, parsePackKey, setActivation, type PackSummary } 
 import { isScopeFailure, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 
 type Props = {
   access: WorkspaceAccess;
@@ -140,7 +141,9 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
 
   const nameCell = (pack: PackSummary) => (
     <VStack gap={1}>
-      {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
+      <Mark kind="framework" id={pack.framework}>
+        {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
+      </Mark>
       <OriginLabel pack={pack} />
       {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
       {narrow && <PackStatus pack={pack} />}
