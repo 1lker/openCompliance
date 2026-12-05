@@ -510,4 +510,69 @@ mod tests {
         verified_cert["vendors"][cert_vendor]["certifications"][0]["basis"] = json!("verified");
         assert!(startup_check(&parse(&verified_cert.to_string())).is_err());
     }
+
+    fn set(target: &mut Value, path: &str, value: Value) {
+        let slot = path.split('/').fold(target, |node, key| match key.parse::<usize>() {
+            Ok(index) if node.is_array() => &mut node[index],
+            _ => &mut node[key],
+        });
+        *slot = value;
+    }
+
+    #[test]
+    fn every_vendor_field_rule_stops_startup_and_names_the_vendor() {
+        let base = shipped_json();
+        let index = base["vendors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|vendor| {
+                vendor["legalEntities"]
+                    .as_array()
+                    .is_some_and(|entities| !entities.is_empty())
+                    && vendor["hosting"].is_object()
+                    && vendor["certifications"]
+                        .as_array()
+                        .is_some_and(|certs| !certs.is_empty())
+            })
+            .expect("a vendor with a legal entity, hosting and a certification");
+        let id = base["vendors"][index]["id"].as_str().unwrap().to_owned();
+        let over_title = json!("a".repeat(TITLE_MAX + 1));
+        let over_text = json!("a".repeat(TEXT_MAX + 1));
+        let not_a_url = json!("example.com/page");
+        let cases = [
+            ("parent", json!("Not A Slug")),
+            ("website", json!("ftp://example.com")),
+            ("legalEntities/0/role", over_text.clone()),
+            ("legalEntities/0/sourceUrl", not_a_url.clone()),
+            ("typicalDataAccess", json!([over_title.clone()])),
+            ("hosting/regions", over_text.clone()),
+            ("hosting/sourceUrl", not_a_url.clone()),
+            ("trustPageUrl", not_a_url.clone()),
+            ("securityPageUrl", not_a_url.clone()),
+            ("privacyPolicyUrl", not_a_url.clone()),
+            ("dpaUrl", not_a_url.clone()),
+            ("subprocessorsUrl", not_a_url.clone()),
+            ("statusPageUrl", not_a_url),
+            ("securityContact", over_text.clone()),
+            ("certifications/0/type", over_title),
+            ("certifications/0/scope", over_text.clone()),
+            ("certifications/0/periodOrExpiry", over_text),
+            ("certifications/0/basis", json!("verified")),
+            ("certifications/0/dateRead", json!("4 Dec 2026")),
+            ("category", json!("unknown-category")),
+            ("lastChecked", json!("4 Dec 2026")),
+            ("dataShared", json!("personal")),
+        ];
+        for (path, value) in cases {
+            let mut broken = base.clone();
+            set(&mut broken["vendors"][index], path, value);
+            let error = parse(&broken.to_string()).expect_err(path);
+            assert!(error.contains(&id), "{path}: {error}");
+        }
+
+        let mut long_note = base;
+        long_note["note"] = json!("a".repeat(TEXT_MAX + 1));
+        assert!(parse(&long_note.to_string()).is_err());
+    }
 }
