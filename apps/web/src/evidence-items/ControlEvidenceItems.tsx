@@ -241,7 +241,17 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
           <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
         </>
       )}>
-      {list.status === "loading" && !list.page && <Skeleton height={96} />}
+      {list.status === "loading" && !list.page && (
+        <Panel layout="rows" aria-busy>
+          {[0, 1, 2].map((row) => (
+            <VStack key={row} gap={1.5}>
+              <Skeleton height={20} width="55%" />
+              <Skeleton height={14} width="35%" />
+              <Skeleton height={20} width="85%" />
+            </VStack>
+          ))}
+        </Panel>
+      )}
       {list.status === "error" && (
         <Banner status="error" role="alert" title="Could not load evidence items."
           endContent={<Button label="Retry" variant="secondary" onClick={() => list.load()} />} />
