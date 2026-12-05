@@ -130,7 +130,7 @@ test("operators add a member and see the one-time code once", { tag: "@matrix" }
   await expect(addButton).toBeFocused();
 });
 
-test("operators add an operator with the presets they choose", async ({ page }) => {
+test("operators add an operator with the presets they choose", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester], writes);
