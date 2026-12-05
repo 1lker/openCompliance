@@ -2078,4 +2078,85 @@ mod routes {
         .unwrap();
         assert_eq!(recorded, 0);
     }
+
+    /// The Google Cloud connector as Connector coverage shows it to the operator.
+    async fn google_cloud_coverage(
+        state: &AppState,
+        config: &Arc<Config>,
+        operator: &HeaderMap,
+    ) -> serde_json::Value {
+        let call = crate::connector_coverage::routes::read(
+            State(state.clone()),
+            Some(Extension(config.clone())),
+            None,
+            None,
+            operator.clone(),
+        );
+        let Json(coverage) = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::GET,
+            "/connector-coverage",
+            call,
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        serde_json::to_value(coverage).unwrap()["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|connector| connector["provider"] == "google_cloud")
+            .unwrap()
+            .clone()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn connector_coverage_counts_a_google_cloud_test_only_when_every_configured_project_was_read_whole()
+     {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let reading = |projects: &[&str]| {
+            Arc::new(Config {
+                workspace: workspace.clone(),
+                scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
+                credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+                parameters: Parameters::default(),
+            })
+        };
+
+        // The first project reads whole; Google returns nothing for the second, so every test
+        // of it is insufficient evidence.
+        let both = reading(&[PROJECT, "northwind-retired-9"]);
+        run::collect_and_record(&pool, &both, &compliant(), None)
+            .await
+            .unwrap();
+        let seen = google_cloud_coverage(&state, &both, &operator).await;
+        let tests = seen["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
+        for test in tests {
+            assert_eq!(test["covers"], false, "{test}");
+            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+            assert!(
+                !test["partialReasons"].as_array().unwrap().is_empty(),
+                "{test}"
+            );
+        }
+
+        // Once the unreadable project leaves the configuration it no longer holds the count
+        // back, and the first project's complete results count.
+        let seen = google_cloud_coverage(&state, &reading(&[PROJECT]), &operator).await;
+        for test in seen["tests"].as_array().unwrap() {
+            assert_eq!(test["covers"], true, "{test}");
+            assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
+        }
+    }
 }
