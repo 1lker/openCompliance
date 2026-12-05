@@ -102,7 +102,9 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         let title = template["title"].as_str().unwrap();
         let content = template["content"].as_str().unwrap();
         assert!(
-            !content.lines().any(|line| line.trim_start().starts_with('#')),
+            !content
+                .lines()
+                .any(|line| line.trim_start().starts_with('#')),
             "{id}: shipped template still contains a Markdown heading line"
         );
         assert!(

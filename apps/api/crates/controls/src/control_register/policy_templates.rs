@@ -240,7 +240,9 @@ pub fn validate(
             .chars()
             .any(|ch| !policies::allowed_content_char(ch))
         {
-            problems.push(format!("{id}: content contains a disallowed control character"));
+            problems.push(format!(
+                "{id}: content contains a disallowed control character"
+            ));
         }
         if template
             .content
@@ -319,7 +321,9 @@ pub fn validate(
                 || !placeholders_seen.insert(placeholder.as_str())
                 || !template.content.contains(placeholder.as_str())
             {
-                problems.push(format!("{id}: invalid or missing placeholder {placeholder}"));
+                problems.push(format!(
+                    "{id}: invalid or missing placeholder {placeholder}"
+                ));
             }
         }
 
@@ -590,7 +594,11 @@ mod tests {
     #[test]
     fn markdown_heading_or_bold_markers_stop_startup() {
         let library = library::require_valid().unwrap();
-        for heading in ["# Heading\nBody", "Intro\n## 1. Purpose", "Intro\n  ### Sub"] {
+        for heading in [
+            "# Heading\nBody",
+            "Intro\n## 1. Purpose",
+            "Intro\n  ### Sub",
+        ] {
             let mut broken = shipped_set();
             broken.templates[0].placeholders.clear();
             broken.templates[0].content = heading.to_owned();
