@@ -443,7 +443,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
         <Button label="Run now" variant="secondary" isLoading={starting || running}
           isDisabled={starting || running || disconnected} onClick={runNow} />
         {scheduleOn && (
-          <MoreMenu label="Okta connection actions" size="lg" alignment="end" items={[
+          <MoreMenu label="Okta connection actions" alignment="end" items={[
             { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
               label: "Disable schedule", isDisabled: savingSchedule,
