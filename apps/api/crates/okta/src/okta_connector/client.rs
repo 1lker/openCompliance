@@ -2,12 +2,13 @@
 //! and GET listings that follow every `next` link. The private key, the assertion and the access
 //! token stay in memory: they are never stored, returned or logged.
 
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use tokio::time::Instant;
 use url::Url;
 
@@ -80,23 +81,6 @@ struct TokenResponse {
 #[derive(Deserialize)]
 struct TokenError {
     error: String,
-}
-
-/// The `next` link of a body that pages through `_links`.
-#[derive(Deserialize)]
-struct BodyLinks {
-    #[serde(rename = "_links", default)]
-    links: Option<Links>,
-}
-
-#[derive(Deserialize)]
-struct Links {
-    next: Option<Href>,
-}
-
-#[derive(Deserialize)]
-struct Href {
-    href: String,
 }
 
 /// A listing whose items sit under `value`, as the `iam` operations return them.
@@ -202,6 +186,10 @@ impl Okta {
             .await
             .map_err(|_| TokenFailure::Unavailable)?;
         let status = response.status();
+        // A rate limit or a timeout says nothing about the key: the token endpoint was busy.
+        if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::REQUEST_TIMEOUT {
+            return Err(TokenFailure::Unavailable);
+        }
         if status == StatusCode::BAD_REQUEST {
             let error = response.json::<TokenError>().await.ok();
             return Err(match error.as_ref().map(|error| error.error.as_str()) {
@@ -266,13 +254,14 @@ impl Okta {
     }
 
     /// One GET. A rate limit is waited out until the reset Okta names, while the wait ends before
-    /// `deadline`. `None` when the resource does not exist.
+    /// `deadline`. `None` when the resource does not exist. With the body comes the Link header's
+    /// `next` page, or the error that keeps it from being followed.
     async fn get(
         &self,
         url: Url,
         token: &AccessToken,
         deadline: Instant,
-    ) -> Result<Option<(Vec<u8>, Option<Url>)>, SourceError> {
+    ) -> Result<Option<(Vec<u8>, NextLink)>, SourceError> {
         loop {
             let response = tokio::time::timeout_at(
                 deadline,
@@ -286,14 +275,9 @@ impl Okta {
             .map_err(|_| SourceError::Unavailable)?
             .map_err(|_| SourceError::Unavailable)?;
             let status = response.status();
-            let next = next_link(response.headers());
-            let reset = response
-                .headers()
-                .get(RATE_LIMIT_RESET)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse::<i64>().ok());
             match status {
                 StatusCode::OK => {
+                    let next = next_link(response.headers(), &url);
                     let bytes = response
                         .bytes()
                         .await
@@ -304,13 +288,14 @@ impl Okta {
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::ScopeDenied),
                 StatusCode::TOO_MANY_REQUESTS => {
-                    let Some(reset) = reset else {
-                        return Err(SourceError::RateLimited);
-                    };
-                    let wait = std::time::Duration::from_secs(
-                        u64::try_from(reset - Utc::now().timestamp()).unwrap_or_default(),
-                    );
-                    if Instant::now() + wait >= deadline {
+                    let wait = response
+                        .headers()
+                        .get(RATE_LIMIT_RESET)
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| value.trim().parse::<i64>().ok())
+                        .and_then(|reset| rate_limit_wait(reset, Utc::now()))
+                        .ok_or(SourceError::RateLimited)?;
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);
                     }
                     tokio::time::sleep(wait).await;
@@ -336,8 +321,9 @@ impl Okta {
     }
 
     /// Every item of a listing, following each `next` link, from the Link header or the body's
-    /// `_links`, until none is returned. A link to another origin or one already followed is
-    /// refused. A later page that fails is a pagination gap: the items already read are not a
+    /// `_links`, until none is returned. A relative link is read against the page it came with. A
+    /// link to another origin or to a page already read is refused. A `next` link that cannot be
+    /// read, or a later page that fails, is a pagination gap: the items already read are not a
     /// complete listing.
     pub(crate) async fn list<T: DeserializeOwned>(
         &self,
@@ -348,7 +334,7 @@ impl Okta {
         deadline: Instant,
     ) -> Result<Vec<T>, SourceError> {
         let mut url = self.url(path, query);
-        let mut seen = BTreeSet::new();
+        let mut seen = BTreeSet::from([url.to_string()]);
         let mut all = Vec::new();
         let mut first = true;
         loop {
@@ -366,12 +352,11 @@ impl Okta {
             };
             first = false;
             all.extend(items(&bytes).ok_or(SourceError::InvalidResponse)?);
-            let body_next = serde_json::from_slice::<BodyLinks>(&bytes)
-                .ok()
-                .and_then(|body| body.links)
-                .and_then(|links| links.next)
-                .and_then(|next| Url::parse(&next.href).ok());
-            let Some(next) = header_next.or(body_next) else {
+            let next = match header_next? {
+                Some(next) => Some(next),
+                None => body_next(&bytes, &url)?,
+            };
+            let Some(next) = next else {
                 return Ok(all);
             };
             if next.origin() != self.origin.origin() || !seen.insert(next.to_string()) {
@@ -394,23 +379,96 @@ pub(crate) fn value<T: DeserializeOwned>(bytes: &[u8]) -> Option<Vec<T>> {
         .map(|page| page.value)
 }
 
-/// The `rel="next"` target of a Link header.
-fn next_link(headers: &header::HeaderMap) -> Option<Url> {
-    headers
-        .get_all(header::LINK)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .find_map(|link| {
-            let mut parts = link.split(';');
-            let target = parts.next()?.trim();
-            parts
-                .any(|part| {
-                    let part = part.trim();
-                    part == "rel=\"next\"" || part == "rel=next"
-                })
-                .then(|| target.strip_prefix('<')?.strip_suffix('>'))
-                .flatten()
-                .and_then(|target| Url::parse(target).ok())
-        })
+/// The `next` page a response names, or the error that keeps it from being followed.
+type NextLink = Result<Option<Url>, SourceError>;
+
+/// How long to wait for a rate limit window that resets in the second `reset` names, in Unix
+/// seconds: until that second has passed, since the header counts whole seconds. `None` when
+/// that second is already over, so no wait would change the answer, or when it names a time no
+/// clock reaches.
+fn rate_limit_wait(reset: i64, now: DateTime<Utc>) -> Option<Duration> {
+    if reset < now.timestamp() {
+        return None;
+    }
+    let window_over = DateTime::from_timestamp(reset.checked_add(1)?, 0)?;
+    (window_over - now).to_std().ok()
+}
+
+/// The link-values of one Link header (RFC 8288): split at the commas that are outside a
+/// `<...>` target and outside a quoted parameter.
+fn link_values(header: &str) -> Vec<&str> {
+    let mut values = Vec::new();
+    let (mut start, mut in_target, mut in_quote) = (0, false, false);
+    for (index, character) in header.char_indices() {
+        match character {
+            '<' if !in_quote => in_target = true,
+            '>' if !in_quote => in_target = false,
+            '"' if !in_target => in_quote = !in_quote,
+            ',' if !in_target && !in_quote => {
+                values.push(&header[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    values.push(&header[start..]);
+    values
+}
+
+/// Whether a link-value's parameters name the `next` relation.
+fn is_next(parameters: &str) -> bool {
+    parameters.split(';').any(|parameter| {
+        let Some((name, value)) = parameter.split_once('=') else {
+            return false;
+        };
+        name.trim().eq_ignore_ascii_case("rel")
+            && value
+                .trim()
+                .trim_matches('"')
+                .split_whitespace()
+                .any(|relation| relation.eq_ignore_ascii_case("next"))
+    })
+}
+
+/// The `rel="next"` target of the Link headers, read against `page`. A `next` link whose target
+/// cannot be read is a pagination gap, never the end of the listing.
+fn next_link(headers: &header::HeaderMap, page: &Url) -> NextLink {
+    for value in headers.get_all(header::LINK) {
+        let Ok(value) = value.to_str() else {
+            return Err(SourceError::PaginationGap);
+        };
+        for link in link_values(value) {
+            let link = link.trim();
+            let (target, parameters) =
+                match link.strip_prefix('<').and_then(|rest| rest.split_once('>')) {
+                    Some((target, parameters)) => (Some(target), parameters),
+                    None => (None, link),
+                };
+            if !is_next(parameters) {
+                continue;
+            }
+            return target
+                .and_then(|target| page.join(target.trim()).ok())
+                .map(Some)
+                .ok_or(SourceError::PaginationGap);
+        }
+    }
+    Ok(None)
+}
+
+/// The `_links.next.href` of a body that pages through `_links`, read against `page`. A `next`
+/// whose `href` cannot be read is a pagination gap.
+fn body_next(bytes: &[u8], page: &Url) -> NextLink {
+    let Ok(Value::Object(body)) = serde_json::from_slice::<Value>(bytes) else {
+        return Ok(None);
+    };
+    match body.get("_links").and_then(|links| links.get("next")) {
+        None | Some(Value::Null) => Ok(None),
+        Some(next) => next
+            .get("href")
+            .and_then(Value::as_str)
+            .and_then(|href| page.join(href.trim()).ok())
+            .map(Some)
+            .ok_or(SourceError::PaginationGap),
+    }
 }
