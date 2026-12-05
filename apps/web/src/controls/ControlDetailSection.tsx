@@ -120,7 +120,8 @@ export default function ControlDetailSection({
         <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
       <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
-      <ControlReviews key={`reviews:${control.id}`} access={access} control={control} onAccessError={onAccessError}
+      <ControlReviews key={`reviews:${control.id}`} access={access} control={control}
+        canChange={changesControl(access, control)} onAccessError={onAccessError}
         onReloadControl={onReloadControl} onControlChange={onControlChange} />
       <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
         canChange={changesControl(access, control)} onAccessError={onAccessError} />

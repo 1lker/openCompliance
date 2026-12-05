@@ -25,6 +25,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "email-domains": { route: "GET /api/email-domains", requires: "workspace_administration:workspace" },
   azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
+  entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },
@@ -50,8 +51,9 @@ export const CREATE_CONTROL_REQUIRES = "program_management:workspace";
 export const ADOPT_STARTER_CONTROLS_REQUIRES = "program_management:workspace";
 
 /**
- * What changing a control requires: `POST /api/controls/{id}/revisions`, and adding evidence to it
- * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`).
+ * What changing a control requires: `POST /api/controls/{id}/revisions`, adding evidence to it
+ * (`evidence-links`, `manual-evidence`, `prowler-evidence`, `document-pins`, `evidence-items`), and
+ * recording its reviews and setting its review interval (`reviews`, `review-interval`).
  */
 export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
 
