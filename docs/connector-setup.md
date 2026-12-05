@@ -67,10 +67,10 @@ Every scheduled job, after collecting pull requests, also runs the settings test
 | Approving review required | The highest required approving review count of classic protection and the active pull request rules is at least 1 | Change approval, Separation of duties |
 | New commits need new approval | Stale approvals are dismissed, or the last push needs approval, in any applicable source | Change approval |
 | Force push and deletion blocked | Force pushes and deletion are each blocked by at least one applicable source | Change approval |
-| Status checks required | Classic protection or an active rule requires at least one status check | Security testing, Change approval |
+| Status checks required | Classic protection or an active rule requires at least one status check | Change approval |
 | Code owner review required | Code owner review is required and a CODEOWNERS file exists in `.github/`, the root or `docs/` | Change approval, Separation of duties |
 | Dependabot alerts on | GitHub reports Dependabot alerts as enabled | Vulnerability management |
-| Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Authentication standard, Data leakage prevention |
+| Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Data leakage prevention |
 | Organization requires two-factor authentication | The organization reports two-factor authentication as required (REST, confirmed by GraphQL when REST leaves it empty), read only with Organization administration accepted | Authentication standard |
 
 Each test fails only when every source it needs was read and none shows the setting on. A source the App cannot read (a permission not accepted, a rate limit, a page that did not arrive, a value GitHub hides from Apps) is insufficient evidence with its coverage reason, never a pass or a failure. Rulesets in evaluate or disabled mode do not count, because GitHub's rules for a branch list only active ones. Each repository token names only that repository by ID with the read permissions above that the installation has accepted.
