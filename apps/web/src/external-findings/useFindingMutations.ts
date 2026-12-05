@@ -4,6 +4,7 @@ import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawe
 import {
   buildFindingsSearch,
   createErrorMessage,
+  DEFAULT_RETEST_OUTCOME,
   mergeUniqueFindings,
   mergeUniqueReports,
   reportErrorMessage,
@@ -84,7 +85,7 @@ export function useFindingMutations({
   const [documentReference, setDocumentReference] = useState("");
   const [documentDigest, setDocumentDigest] = useState("");
   const [reportSummary, setReportSummary] = useState("");
-  const [retestOutcome, setRetestOutcome] = useState<RetestOutcome>("resolved");
+  const [retestOutcome, setRetestOutcome] = useState<RetestOutcome>(DEFAULT_RETEST_OUTCOME);
   const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -122,7 +123,7 @@ export function useFindingMutations({
     setDocumentReference("");
     setDocumentDigest("");
     setReportSummary("");
-    setRetestOutcome("resolved");
+    setRetestOutcome(DEFAULT_RETEST_OUTCOME);
     setReportSubmitted(false);
     setSubmittingReport(false);
     setReportError("");
@@ -358,7 +359,7 @@ export function useFindingMutations({
     },
     reportForm: {
       isOpen: reportDrawerOpen,
-      setOpen: setReportDrawerOpen,
+      setOpen: (open: boolean) => { if (open) setReportDrawerOpen(true); else resetReportForm(); },
       isRetest,
       latestReport,
       assessedOn,

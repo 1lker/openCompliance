@@ -44,6 +44,8 @@ A row title always opens the **peek** first. The record's weight decides what th
 | `Open full record` | Not shown | Shown in the peek footer; goes to the page |
 | Records | Scope entry, evidence request, document, member, activity event, test run, exception, notification destination | Control, risk, policy, audit engagement, finding, framework, test, applicability statement |
 
+A connector opens in a peek from a list; `Open connection` in the footer goes to its page (pattern 18).
+
 A **page** opens directly, with no peek, in four cases only:
 
 - The user pressed `Open full record` in a heavy record's peek.
@@ -247,10 +249,10 @@ Seven kinds of fact. They are different facts and are never merged into one word
 | Family | Component | States → form |
 | --- | --- | --- |
 | Check result | `CheckResultBadge` | Failed → **Badge** error; Insufficient evidence → **Badge** warning; Passed → Done; Not applicable, Not run, Skipped → Plain |
-| Connection health | `ConnectorHealthText` | Connected → On; Needs attention, Not configured → Attention (warning); Last run failed, Delivery failed → Attention (error); Not connected, Paused → Plain |
+| Connection health | `ConnectorHealthText` | Connected → On; Needs attention → Attention (warning); Last run failed, Delivery failed → Attention (error); Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
 | Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
 | Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Exception noted, Follow-up resolved → Done. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
-| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Can no longer be decided → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Record lifecycle and work state | `LifecycleText` | Active, In force, In use, Enabled → On; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
 | Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain with a clock icon; `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
 | Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
 
@@ -296,7 +298,7 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | Passed: grey pill (04, 27, 33, 52) | Check result | Done: neutral dot + `Passed`. No pill |
 | Skipped (69) | Check result (setup item) | Plain |
 | Pending review: outlined pill with clock (36) | Reviewer disposition | In progress: accent dot + `Pending review` |
-| Not configured: warning icon + text (06) | Connection health | Attention (warning). Stays as it is |
+| Not configured: warning icon + text (06) | Connection health | Plain `Not connected` (4.5) |
 | Not connected: text (68, 72, 75), icon-only dot (67, 71, 74) | Connection health | Plain `Not connected`. The icon-only cells are removed |
 | Disabled, with "GitHub is not connected" (48, 49, 53, 54) | Lifecycle (test) | Plain `Disabled`; the reason stays as supporting text; no plug icon |
 | Active: check + text (17, 46, 47), plain (18, 41, 56, 80), grey check (40, 79), circled check (58, 59) | Lifecycle | On: check + muted `Active`, one form |
@@ -306,7 +308,7 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | Awaiting original report: clock + text (43, 44) | Lifecycle (finding) | In progress: accent dot |
 | Active + Period in progress (39, 78); Period in progress (42, 81) | Lifecycle + time state | On `Active`. The period is shown as its dates (`1 Jan 2026 – 1 Jan 2027`); "Period in progress" is dropped. After the end: `DueText` `Period ended 1 Jan 2027` |
 | Audit engagement for its team: Draft, Released · access from 1 Apr 2027, Released, In review, Completed, Access ended, Reviewer removed | Lifecycle (engagement) | Plain `Draft`; plain `Released` with a clock and `access from <date>` while access has not started; On `Released`; In progress `In review`; Done `Completed`; plain `Access ended` and `Reviewer removed`. No badge |
-| Exception: Waiting since, Pending decision, Approved, Rejected, Expired, Can no longer be decided; remediation: Open, Verified, Needs a new owner | Lifecycle + time state | `Waiting since <proposed date>` when the proposal date is known, else In progress `Pending decision`; Done `Approved`; plain `Rejected`, with no expiry date, because a rejection never took effect; a pending proposal shows the date it asks for as `Requested until <date>`, never `Expires`, because it is not in force yet; `DueText` `Expired <date>`; plain `Can no longer be decided` for a proposal nobody decided whose evidence changed afterwards, with supporting text that a new proposal is the way forward (pointing to the check's own `Propose exception` where the viewer may propose) and no expiry date. It is never counted or listed as pending decision work. Remediation: In progress `Open`, Done `Verified` (Done `Closed` for a vendor finding's item closed by decision with a note), Attention `Needs a new owner`. No badge |
+| Exception: Waiting since, Pending decision, Approved, Rejected, Expired, Not decided in time, Can no longer be decided; remediation: Open, Verified, Needs a new owner | Lifecycle + time state | `Waiting since <proposed date>` when the proposal date is known, else In progress `Pending decision`; Done `Approved`; plain `Rejected`, with no expiry date, because a rejection never took effect; a pending proposal shows the date it asks for as `Requested until <date>`, never `Expires`, because it is not in force yet; `DueText` `Expired <date>` for an approved exception that ran out; plain `Not decided in time` for a proposal that reached its date with no decision, which was never in force, so its date reads `Requested until <date>`, never `Expires` and never `Expired`; it sits beside `Can no longer be decided`, both plain sentences; plain `Can no longer be decided` for a proposal nobody decided whose evidence changed afterwards, with supporting text that a new proposal is the way forward (pointing to the check's own `Propose exception` where the viewer may propose) and no expiry date. It is never counted or listed as pending decision work. Remediation: In progress `Open`, Done `Verified` (Done `Closed` for a vendor finding's item closed by decision with a note), Attention `Needs a new owner`. No badge |
 | Open · Due 2026-12-20 (UTC) (13) | Time state | `DueText`: `Due 20 Dec 2026`, or `Overdue · due 20 Dec 2026` |
 | No control (64), No control 0 (62) | Source coverage | A requirement with none: Attention (warning) `No control`. As a header count: plain number |
 | Mapped (65), Mapped 33 (63) | Not a status | Plain count: `2 controls`, `33 mapped` |
@@ -314,7 +316,7 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | Active and upcoming (15, 16) | Not a status (filter value) | The `Selector` as it is |
 | `1` (05) | Not a status (count) | Plain tabular number |
 | Approved access requests (07); Required sign-in assurance level (70) | Not a status (label) | Plain text |
-| `example-operator` chips (08, 10, 12, 14); You (45) | Person | `Person` (avatar + name; `You` in the supporting line) |
+| `example-operator` chips (08, 10, 12, 14); You (45) | Person | `Person` (avatar + name; `You` after the name) |
 | `example/approval-demo` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
 | `github…cdb7` (35) | Identifier | `Identifier`, on a Details tab only |
 | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE…` (73) | Identifier | `Code` in setup instructions only |
@@ -368,7 +370,7 @@ States the inventory found in code but the sheet did not capture:
 - `Card` is only for discrete, independent items laid out as a set (the connector cards on Connections). Never as a page region, never nested, never inside a `Section`, never with a colour variant.
 - `muted` is not used. Attention is a `Banner`'s job.
 - Inside a drawer, peek or dialog there are no frames at all.
-- The header strip is the one frame at the top of a record page: a `Section` holding a horizontal `MetadataList` of at most five facts.
+- The header strip is the one frame at the top of a record page: a `Panel` holding a horizontal `MetadataList` of at most five facts. Inside a peek, a drawer or a split's detail pane the same strip draws no frame.
 - Module CSS never sets `border`, `border-radius`, `background` or `box-shadow`. The 37 frame rules and the `--oc-card-bg`, `--oc-subtle-bg`, `--oc-card-shadow` and `--auditor-surface-*` aliases are deleted.
 
 ### 4.2 Headings
@@ -440,6 +442,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
 | An async result with no visible change | `useAnnounce` |
 
+- A page with several parts that load on their own still shows one banner. It names the parts that could not be read, its `Retry` reads them again, and each part's heading row carries its own load time.
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
 - A form drawer closes every toast on screen as it opens (`clearToasts` in `feedback.ts`), because a toast sits in the corner where the drawer's pinned footer is and would cover `Cancel` and the primary. The confirmation has done its job once the person starts the next task, and the result stays on the page.
 - Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
@@ -449,7 +452,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
-- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -469,7 +472,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
-| Notifications | `Save` | `Send test` secondary, per destination |
+| Notifications | `Save`, once settings can be changed here; none while the view is read-only | `Send test` secondary: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
 | A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
@@ -483,16 +486,22 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Home | `<Workspace name>` and the next audit milestone (pattern 4) |
 | My work | Everything assigned to you, most urgent first. |
 | Evidence | Check results from your connected sources, newest first. |
+| Evidence, Documents section | Documents your team stored or referenced as evidence. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
 | Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
+| Assigned policies (participant) | Policies assigned to you to read and acknowledge. |
 | Applicability | Statements of which controls apply, and why the others are excluded. |
 | Audits | Engagements with independent auditors and the evidence shared with them. |
 | Findings | Findings from external testers, with their reports and retests. |
+| Vendors | The vendors you depend on, how critical each one is, and when each review is due. |
 | Tests | What each connected source checks, which version runs and how it has run so far. |
 | Members | People who can sign in to this workspace, and their roles. |
-| Connections | The sources evidence is collected from, and their health. |
+| Connectors | The sources evidence is collected from, and their health. |
+| A connection page (GitHub, Google Workspace, Google Cloud, AWS, Azure, Slack, Okta, Microsoft Entra ID) | What Open Compliance reads from `<name>`, when it runs and how its tests ran. |
+| Connector coverage | What each connector would test and which of your framework requirements that covers. |
+| Email domains | The domains you send mail from, checked for SPF, DKIM and DMARC. |
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
 | Notifications | Email and webhook messages about due, overdue and failed work. |
@@ -539,9 +548,11 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `overlay/ReasonDialog` | `Dialog purpose="form"`, `Layout`, `TextArea`, `Banner` | as above plus `reasonLabel` | `RetireScopeDialog` shape |
 | `register/RegisterTable` | `Table`, `Link`, `Pagination`, `EmptyState`, `Skeleton` | `rows`, `columns` (presets), `titleHref`, `currentId`, `rowMenu?`, `hasMore`, `getPageHref`, `emptyState`, `selection?` | Each module's table, title-button CSS, scroll wrappers |
 | `register/FilterBar` | `TextInput`, `MultiSelector`, `SegmentedControl`, `Text` | `search`, `facets`, `mode?`, `countText` | Per-module filter rows |
-| `record/RecordFacts` | `Section`, `MetadataList` horizontal | `facts` (max 5) | Six header-strip frames |
+| `record/RecordFacts` | `Panel`, `MetadataList` horizontal | `facts` (max 5), `framed?` (off inside a peek, drawer or split pane) | Six header-strip frames |
 | `record/RecordTabs` | `TabList role="tablist"`, `Tab` with `panelId` | `tabs`, `value` (from the URL) | "View …" toggles, button tabs |
 | `record/SplitView` | `Layout`, `LayoutPanel` | `list`, `detail`, `listLabel` | Remaining split CSS |
+| `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
+| `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
 | `pickers/PeoplePicker` | `Tokenizer`, `Person` | as above, many | One-at-a-time acknowledgement assignment |
 | `pickers/RecordSelect` | `Typeahead` | `kind`, `value`, `onChange` | `Selector` over unbounded lists |
@@ -549,7 +560,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
 | `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
 | `marks/Mark` | `HStack`, `Icon`, `Text` | `kind`, `id`, `size?: "md" \| "lg"`, `inline?`, `children` (the name) | Logos drawn per screen; see "Marks" |
-| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3 \| 4` | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
+| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3`, `labelledBy?` (the page heading, when the name is not drawn) | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
@@ -620,7 +631,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Loading and refresh
 
-- Use the companion layout when loading each page. Overview reserves its framed check-result cards and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). Roadmap and GitHub preserve their own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
+- Use the companion layout when loading each page. Overview reserves its framed check-result cards and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). GitHub preserves its own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
 - Show a minimal loading header while the initial session is being checked. Ordinary navigation retains the confirmed workspace shell, including Back and Forward behavior. Scope or permission changes clear previously loaded evidence.
 - Keep the last authorized results and their load time visible during a temporary refresh failure. Use the same banner and retry action across views, and show the loading, empty and denied states at their respective points in the request lifecycle.
 
@@ -662,7 +673,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 These come from `apps/web/src/ui`. A screen does not print a member ID, a digest, an ISO date or a status of its own.
 
-- People: `Person` shows an `Avatar` with initials and the display name, with an optional supporting line (job title, or `Auditor, Halden & Co.`). Mark the signed-in user as `You` in the supporting line where it helps. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
+- People: `Person` shows an `Avatar` with initials and the display name on one line. A relationship label (`Owner`, `Reviewer`, `Assignee`, `Recorded by`), `You` and `Left the workspace` follow the name on that line as supporting text; a label is left out where a column header or a list label already says it. A second line (email, job title, or `Auditor, Halden & Co.`) is shown only where the person is the subject of the row: member tables, people lists and pickers. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
 - Identifiers: `Identifier` is monospace `Code`, middle-truncated past 16 characters (`sha256:4be1a0…c09a`), with a ghost `IconButton` named `Copy <what it is>` (`Copy revision fingerprint`) that copies the full value. Use it only in a Details tab, a receipt or an export dialog, never in list rows, forms or summaries. Say `revision fingerprint`, not `revision digest`, and `check`, not `check ID`. Monospace is only for things users copy: repository names (`northwind/payments-api`) and requirement codes shown alone (`CC8.1`); not years, editions, people, roles or workspace names.
 - Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and so may a form field where someone types a value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
 - Statuses: `Badge` is drawn only inside `apps/web/src/ui/status`, and only for Failed and Insufficient evidence (2.3). Every other state is a word with a small mark in one of the six forms (2.1), with no pill background. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
@@ -926,6 +937,7 @@ Use for email and webhook notifications about due, overdue and failed work, per 
         Email   [on]   Webhook [off]
 ```
 
+- Until the settings can be written, the view is read-only: each channel with its health text (pattern 7), the reminder settings as a `MetadataList`, and the delivery log as a `Table`. It has no primary action.
 - States: skeleton rows; denied hides the workspace section for non-operators; a failed save keeps the switches as edited with an error `Banner`.
 - Focus: Space toggles; `Save` reports the result with a `Toast`; focus stays on `Save`.
 - Reference: none yet; first built by IAN-83.
@@ -941,3 +953,20 @@ Use for the workspace activity, a record's Activity tab and sign-in and export t
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.
 - Reference: `apps/web/src/activity/` (no filters); full pattern: none yet, first built by IAN-80.
+
+### 18. Connection page
+
+Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
+
+- Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Setup check`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
+- Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
+- Sections, each a `Region` whose own action sits at the end of its heading row:
+  - `Tests`: a `Table` with one row per test this connector runs: the test's title (a link to the test's peek), its latest result (`CheckResultBadge`) and when it was checked. Before the first run each row reads `Not run`.
+  - What the connector reads, where there are several (projects, subscriptions, repositories, domains, administrators), under the provider's noun in the plural: a `Table` with one row each, its own latest state, and a row `MoreMenu`. The section's action adds one (`Add domain`).
+  - `Access`, where the connection holds named permissions: each permission and whether the latest run held it.
+- One notice at most: a single `Banner` for the most pressing problem (disconnected, the last run failed, a permission is missing), under the header.
+- No `Card` and no frame inside a frame. 360 px: the facts stack, each table stacks as a register row, and the header actions are full width.
+- States: the page's `Skeleton`; a failed refresh keeps the last result with its load time and `Retry`; denied for roles that cannot open connections.
+- Reference: the Microsoft Entra ID connection (IAN-69) for the facts and the schedule; the whole pattern: none yet.

@@ -7,7 +7,7 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     ActivePack, Assembled, Coverage, Framework, Progress, RuleControls, assemble,
-    scopes::Configured,
+    scopes::{Configured, Scopes},
 };
 use crate::{
     access::Member,
@@ -91,8 +91,9 @@ async fn count(
 }
 
 /// What the test catalog holds for every rule: the connector's health, the newest run that read
-/// its whole scope, and whether the latest result of every scope the connector reads now did. A
-/// scope taken out of the configuration is left out.
+/// its whole scope, and whether the latest result of every scope the connector is configured to
+/// read for the rule did. A configured scope with no result has not been read, and a scope taken
+/// out of the configuration is left out.
 async fn progress(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
@@ -106,10 +107,11 @@ async fn progress(
         .entries
         .iter()
         .map(|entry| {
+            let wanted = configured.of(entry.provider, entry.rule_id);
             let scopes: Vec<&ScopeState> = entry
                 .scopes
                 .iter()
-                .filter(|scope| configured.holds(entry.provider, &scope.target_id))
+                .filter(|scope| wanted.holds(&scope.target_id))
                 .collect();
             let partial: Vec<&ScopeState> = scopes
                 .iter()
@@ -123,6 +125,19 @@ async fn progress(
                 .into_iter()
                 .collect();
             let partial_run_reason = partial.iter().find_map(|scope| scope.run_reason.clone());
+            let read_whole_scope = match wanted {
+                Scopes::Recorded => !scopes.is_empty() && partial.is_empty(),
+                Scopes::Only(targets) => {
+                    !targets.is_empty()
+                        && targets.iter().all(|target| {
+                            scopes.iter().any(|scope| {
+                                scope.target_id == *target
+                                    && scope.coverage == CoverageState::Complete
+                            })
+                        })
+                }
+                Scopes::Unlisted => false,
+            };
             Progress {
                 rule_id: entry.rule_id,
                 provider: entry.provider,
@@ -131,7 +146,7 @@ async fn progress(
                     .iter()
                     .filter_map(|scope| scope.last_complete_run_at)
                     .max(),
-                read_whole_scope: !scopes.is_empty() && partial.is_empty(),
+                read_whole_scope,
                 partial_reasons,
                 partial_run_reason,
             }

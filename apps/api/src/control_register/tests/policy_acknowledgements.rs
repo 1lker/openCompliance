@@ -95,8 +95,15 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                 })
                 .unwrap();
             let response = app.clone().oneshot(request).await.unwrap();
+            // A route a browser submits as a page sends a refused role back to its screen.
+            let sent_back = response.status() == StatusCode::SEE_OTHER
+                && response
+                    .headers()
+                    .get(header::LOCATION)
+                    .and_then(|location| location.to_str().ok())
+                    .is_some_and(|location| location.ends_with("role_not_allowed"));
             assert!(
-                response.status().is_client_error(),
+                response.status().is_client_error() || sent_back,
                 "participant got {} at {method} {uri}",
                 response.status()
             );
