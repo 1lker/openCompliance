@@ -4440,7 +4440,7 @@ export interface components {
             /**
              * Format: int64
              * @description Requirements covered by a test whose connector is set up and not failing and whose latest
-             *     result read its whole scope.
+             *     result read its whole scope in every scope the connector reads now.
              */
             covered: number;
             edition: string;
@@ -4480,19 +4480,20 @@ export interface components {
             checks: string;
             /**
              * @description Whether the test counts as coverage now: its connector is set up and not failing, and the
-             *     test's latest result read its whole scope.
+             *     test's latest result read its whole scope in every scope the connector reads now.
              */
             covers: boolean;
             /** @description The workspace's controls whose current revision names the test. */
             intendedControls: components["schemas"]["TestIntendedControl"][];
             /**
              * Format: date-time
-             * @description The newest run of this test that read its whole scope, in any scope.
+             * @description The newest run of this test that read its whole scope, in any scope the connector reads now.
              */
             lastCompleteRunAt: string | null;
             /**
              * @description Why the test's latest result read only part of its scope: the reasons the connector
-             *     recorded. Empty when some scope was read whole, or when no reason was recorded.
+             *     recorded for the scopes it did not read whole. Empty when every scope was read whole, or
+             *     when no reason was recorded.
              */
             partialReasons: components["schemas"]["ConnectorCoverageReason"][];
             /** @description The GitHub schedule's own reason for a partial run, when it recorded one. */
@@ -13043,7 +13044,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope */
+            /** @description Every connector the release supports with its state and tests, and for each active framework how many requirements have an intended automated test, only manual evidence, or a connected test whose latest run read its whole scope in every scope the connector reads now */
             200: {
                 headers: {
                     [name: string]: unknown;
