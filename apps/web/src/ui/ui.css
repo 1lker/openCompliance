@@ -204,3 +204,77 @@
     align-items: center;
   }
 }
+
+/*
+ * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a muted
+ * fill with no border, so it never adds a frame inside a Panel. A file is drawn as the owner made it; an owner's
+ * black and white versions are both in the page and the appearance shows one.
+ */
+.oc-mark,
+.oc-mark-name {
+  min-inline-size: 0;
+}
+
+.oc-mark-name {
+  overflow-wrap: anywhere;
+}
+
+.oc-mark-tile,
+.oc-mark-image {
+  box-sizing: border-box;
+  flex: none;
+}
+
+.oc-mark-md {
+  block-size: var(--spacing-5);
+}
+
+.oc-mark-lg {
+  block-size: var(--spacing-6);
+}
+
+.oc-mark-square.oc-mark-md {
+  inline-size: var(--spacing-5);
+}
+
+.oc-mark-square.oc-mark-lg {
+  inline-size: var(--spacing-6);
+}
+
+.oc-mark-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--spacing-1-5);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
+  white-space: nowrap;
+}
+
+.oc-mark-square {
+  padding-inline: 0;
+}
+
+.oc-mark-image {
+  display: block;
+  inline-size: auto;
+}
+
+.oc-mark-image[data-appearance="dark"],
+:root[data-theme="dark"] .oc-mark-image[data-appearance="light"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .oc-mark-image[data-appearance="dark"] {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .oc-mark-image[data-appearance="light"] {
+    display: none;
+  }
+
+  :root:not([data-theme]) .oc-mark-image[data-appearance="dark"] {
+    display: block;
+  }
+}
