@@ -110,6 +110,24 @@ impl FakeOkta {
             .insert(path.to_owned(), page);
     }
 
+    /// Takes a page away: the org answers 404 for it.
+    pub fn remove(&self, path: &str) {
+        self.inner.lock().unwrap().pages.remove(path);
+    }
+
+    /// Makes Northwind a Classic Engine org: it publishes the `v1` pipeline and has no
+    /// authenticator enrollments API, so every enrollments path answers 404.
+    pub fn classic(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner
+            .pages
+            .retain(|path, _| !path.ends_with("/authenticator-enrollments"));
+        inner.pages.insert(
+            ENGINE_PATH.to_owned(),
+            Page::ok(json!({"id": "00onorthwind", "pipeline": "v1"})),
+        );
+    }
+
     pub fn revoke_scope(&self, scope: &str) {
         self.inner.lock().unwrap().granted.remove(scope);
     }
@@ -152,6 +170,10 @@ impl FakeOkta {
         let role = |kind: &str| json!([{"id": format!("ra{kind}"), "type": kind, "label": kind, "status": "ACTIVE", "assignmentType": "USER"}]);
         let factor = |kind: &str| json!([{"id": "uft1", "factorType": kind, "provider": "OKTA", "status": "ACTIVE"}]);
         let groups = |ids: &[&str]| Value::Array(ids.iter().map(|id| json!({"id": id})).collect());
+        self.set(
+            ENGINE_PATH,
+            Page::ok(json!({"id": "00onorthwind", "pipeline": "idx"})),
+        );
         self.set(
             "/api/v1/iam/assignees/users",
             Page::ok(json!({"value": [{"id": PRIYA}, {"id": MARCUS}, {"id": AIKO}]}))
@@ -299,6 +321,9 @@ impl FakeOkta {
     }
 }
 
+/// Where an org publishes which engine it runs; it needs no token.
+pub const ENGINE_PATH: &str = "/.well-known/okta-organization";
+
 pub const PRIYA: &str = "00upriya0shah0000001";
 pub const MARCUS: &str = "00umarcus0lee0000002";
 pub const AIKO: &str = "00uaiko0tanaka000003";
@@ -382,13 +407,15 @@ async fn handle(
         }))
         .into_response();
     }
-    let authorized = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| {
-            token.starts_with("fake-token-") && inner.secrets.iter().any(|seen| seen == token)
-        });
+    let public = method == Method::GET && uri.path() == ENGINE_PATH;
+    let authorized = public
+        || headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .is_some_and(|token| {
+                token.starts_with("fake-token-") && inner.secrets.iter().any(|seen| seen == token)
+            });
     if !authorized {
         return StatusCode::UNAUTHORIZED.into_response();
     }

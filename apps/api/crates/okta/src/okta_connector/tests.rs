@@ -17,8 +17,8 @@ use super::{
         SourceError, Standing,
     },
     test_support::{
-        AIKO, FakeOkta, LENA, MARCUS, PRIYA, Page, ROSTER, SAM, SUPPORT_ADMINS, lena_excluded,
-        private_key,
+        AIKO, ENGINE_PATH, FakeOkta, LENA, MARCUS, PRIYA, Page, ROSTER, SAM, SUPPORT_ADMINS,
+        lena_excluded, private_key,
     },
 };
 use crate::connector_contract::{CoverageReason, health::HealthState};
@@ -528,20 +528,14 @@ async fn a_busy_token_endpoint_is_unavailable_not_a_refused_key() {
     }
 }
 
-/// Only a strong factor counts as enrolled. A security question, email, SMS, a voice call or a
-/// factor type Okta adds later does not; Okta Verify, FastPass, one-time codes, hardware tokens,
-/// security keys and Duo do.
+/// A factor that proves possession of a device or key counts as enrolled: Okta Verify, FastPass,
+/// one-time codes, hardware tokens, security keys, Duo, and SMS or a voice call. A security
+/// question, email or a factor type Okta adds later does not.
 #[tokio::test]
-async fn only_a_strong_factor_counts_as_enrolled() {
+async fn a_factor_that_proves_possession_counts_as_enrolled() {
     let (_dir, key, _) = private_key();
-    let weak = [
-        "question",
-        "email",
-        "sms",
-        "call",
-        "a_factor_type_okta_adds_later",
-    ];
-    let strong = [
+    let uncounted = ["question", "email", "a_factor_type_okta_adds_later"];
+    let counted = [
         "push",
         "signed_nonce",
         "token:software:totp",
@@ -551,11 +545,13 @@ async fn only_a_strong_factor_counts_as_enrolled() {
         "webauthn",
         "u2f",
         "web",
+        "sms",
+        "call",
     ];
-    for (factor, expected) in weak
+    for (factor, expected) in uncounted
         .iter()
         .map(|factor| (*factor, Enrollment::NotEnrolled))
-        .chain(strong.iter().map(|factor| (*factor, Enrollment::Enrolled)))
+        .chain(counted.iter().map(|factor| (*factor, Enrollment::Enrolled)))
     {
         let fake = FakeOkta::start().await;
         fake.set(
@@ -568,6 +564,129 @@ async fn only_a_strong_factor_counts_as_enrolled() {
             Some(expected),
             "{factor}"
         );
+    }
+}
+
+/// An account whose only factor is SMS or a voice call is enrolled, and with the Admin Console
+/// requiring two factors it passes; a factor that is not active does not count.
+#[tokio::test]
+async fn an_account_with_only_sms_or_voice_passes() {
+    let (_dir, key, _) = private_key();
+    for factor in ["sms", "call"] {
+        let fake = FakeOkta::start().await;
+        fake.set(
+            &format!("/api/v1/users/{AIKO}/factors"),
+            Page::ok(json!([{"factorType": factor, "status": "ACTIVE"}])),
+        );
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let aiko = account(&collected.receipt, AIKO);
+        assert_eq!(aiko.enrollment, Some(Enrollment::Enrolled), "{factor}");
+        assert_eq!(aiko.enforcement, Some(Enforcement::Enforced), "{factor}");
+        assert_eq!(aiko.outcome, Some(Outcome::Passed), "{factor}");
+    }
+    let fake = FakeOkta::start().await;
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([{"factorType": "sms", "status": "PENDING_ACTIVATION"}])),
+    );
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    assert_eq!(
+        account(&collected.receipt, AIKO).enrollment,
+        Some(Enrollment::NotEnrolled)
+    );
+}
+
+/// On Identity Engine a phone authenticator is SMS or a voice call, so an active phone enrollment
+/// decides "enrolled" when the factor list shows nothing; email, a password and a security
+/// question never do, and neither does a phone that is not active.
+#[tokio::test]
+async fn a_phone_enrollment_counts_and_the_other_weak_ones_do_not() {
+    let (_dir, key, _) = private_key();
+    let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
+    for (kind, key_name, status, expected) in [
+        ("phone", "phone_number", "ACTIVE", Enrollment::Enrolled),
+        ("phone", "phone_number", "INACTIVE", Enrollment::NotEnrolled),
+        ("email", "okta_email", "ACTIVE", Enrollment::NotEnrolled),
+        ("password", "okta_password", "ACTIVE", Enrollment::NotEnrolled),
+        (
+            "security_question",
+            "security_question",
+            "ACTIVE",
+            Enrollment::NotEnrolled,
+        ),
+    ] {
+        let fake = FakeOkta::start().await;
+        fake.set(
+            &enrollments,
+            Page::ok(json!([{"id": "lae1", "type": kind, "key": key_name, "status": status}])),
+        );
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        assert_eq!(
+            account(&collected.receipt, AIKO).enrollment,
+            Some(expected),
+            "{kind} {status}"
+        );
+    }
+}
+
+/// A Classic Engine org has no authenticator enrollments API: the factor list is its whole
+/// record. The org's engine is read once, and no account asks for enrollments, so an account
+/// with no factor is not enrolled and the accounts after it are still read.
+#[tokio::test]
+async fn a_classic_engine_org_is_decided_from_the_factor_list_alone() {
+    let fake = FakeOkta::start().await;
+    fake.classic();
+    let (_dir, key, _) = private_key();
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let receipt = &collected.receipt;
+    assert_eq!(receipt.inputs.accounts_error, None);
+    assert_eq!(fake.hits(ENGINE_PATH), 1);
+    assert_eq!(
+        fake.hits(&format!("/api/v1/users/{AIKO}/authenticator-enrollments")),
+        0
+    );
+    let aiko = account(receipt, AIKO);
+    assert_eq!(aiko.enrollment, Some(Enrollment::NotEnrolled));
+    assert_eq!(aiko.outcome, Some(Outcome::Failed));
+    let priya = account(receipt, PRIYA);
+    assert_eq!(priya.enrollment, Some(Enrollment::Enrolled));
+    assert_eq!(priya.outcome, Some(Outcome::Passed));
+}
+
+/// A 404 from authenticator enrollments is never read as "no enrollments" without knowing the
+/// engine: on Identity Engine, or when the engine could not be read, it stops the account reads
+/// and the run is insufficient evidence, not a failed account.
+#[tokio::test]
+async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engine() {
+    let (_dir, key, _) = private_key();
+    let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
+    for (label, engine) in [
+        ("identity engine", Some(json!({"pipeline": "idx"}))),
+        ("engine not published", None),
+        ("a pipeline this release does not know", Some(json!({"pipeline": "v2"}))),
+        ("an answer that is not an org", Some(json!("idx"))),
+    ] {
+        let fake = FakeOkta::start().await;
+        fake.remove(&enrollments);
+        match engine {
+            Some(body) => fake.set(ENGINE_PATH, Page::ok(body)),
+            None => fake.remove(ENGINE_PATH),
+        }
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let receipt = &collected.receipt;
+        assert_eq!(
+            receipt.inputs.accounts_error,
+            Some(SourceError::Unavailable),
+            "{label}"
+        );
+        assert_eq!(receipt.assessment.outcome, Outcome::InsufficientEvidence, "{label}");
+        assert_ne!(
+            account(receipt, AIKO).enrollment,
+            Some(Enrollment::NotEnrolled),
+            "{label}"
+        );
+        assert_eq!(fake.hits(&enrollments), 1, "{label}");
+        assert_eq!(fake.hits(ENGINE_PATH), 1, "{label}");
     }
 }
 
