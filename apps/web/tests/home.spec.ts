@@ -736,17 +736,19 @@ test("shows the error banner, naming every failed part, when one part has nothin
     reads.overdue += 1;
     return route.fulfill({ json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [overdueRequest], nextAfter: null } });
   });
+  await routeAnswer(page, () => undefined);
   await page.goto("/");
   const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
   await expect(row).toBeVisible();
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ })).toBeVisible({ timeout: 20_000 });
 
-  // The queue fails to refresh while the counts still have nothing to show: one error banner names both.
+  // The queue is read again after an answer from its own row and fails, while the counts still have nothing to show:
+  // one error banner names both. (Returning to the tab would read the counts again too, and the banner would change under the test.)
   failQueue = true;
-  await returnToTab(page);
+  await answerFromQueue(page);
   const banner = page.getByRole("alert").filter({ hasText: /Could not load the framework counts/ }).filter({ hasText: /earlier results for the queue/ });
-  await expect(banner).toBeVisible({ timeout: 20_000 });
+  await expect(banner).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts/ })).toHaveCount(1);
   // It is the error form for the whole page, so no warning is left beside it, and one Retry serves both parts.
   await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
