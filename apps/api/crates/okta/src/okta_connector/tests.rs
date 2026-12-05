@@ -13,8 +13,8 @@ use super::{
     Config, Failure, deadline, observe,
     roster::Decisions,
     rules::{
-        DifferenceKind, Enforcement, Enrollment, Exclusion, Outcome, POLICIES_SCOPE, Receipt,
-        SourceError, Standing,
+        DifferenceKind, Enforcement, Engine, Enrollment, Exclusion, Outcome, POLICIES_SCOPE,
+        Receipt, SourceError, Standing,
     },
     test_support::{
         AIKO, ENGINE_PATH, FakeOkta, LENA, MARCUS, PRIYA, Page, ROSTER, SAM, SUPPORT_ADMINS,
@@ -51,6 +51,7 @@ async fn northwind_fixtures_give_each_stated_outcome() {
     let receipt = &collected.receipt;
     assert_eq!(collected.failure, None);
     assert!(receipt.inputs.missing_scopes.is_empty());
+    assert_eq!(receipt.inputs.engine, Some(Engine::IdentityEngine));
 
     let priya = account(receipt, PRIYA);
     assert_eq!(priya.standing, Standing::Evaluated);
@@ -583,7 +584,36 @@ async fn an_account_with_only_sms_or_voice_passes() {
         assert_eq!(aiko.enrollment, Some(Enrollment::Enrolled), "{factor}");
         assert_eq!(aiko.enforcement, Some(Enforcement::Enforced), "{factor}");
         assert_eq!(aiko.outcome, Some(Outcome::Passed), "{factor}");
+        assert!(aiko.sms_or_voice_only, "{factor}");
+        let receipt = &collected.receipt;
+        let result =
+            super::rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
+        let detail = |id: &str| {
+            result
+                .observations()
+                .iter()
+                .find(|observation| observation.key == format!("account-{id}"))
+                .map(|observation| observation.detail.clone())
+                .unwrap()
+        };
+        assert!(detail(AIKO).contains("SMS or voice only"), "{factor}");
+        // Priya's Okta Verify push is not marked.
+        assert!(!account(receipt, PRIYA).sms_or_voice_only);
+        assert!(!detail(PRIYA).contains("SMS or voice only"));
     }
+    // A factor that proves possession beside SMS means the account is not "only" SMS or voice.
+    let fake = FakeOkta::start().await;
+    fake.set(
+        &format!("/api/v1/users/{AIKO}/factors"),
+        Page::ok(json!([
+            {"factorType": "sms", "status": "ACTIVE"},
+            {"factorType": "webauthn", "status": "ACTIVE"}
+        ])),
+    );
+    let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+    let aiko = account(&collected.receipt, AIKO);
+    assert_eq!(aiko.enrollment, Some(Enrollment::Enrolled));
+    assert!(!aiko.sms_or_voice_only);
     let fake = FakeOkta::start().await;
     fake.set(
         &format!("/api/v1/users/{AIKO}/factors"),
@@ -621,9 +651,11 @@ async fn a_phone_enrollment_counts_and_the_other_weak_ones_do_not() {
             Page::ok(json!([{"id": "lae1", "type": kind, "key": key_name, "status": status}])),
         );
         let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let aiko = account(&collected.receipt, AIKO);
+        assert_eq!(aiko.enrollment, Some(expected), "{kind} {status}");
         assert_eq!(
-            account(&collected.receipt, AIKO).enrollment,
-            Some(expected),
+            aiko.sms_or_voice_only,
+            expected == Enrollment::Enrolled,
             "{kind} {status}"
         );
     }
@@ -640,6 +672,7 @@ async fn a_classic_engine_org_is_decided_from_the_factor_list_alone() {
     let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
     let receipt = &collected.receipt;
     assert_eq!(receipt.inputs.accounts_error, None);
+    assert_eq!(receipt.inputs.engine, Some(Engine::Classic));
     assert_eq!(fake.hits(ENGINE_PATH), 1);
     assert_eq!(
         fake.hits(&format!("/api/v1/users/{AIKO}/authenticator-enrollments")),
@@ -660,20 +693,29 @@ async fn a_classic_engine_org_is_decided_from_the_factor_list_alone() {
 async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engine() {
     let (_dir, key, _) = private_key();
     let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
-    for (label, engine) in [
-        ("identity engine", Some(json!({"pipeline": "idx"}))),
-        ("engine not published", None),
-        ("a pipeline this release does not know", Some(json!({"pipeline": "v2"}))),
-        ("an answer that is not an org", Some(json!("idx"))),
+    for (label, published, known) in [
+        (
+            "identity engine",
+            Some(json!({"pipeline": "idx"})),
+            Some(Engine::IdentityEngine),
+        ),
+        ("engine not published", None, None),
+        (
+            "a pipeline this release does not know",
+            Some(json!({"pipeline": "v2"})),
+            None,
+        ),
+        ("an answer that is not an org", Some(json!("idx")), None),
     ] {
         let fake = FakeOkta::start().await;
         fake.remove(&enrollments);
-        match engine {
+        match published {
             Some(body) => fake.set(ENGINE_PATH, Page::ok(body)),
             None => fake.remove(ENGINE_PATH),
         }
         let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
         let receipt = &collected.receipt;
+        assert_eq!(receipt.inputs.engine, known, "{label}");
         assert_eq!(
             receipt.inputs.accounts_error,
             Some(SourceError::Unavailable),

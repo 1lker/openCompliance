@@ -38,18 +38,18 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "okta-admin-mfa",
     record_addressed: true,
     title: "Administrator multi-factor authentication",
-    statement: "Every account in the confirmed Okta administrator roster must have a strong factor enrolled, not a password, security question, email, SMS or voice call, and the Admin Console authentication policy must require two factors for it. Deactivated, suspended and excluded administrators are listed separately.",
+    statement: "Every account in the confirmed Okta administrator roster must have an active factor that proves possession of a device or key, such as Okta Verify, a security key, a one-time code app, SMS or a voice call, never only a password, security question or email, and the Admin Console authentication policy must require two factors for it. An account whose only factors are SMS or voice calls passes and is marked as such. Deactivated, suspended and excluded administrators are listed separately.",
 };
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The administrators of one Okta org: every user who holds an admin role directly or through a group.",
-    how_to_fix: "Enrol every administrator in a strong factor, such as Okta Verify or a security key, set every rule of the Okta Admin Console authentication policy that allows access to require two factors, and remove admin roles from accounts that are not on the roster.",
+    how_to_fix: "Enrol every administrator in a factor that proves possession of a device or key, preferably Okta Verify or a security key rather than SMS or a voice call, set every rule of the Okta Admin Console authentication policy that allows access to require two factors, and remove admin roles from accounts that are not on the roster.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Finds every administrator from role assignments, direct and through groups, compares them with the confirmed roster, and for each roster account reads its status, enrolled factors and the Admin Console policy rules that apply to it.",
-        passes_when: "Every active account in the roster has an active strong factor and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
-        fails_when: "An active account in the roster has no active strong factor, or an Admin Console rule that admits it allows one factor.",
+        passes_when: "Every active account in the roster has an active factor that proves possession of a device or key, SMS and voice calls included, and every Admin Console rule that admits it requires two factors, and no administrator is outside the roster or an unexpired exclusion.",
+        fails_when: "An active account in the roster has no such factor, or an Admin Console rule that admits it allows one factor.",
         insufficient_when: "The roster is empty, a role, group, user, factor or policy listing could not be read in full, a scope was not granted, an administrator is outside the roster, a roster account no longer holds a role, or a rule's verification cannot be decided.",
     }],
 };
@@ -62,10 +62,9 @@ pub(crate) const DEACTIVATED: &str = "DEPROVISIONED";
 pub(crate) const SUSPENDED: &str = "SUSPENDED";
 /// Factor and policy rule status of one in force.
 const ACTIVE: &str = "ACTIVE";
-/// The factor types that count as enrolled: IAN-67's "phishing-resistant or strong factor".
-/// Okta's other factor types do not count: a password, a security question (`question`),
-/// email, SMS and voice call (`call`), and any type Okta adds that is not listed here.
-pub const STRONG_FACTOR_TYPES: [&str; 9] = [
+/// The factor types that prove possession of a device or key. Okta's other factor types do not
+/// count: a security question (`question`), email, and any type Okta adds that is not listed here.
+pub const POSSESSION_FACTOR_TYPES: [&str; 9] = [
     "push",
     "signed_nonce",
     "token:software:totp",
@@ -76,9 +75,13 @@ pub const STRONG_FACTOR_TYPES: [&str; 9] = [
     "u2f",
     "web",
 ];
-/// Authenticator types whose enrollment never counts: a password, a security question, email,
-/// and a phone for SMS or voice call.
-const WEAK_AUTHENTICATOR_TYPES: [&str; 4] = ["password", "security_question", "email", "phone"];
+/// The factor types that reach the person over the telephone network, SMS and voice call. They
+/// count as enrolled; an account whose only counted factors are these reads `SMS or voice only`.
+pub const TELEPHONE_FACTOR_TYPES: [&str; 2] = ["sms", "call"];
+/// The authenticator type of a phone, which Okta Identity Engine uses for SMS and voice call.
+const PHONE_AUTHENTICATOR_TYPE: &str = "phone";
+/// Authenticator types whose enrollment never counts: a password, a security question and email.
+const WEAK_AUTHENTICATOR_TYPES: [&str; 3] = ["password", "security_question", "email"];
 const ALLOW: &str = "ALLOW";
 const ASSURANCE: &str = "ASSURANCE";
 const SINGLE_FACTOR: &str = "1FA";
@@ -143,9 +146,15 @@ pub struct Factor {
 }
 
 impl Factor {
-    /// An active factor of a strong type: it counts as enrolled.
+    /// An active factor that proves possession of a device or key, or reaches the person by SMS
+    /// or voice call: it counts as enrolled.
     pub fn counts(&self) -> bool {
-        self.status == ACTIVE && STRONG_FACTOR_TYPES.contains(&self.factor_type.as_str())
+        self.status == ACTIVE
+            && (POSSESSION_FACTOR_TYPES.contains(&self.factor_type.as_str()) || self.by_telephone())
+    }
+
+    fn by_telephone(&self) -> bool {
+        TELEPHONE_FACTOR_TYPES.contains(&self.factor_type.as_str())
     }
 }
 
@@ -163,8 +172,13 @@ pub struct AuthenticatorEnrollment {
 }
 
 impl AuthenticatorEnrollment {
-    /// An active enrollment of a type that is not weak: it may be a strong factor the factor
-    /// list does not show.
+    /// An active phone: SMS or voice call, which counts as enrolled.
+    fn is_active_phone(&self) -> bool {
+        self.status == ACTIVE && self.authenticator_type == PHONE_AUTHENTICATOR_TYPE
+    }
+
+    /// An active enrollment of a type that is not weak: it may be a factor the factor list does
+    /// not show.
     fn may_count(&self) -> bool {
         self.status == ACTIVE
             && !WEAK_AUTHENTICATOR_TYPES.contains(&self.authenticator_type.as_str())
@@ -182,8 +196,8 @@ pub struct Account {
     /// The Okta user status, such as `ACTIVE`, `SUSPENDED` or `DEPROVISIONED`.
     pub status: String,
     pub factors: Vec<Factor>,
-    /// Authenticator enrollments, read only when no factor counts: the factor list shows only
-    /// factors the user's enrollment policy allows.
+    /// Authenticator enrollments, read only when no factor counts and the org runs Identity
+    /// Engine: the factor list shows only factors the user's enrollment policy allows.
     #[schema(required = true)]
     pub authenticator_enrollments: Option<Vec<AuthenticatorEnrollment>>,
     /// Every group the account belongs to, for the policy rules' people conditions.
@@ -263,6 +277,17 @@ impl Exclusion {
     }
 }
 
+/// The engine an org runs, as the `pipeline` of its `/.well-known/okta-organization` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = OktaEngine)]
+pub enum Engine {
+    /// `idx`: authenticator enrollments are listed beside the factors.
+    IdentityEngine,
+    /// `v1`: the factor list is the whole record, and there is no authenticator enrollments API.
+    Classic,
+}
+
 /// Everything one run observed and the roster it evaluated: the receipt's inputs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -276,6 +301,10 @@ pub struct Inputs {
     pub exclusions: Vec<Exclusion>,
     /// Scopes the token endpoint did not grant.
     pub missing_scopes: Vec<String>,
+    /// The engine the org published before its accounts were read; null when it was not read or
+    /// not recognised. On Classic no authenticator enrollments are read.
+    #[schema(required = true)]
+    pub engine: Option<Engine>,
     /// Administrators role assignments named; null when discovery did not finish.
     #[schema(required = true)]
     pub administrators: Option<Vec<Administrator>>,
@@ -361,7 +390,8 @@ pub enum Standing {
 pub enum Enrollment {
     Enrolled,
     NotEnrolled,
-    /// No factor counts, but an active authenticator enrollment that is not weak exists.
+    /// No factor counts, but an active authenticator enrollment of a type this release does not
+    /// decide exists.
     Undetermined,
 }
 
@@ -391,6 +421,8 @@ pub struct AccountResult {
     pub factor_types: Vec<String>,
     #[schema(required = true)]
     pub enrollment: Option<Enrollment>,
+    /// Enrolled, and every factor that counts reaches the person by SMS or voice call.
+    pub sms_or_voice_only: bool,
     #[schema(required = true)]
     pub enforcement: Option<Enforcement>,
     /// The Admin Console rule that decided enforcement: the first rule by priority that allows
@@ -439,8 +471,17 @@ pub struct Assessment {
     pub differences: Vec<Difference>,
 }
 
+/// An active phone among the authenticator enrollments, which are read only when no factor counts.
+fn phone_enrolled(account: &Account) -> bool {
+    account
+        .authenticator_enrollments
+        .iter()
+        .flatten()
+        .any(AuthenticatorEnrollment::is_active_phone)
+}
+
 fn enrollment(account: &Account) -> Enrollment {
-    if account.factors.iter().any(Factor::counts) {
+    if account.factors.iter().any(Factor::counts) || phone_enrolled(account) {
         Enrollment::Enrolled
     } else if account
         .authenticator_enrollments
@@ -451,6 +492,21 @@ fn enrollment(account: &Account) -> Enrollment {
         Enrollment::Undetermined
     } else {
         Enrollment::NotEnrolled
+    }
+}
+
+/// Whether the account is enrolled and every factor that counts for it reaches the person over the
+/// telephone network.
+fn sms_or_voice_only(account: &Account) -> bool {
+    let mut counted = account
+        .factors
+        .iter()
+        .filter(|factor| factor.counts())
+        .peekable();
+    if counted.peek().is_none() {
+        phone_enrolled(account)
+    } else {
+        counted.all(Factor::by_telephone)
     }
 }
 
@@ -578,6 +634,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
                 })
                 .unwrap_or_default(),
             enrollment: None,
+            sms_or_voice_only: false,
             enforcement: None,
             applied_rule_id: None,
             applied_rule_name: None,
@@ -637,6 +694,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
             },
         );
         result.enrollment = Some(enrolled);
+        result.sms_or_voice_only = sms_or_voice_only(account);
         result.enforcement = Some(enforced);
         (result.applied_rule_id, result.applied_rule_name) = applied.unzip();
         results.push(result);
@@ -703,7 +761,7 @@ pub fn result(inputs: &Inputs, assessment: &Assessment, started_at: DateTime<Utc
             "enrollment",
             "Multi-factor enrollment",
             assessment.enrollment,
-            "have a strong factor enrolled",
+            "have a factor enrolled that proves possession of a device or key",
         ),
         part(
             "enforcement",
@@ -781,6 +839,9 @@ fn account_detail(account: &AccountResult) -> String {
     let standing = match account.standing {
         Standing::Evaluated => {
             let enrolled = match account.enrollment {
+                Some(Enrollment::Enrolled) if account.sms_or_voice_only => {
+                    "enrolled (SMS or voice only)"
+                }
                 Some(Enrollment::Enrolled) => "enrolled",
                 Some(Enrollment::NotEnrolled) => "not enrolled",
                 Some(Enrollment::Undetermined) | None => "not decided",

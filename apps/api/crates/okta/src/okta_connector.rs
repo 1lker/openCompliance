@@ -328,6 +328,7 @@ pub async fn observe(
         roster_user_ids: roster_user_ids.clone(),
         exclusions: decisions.exclusions.clone(),
         missing_scopes: Vec::new(),
+        engine: None,
         administrators: None,
         discovery_error: None,
         accounts: Vec::new(),
@@ -361,6 +362,7 @@ pub async fn observe(
                 .await;
             inputs.administrators = collection.administrators;
             inputs.discovery_error = collection.discovery_error;
+            inputs.engine = collection.engine;
             inputs.accounts = collection.accounts;
             inputs.accounts_error = collection.accounts_error;
             inputs.policy = collection.policy;

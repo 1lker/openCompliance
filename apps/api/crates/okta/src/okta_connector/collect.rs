@@ -10,8 +10,8 @@ use tokio::time::Instant;
 use super::{
     client::{AccessToken, Okta, array, value},
     rules::{
-        Account, AdminConsolePolicy, Administrator, AuthenticatorEnrollment, Factor, GROUPS_SCOPE,
-        POLICIES_SCOPE, PolicyRule, ROLES_SCOPE, RoleGrant, SourceError, USERS_SCOPE,
+        Account, AdminConsolePolicy, Administrator, AuthenticatorEnrollment, Engine, Factor,
+        GROUPS_SCOPE, POLICIES_SCOPE, PolicyRule, ROLES_SCOPE, RoleGrant, SourceError, USERS_SCOPE,
     },
 };
 
@@ -183,6 +183,8 @@ impl From<Rule> for PolicyRule {
 pub struct Collection {
     pub administrators: Option<Vec<Administrator>>,
     pub discovery_error: Option<SourceError>,
+    /// The engine the org published, read once before its accounts; `None` when not known.
+    pub engine: Option<Engine>,
     pub accounts: Vec<Account>,
     pub accounts_error: Option<SourceError>,
     pub policy: Option<AdminConsolePolicy>,
@@ -229,8 +231,10 @@ impl Okta {
             ids.extend(found.iter().map(|admin| admin.user_id.as_str()));
         }
         if granted(USERS_SCOPE) {
+            let engine = self.engine(deadline).await;
+            collection.engine = engine;
             for id in ids {
-                match self.account(id, token, deadline).await {
+                match self.account(id, engine, token, deadline).await {
                     Ok(Some(account)) => collection.accounts.push(account),
                     Ok(None) => {}
                     Err(error) => {
@@ -337,6 +341,7 @@ impl Okta {
     async fn account(
         &self,
         id: &str,
+        engine: Option<Engine>,
         token: &AccessToken,
         deadline: Instant,
     ) -> Result<Option<Account>, SourceError> {
@@ -365,9 +370,12 @@ impl Okta {
                 status: factor.status,
             })
             .collect();
-        // The factor list shows only factors the enrollment policy allows, so with no factor that
-        // counts the authenticator enrollments are read too.
-        let authenticator_enrollments = if factors.iter().any(Factor::counts) {
+        // The factor list shows only the factors the enrollment policy allows, so on Identity
+        // Engine the authenticator enrollments are read too when no factor counts. Classic Engine
+        // has no such API: its factor list is the whole record. When the engine is not known, a
+        // 404 from the enrollments is not read as "none": it ends the read.
+        let classic = engine == Some(Engine::Classic);
+        let authenticator_enrollments = if classic || factors.iter().any(Factor::counts) {
             None
         } else {
             let enrollments: Vec<Enrollment> = self

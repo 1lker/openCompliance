@@ -12,9 +12,11 @@ use serde_json::Value;
 use tokio::time::Instant;
 use url::Url;
 
-use super::rules::{SCOPES, SourceError};
+use super::rules::{Engine, SCOPES, SourceError};
 
 const TOKEN_PATH: &str = "/oauth2/v1/token";
+/// Where an org publishes its metadata, with the engine it runs, to anyone.
+const ENGINE_PATH: &str = "/.well-known/okta-organization";
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 /// Lifetime of a signed client assertion: the one hour Okta's own SDKs give the assertions they
 /// sign. The connector signs a fresh one for each token request.
@@ -81,6 +83,12 @@ struct TokenResponse {
 #[derive(Deserialize)]
 struct TokenError {
     error: String,
+}
+
+/// The part of an org's published metadata that names its engine.
+#[derive(Deserialize)]
+struct OrgMetadata {
+    pipeline: String,
 }
 
 /// A listing whose items sit under `value`, as the `iam` operations return them.
@@ -253,27 +261,54 @@ impl Okta {
         url
     }
 
-    /// One GET. A rate limit is waited out until the reset Okta names, while the wait ends before
-    /// `deadline`. `None` when the resource does not exist. With the body comes the Link header's
-    /// `next` page, or the error that keeps it from being followed.
+    /// The engine the org runs, from the metadata it publishes without a token: `idx` is
+    /// Identity Engine and `v1` is Classic Engine. `None` when the org does not answer, or
+    /// names a pipeline this release does not know; the engine is then not known.
+    pub(crate) async fn engine(&self, deadline: Instant) -> Option<Engine> {
+        let (bytes, _) = self
+            .fetch(self.url(ENGINE_PATH, &[]), None, deadline)
+            .await
+            .ok()??;
+        let metadata: OrgMetadata = serde_json::from_slice(&bytes).ok()?;
+        match metadata.pipeline.as_str() {
+            "idx" => Some(Engine::IdentityEngine),
+            "v1" => Some(Engine::Classic),
+            _ => None,
+        }
+    }
+
+    /// One GET with the access token.
     async fn get(
         &self,
         url: Url,
         token: &AccessToken,
         deadline: Instant,
     ) -> Result<Option<(Vec<u8>, NextLink)>, SourceError> {
+        self.fetch(url, Some(token), deadline).await
+    }
+
+    /// One GET, with the access token when there is one. A rate limit is waited out until the
+    /// reset Okta names, while the wait ends before `deadline`. `None` when the resource does
+    /// not exist. With the body comes the Link header's `next` page, or the error that keeps it
+    /// from being followed.
+    async fn fetch(
+        &self,
+        url: Url,
+        token: Option<&AccessToken>,
+        deadline: Instant,
+    ) -> Result<Option<(Vec<u8>, NextLink)>, SourceError> {
         loop {
-            let response = tokio::time::timeout_at(
-                deadline,
-                self.client
-                    .get(url.clone())
-                    .header(header::AUTHORIZATION, token.value.clone())
-                    .header(header::ACCEPT, "application/json")
-                    .send(),
-            )
-            .await
-            .map_err(|_| SourceError::Unavailable)?
-            .map_err(|_| SourceError::Unavailable)?;
+            let mut request = self
+                .client
+                .get(url.clone())
+                .header(header::ACCEPT, "application/json");
+            if let Some(token) = token {
+                request = request.header(header::AUTHORIZATION, token.value.clone());
+            }
+            let response = tokio::time::timeout_at(deadline, request.send())
+                .await
+                .map_err(|_| SourceError::Unavailable)?
+                .map_err(|_| SourceError::Unavailable)?;
             let status = response.status();
             match status {
                 StatusCode::OK => {
