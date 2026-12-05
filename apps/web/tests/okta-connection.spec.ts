@@ -281,7 +281,8 @@ test("an account whose result the screen cannot read is a load failure, not a br
   broken.receipt.assessment.accounts = [{ ...accounts[0]!, exclusion: { reason: 3 } } as unknown as OktaAccountResult];
   await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: broken }) }));
   await page.goto("/okta");
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load the Okta connection" })).toBeVisible();
+  // A payload the screen cannot read is retried like any failed read before the failure shows.
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load the Okta connection" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("an exclusion is saved with its reason and last day, and can be changed from the excluded account", async ({ page }) => {
@@ -306,8 +307,8 @@ test("an exclusion is saved with its reason and last day, and can be changed fro
   await lena.getByRole("button", { name: "Roster actions for lena.novak@northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Exclude" }).click();
   const drawer = page.getByRole("dialog", { name: "Exclude administrator" });
-  const today = new Date().toISOString().slice(0, 10);
-  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveAttribute("min", today);
+  await drawer.getByLabel("Excluded until (UTC)").fill("2020-01-31");
+  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveAttribute("aria-invalid", "true");
   await drawer.getByLabel("Reason").fill("Covers support until the new hire starts");
   await drawer.getByLabel("Excluded until (UTC)").fill("2999-01-31");
   await drawer.getByRole("button", { name: "Exclude" }).click();

@@ -672,7 +672,7 @@ test("an Okta run and an Okta roster decision read as their own events, not as u
     member: person(operator.memberId, "Priya Shah"), actor: null, previousMember: null,
   });
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    okta("9007199254740996", "okta_collected"), okta("9007199254740997", "okta_roster_changed"),
+    okta("9007199254740997", "okta_collected"), okta("9007199254740996", "okta_roster_changed"),
   ], nextBefore: null } }));
   await page.goto("/activity");
   const list = activityList(page);
