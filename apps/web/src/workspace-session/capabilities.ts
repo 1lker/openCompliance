@@ -75,6 +75,8 @@ export const sectionRequirements = {
   githubCoverage: {
     route: "GET /api/connectors/github/coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
+  changeGitHubSchedule: { route: "POST /api/connectors/github/schedule", requires: "workspace_administration:workspace" },
+  backfillGitHubWindow: { route: "POST /api/connectors/github/window", requires: "workspace_administration:workspace" },
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
   },

@@ -431,6 +431,56 @@ for (const { access, refused, read } of [
   });
 }
 
+/** GitHub connected, its schedule on, and a run that stopped at the source's window, as Home reads them. */
+async function githubConnected(page: Page, access: WorkspaceAccess) {
+  const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
+  await page.route(/\/api\/connectors\/github\/schedule(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false,
+    schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-04T09:00:00Z" }, coverage: null,
+    runs: [{
+      id: "run-3", dueAt: "2026-12-03T01:00:00Z", observedAt: "2026-12-03T01:00:20Z", windowFrom: "2026-12-02T01:00:00Z",
+      windowUntil: "2026-12-03T01:00:00Z", ruleVersion: "github.change-approval@1", result: "insufficient_evidence",
+      complete: false, reason: "source_window_limit", checkIds: [], sourceScope: { installationId: "1", repositoryId: "102" },
+    }],
+    nextBefore: null,
+  } }));
+  await page.route(/\/api\/connectors\/github\/coverage(?:\?|$)/, (route) => route.fulfill({ json: {
+    ...scope, configured: true, repository: "northwind/payments-api", scopeStatus: "recorded",
+    lastVerifiedAt: "2026-11-20T09:00:00Z", asOf: "2026-12-03T09:00:00Z",
+    coverage: { checkpoint: "2026-12-03T08:00:00Z", lastWindow: {
+      from: "2026-12-02T09:00:00Z", until: "2026-12-03T09:00:00Z", recordedAt: "2026-12-03T09:00:20Z", complete: true, reason: null,
+      captured: 4,
+    } },
+    cadence: { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" }, freshness: "current",
+  } }));
+}
+
+const managerAndAdministrator: WorkspaceAccess = {
+  ...complianceManager, presets: ["administrator", "compliance_manager"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...complianceManager.capabilities!],
+};
+
+for (const [access, administers] of [[complianceManager, false], [managerAndAdministrator, true]] as const) {
+  test(`Home shows GitHub's schedule to a ${access.presets?.join(", ")} with ${administers ? "its" : "none of its"} administration`, async ({ page }) => {
+    await signedInAs(page, access);
+    await page.route(/\/api\/my-work(?:\?|$)/, (route) => route.fulfill({ json: workQueue(access) }));
+    await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+      access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+      latestCheckedAt: null, recentChecks: [],
+    } }));
+    await githubConnected(page, access);
+    await page.goto("/");
+    const schedule = page.getByRole("region", { name: "GitHub schedule" });
+    await expect(schedule.getByRole("heading", { name: "Run history" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Recorded GitHub coverage" })).toBeVisible();
+    const shown = administers ? 1 : 0;
+    await expect(schedule.getByRole("button", { name: "Edit schedule" })).toHaveCount(shown);
+    await expect(schedule.getByRole("button", { name: "Disable schedule" })).toHaveCount(shown);
+    await expect(schedule.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(shown);
+    await expect(page.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(shown);
+  });
+}
+
 test("a control owner opens checks without reading follow-up drafts or GitHub remediation", async ({ page }) => {
   const insufficient = {
     id: "deploy-approval", title: "Production deploy approval", description: "Every production deploy has a recorded approval.",
