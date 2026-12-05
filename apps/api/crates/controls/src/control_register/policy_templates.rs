@@ -703,13 +703,14 @@ mod tests {
     fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {
         let mut broken = shipped_set();
         change(&mut broken);
-        startup_check(&validate(
+        match startup_check(&validate(
             broken,
             library::require_valid().unwrap(),
             catalogue::all(),
-        ))
-        .unwrap_err()
-        .to_string()
+        )) {
+            Ok(_) => "startup accepted the broken file".to_owned(),
+            Err(error) => error.to_string(),
+        }
     }
 
     #[test]
