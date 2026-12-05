@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { providerDisplay } from "./connectors/providerDisplay";
 import type { WorkspaceView } from "./workspace-session/types";
 import "./login.css";
 import "./workspace-feedback.css";
@@ -316,7 +317,7 @@ const layout = {
   entra: ConnectionPending,
   okta: ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
-  connectors: () => <PendingRows count={2} framed />,
+  connectors: () => <PendingRows count={Object.keys(providerDisplay).length} />,
   notifications: () => <PendingRows count={6} framed />,
   "connector-coverage": () => <PendingRows count={4} framed />,
 };

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, EntraIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, OktaIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -82,39 +82,7 @@ export function viewDescription(key: View): string | undefined {
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
-export const viewIcons: Record<View, NavIcon> = {
-  "my-work": "success",
-  overview: "viewColumns",
-  evidence: "copy",
-  github: "wrench",
-  "google-workspace": GoogleWorkspaceIcon,
-  "google-cloud": GoogleCloudIcon,
-  slack: SlackIcon,
-  "email-domains": EmailDomainsIcon,
-  azure: AzureIcon,
-  aws: AwsIcon,
-  entra: EntraIcon,
-  okta: OktaIcon,
-  controls: "check",
-  "program-scope": "funnel",
-  "risk-register": "warning",
-  vendors: VendorsIcon,
-  "applicability-statements": ApplicabilityIcon,
-  policies: PoliciesIcon,
-  "assigned-policies": "check",
-  engagements: "checkDouble",
-  findings: "search",
-  members: MembersIcon,
-  activity: "clock",
-  frameworks: FrameworksIcon,
-  "setup-check": SetupCheckIcon,
-  connectors: ConnectorsIcon,
-  notifications: NotificationsIcon,
-  tests: TestsIcon,
-  "connector-coverage": ConnectorCoverageIcon,
-};
-
-export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence"];
+export const publicViewKeys: readonly RailView[] = ["overview", "evidence"];
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
@@ -151,11 +119,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
   participant: ["my-work", "assigned-policies"],
 };
 
-export const workflowNavGroups: readonly {
-  id: "work" | "monitoring" | "controls" | "audits";
-  title: string;
-  items: readonly View[];
-}[] = [
+/**
+ * The rail. A connector's own page is not an item: Connectors lists every connector and opens each
+ * one's page, so a connector added later changes nothing here.
+ */
+export const workflowNavGroups = [
   {
     id: "work",
     title: "Your work",
@@ -164,7 +132,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github", "google-workspace", "google-cloud", "slack", "email-domains", "azure", "aws", "entra", "okta", "connectors", "connector-coverage", "tests"],
+    items: ["overview", "evidence", "connectors", "connector-coverage", "tests"],
   },
   {
     id: "controls",
@@ -185,10 +153,36 @@ export const workflowNavGroups: readonly {
     title: "Audits & review",
     items: ["engagements", "findings", "members", "activity", "notifications", "setup-check"],
   },
-];
+] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
+
+type RailView = (typeof workflowNavGroups)[number]["items"][number];
+
+/** One icon per rail item. A view the rail does not list, such as a connector's own page, has none. */
+export const viewIcons: Record<RailView, NavIcon> = {
+  "my-work": "success",
+  overview: "viewColumns",
+  evidence: "copy",
+  controls: "check",
+  "program-scope": "funnel",
+  "risk-register": "warning",
+  vendors: VendorsIcon,
+  "applicability-statements": ApplicabilityIcon,
+  policies: PoliciesIcon,
+  "assigned-policies": "check",
+  engagements: "checkDouble",
+  findings: "search",
+  members: MembersIcon,
+  activity: "clock",
+  frameworks: FrameworksIcon,
+  "setup-check": SetupCheckIcon,
+  connectors: ConnectorsIcon,
+  notifications: NotificationsIcon,
+  tests: TestsIcon,
+  "connector-coverage": ConnectorCoverageIcon,
+};
 
 export type ResolvedNavItem = {
-  key: View;
+  key: RailView;
   label: string;
   href: string;
   icon: NavIcon;
@@ -204,18 +198,6 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
-        if (itemKey === "github") {
-          if (access.role === "operator" && !isRoleRestricted(access, "github")) {
-            items.push({
-              key: "github",
-              label: "GitHub connection",
-              href: workspaceHref("github"),
-              icon: viewIcons.github,
-              isSelected: currentView === "github",
-            });
-          }
-          continue;
-        }
         if (!allowedViews.has(itemKey)) continue;
         items.push({
           key: itemKey,

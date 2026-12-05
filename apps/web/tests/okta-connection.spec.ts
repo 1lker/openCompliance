@@ -705,7 +705,7 @@ test("reviewers have no Okta view and read nothing", async ({ page }) => {
   expect(reads).toBe(0);
 });
 
-test("the Connectors screen lists the Okta org with its key file as the secret reference", { tag: "@matrix" }, async ({ page }) => {
+test("the Connectors screen lists Okta, links to its page and shows its key file as the secret reference", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const okta: Connector = {
     provider: "okta",
@@ -727,8 +727,8 @@ test("the Connectors screen lists the Okta org with its key file as the secret r
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [okta] } }));
   await page.goto("/connectors");
   const okRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Okta" });
-  await expect(okRow).toContainText("northwind.okta.com");
-  await expect(okRow).toContainText("Administrator roster on the Okta screen");
-  await expect(okRow).toContainText("okta_service_app_key");
+  await expect(okRow.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
+  // The secret reference has its own column from 640 px; below that the row keeps its name, status and last run.
+  if ((page.viewportSize()?.width ?? 1440) >= 640) await expect(okRow).toContainText("okta_service_app_key");
   await expectNoHorizontalOverflow(page);
 });

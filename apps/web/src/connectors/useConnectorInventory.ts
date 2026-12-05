@@ -44,6 +44,12 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   const load = useCallback(async () => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
+    // The public demo has no inventory to read: it lists every connector, none of them enabled.
+    if (access.workspaceId === "demo") {
+      setConnectors([]);
+      setStatus("ready");
+      return;
+    }
     setStatus("loading");
     try {
       const items = await loadInventory(access, bounded(signal));

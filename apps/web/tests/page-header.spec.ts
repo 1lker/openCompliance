@@ -60,7 +60,10 @@ const operatorViews: ViewCase[] = [
     name: "Frameworks", path: viewPaths.frameworks, primary: "Add starter controls",
     actions: ["Import custom pack", "Add starter controls"], described: true,
   },
-  { name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true },
+  {
+    name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true,
+    mock: (page) => routeInventory(page, operator, () => [connector("github")]),
+  },
   { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Tests", path: viewPaths.tests, described: true },

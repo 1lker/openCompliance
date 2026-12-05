@@ -134,13 +134,10 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
     await expect(sidebar).toBeVisible();
     await expect(sidebar.getByText("approval-example")).toHaveCount(0);
     await expect(sidebar.locator(".workspace-identity-name")).toHaveText(role);
-    if (role === "Reviewer") {
-      await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
-      await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
-    } else {
-      await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toBeVisible();
-      await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toBeVisible();
-    }
+    await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
+    if (role === "Reviewer") await expect(sidebar.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
+    else await expect(sidebar.getByRole("link", { name: "Connectors", exact: true })).toBeVisible();
     return;
   }
 
@@ -150,13 +147,10 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   await expect(drawer).toBeVisible();
   await expect(drawer.getByText("approval-example")).toHaveCount(0);
   await expect(drawer.locator(".workspace-identity-name")).toHaveText(role);
-  if (role === "Reviewer") {
-    await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
-  } else {
-    await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toBeVisible();
-  }
+  await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
+  if (role === "Reviewer") await expect(drawer.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
+  else await expect(drawer.getByRole("link", { name: "Connectors", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 }

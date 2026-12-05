@@ -1,20 +1,30 @@
-import { Code } from "@astryxdesign/core/Code";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { Mark } from "../ui/marks/Mark";
-import { providerDisplay } from "./providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
-  type Connector, type ConnectorHealth, type SecretProblem,
+  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider, type SecretProblem,
 } from "./transport";
+import type { ConnectorRow, OwnRead } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
+
+/**
+ * How the table is laid out, by the two breakpoints of DESIGN.md 4.8: below 640 px one stacked column
+ * (name, status and what it reads, then the one line that matters); from 640 px columns for health and the
+ * secret reference, with the last run under the name; from 1024 px a column for every run time too.
+ */
+export type ConnectorLayout = "wide" | "medium" | "narrow";
 
 /**
  * The inventory's health, drawn as connection health: the kit decides the form, and the
@@ -50,115 +60,123 @@ function RunTime({ label, value, empty }: { label: string; value: string | null;
   );
 }
 
-function RunTimes({ connector }: { connector: Connector }) {
+function count(total: number, one: string, many: string) {
+  return total === 1 ? `1 ${one}` : `${total} ${many}`;
+}
+
+/**
+ * What an enabled connector reads, in one supporting line. Typed over every provider the inventory reports,
+ * so one added to `INVENTORY_PROVIDERS` fails the type check until it says what it reads.
+ */
+const selectionText: Record<InventoryProvider, (connector: Connector) => string> = {
+  github: ({ resources, collectedResource }) => {
+    if (resources.length === 0) return "No repository selected";
+    if (!collectedResource) return count(resources.length, "repository", "repositories");
+    if (!collectedResource.selected) return `${count(resources.length, "repository", "repositories")}, validated only`;
+    const collected = collectedResource.resource.toLowerCase();
+    const others = resources.filter((resource) => resource.toLowerCase() !== collected).length;
+    return others > 0 ? `${collectedResource.resource} collected, ${others} validated only` : `${collectedResource.resource} collected`;
+  },
+  google_workspace: ({ resources }) => (resources.length > 0 ? "Customer account" : providerDisplay.google_workspace.resources),
+  azure: ({ resources }) => count(resources.length, "subscription", "subscriptions"),
+  entra: ({ resources }) => count(resources.length, "tenant", "tenants"),
+  okta: ({ resources }) => count(resources.length, "org", "orgs"),
+  // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
+  aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+};
+
+/** The one line under a connector's name: what it reads. */
+function supportingText(row: ConnectorRow): string {
+  if (row.kind === "inventory") return selectionText[row.provider](row.connector);
+  if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) return row.read.connection.summary;
+  return providerDisplay[row.provider].resources;
+}
+
+/** A cell whose own read has not answered keeps its height, so the row does not move when it does. */
+function Pending() {
+  return <Skeleton width="var(--spacing-12)" height="var(--spacing-4)" radius="rounded" aria-hidden />;
+}
+
+const NOT_AVAILABLE = "Not available";
+const NO_SECRET_REFERENCE = "No secret reference";
+
+/** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
+function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
+  if (row.kind === "inventory") return <ConnectorHealthText state={inventoryHealth[row.connector.health].state} reason={reason} />;
+  if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
+  if (row.read.status === "loading") {
+    return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
+  }
+  if (row.read.status === "failed") {
+    return <Text color="secondary">{reason ? `${NOT_AVAILABLE} · ${reason}` : NOT_AVAILABLE}</Text>;
+  }
+  return <ConnectorHealthText state={row.read.connection.health} reason={reason} />;
+}
+
+/** The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled. */
+function statusDetail(row: ConnectorRow): ReactNode {
+  if (row.kind === "not_enabled") return NOT_ENABLED;
+  if (row.kind !== "inventory") return undefined;
+  const { connector } = row;
+  if (connector.secretProblem) return secretProblemTexts[connector.secretProblem];
+  if (connector.disconnected) return <DisconnectedBy connector={connector} />;
+  if (connector.collectedResource?.selected === false) {
+    return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
+  }
+  if (connector.health === "disconnected") return undefined;
+  return inventoryHealth[connector.health].detail ?? (connector.lastRunCoverage === "incomplete" ? "Last run incomplete" : undefined);
+}
+
+function StateCell({ row }: { row: ConnectorRow }) {
+  const detail = statusDetail(row);
   return (
     <VStack gap={0.5}>
-      <RunTime label="Last complete run" value={connector.lastCompleteRunAt} empty="none yet" />
-      <RunTime label="Last attempt" value={connector.lastAttemptAt} empty="none yet" />
+      <StatusMark row={row} />
+      {detail && <Text type="supporting">{detail}</Text>}
+    </VStack>
+  );
+}
+
+/** When the connector last ran completely, or last ran where its screen does not say whether it was complete. */
+function LastRun({ row }: { row: ConnectorRow }) {
+  if (row.kind === "inventory") return <RunTime label="Last complete run" value={row.connector.lastCompleteRunAt} empty="none yet" />;
+  if (row.kind !== "own") return null;
+  if (row.read.status === "loading") return <Pending />;
+  if (row.read.status === "failed") return <Text type="supporting">Last run: {NOT_AVAILABLE}</Text>;
+  return <RunTime label="Last run" value={row.read.connection.lastRunAt} empty="none yet" />;
+}
+
+/** The run times: the last complete run, the next one, and the last attempt only when it came after the last complete run. */
+function RunsCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">No runs</Text>;
+  if (row.kind !== "inventory") return <LastRun row={row} />;
+  const { connector } = row;
+  return (
+    <VStack gap={0.5}>
+      <LastRun row={row} />
       <RunTime label="Next run" value={connector.nextRunAt}
         empty={connector.collection === "disconnected" ? "stopped" : "not scheduled"} />
-    </VStack>
-  );
-}
-
-function GitHubRepositories({ connector }: { connector: Connector }) {
-  const { collectedResource } = connector;
-  const collected = (resource: string) =>
-    collectedResource?.selected === true && collectedResource.resource.toLowerCase() === resource.toLowerCase();
-  return (
-    <VStack gap={3}>
-      <VStack gap={3} as="ul">
-        {connector.resources.map((resource) => (
-          <li key={resource}>
-            <Text>
-              <Code size="inherit">{resource}</Code>
-              {collectedResource && <> <Text type="supporting">{collected(resource) ? "Collected" : "Validated only"}</Text></>}
-            </Text>
-          </li>
-        ))}
-      </VStack>
-      {collectedResource?.selected === false && (
-        <Text type="supporting">
-          <Code size="inherit">{collectedResource.resource}</Code> is the configured
-          repository and is not selected, so no run is scheduled.
-        </Text>
+      {connector.lastAttemptAt && connector.lastAttemptAt !== connector.lastCompleteRunAt && (
+        <RunTime label="Last attempt" value={connector.lastAttemptAt} empty="none yet" />
       )}
     </VStack>
   );
 }
 
-/** Google Workspace reads one customer account; its administrator roster is confirmed on the connector's own screen. */
-function GoogleSelection({ connector }: { connector: Connector }) {
+/** The connector's name opens its own page, where it is set up, scoped and run. */
+function ConnectorIdentity({ row, layout }: { row: ConnectorRow; layout: ConnectorLayout }) {
+  const display = providerDisplay[row.provider];
+  const supporting = supportingText(row);
+  const detail = statusDetail(row);
+  // A stacked row whose own read failed says so once, in its status line, so it adds no last run line after it.
+  const unread = row.kind === "own" && row.read.status === "failed";
+  const lastRun = layout === "medium" || (layout === "narrow" && !detail && !unread);
   return (
     <VStack gap={0.5}>
-      {connector.resources.length > 0 && <Text>Customer account</Text>}
-      <Text type="supporting" color="secondary">Administrator roster on the Google Workspace screen</Text>
-    </VStack>
-  );
-}
-
-/** Azure subscriptions are counted here; the Azure connection screen names each one. */
-function AzureSubscriptions({ connector }: { connector: Connector }) {
-  const count = connector.resources.length;
-  return <Text>{count === 1 ? "1 subscription" : `${count} subscriptions`}</Text>;
-}
-
-/** The AWS account first, then the Regions it reads; none configured means every enabled Region. */
-function AwsSelection({ connector }: { connector: Connector }) {
-  const [account, ...regions] = connector.resources;
-  return (
-    <VStack gap={0.5}>
-      {account && <Text><Code size="inherit">{account}</Code></Text>}
-      <Text>{regions.length === 0 ? "Every enabled Region" : regions.join(", ")}</Text>
-    </VStack>
-  );
-}
-
-/** The one tenant an Entra connection reads; its screen names it and the accounts. */
-function EntraTenant({ connector }: { connector: Connector }) {
-  const count = connector.resources.length;
-  return <Text>{count === 1 ? "1 tenant" : `${count} tenants`}</Text>;
-}
-
-/** Okta reads one org; its administrator roster is confirmed on the connector's own screen. */
-function OktaSelection({ connector }: { connector: Connector }) {
-  return (
-    <VStack gap={0.5}>
-      {connector.resources.map((org) => <Text key={org}><Code size="inherit">{org}</Code></Text>)}
-      <Text type="supporting" color="secondary">Administrator roster on the Okta screen</Text>
-    </VStack>
-  );
-}
-
-function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
-  return (
-    <VStack gap={0.5}>
-      <Mark kind="connector" id={connector.provider}><Text weight="semibold">{providerDisplay[connector.provider].label}</Text></Mark>
-      <Text type="supporting">{providerDisplay[connector.provider].resources}</Text>
-      {connector.provider === "github" ? <GitHubRepositories connector={connector} />
-        : connector.provider === "azure" ? <AzureSubscriptions connector={connector} />
-        : connector.provider === "aws" ? <AwsSelection connector={connector} />
-        : connector.provider === "entra" ? <EntraTenant connector={connector} />
-        : connector.provider === "okta" ? <OktaSelection connector={connector} />
-          : <GoogleSelection connector={connector} />}
-      {isNarrow && (
-        <VStack gap={1}>
-          <HealthCell connector={connector} />
-          <RunTimes connector={connector} />
-          <SecretCell connector={connector} />
-        </VStack>
-      )}
-    </VStack>
-  );
-}
-
-function HealthCell({ connector }: { connector: Connector }) {
-  return (
-    <VStack gap={0.5}>
-      <HealthText health={connector.health} />
-      {connector.disconnected && <Text type="supporting"><DisconnectedBy connector={connector} /></Text>}
-      {connector.secretProblem && <Text type="supporting">{secretProblemTexts[connector.secretProblem]}</Text>}
-      {connector.lastRunCoverage === "incomplete" && <Text type="supporting">Last run incomplete</Text>}
+      <Mark kind="connector" id={row.provider}><Link href={display.setup.href} hasUnderline>{display.label}</Link></Mark>
+      {layout === "narrow" ? <StatusMark row={row} reason={supporting} /> : <Text type="supporting">{supporting}</Text>}
+      {layout === "narrow" && detail && <Text type="supporting">{detail}</Text>}
+      {lastRun && <LastRun row={row} />}
     </VStack>
   );
 }
@@ -175,15 +193,43 @@ function shortenReference(reference: string) {
   );
 }
 
-function SecretCell({ connector }: { connector: Connector }) {
-  const { secretReference, previousSecretReference } = connector;
+/**
+ * The secret reference of a connector read through its own page, from what that read says of its credential. DESIGN.md 2.4:
+ * an unknown value reads `Not available`, so only a read that failed says it, and a missing one says so.
+ */
+function OwnSecretCell({ provider, read }: { provider: ConnectorProvider; read: OwnRead }) {
+  if (read.status === "loading") return <Pending />;
+  if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
+  const { credential } = read.connection;
+  if (credential.kind === "named") return <Text>{credential.text}</Text>;
+  if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  const { label, setup } = providerDisplay[provider];
+  return <Link href={setup.href} color="secondary" hasUnderline>{`On the ${label} page`}</Link>;
+}
+
+/**
+ * Whether the row's secret reference cell has something to say besides the empty value: the inventory's reference, what
+ * an own read says of its credential, or that it could not be read. A read still answering does not, so a deployment with
+ * nothing enabled does not show the column until a read answers with something to show.
+ */
+function hasSecretReference(row: ConnectorRow) {
+  if (row.kind === "inventory") return true;
+  if (row.kind === "not_enabled") return false;
+  return row.read.status === "failed" || (row.read.status === "ready" && row.read.connection.credential.kind !== "none");
+}
+
+/** The secret reference: the inventory reports it, and a connector that is not enabled has none. */
+function SecretCell({ row }: { row: ConnectorRow }) {
+  if (row.kind === "not_enabled") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  if (row.kind === "own") return <OwnSecretCell provider={row.provider} read={row.read} />;
+  const { secretReference, previousSecretReference } = row.connector;
   return (
     <VStack gap={0.5}>
       {secretReference.source === "setting" ? (
-        <Text>Setting <Code size="inherit">{secretReference.reference}</Code></Text>
+        <Text>Setting <Text type="code">{secretReference.reference}</Text></Text>
       ) : (
         <Tooltip content={secretReference.reference}>
-          <Text><Code size="inherit">{shortenReference(secretReference.reference)}</Code></Text>
+          <Text type="code">{shortenReference(secretReference.reference)}</Text>
         </Tooltip>
       )}
       {previousSecretReference && (
@@ -209,45 +255,54 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
-export default function ConnectorTable({ connectors, isNarrow, onAction }: {
-  connectors: Connector[];
-  isNarrow: boolean;
+/** Every connector the release ships: its name opens its own page, and an enabled one carries its actions here. */
+export default function ConnectorTable({ rows, layout, onAction }: {
+  rows: ConnectorRow[];
+  layout: ConnectorLayout;
   onAction: (connector: Connector, action: ConnectorAction) => void;
 }) {
-  const identity: TableColumn<Connector> = {
+  const identity: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
-    width: proportional(1, { minWidth: isNarrow ? 0 : 200 }),
-    renderCell: (connector) => <ConnectorIdentity connector={connector} isNarrow={isNarrow} />,
+    width: proportional(1, { minWidth: layout === "narrow" ? 0 : 170 }),
+    renderCell: (row) => <ConnectorIdentity row={row} layout={layout} />,
   };
-  const actions: TableColumn<Connector> = {
+  const health: TableColumn<ConnectorRow> = {
+    key: "health", header: "Health", width: pixel(layout === "wide" ? 200 : 170), renderCell: (row) => <StateCell row={row} />,
+  };
+  const actions: TableColumn<ConnectorRow> = {
     key: "actions",
     header: "Actions",
     width: pixel(72),
-    renderCell: (connector) => (
+    renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
-        label={`Actions for ${providerDisplay[connector.provider].label}`}
+        label={`Actions for ${providerDisplay[row.provider].label}`}
         size="lg"
         alignment="end"
-        items={actionsFor(connector, (action) => onAction(connector, action))}
+        items={actionsFor(row.connector, (action) => onAction(row.connector, action))}
       />
     ),
   };
-  const columns: TableColumn<Connector>[] = isNarrow ? [identity, actions] : [
-    identity,
-    { key: "health", header: "Health", width: pixel(200), renderCell: (connector) => <HealthCell connector={connector} /> },
-    { key: "runs", header: "Runs", width: pixel(280), renderCell: (connector) => <RunTimes connector={connector} /> },
-    {
-      key: "secret",
-      header: "Secret reference",
-      width: proportional(1, { minWidth: 200 }),
-      renderCell: (connector) => <SecretCell connector={connector} />,
-    },
-    actions,
-  ];
+  const secret: TableColumn<ConnectorRow> = {
+    key: "secret",
+    header: "Secret reference",
+    width: proportional(1, { minWidth: layout === "wide" ? 160 : 150 }),
+    renderCell: (row) => <SecretCell row={row} />,
+  };
+  const runs: TableColumn<ConnectorRow> = {
+    key: "runs", header: "Runs", width: pixel(260), renderCell: (row) => <RunsCell row={row} />,
+  };
+  // Only a connector the inventory reports has actions, and only one that is enabled has runs, so a column whose every
+  // cell would be the empty value is left out. The secret reference is left out the same way, until some row has one to show.
+  const connected = rows.some((row) => row.kind === "inventory");
+  const ran = rows.some((row) => row.kind !== "not_enabled");
+  const referenced = rows.some(hasSecretReference);
+  const columns: TableColumn<ConnectorRow>[] = layout === "narrow" ? [identity, ...(connected ? [actions] : [])]
+    : layout === "medium" ? [identity, health, ...(referenced ? [secret] : []), ...(connected ? [actions] : [])]
+      : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
   return (
     <VStack isScrollable maxWidth="100%">
-      <Table aria-label="Connectors" data={connectors} idKey="provider" density="compact" verticalAlign="top"
+      <Table aria-label="Connectors" data={rows} idKey="provider" density="compact" verticalAlign="top"
         columns={columns} />
     </VStack>
   );

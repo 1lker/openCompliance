@@ -23,7 +23,7 @@ import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadg
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { slackConnectionKeys } from "./queries";
+import { slackConnectionKeys, slackConnectionQuery } from "./queries";
 import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
@@ -171,7 +171,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
   const key = slackConnectionKeys.connection(access);
   const queryClient = useQueryClient();
   const toast = useActionToast();
-  const read = useQuery({ queryKey: key, queryFn: ({ signal }) => readSlackConnection(signal) });
+  const read = useQuery(slackConnectionQuery(access));
   const connection = read.data ?? null;
   const failed = read.isError && !read.data;
   const [drawerError, setDrawerError] = useState("");

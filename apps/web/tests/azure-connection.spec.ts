@@ -320,10 +320,16 @@ test("a disconnected connector cannot enable a schedule", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Enable schedule" })).toBeDisabled();
 });
 
-test("is in the navigation for an operator and not for a reviewer", { tag: "@matrix" }, async ({ page }) => {
+test("an operator reaches it from Connectors, and a reviewer has no way to it", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, configured);
+  await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [] } }));
   const operatorNavigation = await openNavigation(page);
-  await expect(operatorNavigation.getByRole("link", { name: "Azure connection", exact: true })).toHaveAttribute("href", "/azure");
+  await expect(operatorNavigation.getByRole("link", { name: "Azure connection", exact: true })).toHaveCount(0);
+  await operatorNavigation.getByRole("link", { name: "Connectors", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
+  await page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Azure", exact: true }).click();
+  await expect(page).toHaveURL("/azure");
+  await expect(page.getByRole("heading", { name: "Azure connection", level: 1 })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, reviewer);
   let reads = 0;
@@ -335,5 +341,6 @@ test("is in the navigation for an operator and not for a reviewer", { tag: "@mat
   await page.goto("/azure");
   const reviewerNavigation = await openNavigation(page);
   await expect(reviewerNavigation.getByRole("link", { name: "Azure connection", exact: true })).toHaveCount(0);
+  await expect(reviewerNavigation.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
   expect(reads).toBe(0);
 });
