@@ -46,7 +46,7 @@ const failureMessages: Record<string, string> = {
 
 type Task =
   | { kind: "add" | "library" }
-  | { kind: "edit" | "not_applicable" | "link" | "retire" | "history"; item: EvidenceItem };
+  | { kind: "edit" | "not_applicable" | "applicable" | "link" | "retire" | "history"; item: EvidenceItem };
 
 function offerText(changes: EvidenceItemLibraryChange[]) {
   const count = changes.length;
@@ -99,7 +99,7 @@ function ItemRow({ item, onTask }: { item: EvidenceItem; onTask: (task: Task) =>
           { label: "View history", onClick: () => onTask({ kind: "history", item }) },
           applicable
             ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
-            : { label: "Mark applicable", onClick: () => onTask({ kind: "edit", item }) },
+            : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
           { label: "Retire", variant: "destructive", onClick: () => onTask({ kind: "retire", item }) },
         ]} />
       </HStack>
@@ -148,12 +148,20 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
 
   function open(next: Task) {
     setError("");
-    setRequestId(newRequestId());
+    const fresh = newRequestId();
+    setRequestId(fresh);
     toast.clearFailures();
+    if (next.kind === "applicable") {
+      const item = next.item;
+      void run(() => reviseEvidenceItem(access, controlId, item,
+        { ...definitionOf(item), status: "active", notApplicableReason: null }, fresh), "Marked applicable", false);
+      return;
+    }
     setTask(next);
   }
 
-  async function run(work: (requestId: string) => Promise<EvidenceItem | null>, done: string) {
+  // `inline` failures show in the open drawer; the rest, started from a menu or dialog, in a toast.
+  async function run(work: (requestId: string) => Promise<EvidenceItem | null>, done: string, inline = true) {
     setError("");
     try {
       await mutation.mutateAsync(work);
@@ -163,8 +171,8 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
       if (onAccessError(failure)) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
-      if (task?.kind === "retire") toast.failed(message);
-      else setError(message);
+      if (inline) setError(message);
+      else toast.failed(message);
     }
   }
 
@@ -173,7 +181,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
     if (task?.kind === "edit") {
       const item = task.item;
       void run((id) => reviseEvidenceItem(access, controlId, item,
-        { ...definition, status: "active", notApplicableReason: null }, id), "Evidence item saved");
+        { ...definition, status: item.status, notApplicableReason: item.notApplicableReason }, id), "Evidence item saved");
     } else {
       void run((id) => addEvidenceItem(access, controlId, definition, id), "Evidence item added");
     }
@@ -273,7 +281,7 @@ export default function ControlEvidenceItems({ access, controlId, onAccessError 
               await reviseEvidenceItem(access, controlId, item,
                 { ...definitionOf(item), status: "retired", notApplicableReason: null }, id);
               return null;
-            }, "Evidence item retired");
+            }, "Evidence item retired", false);
           }} />
       )}
     </VStack>

@@ -102,3 +102,33 @@ test("an item's history lists every revision with who made it and when", async (
   await expect(entries.nth(1).getByText("Revision 1 · Active")).toBeVisible();
   await expect(entries.nth(1).getByText("Priya Shah", { exact: true })).toBeVisible();
 });
+
+test("editing a not-applicable item keeps it not applicable, and marking it applicable clears the reason", async ({ page }) => {
+  const writes: { path: string; body: Record<string, unknown> }[] = [];
+  await mockEvidenceItems(page, writes);
+  const section = await openControl(page);
+  const item = evidenceItems[4];
+  const menu = section.getByRole("button", { name: `More actions for ${item.name}` });
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit evidence item" });
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Review of direct production database accounts");
+  await drawer.getByRole("button", { name: "Save item" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes[0]).toEqual({
+    path: "revisions",
+    body: expect.objectContaining({
+      expectedRevision: 2, status: "not_applicable", notApplicableReason: item.notApplicableReason,
+      name: "Review of direct production database accounts",
+    }),
+  });
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Mark applicable" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1]).toEqual({
+    path: "revisions",
+    body: expect.objectContaining({ expectedRevision: 3, status: "active", notApplicableReason: null }),
+  });
+});

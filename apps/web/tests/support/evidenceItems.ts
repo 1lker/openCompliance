@@ -90,6 +90,7 @@ function definition(item: EvidenceItem): components["schemas"]["EvidenceItemDefi
 }
 
 export async function mockEvidenceItems(page: Page, writes: { path: string; body: Record<string, unknown> }[] = []) {
+  const current = new Map<string, EvidenceItem>();
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
     (route) => route.fulfill({ json: { access: operator, checks: [], nextCursor: null } }));
@@ -110,12 +111,13 @@ export async function mockEvidenceItems(page: Page, writes: { path: string; body
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const [, , , , , itemId, kind] = new URL(route.request().url()).pathname.split("/");
     writes.push({ path: kind ?? "", body });
-    const item = evidenceItems.find(({ id }) => id === itemId)!;
+    const item = current.get(itemId ?? "") ?? evidenceItems.find(({ id }) => id === itemId)!;
     const next = kind === "revisions"
       ? { ...item, revision: item.revision + 1, status: body.status, notApplicableReason: body.notApplicableReason,
-        state: body.status === "not_applicable" ? "not_applicable" : item.state }
+        state: body.status === "not_applicable" ? "not_applicable" : item.state === "not_applicable" ? "missing" : item.state }
       : { ...item, state: "current", documentCount: item.documentCount + 1,
         latestDocument: { documentId: body.documentId, title: "Q3 removals log", version: body.version, evidenceOn: body.evidenceOn } };
+    current.set(itemId ?? "", next as EvidenceItem);
     return route.fulfill({ status: 201, json: { access: operator, item: next } });
   });
   await page.route("**/api/controls/12/evidence-items", (route) => route.fulfill({
