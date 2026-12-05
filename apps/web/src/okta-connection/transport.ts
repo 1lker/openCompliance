@@ -49,7 +49,8 @@ function isAccount(value: unknown): value is OktaAccountResult {
     && Array.isArray(value.roles) && value.roles.every((role) => isRecord(role) && typeof role.roleType === "string"
       && isNullableString(role.label) && isNullableString(role.groupId))
     && isStrings(value.factorTypes)
-    && isOneOf(value.enrollment, enrollments) && isOneOf(value.enforcement, enforcements)
+    && isOneOf(value.enrollment, enrollments) && typeof value.smsOrVoiceOnly === "boolean"
+    && isOneOf(value.enforcement, enforcements)
     && isNullableString(value.appliedRuleId) && isNullableString(value.appliedRuleName)
     && isExclusion(value.exclusion)
     && isOneOf(value.outcome, outcomes);

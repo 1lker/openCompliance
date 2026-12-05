@@ -12,7 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { REASON_LIMIT } from "../google-workspace/GoogleWorkspaceDrawers";
@@ -92,6 +92,7 @@ const FACTOR_NAMES: Record<string, string> = {
   token: "RSA or Symantec token",
   webauthn: "Security key or biometric",
   u2f: "Security key",
+  web: "Duo",
   sms: "SMS",
   call: "Voice call",
   email: "Email",
@@ -119,7 +120,8 @@ function EnrollmentCell({ account }: { account: Account }) {
   if (!account.enrollment) return <NotEvaluated />;
   const factors = account.factorTypes.map((type) => FACTOR_NAMES[type] ?? type);
   const detail = account.enrollment === "undetermined" ? "Okta lists an authenticator but no factor that counts"
-    : factors.length > 0 ? factors.join(", ") : "Password only";
+    : account.smsOrVoiceOnly ? "SMS or voice only"
+      : factors.length > 0 ? factors.join(", ") : "Password only";
   return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={detail} />;
 }
 
@@ -157,12 +159,27 @@ function StandingText({ account }: { account: Account }) {
 }
 
 /** The operator's current decision for an account, which applies from the next run. */
-function DecisionText({ entry }: { entry: OktaRosterEntry | undefined }) {
-  if (!entry) return <Text type="supporting" color="secondary">Not decided</Text>;
-  if (entry.decision === "expected") return <Text type="supporting" color="secondary">In the roster</Text>;
+function decisionText(entry: OktaRosterEntry | undefined): ReactNode {
+  if (!entry) return "Not decided";
+  if (entry.decision === "expected") return "In the roster";
+  return <>Excluded{entry.expiresOn && <> until <DateText value={entry.expiresOn} /></>}</>;
+}
+
+/** The decision, only when it differs from where the latest run left the account. */
+function pendingDecision(account: Account, entry: OktaRosterEntry | undefined): ReactNode {
+  const unchanged = account.standing === "excluded"
+    ? entry?.decision === "excluded" && entry.expiresOn === account.exclusion?.expiresOn
+    : account.standing === "outside_roster" ? !entry : entry?.decision === "expected";
+  return unchanged ? null : decisionText(entry);
+}
+
+/** One supporting line of facts, separated by dots; nothing when there is no fact. */
+function SupportingLine({ facts }: { facts: readonly ReactNode[] }) {
+  const shown = facts.filter(Boolean);
+  if (shown.length === 0) return null;
   return (
     <Text type="supporting" color="secondary">
-      Excluded{entry.expiresOn && <> until <DateText value={entry.expiresOn} /></>}
+      {shown.map((fact, index) => <Fragment key={index}>{index > 0 && " · "}{fact}</Fragment>)}
     </Text>
   );
 }
@@ -222,20 +239,22 @@ function ExcludeDrawer({ account, current, busy, error, onSave, onClose }: {
   );
 }
 
-function AccountsTable({ accounts, roster, busy, onDecide }: {
+function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   accounts: readonly Account[];
+  differences: readonly { userId: string; kind: string }[];
   roster: readonly OktaRosterEntry[];
   busy: boolean;
   onDecide: (account: Account, change: OktaRosterChange) => void;
 }) {
   const isNarrow = useIsNarrow();
   const entries = new Map(roster.map((entry) => [entry.userId, entry]));
+  // Only a run that listed the roles can say an account holds none.
+  const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const name = (account: Account) => (
     <VStack gap={0.5}>
       <Text weight="semibold">{accountName(account)}</Text>
-      <Text type="supporting" color="secondary">{roleNames(account) || "No admin role"}</Text>
+      <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && "No admin role"), pendingDecision(account, entries.get(account.userId))]} />
       <StandingText account={account} />
-      <DecisionText entry={entries.get(account.userId)} />
     </VStack>
   );
   const menu = (account: Account) => (
@@ -274,20 +293,29 @@ function AccountsTable({ accounts, roster, busy, onDecide }: {
 }
 
 /**
- * The one notice the page shows, the most pressing first: a disconnected connection, a run that
- * read nothing, a scope Okta did not grant, then administrators who differ from the roster.
+ * The one notice the page shows, the most pressing first: a refresh that failed and left the
+ * last result on screen, a disconnected connection, a run that read nothing, a scope Okta did
+ * not grant, then administrators who differ from the roster.
  */
-function PageNotice({ connection, failure, missing, differences }: {
+function PageNotice({ connection, failure, missing, differences, refreshFailure }: {
   connection: Connection;
   failure: { title: string; description: string } | null;
   missing: readonly string[];
   differences: number;
+  /** When the result on screen was loaded, and the way to read it again. */
+  refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
+  if (refreshFailure) {
+    return (
+      <Banner status="warning" role="status" title="Okta data could not be refreshed"
+        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
+        endContent={<Button label="Retry" onClick={refreshFailure.retry} />} />
+    );
+  }
   if (connection.disconnected) {
     return (
       <Banner status="warning" role="status" title="Okta is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Reconnect Okta on Connections to run the check again."
-        endContent={<Link href={views.connectors.href} hasUnderline>Open Connections</Link>} />
+        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</>} />
     );
   }
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
@@ -364,7 +392,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
   const disconnected = load.kind === "ready" && load.connection.disconnected;
   useEffect(() => {
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="primary" isLoading={starting || running}
+      <Button label="Run now" variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
     ) : null);
   }, [configured, starting, running, disconnected, runNow, onHeaderAction]);
@@ -416,11 +444,12 @@ export default function OktaConnection({ access, onHeaderAction }: {
   const excludedEntry = excluding ? connection.roster.find((entry) => entry.userId === excluding.userId) : undefined;
   return (
     <VStack gap={6}>
-      <PageNotice connection={connection} failure={failure} missing={missing} differences={differences} />
+      <PageNotice connection={connection} failure={failure} missing={missing} differences={differences}
+        refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
       <Region title="Connection"
         description="Open Compliance signs in to this org with the service app's private key for every run and writes nothing to Okta.">
         <Panel>
-          <MetadataList label={{ position: "top" }}>
+          <MetadataList orientation="horizontal">
             <MetadataListItem label="Org">{connection.org ? <Code>{connection.org}</Code> : "Not available"}</MetadataListItem>
             <MetadataListItem label="Connection">
               <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
@@ -474,7 +503,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
               <Link href={evidenceHref(run.checkId)} hasUnderline>Open check</Link>
             </HStack>
             {assessment && assessment.accounts.length > 0 && (
-              <AccountsTable accounts={assessment.accounts} roster={connection.roster} busy={deciding}
+              <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
                 onDecide={(account, change) => decide(account, change)} />
             )}
           </VStack>
