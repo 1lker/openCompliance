@@ -704,10 +704,12 @@ test("shows one error banner for the page when its parts cannot be read, says No
   await expect(page.getByRole("alert").filter({ hasText: /the queue|framework counts|overdue evidence requests/ })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   for (const name of ["Needs attention", "Coverage", "Overdue evidence requests"]) {
-    const region = page.getByRole("region", { name, exact: true });
-    await expect(region.getByRole("alert")).toHaveCount(0);
-    await expect(region.getByText("Not available", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name, exact: true }).getByRole("alert")).toHaveCount(0);
   }
+  for (const name of ["Needs attention", "Overdue evidence requests"]) {
+    await expect(page.getByRole("region", { name, exact: true }).getByText("Not available", { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByText("Framework counts not available")).toBeVisible();
 
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();

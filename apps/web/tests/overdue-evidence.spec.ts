@@ -161,7 +161,7 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await expect(failure).toBeVisible();
   await expect(overdue.getByText("Not available", { exact: true })).toBeVisible();
   ready = true;
-  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+  await page.locator(".astryx-banner").filter({ has: failure }).getByRole("button", { name: "Retry", exact: true }).press("Enter");
   const links = overdue.getByRole("link");
   await expect(links).toHaveText([old.prompt, second.prompt]);
   const loadMore = overdue.getByRole("button", { name: "Load more overdue requests", exact: true });
