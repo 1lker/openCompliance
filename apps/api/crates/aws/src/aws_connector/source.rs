@@ -78,8 +78,18 @@ pub(crate) struct ManagementEvents {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CredentialReport {
     pub(crate) root: CredentialRow,
-    /// Whether any IAM user other than root has a console password.
-    pub(crate) users_with_passwords: bool,
+    pub(crate) console_passwords: ConsolePasswords,
+}
+
+/// Whether any IAM user other than root has a console password.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConsolePasswords {
+    /// A user's row shows a console password.
+    Present,
+    /// Every user's row was read and none shows one.
+    Absent,
+    /// No row read shows one, but a user's row could not be read.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

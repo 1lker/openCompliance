@@ -4,4 +4,6 @@
 pub mod aws_connector;
 
 use open_compliance_connectors::{connector_contract, connector_inventory};
-use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error, config, valid_id};
+use open_compliance_core::{
+    ApiError, ApiFailure, AppState, access, api_error, config, oidc_provider, valid_id,
+};

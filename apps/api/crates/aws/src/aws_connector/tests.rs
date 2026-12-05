@@ -15,7 +15,7 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
         PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
@@ -123,7 +123,7 @@ fn healthy() -> Fake {
                 access_key_1_active: false,
                 access_key_2_active: false,
             },
-            users_with_passwords: true,
+            console_passwords: ConsolePasswords::Present,
         }),
         summary: Ok(AccountSummary {
             mfa_enabled: Some(true),
@@ -383,7 +383,7 @@ async fn root_mfa_passes_without_root_credentials_and_fails_without_mfa() {
             access_key_1_active: false,
             access_key_2_active: false,
         },
-        users_with_passwords: true,
+        console_passwords: ConsolePasswords::Present,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(false),
@@ -398,7 +398,7 @@ async fn root_mfa_passes_without_root_credentials_and_fails_without_mfa() {
             access_key_1_active: false,
             access_key_2_active: false,
         },
-        users_with_passwords: true,
+        console_passwords: ConsolePasswords::Present,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(false),
@@ -430,7 +430,7 @@ async fn an_active_root_access_key_fails() {
             access_key_1_active: false,
             access_key_2_active: true,
         },
-        users_with_passwords: true,
+        console_passwords: ConsolePasswords::Present,
     });
     fake.summary = Ok(AccountSummary {
         mfa_enabled: Some(true),
@@ -493,7 +493,7 @@ async fn the_password_policy_is_compared_with_the_standard() {
             access_key_1_active: false,
             access_key_2_active: false,
         },
-        users_with_passwords: false,
+        console_passwords: ConsolePasswords::Absent,
     });
     fake.policy = Ok(None);
     assert_eq!(
@@ -748,6 +748,110 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
     assert!(waited < Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap()));
 }
 
+/// A user's row the credential report could not parse leaves the password test unproven,
+/// never not applicable, and the root tests keep their results.
+#[tokio::test]
+async fn an_unreadable_user_row_leaves_only_the_password_test_unproven() {
+    let mut fake = healthy();
+    if let Ok(report) = fake.report.as_mut() {
+        report.console_passwords = ConsolePasswords::Unknown;
+    }
+    assert_eq!(
+        settled(&fake, rules::PASSWORD_POLICY).await.0,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(outcome(&fake, rules::ROOT_MFA).await, Outcome::Passed);
+    assert_eq!(outcome(&fake, rules::ROOT_ACCESS_KEYS).await, Outcome::Passed);
+}
+
+/// The healthy account, except that GetCredentialReport never answers.
+struct Hanging(Fake);
+
+impl Source for Hanging {
+    async fn public_access_block(&self) -> Answer<Option<PublicAccessBlock>> {
+        self.0.public_access_block().await
+    }
+    async fn trails(&self, region: &str) -> Answer<Vec<Trail>> {
+        self.0.trails(region).await
+    }
+    async fn trail_status(&self, region: &str, arn: &str) -> Answer<TrailStatus> {
+        self.0.trail_status(region, arn).await
+    }
+    async fn management_events(&self, region: &str, arn: &str) -> Answer<ManagementEvents> {
+        self.0.management_events(region, arn).await
+    }
+    async fn request_credential_report(&self) -> Answer<bool> {
+        Ok(false)
+    }
+    async fn credential_report(&self) -> Answer<CredentialReport> {
+        std::future::pending().await
+    }
+    async fn account_summary(&self) -> Answer<AccountSummary> {
+        self.0.account_summary().await
+    }
+    async fn password_policy(&self) -> Answer<Option<PasswordPolicy>> {
+        self.0.password_policy().await
+    }
+    async fn guardduty_detectors(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.guardduty_detectors(region, token).await
+    }
+    async fn guardduty_detector_enabled(&self, region: &str, detector: &str) -> Answer<bool> {
+        self.0.guardduty_detector_enabled(region, detector).await
+    }
+    async fn ebs_encryption_by_default(&self, region: &str) -> Answer<bool> {
+        self.0.ebs_encryption_by_default(region).await
+    }
+    async fn analyzers(&self, region: &str, token: Option<String>) -> Answer<Page<Analyzer>> {
+        self.0.analyzers(region, token).await
+    }
+    async fn config_state(&self, region: &str) -> Answer<ConfigState> {
+        self.0.config_state(region).await
+    }
+    async fn security_hub(&self, region: &str) -> Answer<bool> {
+        self.0.security_hub(region).await
+    }
+    async fn enabled_standards(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<StandardStatus>> {
+        self.0.enabled_standards(region, token).await
+    }
+}
+
+/// A credential report that never answers ends with the run's budget: its three tests are
+/// insufficient evidence and every other test keeps its result.
+#[tokio::test]
+async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
+    let regions = regions();
+    let deadline = Instant::now() + Duration::from_millis(300);
+    let evaluations = tokio::time::timeout(
+        Duration::from_secs(3),
+        collect::run_all(
+            &Hanging(healthy()),
+            &regions,
+            &PasswordStandard::default(),
+            deadline,
+        ),
+    )
+    .await
+    .expect("the run ends by its deadline");
+    for (rule, evaluation) in evaluations {
+        let report = [rules::ROOT_MFA.id, rules::ROOT_ACCESS_KEYS.id, rules::PASSWORD_POLICY.id]
+            .contains(&rule.id);
+        let expected = if report {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        };
+        assert_eq!(evaluation.outcome, expected, "{}", rule.id);
+    }
+}
+
 #[test]
 fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
     let now = Utc::now();
@@ -891,5 +995,170 @@ mod migration {
             .unwrap();
         applied.unwrap();
         assert_eq!(kept, 5);
+    }
+}
+
+mod lease {
+    use std::{collections::HashMap, sync::Arc};
+
+    use chrono::{DateTime, Utc};
+    use sqlx::PgPool;
+
+    use super::{ACCOUNT, healthy, lease, regions};
+    use crate::{
+        access,
+        aws_connector::{
+            Claim, Collected, Config, PasswordStandard, Reading, RunError, Trigger, claim_due,
+            collect, record_claimed, release,
+        },
+        connector_contract::health::{HealthChange, HealthState},
+    };
+
+    const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+
+    fn config(workspace: &str) -> Arc<Config> {
+        let values = HashMap::from([
+            ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
+            ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", ACCOUNT.to_owned()),
+            ("OPEN_COMPLIANCE_AWS_REGIONS", "eu-west-1,us-east-1".to_owned()),
+        ]);
+        Config::from_settings(|key| values.get(key).cloned(), false, true)
+            .unwrap()
+            .unwrap()
+    }
+
+    /// What a run read on the healthy account, ready to store.
+    async fn collected() -> Collected {
+        let regions = regions();
+        let evaluations =
+            collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+        let now = Utc::now();
+        Collected {
+            started_at: now,
+            finished_at: now,
+            reading: Reading {
+                regions,
+                evaluations,
+                failure: None,
+                health: HealthChange {
+                    state: HealthState::Verified,
+                    reason: None,
+                },
+            },
+        }
+    }
+
+    /// The operator saves the schedule on or off, as `configure_schedule` does.
+    async fn save_schedule(pool: &PgPool, workspace: &str, enabled: bool) {
+        sqlx::query(
+            "INSERT INTO aws_check_schedules
+                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+             VALUES ($1, 24, $2, statement_timestamp(), 'priya')
+             ON CONFLICT (workspace_id) DO UPDATE SET
+                 interval_hours = EXCLUDED.interval_hours,
+                 enabled = EXCLUDED.enabled,
+                 next_due_at = CASE
+                     WHEN aws_check_schedules.enabled AND EXCLUDED.enabled
+                     THEN least(aws_check_schedules.next_due_at,
+                                statement_timestamp() + make_interval(hours => EXCLUDED.interval_hours))
+                     ELSE statement_timestamp()
+                 END,
+                 updated_by_member_id = EXCLUDED.updated_by_member_id",
+        )
+        .bind(workspace)
+        .bind(enabled)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn lease_until(pool: &PgPool, workspace: &str) -> Option<DateTime<Utc>> {
+        sqlx::query_scalar("SELECT lease_until FROM aws_check_schedules WHERE workspace_id = $1")
+            .bind(workspace)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    async fn count(pool: &PgPool, table: &str, workspace: &str) -> i64 {
+        sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    /// Run A claims, outlives its lease, and the operator turns the schedule off and on; run B
+    /// claims. A records nothing and its release leaves B's lease, and B records.
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn a_run_that_outlives_its_lease_records_nothing_once_another_run_claims() {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR.run(&pool).await.unwrap();
+        let workspace = access::random_token().unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let config = config(&workspace);
+        save_schedule(&pool, &workspace, true).await;
+
+        let first: Claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
+        // A second server finds the run in progress and does not claim it.
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        sqlx::query(
+            "UPDATE aws_check_schedules SET lease_until = statement_timestamp() - interval '1 second'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        save_schedule(&pool, &workspace, false).await;
+        save_schedule(&pool, &workspace, true).await;
+        let second = claim_due(&pool, &workspace).await.unwrap().unwrap();
+        assert!(second.fence > first.fence);
+
+        let late = record_claimed(
+            &pool,
+            &config,
+            &first,
+            Trigger::Scheduled,
+            None,
+            collected().await,
+        )
+        .await;
+        assert!(matches!(late, Err(RunError::Superseded)));
+        release(&mut pool.acquire().await.unwrap(), &first)
+            .await
+            .unwrap();
+        assert!(lease_until(&pool, &workspace).await.is_some());
+        assert_eq!(count(&pool, "aws_runs", &workspace).await, 0);
+        assert_eq!(
+            count(&pool, "connector_check_records", &workspace).await,
+            0
+        );
+
+        record_claimed(
+            &pool,
+            &config,
+            &second,
+            Trigger::Scheduled,
+            None,
+            collected().await,
+        )
+        .await
+        .unwrap();
+        assert!(lease_until(&pool, &workspace).await.is_none());
+        assert_eq!(count(&pool, "aws_runs", &workspace).await, 1);
+        assert_eq!(
+            count(&pool, "connector_check_records", &workspace).await,
+            10
+        );
     }
 }

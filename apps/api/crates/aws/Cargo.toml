@@ -26,6 +26,7 @@ aws-sdk-accessanalyzer.workspace = true
 aws-sdk-config.workspace = true
 aws-sdk-securityhub.workspace = true
 aws-smithy-http-client.workspace = true
+csv.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 

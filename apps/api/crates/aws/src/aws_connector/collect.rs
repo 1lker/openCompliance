@@ -11,7 +11,8 @@ use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
     rules::{self},
     source::{
-        AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, CredentialReport,
+        AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, ConsolePasswords,
+        CredentialReport,
         Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
@@ -364,8 +365,8 @@ fn report_backoff(retry: u32) -> Duration {
 }
 
 /// Reads the credential report requested at the start of the run. While IAM is still
-/// generating it, checks again after each backoff, and stops when the report is complete or
-/// the next wait would end past the run's deadline.
+/// generating it, checks again after each backoff, and stops when the report is complete, a
+/// check does not answer by the run's deadline, or the next wait would end past it.
 pub(crate) async fn report_when_ready<S: Source>(
     source: &S,
     requested: Result<bool, CallError>,
@@ -374,7 +375,7 @@ pub(crate) async fn report_when_ready<S: Source>(
     requested?;
     let mut retry = 0;
     loop {
-        match source.credential_report().await {
+        match by(deadline, source.credential_report()).await {
             Err(CallError::NotReady) => {}
             done => return done,
         }
@@ -485,16 +486,32 @@ pub(crate) fn password_policy(
         "Compared with: all four character classes, length at least {}, last {} passwords not reused, expiry within {} days.",
         standard.minimum_length, standard.reuse_prevention, standard.max_age_days
     );
-    if !report.users_with_passwords {
-        return Evaluation::account(
-            Outcome::NotApplicable,
-            vec![fact(
-                "password-policy",
-                "Account password policy",
-                "No IAM user has a console password.",
-                REPORT,
-            )],
-        );
+    match report.console_passwords {
+        ConsolePasswords::Present => {}
+        ConsolePasswords::Absent => {
+            return Evaluation::account(
+                Outcome::NotApplicable,
+                vec![fact(
+                    "password-policy",
+                    "Account password policy",
+                    "No IAM user has a console password.",
+                    REPORT,
+                )],
+            );
+        }
+        ConsolePasswords::Unknown => {
+            return Evaluation {
+                outcome: Outcome::InsufficientEvidence,
+                coverage: Coverage::interrupted(true, CallError::Unavailable.reason()),
+                facts: vec![fact(
+                    "console-passwords",
+                    "IAM users with a console password",
+                    "A user's row in the credential report could not be read, so whether any IAM user has a console password is unknown.",
+                    REPORT,
+                )],
+                unread: Vec::new(),
+            };
+        }
     }
     let Some(policy) = policy else {
         return Evaluation::account(

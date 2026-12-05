@@ -1,7 +1,7 @@
 //! The live [`Source`]: the official AWS SDK for Rust on rustls, reading with the role the
 //! run assumed. Only read calls are made.
 
-use aws_config::{BehaviorVersion, Region, SdkConfig};
+use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_sts::{config::Credentials, error::ProvideErrorMetadata};
 use aws_smithy_http_client::{
     Builder,
@@ -12,10 +12,12 @@ use super::{
     Config,
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
-        ConfigState, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, ManagementEvents, Page,
+        PasswordPolicy,
         PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
+use crate::oidc_provider::REQUEST_TIMEOUT;
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -48,6 +50,14 @@ fn code(error: &impl ProvideErrorMetadata) -> Option<&str> {
     error.code()
 }
 
+/// Every AWS call, Verify connection's included, ends within the per-request timeout the other
+/// connectors' clients use, retries included.
+fn timeouts() -> TimeoutConfig {
+    TimeoutConfig::builder()
+        .operation_timeout(REQUEST_TIMEOUT)
+        .build()
+}
+
 /// Why a run could not start reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionError {
@@ -69,11 +79,13 @@ impl Session {
     /// Loads the source credentials, assumes the configured role (again for every run) and
     /// confirms the account before anything is read.
     pub async fn open(config: &Config) -> Result<Self, SessionError> {
-        let mut loader = aws_config::defaults(BehaviorVersion::latest()).http_client(
-            Builder::new()
-                .tls_provider(TlsProvider::Rustls(CryptoMode::Ring))
-                .build_https(),
-        );
+        let mut loader = aws_config::defaults(BehaviorVersion::latest())
+            .http_client(
+                Builder::new()
+                    .tls_provider(TlsProvider::Rustls(CryptoMode::Ring))
+                    .build_https(),
+            )
+            .timeout_config(timeouts());
         if let Some(profile) = &config.profile {
             loader = loader.profile_name(profile);
         }
@@ -258,43 +270,62 @@ fn last_status(status: Option<&aws_sdk_config::types::RecorderStatus>) -> Record
     }
 }
 
-fn row_flag(row: &std::collections::HashMap<&str, &str>, column: &str) -> bool {
-    row.get(column)
-        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
-}
-
-/// Reads the root row and whether any other user has a console password.
+/// Reads the credential report as CSV, its columns by header name: the root row and whether
+/// any other user has a console password. A row that does not parse is unreadable for that
+/// user only; without a readable root row the report is unreadable.
 fn parse_report(content: &[u8]) -> Option<CredentialReport> {
-    let text = std::str::from_utf8(content).ok()?;
-    let mut lines = text.lines();
-    let header: Vec<&str> = lines.next()?.split(',').collect();
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_reader(content);
+    let header = reader.byte_headers().ok()?.clone();
+    let column = |name: &str| header.iter().position(|field| field == name.as_bytes());
+    let (user, password, mfa, key_1, key_2) = (
+        column("user")?,
+        column("password_enabled")?,
+        column("mfa_active")?,
+        column("access_key_1_active")?,
+        column("access_key_2_active")?,
+    );
     let mut root = None;
-    let mut users_with_passwords = false;
-    for line in lines.filter(|line| !line.trim().is_empty()) {
-        let values: Vec<&str> = line.split(',').collect();
-        if values.len() != header.len() {
-            return None;
-        }
-        let row: std::collections::HashMap<&str, &str> =
-            header.iter().copied().zip(values).collect();
-        if row.get("user").copied() == Some("<root_account>") {
+    let mut present = false;
+    let mut unreadable = false;
+    for record in reader.byte_records() {
+        let record = match record {
+            Ok(record) if record.len() == header.len() => record,
+            _ => {
+                unreadable = true;
+                continue;
+            }
+        };
+        let flag = |index: usize| {
+            record
+                .get(index)
+                .is_some_and(|value| value.eq_ignore_ascii_case(b"true"))
+        };
+        if record.get(user) == Some(b"<root_account>".as_slice()) {
             root = Some(CredentialRow {
                 // The report says not_supported for a root user that has a password; only
                 // false shows a root user without one.
-                password_enabled: row
-                    .get("password_enabled")
-                    .is_none_or(|value| !value.eq_ignore_ascii_case("false")),
-                mfa_active: row_flag(&row, "mfa_active"),
-                access_key_1_active: row_flag(&row, "access_key_1_active"),
-                access_key_2_active: row_flag(&row, "access_key_2_active"),
+                password_enabled: record
+                    .get(password)
+                    .is_none_or(|value| !value.eq_ignore_ascii_case(b"false")),
+                mfa_active: flag(mfa),
+                access_key_1_active: flag(key_1),
+                access_key_2_active: flag(key_2),
             });
-        } else if row_flag(&row, "password_enabled") {
-            users_with_passwords = true;
+        } else if flag(password) {
+            present = true;
         }
     }
     Some(CredentialReport {
         root: root?,
-        users_with_passwords,
+        console_passwords: if present {
+            ConsolePasswords::Present
+        } else if unreadable {
+            ConsolePasswords::Unknown
+        } else {
+            ConsolePasswords::Absent
+        },
     })
 }
 
@@ -631,7 +662,7 @@ impl Source for Session {
 mod tests {
     use aws_sdk_config::types::RecorderStatus;
 
-    use super::{RecorderLastStatus, last_status, parse_report};
+    use super::{ConsolePasswords, RecorderLastStatus, last_status, parse_report};
 
     /// Each `lastStatus` AWS Config documents, a value it may add later and a missing one.
     #[test]
@@ -659,7 +690,65 @@ priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
         .unwrap();
         assert!(report.root.mfa_active);
         assert!(!report.root.password_enabled);
-        assert!(report.users_with_passwords);
+        assert_eq!(report.console_passwords, ConsolePasswords::Present);
         assert!(parse_report(b"user,arn\npriya,arn:aws:iam::111122223333:user/priya\n").is_none());
+    }
+
+    const HEADER: &str =
+        "user,arn,password_enabled,mfa_active,access_key_1_active,access_key_2_active\n";
+    const ROOT: &str = "<root_account>,arn:aws:iam::111122223333:root,not_supported,true,false,false\n";
+
+    /// IAM user names may contain commas; quoted, the user's row reads in full.
+    #[test]
+    fn a_quoted_user_name_with_a_comma_reads_its_row() {
+        let report = parse_report(
+            format!(
+                "{HEADER}{ROOT}\"ops,admin\",\"arn:aws:iam::111122223333:user/ops,admin\",true,true,false,false\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(report.root.mfa_active);
+        assert_eq!(report.console_passwords, ConsolePasswords::Present);
+    }
+
+    /// A user's row that does not parse leaves only that user unread: the root row still
+    /// reads, and whether any user has a console password is unknown.
+    #[test]
+    fn a_malformed_user_row_is_unreadable_for_that_user_only() {
+        let report = parse_report(
+            format!(
+                "{HEADER}{ROOT}ops,admin,arn:aws:iam::111122223333:user/ops,admin,false,false,false,false\n\
+                 priya,arn:aws:iam::111122223333:user/priya,false,false,false,false\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(report.root.password_enabled);
+        assert!(report.root.mfa_active);
+        assert_eq!(report.console_passwords, ConsolePasswords::Unknown);
+        // A malformed root row leaves the report unreadable.
+        assert!(
+            parse_report(
+                format!("{HEADER}<root_account>,arn:aws:iam::111122223333:root,true\n").as_bytes()
+            )
+            .is_none()
+        );
+    }
+
+    /// The columns are found by their header names, in whatever order the report gives them.
+    #[test]
+    fn the_report_columns_are_read_by_header_name() {
+        let report = parse_report(
+            b"access_key_2_active,mfa_active,user,password_enabled,arn,access_key_1_active\n\
+false,false,<root_account>,false,arn:aws:iam::111122223333:root,true\n\
+false,true,priya,false,arn:aws:iam::111122223333:user/priya,false\n",
+        )
+        .unwrap();
+        assert!(!report.root.mfa_active);
+        assert!(!report.root.password_enabled);
+        assert!(report.root.access_key_1_active);
+        assert!(!report.root.access_key_2_active);
+        assert_eq!(report.console_passwords, ConsolePasswords::Absent);
     }
 }
