@@ -2360,6 +2360,7 @@ async function personLayout(row: Locator) {
     range.selectNodeContents(text);
     const pieces = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
     const name = pieces[0];
+    if (!name) throw new Error("no text in the person row");
     const middle = initials.getBoundingClientRect().top + initials.getBoundingClientRect().height / 2;
     return {
       oneLine: pieces.every((piece) => piece.top < name.bottom && piece.bottom > name.top),
