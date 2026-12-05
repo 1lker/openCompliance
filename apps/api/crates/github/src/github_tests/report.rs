@@ -1,0 +1,234 @@
+//! The latest recorded result of every settings rule, per selected repository and for the
+//! organization, read from the shared check record without contacting GitHub.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::{PgConnection, types::Json};
+use utoipa::ToSchema;
+
+use super::{
+    rules::{ORGANIZATION_RULES, REPOSITORY_RULES},
+    run::MISSING_PERMISSION_KEY,
+};
+use crate::{
+    checks::CheckStatus,
+    connector_contract::{CoverageReason, CoverageState, RuleIdentity},
+    github_repositories::SelectedRepository,
+};
+
+/// One rule's latest result on one target.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitHubSettingsTestResult)]
+pub struct TestResult {
+    rule_id: &'static str,
+    title: &'static str,
+    outcome: CheckStatus,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
+    /// GitHub App permissions the installation has not accepted that this result needed.
+    missing_permissions: Vec<String>,
+    check_id: String,
+    checked_at: DateTime<Utc>,
+}
+
+/// The latest results on one repository or organization.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitHubSettingsTarget)]
+pub struct TargetTests {
+    /// GitHub's immutable numeric ID, as a decimal string.
+    target_id: String,
+    name: String,
+    /// Results in the screen's order; a rule that has not run yet is left out.
+    tests: Vec<TestResult>,
+}
+
+/// A permission that the latest results need and the installation has not accepted.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitHubMissingPermission)]
+pub struct MissingPermission {
+    /// GitHub's permission key, such as `administration`.
+    permission: String,
+    /// Titles of the rules that need it.
+    tests: Vec<&'static str>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitHubSettingsReport)]
+pub struct Report {
+    /// Every selected repository, with the latest result of each repository rule.
+    repositories: Vec<TargetTests>,
+    /// The installation's organization, once an organization rule has run.
+    #[schema(required = true)]
+    organization: Option<TargetTests>,
+    missing_permissions: Vec<MissingPermission>,
+    #[schema(required = true)]
+    last_run_at: Option<DateTime<Utc>>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    rule_id: String,
+    target_id: String,
+    target_name: String,
+    status: CheckStatus,
+    coverage: String,
+    coverage_reasons: Vec<String>,
+    check_id: String,
+    checked_at: DateTime<Utc>,
+    missing: Json<Vec<String>>,
+}
+
+fn rule(id: &str) -> Option<RuleIdentity> {
+    REPOSITORY_RULES
+        .into_iter()
+        .chain(ORGANIZATION_RULES)
+        .find(|rule| rule.id == id)
+}
+
+fn result(row: Row) -> Option<(String, String, TestResult)> {
+    let rule = rule(&row.rule_id)?;
+    Some((
+        row.target_id,
+        row.target_name,
+        TestResult {
+            rule_id: rule.id,
+            title: rule.title,
+            outcome: row.status,
+            coverage: CoverageState::parse(&row.coverage)?,
+            coverage_reasons: row
+                .coverage_reasons
+                .iter()
+                .filter_map(|reason| CoverageReason::parse(reason))
+                .collect(),
+            missing_permissions: row.missing.0,
+            check_id: row.check_id,
+            checked_at: row.checked_at,
+        },
+    ))
+}
+
+fn order(results: &mut [TestResult], rules: &[RuleIdentity]) {
+    results.sort_by_key(|result| rules.iter().position(|rule| rule.id == result.rule_id));
+}
+
+/// The latest result of each settings rule on each target the workspace recorded.
+pub async fn read(
+    database: &mut PgConnection,
+    workspace: &str,
+    selected: &[SelectedRepository],
+) -> Result<Report, sqlx::Error> {
+    let rule_ids: Vec<&str> = REPOSITORY_RULES
+        .iter()
+        .chain(&ORGANIZATION_RULES)
+        .map(|rule| rule.id)
+        .collect();
+    let rows = sqlx::query_as::<_, Row>(
+        "SELECT DISTINCT ON (record.rule_id, record.target_id)
+                record.rule_id, record.target_id, record.target_name, item.status,
+                record.coverage, record.coverage_reasons, record.check_id,
+                item.checked_at,
+                COALESCE((
+                    SELECT jsonb_agg(fact->>'detail' ORDER BY fact->>'detail')
+                    FROM jsonb_array_elements(record.record->'observations') fact
+                    WHERE starts_with(fact->>'key', $3)
+                ), '[]'::jsonb) AS missing
+         FROM connector_check_records record
+         JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.provider = 'github'
+           AND record.rule_id = ANY($2)
+         ORDER BY record.rule_id, record.target_id, item.checked_at DESC, record.check_id DESC",
+    )
+    .bind(workspace)
+    .bind(&rule_ids)
+    .bind(MISSING_PERMISSION_KEY)
+    .fetch_all(&mut *database)
+    .await?;
+
+    let mut by_target: BTreeMap<String, (String, Vec<TestResult>)> = BTreeMap::new();
+    let mut last_run_at = None;
+    for (target, name, result) in rows.into_iter().filter_map(result) {
+        last_run_at = last_run_at.max(Some(result.checked_at));
+        let entry = by_target
+            .entry(target)
+            .or_insert_with(|| (name, Vec::new()));
+        entry.1.push(result);
+    }
+
+    let repositories: Vec<TargetTests> = selected
+        .iter()
+        .map(|repository| {
+            let id = repository.id.to_string();
+            let mut tests = by_target
+                .get(&id)
+                .map(|(_, tests)| {
+                    tests
+                        .iter()
+                        .filter(|test| REPOSITORY_RULES.iter().any(|rule| rule.id == test.rule_id))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            order(&mut tests, &REPOSITORY_RULES);
+            TargetTests {
+                target_id: id,
+                name: repository.full_name.clone(),
+                tests,
+            }
+        })
+        .collect();
+
+    let organization = by_target
+        .iter()
+        .filter_map(|(id, (name, tests))| {
+            let tests: Vec<TestResult> = tests
+                .iter()
+                .filter(|test| {
+                    ORGANIZATION_RULES
+                        .iter()
+                        .any(|rule| rule.id == test.rule_id)
+                })
+                .cloned()
+                .collect();
+            let latest = tests.iter().map(|test| test.checked_at).max()?;
+            Some((latest, id, name, tests))
+        })
+        .max_by_key(|(latest, ..)| *latest)
+        .map(|(_, id, name, mut tests)| {
+            order(&mut tests, &ORGANIZATION_RULES);
+            TargetTests {
+                target_id: id.clone(),
+                name: name.clone(),
+                tests,
+            }
+        });
+
+    let mut missing: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
+    for test in repositories
+        .iter()
+        .chain(organization.iter())
+        .flat_map(|target| &target.tests)
+    {
+        for permission in &test.missing_permissions {
+            let titles = missing.entry(permission.clone()).or_default();
+            if !titles.contains(&test.title) {
+                titles.push(test.title);
+            }
+        }
+    }
+
+    Ok(Report {
+        repositories,
+        organization,
+        missing_permissions: missing
+            .into_iter()
+            .map(|(permission, tests)| MissingPermission { permission, tests })
+            .collect(),
+        last_run_at,
+    })
+}

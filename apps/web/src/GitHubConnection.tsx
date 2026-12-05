@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,6 +14,7 @@ import { loadInventory, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
+import CreateGitHubApp from "./github-connection/CreateGitHubApp";
 import GitHubRepositories from "./github-connection/GitHubRepositories";
 import { connectorRequest } from "./github-connection/request";
 import {
@@ -23,9 +23,12 @@ import {
   selectedRepositories,
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
+import SettingsTests from "./github-connection/SettingsTests";
 import { useRepositories } from "./github-connection/useRepositories";
+import { useSettingsTests } from "./github-connection/useSettingsTests";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
+import { NotSetUp } from "./ui/NotSetUp";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
 
@@ -185,6 +188,7 @@ function ConfiguredView({
   onAccessFailure: (error: unknown) => boolean;
 }) {
   const repositories = useRepositories(connection, signal, onAccessFailure);
+  const settingsTests = useSettingsTests(connection, signal, onAccessFailure);
   const selected = selectedRepositories(repositories.state);
   // The deployment's configured repository is read only until a repository is decided.
   const bootstrapRead = repositories.state.kind === "ready"
@@ -204,6 +208,7 @@ function ConfiguredView({
         <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       </VStack>
       <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
+      <SettingsTests tests={settingsTests} />
       <VStack gap={6} maxWidth="26rem">
         <ConnectionVerification scope={connection} signal={signal} onAccessFailure={onAccessFailure} />
         <Divider />
@@ -346,11 +351,14 @@ export default function GitHubConnection() {
           />
         )
         : (
-          <EmptyState
-            title="GitHub connection required"
-            description="Configure a GitHub App installation and repository in your deployment to record pull requests."
-            headingLevel={2}
-          />
+          <VStack gap={4} maxWidth="40rem">
+            <NotSetUp
+              capability="GitHub connection"
+              consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected. Create the App here, then the server administrator adds its settings."
+              access={{ workspaceId: state.connection.workspaceId, memberId: state.connection.memberId, role: "operator" }}
+            />
+            <CreateGitHubApp scope={state.connection} onAccessFailure={handleAccessFailure} />
+          </VStack>
         );
   }
 }

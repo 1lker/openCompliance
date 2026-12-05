@@ -4,7 +4,38 @@ An Open Compliance installation owns its provider registrations, credentials, an
 
 ## GitHub App setup
 
-Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation. Grant read-only pull request and metadata permissions and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
+Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation [from its manifest](#create-the-github-app-in-one-step) or [by hand](#create-the-github-app-by-hand), with read-only permissions only, and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
+
+### Create the GitHub App in one step
+
+[`deploy/github/app-manifest.json`](../deploy/github/app-manifest.json) describes the App: the read-only permissions below, no webhook and no events, private to its owner. GitHub creates an App from it in one step. [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
+
+1. Start Open Compliance with shared sign-in and open **GitHub connection** as a workspace operator. Before the App is configured the screen says the connection is not set up and offers **Create GitHub App**.
+2. Choose **Create GitHub App**, enter the organization's login (as in `github.com/<organization>`; leave it empty for a personal account) and a name. App names are unique on GitHub. **Continue to GitHub** posts the manifest to GitHub with this installation's address as its return address.
+3. On GitHub, review the App and its permissions and choose **Create GitHub App**. GitHub returns to the GitHub connection screen with a one-time code, valid for an hour. The server exchanges it with `POST /api/connectors/github/app-manifest/conversions` and shows the App ID and private key once. Open Compliance does not store or log the key.
+4. Download the key and save it on the server as a file readable only by the app (for Docker Compose, under the secret directory, for example `/run/secrets/<app>.private-key.pem`). Set `OPEN_COMPLIANCE_GITHUB_APP_ID` to the App ID and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` to the file's path.
+
+The manifest flow needs the browser and GitHub; the server only makes the code exchange. Without the screen, open the manifest file, replace `compliance.example.com` with the installation's public address, and follow GitHub's manifest steps.
+
+### Create the GitHub App by hand
+
+In GitHub, open **Settings**, **Developer settings**, **GitHub Apps**, **New GitHub App** (for an organization: the organization's **Settings**, **Developer settings**, **GitHub Apps**). Turn **Webhook** off, keep the App private, grant exactly these permissions and generate a private key.
+
+| Permission | Access | Used by |
+| --- | --- | --- |
+| Repository: Metadata | Read-only | Every GitHub test; GitHub grants it to every App |
+| Repository: Pull requests | Read-only | Change approval |
+| Repository: Administration | Read-only | Default branch protected, Approving review required, New commits need new approval, Force push and deletion blocked, Status checks required, Code owner review required, Dependabot alerts on, Secret scanning and push protection on |
+| Repository: Contents | Read-only | Code owner review required (reads whether a CODEOWNERS file exists) |
+| Organization: Administration | Read-only | Organization requires two-factor authentication |
+
+No permission is write, and no other permission is requested. A test whose permission the installation has not accepted records insufficient evidence that names the permission, never a failure. One exception: Code owner review required fails when no CODEOWNERS file exists, even if review settings could not be read, because without the file code owner review cannot apply.
+
+### Install the App and set the connection
+
+1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
+2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service.
+3. When the App gains a permission later, for example after an upgrade that adds a test, GitHub asks an organization owner to accept it on the installation page. Until then those tests show insufficient evidence, and the GitHub connection screen names each permission with **Open GitHub**.
 
 | Setting | Value |
 | --- | --- |
@@ -25,6 +56,30 @@ Every repository the installation reaches needs a decision: selected and mapped 
 A repository is identified by GitHub's immutable numeric ID. A rename or transfer keeps its decision, checkpoint, windows and checks, shows the current `owner/name` and keeps the earlier names in its history. The **Not covered** list names every repository the installation reaches that has no decision, and every selected repository that is no longer accessible, has no scope entry yet or one that is no longer in scope, or was renamed, transferred or archived since it was decided. A selected repository on the Not covered list shows its coverage as **Not covered** and does not count as complete in the roll-up, though it stays selected; its collection, checkpoint, last window and recorded evidence carry on unchanged. One the App can no longer reach also shows its health as revoked.
 
 Each scheduled job collects every selected repository in turn, each from its own checkpoint, with its own window, health and run history. A failure in one repository never stops the others. For a selected repository that is not on the Not covered list, coverage and the roll-up come from its latest scheduled run; a manual window shows as its last window and never changes coverage. A repository marked out of scope while a job runs gets no further window from that job. The installation token of each collection names only that selected repository by ID (`repository_ids`) with read-only Pull requests and Metadata permissions; listing the installation uses a Metadata-only token. The audit handoff carries the roll-up and the per-repository list. [GitHub installation tokens](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) · [Installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation)
+
+### Repository and organization settings tests
+
+Every scheduled job, after collecting pull requests, also runs the settings tests once for each selected repository and once for the organization the App is installed on, and **Run tests** on the GitHub connection screen runs them now (`POST /api/connectors/github/tests/run`). Each result is a check through the shared connector record, with its own coverage, mapped to starter controls through the starter library. `GET /api/connectors/github/tests` reads the latest result of each test per repository and for the organization, and the permissions to accept, without contacting GitHub.
+
+| Test | Passes when | Starter controls |
+| --- | --- | --- |
+| Default branch protected | GitHub returns branch protection for the default branch, or an active rule from a repository or organization ruleset applies to it | Change approval |
+| Approving review required | The highest required approving review count of classic protection and the active pull request rules is at least 1 | Change approval, Separation of duties |
+| New commits need new approval | Stale approvals are dismissed, or the last push needs approval, in any applicable source | Change approval |
+| Force push and deletion blocked | Force pushes and deletion are each blocked by at least one applicable source | Change approval |
+| Status checks required | Classic protection or an active rule requires at least one status check | Change approval |
+| Code owner review required | Code owner review is required and a CODEOWNERS file exists in `.github/`, the root or `docs/` | Change approval, Separation of duties |
+| Dependabot alerts on | GitHub reports Dependabot alerts as enabled | Vulnerability management |
+| Secret scanning and push protection on | Both are enabled, read from the repository or the code security configuration GitHub has applied to it | Data leakage prevention |
+| Organization requires two-factor authentication | The organization reports two-factor authentication as required (REST, confirmed by GraphQL when REST leaves it empty), read only with Organization administration accepted | Authentication standard |
+
+Each test fails only when every source it needs was read and none shows the setting on. A source the App cannot read (a permission not accepted, a rate limit, a page that did not arrive, a value GitHub hides from Apps) is insufficient evidence with its coverage reason, never a pass or a failure. Rulesets in evaluate or disabled mode do not count, because GitHub's rules for a branch list only active ones. Each repository token names only that repository by ID with the read permissions above that the installation has accepted.
+
+#### Check it works
+
+1. On **Connectors**, choose **Validate** for GitHub: every selected repository is reachable.
+2. On **GitHub connection**, choose **Verify repositories**, select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
+3. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's two-factor test appears under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ### Upgrade from one configured repository
 

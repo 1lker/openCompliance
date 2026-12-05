@@ -36,7 +36,7 @@ pub fn pull_request(requested_scope: &[String]) -> Option<NonZeroU64> {
     scope.rsplit_once(PULL_REQUEST_MARK)?.1.parse().ok()
 }
 
-fn reason(error: Option<SourceError>) -> CoverageReason {
+pub fn reason(error: Option<SourceError>) -> CoverageReason {
     match error {
         Some(SourceError::Authentication | SourceError::ScopeDenied) => {
             CoverageReason::MissingPermission
