@@ -1886,3 +1886,68 @@ async fn aws_reads_as_connected_only_in_the_workspace_the_deployment_configures_
     let here = app.layer(Extension(aws_config(&workspace)));
     assert_eq!(read(here).await.0, "verified");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_configured_aws_workspace_that_never_ran_reads_as_configured_with_the_schedule_it_has() {
+    let rule = CATALOG_GUARDDUTY.rule.id;
+    let pool = database().await;
+    for scheduled in [false, true] {
+        let workspace = access::random_token().unwrap();
+        let app = app(&pool, None).layer(Extension(aws_config(&workspace)));
+        let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+        // No run or verification has recorded AWS health for this workspace.
+        if scheduled {
+            let (status, saved) = post(
+                &app,
+                "/api/connectors/aws/schedule",
+                &operator,
+                json!({
+                    "workspaceId": workspace, "memberId": "operator",
+                    "intervalHours": 24, "enabled": true
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+        }
+
+        // The connector's own page already calls it configured.
+        let (status, connector) = get(&app, "/api/connectors/aws", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{connector}");
+        assert_eq!(connector["health"], "configured");
+
+        let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+        assert_eq!(status, StatusCode::OK, "{catalog}");
+        let (status, detail) = get(&app, &format!("/api/test-catalog/{rule}"), &operator).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["entry"], *entry(&catalog, rule));
+        let listed = entry(&catalog, rule);
+        assert_eq!(listed["connectorHealth"], "configured", "{listed}");
+        assert_eq!(listed["state"], "never_run", "{listed}");
+        assert_eq!(
+            listed["cadence"],
+            if scheduled {
+                json!({"kind": "scheduled", "intervalHours": 24})
+            } else {
+                json!({"kind": "on_request"})
+            },
+            "{listed}"
+        );
+
+        // An operator disconnects it: it reads as not configured again and its schedule is not
+        // read.
+        let (status, _) = post(
+            &app,
+            "/api/connectors/inventory/aws/disconnect",
+            &operator,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+        let listed = entry(&catalog, rule);
+        assert_eq!(listed["connectorHealth"], "not_configured", "{listed}");
+        assert_eq!(listed["state"], "disabled", "{listed}");
+        assert_eq!(listed["cadence"], json!({"kind": "on_request"}), "{listed}");
+    }
+}

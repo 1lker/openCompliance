@@ -1134,13 +1134,8 @@ async fn record_aws_result(
     tx.commit().await.unwrap();
 }
 
-/// The coverage a deployment that reads AWS account `account` shows the operator.
-async fn aws_coverage(
-    pool: &sqlx::PgPool,
-    operator: &str,
-    workspace: &str,
-    account: &str,
-) -> Value {
+/// A deployment that reads AWS account `account` for `workspace`.
+fn aws_deployment(pool: &sqlx::PgPool, workspace: &str, account: &str) -> axum::Router {
     let values = BTreeMap::from([
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", account.to_owned()),
@@ -1148,7 +1143,17 @@ async fn aws_coverage(
     let config = aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
         .unwrap()
         .unwrap();
-    let deployment = app(pool, None).layer(axum::Extension(config));
+    app(pool, None).layer(axum::Extension(config))
+}
+
+/// The coverage a deployment that reads AWS account `account` shows the operator.
+async fn aws_coverage(
+    pool: &sqlx::PgPool,
+    operator: &str,
+    workspace: &str,
+    account: &str,
+) -> Value {
+    let deployment = aws_deployment(pool, workspace, account);
     let (status, view) = get(&deployment, ENDPOINT, operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     view
@@ -1243,6 +1248,41 @@ async fn no_aws_test_counts_where_the_deployment_does_not_configure_aws_for_the_
         assert_eq!(connector(&view, "aws")["state"], "not_set_up");
         for rule in [guardduty, root] {
             assert_eq!(test_of(&view, "aws", rule.id)["covers"], false);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_configured_aws_workspace_that_never_ran_has_never_run_and_counts_no_test() {
+    const ACCOUNT: &str = "111122223333";
+    let pool = database().await;
+    for scheduled in [false, true] {
+        let workspace = access::random_token().unwrap();
+        let deployment = aws_deployment(&pool, &workspace, ACCOUNT);
+        let operator = sign_in(&pool, &deployment, &workspace, "operator", Role::Operator).await;
+        // No run or verification has recorded AWS health for this workspace.
+        if scheduled {
+            let (status, saved) = post(
+                &deployment,
+                "/api/connectors/aws/schedule",
+                &operator,
+                json!({
+                    "workspaceId": workspace, "memberId": "operator",
+                    "intervalHours": 24, "enabled": true
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+        }
+
+        let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(connector(&view, "aws")["state"], "never_run", "{view}");
+        let tests = connector(&view, "aws")["tests"].as_array().unwrap();
+        assert!(!tests.is_empty());
+        for test in tests {
+            assert_eq!(test["covers"], false, "{test}");
         }
     }
 }
