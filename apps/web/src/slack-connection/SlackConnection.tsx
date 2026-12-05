@@ -202,7 +202,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
       return;
     }
     onHeaderAction(connected
-      ? <Button label="Run now" variant="primary" isLoading={busy === "run"} isDisabled={busy !== ""}
+      ? <Button label="Run now" variant="secondary" isLoading={busy === "run"} isDisabled={busy !== ""}
           onClick={() => { mutation.mutate({ kind: "run", action: runSlackTests }); }} />
       : <Button label="Connect Slack" variant="primary" isDisabled={busy !== ""}
           onClick={() => { setDrawerError(""); setDrawer("connect"); }} />);

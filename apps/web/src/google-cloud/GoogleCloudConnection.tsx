@@ -195,7 +195,7 @@ export default function GoogleCloudConnection({ access, onAccessChange, onHeader
 
   useEffect(() => {
     onHeaderAction(configured ? (
-      <Button label="Run now" variant="primary" isLoading={action === "running"} isDisabled={action !== "idle"}
+      <Button label="Run now" variant="secondary" isLoading={action === "running"} isDisabled={action !== "idle"}
         onClick={() => void run()} />
     ) : null);
   }, [configured, action, run, onHeaderAction]);

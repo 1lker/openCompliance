@@ -22,6 +22,7 @@ import {
   type CreatedApp,
 } from "./appManifest";
 import type { RepositoryScope } from "./repositories";
+import { PageHeaderActions } from "../ui/PageHeader";
 
 const DEFAULT_NAME = "Open Compliance";
 
@@ -150,7 +151,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
   return (
     <VStack gap={3}>
       {returnFailure && <Banner status="error" role="alert" title={returnFailure} />}
-      <HStack><Button label="Create GitHub App" variant="primary" onClick={() => setEditing(true)} /></HStack>
+      <PageHeaderActions><Button label="Create GitHub App" variant="primary" onClick={() => setEditing(true)} /></PageHeaderActions>
       {editing && (
         <FormDrawer title="Create GitHub App" subtitle="GitHub opens with the permissions filled in. Review them there and create the App."
           onClose={() => setEditing(false)} onSubmit={() => void submit()} submitLabel="Continue to GitHub"

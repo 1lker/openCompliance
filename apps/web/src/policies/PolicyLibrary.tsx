@@ -2,9 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +21,7 @@ import PolicyRegister from "./PolicyRegister";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
+import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
 
 function PolicyRecordPending() {
   return (
@@ -111,10 +110,10 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
 
   return (
     <VStack gap={4} className="policy-view">
-      <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
-        <Text as="p" color="secondary">Policy versions with their approvals, effective dates and review dates.</Text>
+      <PageHeaderDescription>Policy versions with their approvals, effective dates and review dates.</PageHeaderDescription>
+      <PageHeaderActions>
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
-      </HStack>
+      </PageHeaderActions>
       <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}

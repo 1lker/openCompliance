@@ -2,8 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "./api";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -13,6 +11,7 @@ import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
 import { FindingsList } from "./external-findings/FindingsList";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import "./external-findings/external-findings.css";
+import { PageHeaderActions, PageHeaderDescription } from "./ui/PageHeader";
 
 export interface ExternalFindingsProps {
   access: WorkspaceAccess;
@@ -84,10 +83,12 @@ export default function ExternalFindings({
       )}
 
       {vm.isOperator && (
-        <HStack gap={3} wrap="wrap" justify="between" vAlign="center" className="findings-toolbar">
-          <Text as="p" color="secondary">
-            Assign scoped external findings to testers and inspect retained report history.
-          </Text>
+        <PageHeaderDescription>
+          Assign scoped external findings to testers and inspect retained report history.
+        </PageHeaderDescription>
+      )}
+      {vm.isOperator && (
+        <PageHeaderActions>
           <Button
             ref={vm.newFindingButtonRef}
             label={vm.createForm.isOpen ? "Close assignment form" : "New finding"}
@@ -97,7 +98,7 @@ export default function ExternalFindings({
               else vm.createForm.open();
             }}
           />
-        </HStack>
+        </PageHeaderActions>
       )}
 
       {vm.isOperator && vm.createForm.isOpen && (
@@ -133,7 +134,7 @@ export default function ExternalFindings({
             description="Assign a scoped finding to an external tester to collect dated reports and retests."
             headingLevel={2}
             actions={!vm.createForm.isOpen ? (
-              <Button label="New finding" variant="primary" onClick={vm.createForm.open} />
+              <Button label="New finding" variant="secondary" onClick={vm.createForm.open} />
             ) : undefined}
           />
         ) : (
