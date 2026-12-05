@@ -32,12 +32,20 @@ const connections = [
 ] as const;
 type Connection = (typeof connections)[number];
 
-/** The session the page's `/api/session` answers with: no session is a 401, and a posted access code signs in an operator. */
-async function routeSession(page: Page, initial: WorkspaceAccess | undefined, { oidc }: { oidc: boolean }) {
+/**
+ * The session the page's `/api/session` answers with: no session is a 401, a posted access code signs in
+ * `signsInAs` (an operator unless the test says otherwise) and a delete signs out.
+ */
+async function routeSession(
+  page: Page,
+  initial: WorkspaceAccess | undefined,
+  { oidc, signsInAs = operator }: { oidc: boolean; signsInAs?: WorkspaceAccess },
+) {
   let current = initial;
   await page.route("**/api/session", (route) => {
-    if (route.request().method() === "POST") {
-      current = operator;
+    const method = route.request().method();
+    if (method === "POST" || method === "DELETE") {
+      current = method === "POST" ? signsInAs : undefined;
       return route.fulfill({ status: 204 });
     }
     return current ? route.fulfill({ json: current }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -95,6 +103,25 @@ for (const connection of connections) {
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     });
 
+    test("says only that audit access ended when it did, not to connect again", async ({ page }) => {
+      await routeSession(page, undefined, { oidc: true });
+      await page.route("**/api/session", (route) => route.fulfill({
+        status: 401,
+        json: {
+          error: "access_ended",
+          accessEnded: { engagementTitle: "FY2026 SOC 2 Type II", endedOn: "2027-03-31", reason: "ended", invitedByDisplayName: "Ilker Yoru" },
+        },
+      }));
+      await page.goto(returnedPath(connection, connection.sessionEnded));
+      await expect(page.getByRole("heading", { level: 1, name: /^Sign in to view/ })).toBeVisible();
+      // One warning, as DESIGN.md 4.5 asks, and it is the one about the person's access.
+      const notice = page.getByRole("main").getByRole("alert");
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toContainText("Your access to FY2026 SOC 2 Type II has ended");
+      await expect(page.getByRole("main")).not.toContainText("was not connected");
+      await expect(page.getByRole("main")).not.toContainText(`connect ${connection.name} again`);
+    });
+
     test("does not say it again once the person has signed in", async ({ page }) => {
       await routeSession(page, undefined, { oidc: false });
       const reads = await routeConnectorScreen(page, operator);
@@ -109,25 +136,58 @@ for (const connection of connections) {
       expect(reads()).toBeGreaterThan(0);
     });
 
-    for (const [role, access] of [["reviewer", reviewer], ["tester", tester], ["participant", participant]] as const) {
+    for (const [role, access, back] of [
+      ["reviewer", reviewer, { name: "Back to overview", href: "/" }],
+      ["tester", tester, { name: "Go to external findings", href: "/findings" }],
+      ["participant", participant, { name: "Go to assigned policies", href: "/assigned-policies" }],
+    ] as const) {
       test(`tells a ${role} that only an operator can connect it, and who to ask`, async ({ page }) => {
         await routeSession(page, access, { oidc: true });
         const reads = await routeConnectorScreen(page, access);
         await page.goto(returnedPath(connection, connection.roleNotAllowed));
-        await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
         const main = page.getByRole("main");
-        await expect(main).toContainText(connection.name);
-        const text = await main.innerText();
+        // The denied state is the page's one warning banner (DESIGN.md 4.5), not an "unavailable" empty state.
+        const denied = main.getByRole("alert").filter({ hasText: "was not connected" });
+        await expect(denied).toHaveCount(1);
+        await expect(denied.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+        await expect(denied).toContainText(connection.name);
+        const text = await denied.innerText();
         expect(text).toMatch(/ask an operator/i);
         expectNoCodes(text, connection.roleNotAllowed, connection.param);
+        await expect(denied.getByRole("link", { name: back.name, exact: true })).toHaveAttribute("href", back.href);
+        // The page is headed by the connector the member was turned away from, and no other view is marked current.
+        await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
+        if (role === "participant") {
+          await expect(page.getByRole("link", { name: "Assigned policies", exact: true })).not.toHaveAttribute("aria-current", "page");
+          await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
+        }
         // The reason is cleaned from the address, and the member stays on the connector's own address.
         await expect(page).toHaveURL(connection.path);
         // The explanation outlasts the cleaned address.
         await page.waitForTimeout(500);
-        await expect(main).toContainText(connection.name);
+        await expect(denied).toContainText(connection.name);
         expect(reads()).toBe(0);
       });
     }
+
+    test("does not carry a refusal into the next session on the same address", async ({ page }) => {
+      await routeSession(page, reviewer, { oidc: false, signsInAs: reviewer });
+      await routeConnectorScreen(page, reviewer);
+      await page.goto(returnedPath(connection, connection.roleNotAllowed));
+      const main = page.getByRole("main");
+      await expect(main).toContainText(`${connection.name} was not connected`);
+      await expect(page).toHaveURL(connection.path);
+      const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+      if (await navigation.isVisible()) await navigation.click();
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: /^Sign in to view/ })).toBeVisible();
+      await page.getByLabel("Access code").fill("one-time-code");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      // Whoever signs in next reads the view as any member of the role does, not a refusal they never met.
+      await expect(main.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await expect(main).toContainText("This view is not available for your current workspace role.");
+      await expect(main).not.toContainText("was not connected");
+    });
 
     for (const key of ["__proto__", "toString", "constructor"]) {
       test(`reads ${key} as an unknown reason and shows the generic one`, async ({ page }) => {
