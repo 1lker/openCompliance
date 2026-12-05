@@ -237,8 +237,11 @@ fn condition_allows(
 }
 
 impl QuestionSet {
-    /// Returns the represented domains and questions for one vendor, resolving tier,
-    /// `dataShared`, `tierAnswers`, and any supplied earlier answers.
+    /// The domains and questions for one vendor: those asked in its tier whose condition holds.
+    /// A condition on `dataShared` or `tierAnswers` is always settled by what the vendor stores. A
+    /// condition on an earlier answer is settled only for an answer in `answers`; without one the
+    /// question stays in the list, and its `conditionalOn` says what it waits for. A question
+    /// whose earlier question is left out is left out too.
     pub(crate) fn for_vendor(
         &self,
         tier: Tier,
@@ -594,7 +597,7 @@ fn shipped() -> Result<&'static QuestionSet, ApiFailure> {
         ("answers" = Option<String>, Query, description = "Optional comma-separated earlier answers as QUESTION_ID:VALUE, for example VRQ-AI-01:no,VRQ-SUB-01:yes")
     ),
     responses(
-        (status = 200, description = "Review questions matching the vendor's tier, data shared, tier answers, and any supplied earlier answers", body = VendorReviewQuestionsResponse),
+        (status = 200, description = "Review questions asked in the vendor's tier whose condition holds for its data shared and tier answers. A question whose condition waits for an earlier answer that was not supplied stays in the list, with its conditionalOn", body = VendorReviewQuestionsResponse),
         (status = 400, description = "Invalid vendor ID or answers query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read vendor review questions", body = ApiError),
