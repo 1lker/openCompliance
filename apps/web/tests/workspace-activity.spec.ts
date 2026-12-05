@@ -590,7 +590,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
   await expect(page).toHaveURL("/activity");
@@ -599,14 +599,14 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await olderRequest;
   try {
-    await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+    await (await workspaceNavigation(page)).getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   } finally {
     held.resolve();
     await settled.promise;
   }
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);
 });
 

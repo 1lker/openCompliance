@@ -21,6 +21,7 @@ import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { Mark } from "../ui/marks/Mark";
 import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, reasonText, testHref, versionLabel } from "./display";
 import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
@@ -305,7 +306,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
       {crumbs(entry.title)}
       <VStack gap={1}>
         <HStack gap={3} wrap="wrap" vAlign="center">
-          <Heading level={2} ref={heading} tabIndex={-1}>{entry.title}</Heading>
+          <Mark kind="connector" id={entry.provider} size="lg"><Heading level={2} ref={heading} tabIndex={-1}>{entry.title}</Heading></Mark>
         </HStack>
         {current && <Text type="body" color="secondary">{current.checks}</Text>}
       </VStack>
