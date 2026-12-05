@@ -1,0 +1,21 @@
+//! The audit: engagements with their team, period, samples and handoff, the signed handoff
+//! package, and vendors. It uses `core`, `connectors`, the GitHub client, `github`, `controls`,
+//! `identity` and `remediation`.
+
+pub mod audit_engagement;
+pub mod handoff_package;
+pub mod vendors;
+
+use open_compliance_connectors::connector_contract;
+use open_compliance_controls::{
+    check_review, check_review_store, control_register, evidence_documents, external_findings,
+    framework_packs,
+};
+use open_compliance_core::{
+    ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, limits, page_cursor,
+    people, route_guard, server_secret, valid_id,
+};
+use open_compliance_github::{github_repositories, github_routes, github_store};
+use open_compliance_github_client::{github_approval, github_source, github_transport};
+use open_compliance_identity::members;
+use open_compliance_remediation::remediation_tasks;

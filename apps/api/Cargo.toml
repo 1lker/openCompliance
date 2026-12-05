@@ -12,11 +12,8 @@ chrono.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
-similar.workspace = true
 url.workspace = true
 jsonwebtoken.workspace = true
-hmac.workspace = true
-lettre.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 serde_json.workspace = true
@@ -48,6 +45,11 @@ open-compliance-azure.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
 open-compliance-slack.workspace = true
+open-compliance-identity.workspace = true
+open-compliance-controls.workspace = true
+open-compliance-remediation.workspace = true
+open-compliance-audit.workspace = true
+open-compliance-views.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
@@ -58,3 +60,6 @@ open-compliance-github = { workspace = true, features = ["test-support"] }
 open-compliance-google = { workspace = true, features = ["test-support"] }
 open-compliance-email-domain = { workspace = true, features = ["test-support"] }
 open-compliance-slack = { workspace = true, features = ["test-support"] }
+open-compliance-controls = { workspace = true, features = ["test-support"] }
+open-compliance-audit = { workspace = true, features = ["test-support"] }
+open-compliance-views = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,798 @@
+//! Catalog entries joined with the stored results a member may read.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use crate::{
+    access::Member,
+    audit_engagement::team_open,
+    checks::CheckStatus,
+    connector_contract::{CoverageReason, CoverageState, Provider, github, health::HealthState},
+    control_register::{
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
+        starter_controls::library::{Library, LibraryEntry},
+    },
+    test_catalog::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names},
+};
+
+/// Whose results a catalog read may include.
+#[derive(Clone, Copy, Debug)]
+pub struct Viewer<'a> {
+    pub workspace: &'a str,
+    /// A reviewer reads only checks selected in an engagement assigned to them.
+    pub reviewer: Option<&'a str>,
+}
+
+/// The recorded state of each source's connection for the workspace, and the GitHub schedule
+/// interval.
+#[derive(Clone, Debug, Default)]
+pub struct Sources {
+    pub health: Vec<(Provider, HealthState)>,
+    pub github_interval_hours: Option<i32>,
+    pub google_cloud_interval_hours: Option<i32>,
+    pub email_domain_interval_hours: Option<i32>,
+    /// The interval of the Azure schedule, when the connector is configured and connected and
+    /// an operator turned the schedule on.
+    pub azure_interval_hours: Option<i32>,
+}
+
+impl Sources {
+    fn health(&self, provider: Provider) -> HealthState {
+        self.health
+            .iter()
+            .find(|(source, _)| *source == provider)
+            .map_or(HealthState::NotConfigured, |(_, state)| *state)
+    }
+}
+
+/// Records the viewer may read. Operators read every record of the workspace.
+const VISIBLE: &str = concat!(
+    "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
+    SELECT 1 FROM audit_engagement_checks selection
+    JOIN audit_engagements engagement
+      ON (engagement.workspace_id, engagement.id) = (selection.workspace_id, selection.engagement_id)
+    JOIN audit_engagement_reviewers assigned
+      ON (assigned.workspace_id, assigned.engagement_id) = (engagement.workspace_id, engagement.id)
+    WHERE selection.workspace_id = record.workspace_id AND selection.check_id = record.check_id
+      AND assigned.member_id = $2 AND assigned.removed_at IS NULL AND ",
+    team_open!(engagement),
+    "
+))"
+);
+
+/// Where a rule stands in the workspace. A rule that is disabled or has never run
+/// has no outcome and never counts as passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestRuleState)]
+pub(crate) enum RuleState {
+    /// The rule's source is not configured for this workspace.
+    Disabled,
+    /// The source is configured and no run has been recorded.
+    NeverRun,
+    /// At least one run is recorded; each scope carries its own outcome.
+    Run,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = TestCadence)]
+pub(crate) enum Cadence {
+    /// Runs on the workspace's saved schedule.
+    Scheduled {
+        #[serde(rename = "intervalHours")]
+        interval_hours: i32,
+    },
+    /// Runs when an operator starts a run.
+    OnRequest,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestRequirement)]
+pub(crate) struct Requirement {
+    framework: &'static str,
+    /// The shipped framework's display name, such as ISO/IEC 27001.
+    framework_name: &'static str,
+    edition: &'static str,
+    identifier: &'static str,
+    title: &'static str,
+}
+
+/// The latest result of a rule for one resource scope.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestScopeState)]
+pub(crate) struct ScopeState {
+    target_id: String,
+    target_name: String,
+    result: CheckStatus,
+    rule_version: String,
+    /// False when the result names a version this release does not describe.
+    version_known: bool,
+    /// The record behind the result: for a scheduled run, the pull request that
+    /// decided it. Empty when the run found nothing to check.
+    #[schema(required = true)]
+    check_id: Option<String>,
+    checked_at: DateTime<Utc>,
+    pub(crate) coverage: CoverageState,
+    pub(crate) coverage_reasons: Vec<CoverageReason>,
+    /// Why the latest scheduled run did not read its whole window or found nothing
+    /// to check, as the GitHub schedule records it.
+    #[schema(required = true)]
+    pub(crate) run_reason: Option<String>,
+    /// The most recent run that read its full scope, whatever its outcome.
+    #[schema(required = true)]
+    pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestCatalogEntry)]
+pub(crate) struct CatalogEntry {
+    pub(crate) rule_id: &'static str,
+    title: &'static str,
+    pub(crate) provider: Provider,
+    version: &'static str,
+    permissions: Vec<&'static str>,
+    resource_scope: &'static str,
+    cadence: Cadence,
+    requirements: Vec<Requirement>,
+    how_to_fix: &'static str,
+    /// Newest first; the first is the version this release runs.
+    versions: Vec<RuleVersion>,
+    /// The latest recorded health of the source connection, separate from any result.
+    pub(crate) connector_health: HealthState,
+    state: RuleState,
+    pub(crate) scopes: Vec<ScopeState>,
+}
+
+/// Stored results whose rule this release does not describe.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = UnknownTestRule)]
+pub(crate) struct UnknownRule {
+    rule_id: String,
+    provider: Provider,
+    scopes: Vec<ScopeState>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestCatalog)]
+pub struct Catalog {
+    pub(crate) entries: Vec<CatalogEntry>,
+    unknown: Vec<UnknownRule>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestRun)]
+pub(crate) struct Run {
+    check_id: String,
+    /// The recorded check's title.
+    title: String,
+    rule_version: String,
+    version_known: bool,
+    target_name: String,
+    /// The pull request a GitHub run captured.
+    #[schema(required = true, value_type = Option<u64>)]
+    pull_request: Option<std::num::NonZeroU64>,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestPinnedControl)]
+pub(crate) struct PinnedControl {
+    control_id: String,
+    title: String,
+    control_revision: i32,
+    check_id: String,
+}
+
+/// A control whose current revision names the rule as the one that checks it, before any
+/// result is pinned to it.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestIntendedControl)]
+pub(crate) struct IntendedControl {
+    control_id: String,
+    title: String,
+    /// The control's current revision.
+    control_revision: i32,
+    /// The rule version the control names.
+    rule_version: String,
+}
+
+/// A starter library entry that names the rule and that the workspace has not adopted:
+/// adopting it gives the workspace a control the rule is meant to evidence.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestStarterControl)]
+pub(crate) struct StarterControl {
+    entry_id: String,
+    title: String,
+}
+
+/// A control the workspace adopted from a starter entry that names the rule, whose current
+/// revision no longer names it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = TestDetachedControl)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DetachedControl {
+    control_id: String,
+    title: String,
+    /// The control's current revision.
+    control_revision: i32,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestRuleDetail)]
+pub struct RuleDetail {
+    entry: CatalogEntry,
+    runs: Vec<Run>,
+    /// Pass as `after` to read older runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_after: Option<String>,
+    /// Controls that pin one of the rule's checks as evidence.
+    controls: Vec<PinnedControl>,
+    /// Controls whose current revision names this rule, whether or not it has run.
+    intended_controls: Vec<IntendedControl>,
+    /// Starter library entries that name this rule and that the workspace has not adopted,
+    /// which give intended controls once adopted.
+    starter_controls: Vec<StarterControl>,
+    /// Controls adopted from a starter entry that names this rule whose current revision no
+    /// longer names it, so adopting the entry again is not possible.
+    detached_controls: Vec<DetachedControl>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
+}
+
+#[derive(FromRow)]
+struct ResultRow {
+    rule_id: String,
+    rule_version: String,
+    provider: String,
+    target_id: String,
+    target_name: String,
+    check_id: String,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    coverage: String,
+    coverage_reasons: Vec<String>,
+    last_complete_run_at: Option<DateTime<Utc>>,
+}
+
+fn coverage(value: &str) -> CoverageState {
+    CoverageState::parse(value).unwrap_or(CoverageState::Unknown)
+}
+
+fn reasons(values: &[String]) -> Vec<CoverageReason> {
+    values
+        .iter()
+        .filter_map(|value| CoverageReason::parse(value))
+        .collect()
+}
+
+fn version_known(rules: &[CatalogRule], rule_id: &str, version: &str) -> bool {
+    find(rules, rule_id).is_some_and(|entry| entry.knows_version(version))
+}
+
+impl ResultRow {
+    fn scope(self, rules: &[CatalogRule]) -> ScopeState {
+        ScopeState {
+            version_known: version_known(rules, &self.rule_id, &self.rule_version),
+            target_id: self.target_id,
+            target_name: self.target_name,
+            result: self.result,
+            rule_version: self.rule_version,
+            check_id: Some(self.check_id),
+            checked_at: self.checked_at,
+            coverage: coverage(&self.coverage),
+            coverage_reasons: reasons(&self.coverage_reasons),
+            run_reason: None,
+            last_complete_run_at: self.last_complete_run_at,
+        }
+    }
+}
+
+/// The latest scheduled GitHub run per repository, as the schedule recorded it.
+#[derive(FromRow)]
+struct ScheduledRow {
+    target_id: String,
+    target_name: String,
+    rule_version: String,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    complete: bool,
+    reason: Option<String>,
+    check_id: Option<String>,
+    last_complete_run_at: Option<DateTime<Utc>>,
+}
+
+impl ScheduledRow {
+    fn scope(self, rules: &[CatalogRule]) -> ScopeState {
+        ScopeState {
+            version_known: version_known(rules, github::RULE.id, &self.rule_version),
+            target_id: self.target_id,
+            target_name: self.target_name,
+            result: self.result,
+            rule_version: self.rule_version,
+            check_id: self.check_id,
+            checked_at: self.checked_at,
+            coverage: if self.complete {
+                CoverageState::Complete
+            } else {
+                CoverageState::Partial
+            },
+            coverage_reasons: Vec::new(),
+            run_reason: self.reason,
+            last_complete_run_at: self.last_complete_run_at,
+        }
+    }
+}
+
+/// Per repository, the outcome, coverage and reason of the latest scheduled GitHub
+/// run and the time of the latest complete one, read from the per-run record the
+/// GitHub schedule screen shows. A run fails when any of its pull requests failed and
+/// passes only when it read its whole window; a reviewer reads a run only when one of
+/// its pull requests is selected for them.
+async fn scheduled_results(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rules: &[CatalogRule],
+) -> Result<Vec<ScopeState>, sqlx::Error> {
+    let rows: Vec<ScheduledRow> = sqlx::query_as(&format!(
+        "WITH visible AS (
+             SELECT run.id, run.repository_id::text AS target_id, run.rule_version,
+                    run.outcome AS result, run.recorded_at AS checked_at, run.complete, run.reason
+             FROM github_scheduled_check_runs run
+             WHERE run.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
+                 SELECT 1 FROM github_scheduled_check_run_checks link
+                 JOIN connector_check_records record
+                   ON (record.workspace_id, record.check_id) = (link.workspace_id, link.check_id)
+                 WHERE (link.workspace_id, link.run_id) = (run.workspace_id, run.id) AND {VISIBLE}
+             ))
+         ), latest AS (
+             SELECT DISTINCT ON (target_id) *,
+                    max(checked_at) FILTER (WHERE complete)
+                        OVER (PARTITION BY target_id) AS last_complete_run_at
+             FROM visible
+             ORDER BY target_id, id DESC
+         )
+         SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
+                latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
+                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name
+         FROM latest
+         LEFT JOIN LATERAL (
+             SELECT record.check_id, record.target_name
+             FROM github_scheduled_check_run_checks link
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (link.workspace_id, link.check_id)
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE (link.workspace_id, link.run_id) = ($1, latest.id) AND {VISIBLE}
+             ORDER BY checks.status = latest.result DESC, checks.checked_at DESC, checks.id DESC
+             LIMIT 1
+         ) shown ON TRUE
+         LEFT JOIN LATERAL (
+             SELECT record.target_name FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE {VISIBLE} AND record.rule_id = $3 AND record.target_id = latest.target_id
+             ORDER BY checks.checked_at DESC, checks.id DESC
+             LIMIT 1
+         ) named ON TRUE
+         ORDER BY latest.target_id"
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(github::RULE.id)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows.into_iter().map(|row| row.scope(rules)).collect())
+}
+
+/// Whether the viewer may read any record of the rule.
+async fn any_visible(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rule_id: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM connector_check_records record
+                        WHERE {VISIBLE} AND record.rule_id = $3)"
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(rule_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// The latest visible result per rule and resource scope, with the time of the
+/// most recent run in that scope that read its full scope.
+async fn latest_results(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rule_id: Option<&str>,
+) -> Result<Vec<ResultRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "WITH visible AS (
+             SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
+                    record.target_name, record.check_id, checks.status AS result, checks.checked_at,
+                    record.coverage, record.coverage_reasons
+             FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE {VISIBLE} AND ($3::text IS NULL OR record.rule_id = $3)
+         )
+         SELECT DISTINCT ON (rule_id, target_id) *,
+                max(checked_at) FILTER (WHERE coverage = 'complete')
+                    OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
+         FROM visible
+         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(rule_id)
+    .fetch_all(connection)
+    .await
+}
+
+fn entry(
+    catalog_rule: &CatalogRule,
+    library: &'static Library,
+    sources: &Sources,
+    scopes: Vec<ScopeState>,
+) -> CatalogEntry {
+    let provider = catalog_rule.provider();
+    let connector_health = sources.health(provider);
+    let state = if connector_health == HealthState::NotConfigured {
+        RuleState::Disabled
+    } else if scopes.is_empty() {
+        RuleState::NeverRun
+    } else {
+        RuleState::Run
+    };
+    let interval = match provider {
+        Provider::Github => sources.github_interval_hours,
+        Provider::GoogleCloud => sources.google_cloud_interval_hours,
+        Provider::Azure => sources.azure_interval_hours,
+        Provider::EmailDomain => sources.email_domain_interval_hours,
+        Provider::GoogleWorkspace | Provider::Slack => None,
+    };
+    let cadence = match interval {
+        Some(interval_hours) => Cadence::Scheduled { interval_hours },
+        None => Cadence::OnRequest,
+    };
+    CatalogEntry {
+        rule_id: catalog_rule.rule.id,
+        title: catalog_rule.rule.title,
+        provider,
+        version: catalog_rule.rule.version,
+        permissions: catalog_rule.rule.permissions.to_vec(),
+        resource_scope: catalog_rule.resource_scope,
+        cadence,
+        requirements: catalog_rule
+            .requirements(library)
+            .iter()
+            .filter_map(|requirement| {
+                let (framework_name, title) = requirement_names(requirement)?;
+                Some(Requirement {
+                    framework: requirement.framework,
+                    framework_name,
+                    edition: requirement.edition,
+                    identifier: requirement.identifier,
+                    title,
+                })
+            })
+            .collect(),
+        how_to_fix: catalog_rule.how_to_fix,
+        versions: catalog_rule.versions.to_vec(),
+        connector_health,
+        state,
+        scopes,
+    }
+}
+
+/// Every catalog entry with its per-scope state, plus stored results of unknown rules.
+/// A reviewer sees only entries backed by a check selected for them.
+pub(crate) async fn catalog(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    sources: &Sources,
+    rules: &[CatalogRule],
+    library: &'static Library,
+) -> Result<Catalog, sqlx::Error> {
+    let mut by_rule: BTreeMap<String, Vec<ResultRow>> = BTreeMap::new();
+    for row in latest_results(connection, viewer, None).await? {
+        by_rule.entry(row.rule_id.clone()).or_default().push(row);
+    }
+    let mut entries = Vec::with_capacity(rules.len());
+    for catalog_rule in rules {
+        let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
+        let recorded = !rows.is_empty();
+        let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
+            scheduled_results(connection, viewer, rules).await?
+        } else {
+            rows.into_iter().map(|row| row.scope(rules)).collect()
+        };
+        if viewer.reviewer.is_some() && !recorded && scopes.is_empty() {
+            continue;
+        }
+        entries.push(entry(catalog_rule, library, sources, scopes));
+    }
+    let unknown = by_rule
+        .into_iter()
+        .filter_map(|(rule_id, rows)| {
+            let provider = rows
+                .first()
+                .and_then(|row| Provider::parse(&row.provider))?;
+            Some(UnknownRule {
+                rule_id,
+                provider,
+                scopes: rows.into_iter().map(|row| row.scope(rules)).collect(),
+            })
+        })
+        .collect();
+    Ok(Catalog {
+        entries,
+        unknown,
+        access: None,
+    })
+}
+
+/// Controls of the workspace whose current revision names any version of the rule, oldest
+/// first.
+pub(crate) async fn intended_controls(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    catalog_rule: &CatalogRule,
+) -> Result<Vec<IntendedControl>, sqlx::Error> {
+    let versions: Vec<&str> = catalog_rule
+        .versions
+        .iter()
+        .map(|known| known.version)
+        .collect();
+    sqlx::query_as(&format!(
+        "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
+                snapshot.definition->>'automatedRule' AS rule_version
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) snapshot
+         WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
+         ORDER BY c.id"
+    ))
+    .bind(viewer.workspace)
+    .bind(&versions)
+    .fetch_all(connection)
+    .await
+}
+
+#[derive(FromRow)]
+struct AdoptedRow {
+    library_entry_id: String,
+    control_id: String,
+    title: String,
+    control_revision: i32,
+    rule_version: Option<String>,
+}
+
+/// The starter entries that name the rule and that the workspace has not adopted, and the
+/// controls it adopted from one whose current revision no longer names the rule. An adopted
+/// entry is never offered again, as the adoption itself refuses it.
+pub(crate) async fn starter_and_detached_controls(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    catalog_rule: &CatalogRule,
+    library: &'static Library,
+) -> Result<(Vec<StarterControl>, Vec<DetachedControl>), sqlx::Error> {
+    let entries: Vec<&LibraryEntry> = catalog_rule.starter_entries(library).collect();
+    let entry_ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    let adopted: Vec<AdoptedRow> = sqlx::query_as(&format!(
+        "SELECT adopted.library_entry_id, c.id::text AS control_id,
+                COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
+                snapshot.definition->>'automatedRule' AS rule_version
+         FROM control_adoption_entries adopted
+         JOIN program_controls c ON (c.workspace_id, c.id) = (adopted.workspace_id, adopted.control_id)
+         {LATEST_CONTROL_REVISION}
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition
+         ) snapshot
+         WHERE adopted.workspace_id = $1 AND adopted.library_entry_id = ANY($2)
+         ORDER BY c.id"
+    ))
+    .bind(viewer.workspace)
+    .bind(&entry_ids)
+    .fetch_all(connection)
+    .await?;
+    let starter = entries
+        .into_iter()
+        .filter(|entry| !adopted.iter().any(|row| row.library_entry_id == entry.id))
+        .map(|entry| StarterControl {
+            entry_id: entry.id.clone(),
+            title: entry.title.clone(),
+        })
+        .collect();
+    let detached = adopted
+        .into_iter()
+        .filter(|row| {
+            !row.rule_version
+                .as_deref()
+                .is_some_and(|version| catalog_rule.knows_version(version))
+        })
+        .map(|row| DetachedControl {
+            control_id: row.control_id,
+            title: row.title,
+            control_revision: row.control_revision,
+        })
+        .collect();
+    Ok((starter, detached))
+}
+
+#[derive(FromRow)]
+struct RunRow {
+    check_id: String,
+    title: String,
+    rule_version: String,
+    target_name: String,
+    requested_scope: Vec<String>,
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    coverage: String,
+    coverage_reasons: Vec<String>,
+}
+
+pub enum DetailError {
+    NotFound,
+    InvalidCursor,
+    Database(sqlx::Error),
+}
+
+impl From<sqlx::Error> for DetailError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// One rule's entry, a page of its visible runs newest first, and, for operators,
+/// the controls that pin one of its checks, the controls that name it and the starter
+/// entries that would add one.
+pub async fn rule(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    sources: &Sources,
+    rules: &[CatalogRule],
+    library: &'static Library,
+    rule_id: &str,
+    after: Option<&str>,
+) -> Result<RuleDetail, DetailError> {
+    let catalog_rule = find(rules, rule_id).ok_or(DetailError::NotFound)?;
+    let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
+        scheduled_results(connection, viewer, rules).await?
+    } else {
+        latest_results(connection, viewer, Some(rule_id))
+            .await?
+            .into_iter()
+            .map(|row| row.scope(rules))
+            .collect()
+    };
+    if viewer.reviewer.is_some()
+        && scopes.is_empty()
+        && !any_visible(connection, viewer, rule_id).await?
+    {
+        return Err(DetailError::NotFound);
+    }
+    let cursor = match after {
+        None => None,
+        Some(after) => Some(
+            sqlx::query_as::<_, (DateTime<Utc>, String)>(&format!(
+                "SELECT checks.checked_at, checks.id FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                 WHERE {VISIBLE} AND record.rule_id = $3 AND record.check_id = $4"
+            ))
+            .bind(viewer.workspace)
+            .bind(viewer.reviewer)
+            .bind(rule_id)
+            .bind(after)
+            .fetch_optional(&mut *connection)
+            .await?
+            .ok_or(DetailError::InvalidCursor)?,
+        ),
+    };
+    let mut rows = sqlx::query_as::<_, RunRow>(&format!(
+        "SELECT record.check_id, checks.title, record.rule_version, record.target_name,
+                ARRAY(SELECT jsonb_array_elements_text(record.record->'run'->'requestedScope'))
+                    AS requested_scope,
+                checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE {VISIBLE} AND record.rule_id = $3
+           AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
+         ORDER BY checks.checked_at DESC, checks.id DESC
+         LIMIT $6"
+    ))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(rule_id)
+    .bind(cursor.as_ref().map(|(checked_at, _)| *checked_at))
+    .bind(cursor.as_ref().map(|(_, id)| id.as_str()))
+    .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
+    .fetch_all(&mut *connection)
+    .await?;
+    let next_after = (rows.len() > PAGE_SIZE).then(|| {
+        rows.truncate(PAGE_SIZE);
+        rows.last().map(|row| row.check_id.clone())
+    });
+    let runs = rows
+        .into_iter()
+        .map(|row| Run {
+            version_known: catalog_rule.knows_version(&row.rule_version),
+            pull_request: (catalog_rule.provider() == Provider::Github)
+                .then(|| github::pull_request(&row.requested_scope))
+                .flatten(),
+            check_id: row.check_id,
+            title: row.title,
+            rule_version: row.rule_version,
+            target_name: row.target_name,
+            result: row.result,
+            checked_at: row.checked_at,
+            coverage: coverage(&row.coverage),
+            coverage_reasons: reasons(&row.coverage_reasons),
+        })
+        .collect();
+    let controls = if viewer.reviewer.is_some() {
+        Vec::new()
+    } else {
+        sqlx::query_as::<_, PinnedControl>(&format!(
+            "SELECT DISTINCT ON (link.control_id)
+                    link.control_id::text AS control_id, link.control_revision, link.check_id,
+                    COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title
+             FROM control_evidence_links link
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (link.workspace_id, link.check_id)
+             JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
+             {LATEST_CONTROL_REVISION}
+             WHERE link.workspace_id = $1 AND record.rule_id = $2
+             ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
+        ))
+        .bind(viewer.workspace)
+        .bind(rule_id)
+        .fetch_all(&mut *connection)
+        .await?
+    };
+    let (intended_controls, starter_controls, detached_controls) = if viewer.reviewer.is_some() {
+        (Vec::new(), Vec::new(), Vec::new())
+    } else {
+        let (starter_controls, detached_controls) =
+            starter_and_detached_controls(connection, viewer, catalog_rule, library).await?;
+        (
+            intended_controls(connection, viewer, catalog_rule).await?,
+            starter_controls,
+            detached_controls,
+        )
+    };
+    Ok(RuleDetail {
+        entry: entry(catalog_rule, library, sources, scopes),
+        runs,
+        next_after: next_after.flatten(),
+        controls,
+        intended_controls,
+        starter_controls,
+        detached_controls,
+        access: None,
+    })
+}

@@ -1,0 +1,30 @@
+[package]
+name = "open-compliance-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Test helpers other crates' tests use. Enabled only through [dev-dependencies].
+test-support = []
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+open-compliance-core.workspace = true
+open-compliance-connectors.workspace = true
+open-compliance-controls.workspace = true
+open-compliance-github.workspace = true
+open-compliance-github-client.workspace = true
+open-compliance-identity.workspace = true
+open-compliance-remediation.workspace = true
