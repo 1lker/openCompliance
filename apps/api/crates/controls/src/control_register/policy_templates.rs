@@ -509,6 +509,44 @@ mod tests {
     }
 
     #[test]
+    fn password_lengths_are_worded_as_nist_words_them_with_the_operators_value_beside_each() {
+        let templates = require_valid().unwrap();
+        let password = templates
+            .templates
+            .iter()
+            .find(|template| template.id == "authentication-and-password-policy")
+            .unwrap();
+        let lines: Vec<&str> = password
+            .content
+            .lines()
+            .filter(|line| line.contains("NIST SP 800-63B-4 baseline:"))
+            .collect();
+        let baselines = [
+            "at least 15 characters",
+            "at least 8 characters",
+            "allow a maximum of at least 64 characters",
+        ];
+        assert_eq!(lines.len(), baselines.len(), "{lines:?}");
+        for (line, baseline) in lines.iter().zip(baselines) {
+            let placeholder = password
+                .placeholders
+                .iter()
+                .find(|placeholder| line.contains(placeholder.as_str()))
+                .unwrap_or_else(|| panic!("no operator placeholder beside: {line}"));
+            assert!(placeholder.contains("set by the operator"), "{placeholder}");
+            assert!(placeholder.contains(baseline), "{placeholder}");
+        }
+
+        let maximum = lines[2];
+        assert!(
+            maximum.contains("should allow"),
+            "NIST SP 800-63B-4 says a verifier SHOULD permit a maximum of at least 64 characters: {maximum}"
+        );
+        assert!(!maximum.contains("must"), "{maximum}");
+        assert!(maximum.contains("not a cap"), "{maximum}");
+    }
+
+    #[test]
     fn format_version_mismatch_stops_startup() {
         let mut broken = shipped_set();
         broken.format_version = FORMAT_VERSION + 1;
