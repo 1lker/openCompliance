@@ -2466,10 +2466,14 @@ test("on Overview an open task's action comes after its facts, and fills the row
     .locator(".remediation-card").filter({ hasText: "Task 122" });
   const action = await boxOf(card.getByRole("button", { name: "Verify with passing run" }));
   const lastFact = await boxOf(card.getByText("History entries", { exact: true }));
-  const row = await boxOf(card);
+  // The row's own width: the Panel pads each row, and the action fills what is inside the padding.
+  const content = await card.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return element.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
   expect(action.y).toBeGreaterThanOrEqual(lastFact.y + lastFact.height);
-  if ((page.viewportSize()?.width ?? 1440) < 768) expect(Math.abs(action.width - row.width)).toBeLessThanOrEqual(1);
-  else expect(action.width).toBeLessThan(row.width);
+  if ((page.viewportSize()?.width ?? 1440) < 768) expect(Math.abs(action.width - content)).toBeLessThanOrEqual(1);
+  else expect(action.width).toBeLessThan(content);
 });
 
 test("a card action fills the card below 640 px and keeps its size above it, even in a narrow card", async ({ page }) => {
