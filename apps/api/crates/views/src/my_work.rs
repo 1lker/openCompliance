@@ -269,7 +269,7 @@ impl WorkGroups {
     }
 }
 
-/// The groups of the queue, in the order the web lists them.
+/// The groups of the queue, by the time state of their work.
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkState {

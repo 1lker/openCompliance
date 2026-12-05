@@ -459,8 +459,10 @@ async fn only_the_current_revision_of_a_policy_in_use_waits_for_approval() {
         .unwrap();
         for revision in 1..=revisions {
             sqlx::query(
-                "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
-                 VALUES ($1,$2,$3,$4,'Synthetic policy text','priya-shah')",
+                "INSERT INTO program_policy_revisions
+                    (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id)
+                 VALUES ($1,$2,$3,$4,'Synthetic policy text','priya-shah',
+                         CASE WHEN $3>1 THEN 'revise-'||$3 END)",
             )
             .bind(&workspace)
             .bind(policy)
