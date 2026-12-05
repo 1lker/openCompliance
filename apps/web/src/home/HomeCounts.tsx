@@ -81,14 +81,16 @@ function CheckCounts({ overview }: { overview: Overview }) {
 }
 
 /** No check is recorded yet: checks come from a connected source, so connecting GitHub is the next step. */
-function NoChecks() {
+function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState
       isCompact
       headingLevel={3}
       title="No checks recorded yet"
       description="Checks appear here once a connected source records them."
-      actions={<Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
+      actions={isRoleRestricted(access, "github")
+        ? undefined
+        : <Link href={workspaceHref("github")} hasUnderline>Connect GitHub</Link>}
     />
   );
 }
@@ -141,7 +143,7 @@ export default function HomeCounts({ access, overview }: { access: WorkspaceAcce
       meta={overview?.latestCheckedAt ? <>Latest check · <DateText value={overview.latestCheckedAt} withTime /></> : undefined}
     >
       <VStack gap={2}>
-        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks />}
+        {overview && hasChecks ? <CheckCounts overview={overview} /> : <NoChecks access={access} />}
         {reachesSection(access, "frameworkCounts") && <FrameworkCounts access={access} />}
       </VStack>
     </Region>
