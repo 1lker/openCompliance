@@ -210,3 +210,232 @@ test("retains the last usable snapshot and focused link when the feed becomes em
   await expect(linked.getByText("Planned", { exact: true })).toBeVisible();
   await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
 });
+
+test("shows bundled pull request links and stops polling when the live feed returns HTML", async ({ page }) => {
+  const now = new Date("2026-11-28T12:00:00Z");
+  const relatedURL = `https://github.com/${repository}/pull/44`;
+  await page.clock.install({ time: now });
+  await page.route(planPath, (route) => route.fulfill({
+    json: {
+      ...plan,
+      milestones: plan.milestones.map((milestone) => ({
+        ...milestone,
+        items: milestone.items.map((item) => item.id === "verification"
+          ? { ...item, relatedPullRequests: [42, 44] }
+          : item),
+      })),
+    },
+  }));
+  let progressRequests = 0;
+  await page.route(progressPath, (route) => {
+    progressRequests += 1;
+    return route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><html><body><div id='root'></div></body></html>",
+    });
+  });
+
+  await page.goto(roadmapURL);
+  await expect(page.getByText("GitHub status unavailable. Showing the roadmap plan.", { exact: true })).toBeVisible();
+
+  const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
+  const pr42 = linked.getByRole("link", { name: "PR #42", exact: true });
+  const pr44 = linked.getByRole("link", { name: "PR #44", exact: true });
+  await expect(pr42).toHaveAttribute("href", pullRequestURL);
+  await expect(pr42).toHaveAttribute("target", "_blank");
+  await expect(pr42).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(pr44).toHaveAttribute("href", relatedURL);
+  await expect(pr44).toHaveAttribute("target", "_blank");
+  await expect(pr44).toHaveAttribute("rel", "noopener noreferrer");
+
+  const reviewItem = page.getByRole("listitem").filter({ hasText: "Share findings with a reviewer" });
+  const pr43 = reviewItem.getByRole("link", { name: "PR #43", exact: true });
+  await expect(pr43).toHaveAttribute("href", secondPullRequestURL);
+  await expect(pr43).toHaveAttribute("target", "_blank");
+  await expect(pr43).toHaveAttribute("rel", "noopener noreferrer");
+
+  expect(progressRequests).toBe(1);
+  await page.clock.fastForward(45_000 * 3);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.clock.fastForward(45_000);
+  expect(progressRequests).toBe(1);
+});
+
+test("pauses live polling while the page is hidden and opens live pull request links in a new tab", async ({ page }) => {
+  const now = new Date("2026-11-28T12:00:00Z");
+  await page.clock.install({ time: now });
+  await page.route(planPath, (route) => route.fulfill({ json: plan }));
+  let state: "OPEN" | "MERGED" = "OPEN";
+  let syncedAt = now.toISOString();
+  let progressRequests = 0;
+  await page.route(progressPath, (route) => {
+    progressRequests += 1;
+    return route.fulfill({
+      json: {
+        syncedAt,
+        pullRequests: {
+          42: { state, draft: false, url: pullRequestURL, checks: "passing" },
+          43: { state: "MERGED", draft: false, url: secondPullRequestURL, checks: "passing" },
+        },
+      },
+    });
+  });
+
+  await page.goto(roadmapURL);
+  const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
+  const pr42 = linked.getByRole("link", { name: "PR #42", exact: true });
+  await expect(pr42).toHaveAttribute("href", pullRequestURL);
+  await expect(pr42).toHaveAttribute("target", "_blank");
+  await expect(pr42).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(linked.getByText("Open", { exact: true })).toBeVisible();
+  expect(progressRequests).toBe(1);
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.clock.fastForward(45_000 * 3);
+  expect(progressRequests).toBe(1);
+
+  state = "MERGED";
+  syncedAt = new Date(now.getTime() + 45_000 * 3).toISOString();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(linked.getByText("Merged", { exact: true })).toBeVisible();
+  expect(progressRequests).toBe(2);
+
+  await page.clock.fastForward(45_000);
+  await expect.poll(() => progressRequests).toBe(3);
+});
+
+test("matches PR link text and inline status metadata to the supporting type size", async ({ page }) => {
+  const now = new Date("2026-11-28T12:00:00Z");
+  await page.clock.install({ time: now });
+  await page.route(planPath, (route) => route.fulfill({ json: plan }));
+  await page.route(progressPath, (route) => route.fulfill({
+    json: {
+      syncedAt: now.toISOString(),
+      pullRequests: {
+        42: { state: "OPEN", draft: false, url: pullRequestURL, checks: "passing" },
+        43: { state: "MERGED", draft: false, url: secondPullRequestURL, checks: "passing" },
+      },
+    },
+  }));
+
+  await page.goto(roadmapURL);
+  const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
+  await expect(linked.getByRole("link", { name: "PR #42", exact: true })).toBeVisible();
+  await expect(linked.getByText("Open", { exact: true })).toBeVisible();
+
+  const typography = await linked.evaluate((row) => {
+    const probe = document.createElement("span");
+    probe.style.fontSize = getComputedStyle(document.documentElement).getPropertyValue("--text-supporting-size").trim();
+    document.body.append(probe);
+    const supportingPx = Number.parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+
+    const textFontSize = (root: Element | null, pattern: RegExp) => {
+      if (!root) return null;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (pattern.test(node.textContent ?? "") && node.parentElement) {
+          return Number.parseFloat(getComputedStyle(node.parentElement).fontSize);
+        }
+      }
+      return null;
+    };
+
+    const link = row.querySelector("a");
+    return {
+      supportingPx,
+      linkPx: textFontSize(link, /PR #42/),
+      statusPx: textFontSize(link?.parentElement ?? null, /Open/),
+      checksPx: textFontSize(link?.parentElement ?? null, /Checks passing/),
+    };
+  });
+  expect(typography.linkPx).toBe(typography.supportingPx);
+  expect(typography.statusPx).toBe(typography.supportingPx);
+  expect(typography.checksPx).toBe(typography.supportingPx);
+});
+
+test("wraps item status under the title on narrow 360 px rows instead of squeezing the description", async ({ page }) => {
+  const connectorTitle = "Read-only GitHub connector";
+  const connectorDescription = "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.";
+  await page.route(planPath, (route) => route.fulfill({
+    json: {
+      repository,
+      milestones: [
+        {
+          id: "github-check",
+          title: "Sprint 2 · GitHub connector and first check",
+          description: "Collect a complete source window and verify independent change approval.",
+          items: [
+            {
+              id: "IAN-20",
+              title: connectorTitle,
+              description: connectorDescription,
+              status: "in_progress",
+              pullRequest: 42,
+            },
+          ],
+        },
+      ],
+    },
+  }));
+  await page.route(progressPath, (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: "<!doctype html><html><body></body></html>",
+  }));
+
+  await page.goto(roadmapURL);
+  const item = page.getByRole("listitem").filter({ hasText: connectorTitle });
+  await expect(item.getByText("In progress", { exact: true })).toBeVisible();
+
+  if ((page.viewportSize()?.width ?? 1440) >= 640) {
+    await page.setViewportSize({ width: 360, height: 900 });
+  }
+
+  await expect.poll(async () => item.evaluate((row) => {
+    const findTextRect = (pattern: RegExp) => {
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (pattern.test(node.textContent ?? "") && node.parentElement) {
+          return node.parentElement.getBoundingClientRect().toJSON();
+        }
+      }
+      return null;
+    };
+    const statusMark = row.querySelector(".oc-status-text");
+    const rowRect = row.getBoundingClientRect();
+    const titleRect = findTextRect(/Read-only GitHub connector/);
+    const statusRect = statusMark?.getBoundingClientRect() ?? null;
+    const descRect = findTextRect(/Collect reviews and dismissals/);
+    if (!titleRect || !statusRect || !descRect) return null;
+    return {
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      statusBelowTitle: statusRect.top >= titleRect.bottom - 1,
+      descBelowStatus: descRect.top >= statusRect.bottom - 1,
+      statusAlignedLeft: Math.abs(statusRect.left - titleRect.left) <= 2,
+      descUsesFullWidth: descRect.width >= rowRect.width - 16,
+    };
+  })).toEqual({
+    overflow: false,
+    statusBelowTitle: true,
+    descBelowStatus: true,
+    statusAlignedLeft: true,
+    descUsesFullWidth: true,
+  });
+});
