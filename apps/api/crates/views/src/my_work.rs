@@ -143,12 +143,12 @@ pub struct Source {
     /// same task across many records, which the web opens as the register filtered to them.
     pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
-    /// `$9` holds the exception proposals that can no longer be decided.
+    /// `$9` holds the pending exception proposals the queue reads that can no longer be decided.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
     /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
     /// day the member was asked, for work that has no deadline. A source sets at most one of the
     /// two and returns `NULL::date` for the other. Items that are done or withdrawn are not returned.
-    pub(crate) items: fn() -> String,
+    pub items: fn() -> String,
 }
 
 pub fn configure() -> io::Result<Option<DueSoonWindow>> {
@@ -272,7 +272,7 @@ impl WorkGroups {
     }
 }
 
-/// The groups of the queue, in the order the web lists them.
+/// The groups of the queue, by the time state of their work.
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkState {
@@ -524,8 +524,8 @@ impl DueWork {
     }
 }
 
-/// The member's overdue and due soon work, by the same rule as My work. Exception decisions have
-/// no deadline, so a reminder never lists one and has no proposals to leave out.
+/// The member's overdue and due soon work, by the same rule as My work. Exception decisions and
+/// checks have no deadline, so a reminder never lists one and has no proposals to leave out.
 pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
@@ -543,26 +543,36 @@ pub async fn due_work(
     Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
-/// The exception proposals the member's queue would list that a reviewer can no longer decide.
-/// Only a role that is asked to decide exceptions looks, and only at its own proposals to decide.
+/// The exception proposals the member's queue reads that a reviewer can no longer decide. A member
+/// asked to decide exceptions looks only at their own proposals to decide. A member asked about
+/// failing checks looks at every pending proposal, because one a reviewer can no longer decide
+/// stops following its check, which is then that member's work again.
 async fn undecidable_exceptions(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
 ) -> Result<Vec<i64>, ApiFailure> {
-    let decides = SOURCES.iter().any(|source| {
-        matches!(source.kind, WorkKind::ExceptionDecision) && source.asks.admits(member)
-    });
-    if !decides {
+    let offered = |kind: fn(WorkKind) -> bool| {
+        SOURCES
+            .iter()
+            .any(|source| kind(source.kind) && source.asks.admits(member))
+    };
+    let candidates = if offered(|kind| matches!(kind, WorkKind::ExceptionDecision)) {
+        Some(
+            exception_decisions::candidate_ids(tx, member)
+                .await
+                .map_err(access::unavailable)?,
+        )
+    } else if offered(|kind| matches!(kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence))
+    {
+        None
+    } else {
+        return Ok(Vec::new());
+    };
+    if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    let candidates = exception_decisions::candidate_ids(tx, member)
-        .await
-        .map_err(access::unavailable)?;
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, Some(&candidates)).await?)
+    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
 }
 
 #[utoipa::path(
@@ -596,7 +606,13 @@ pub async fn list(
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    let asked = asking(&member).map(|source| source.kind).collect();
+    // Two sources may ask one member for the same kind of work; the kind is named once.
+    let mut asked: Vec<WorkKind> = Vec::new();
+    for kind in asking(&member).map(|source| source.kind) {
+        if !asked.iter().any(|seen| seen.as_str() == kind.as_str()) {
+            asked.push(kind);
+        }
+    }
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,

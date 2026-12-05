@@ -15,6 +15,12 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn items() -> String {
+    awaiting("pinned.assignee_member_id=$2")
+}
+
+/// Requests of the workspace that wait for their submission and match `filter`, a predicate on
+/// `pinned`, each under its control, governed by the due date.
+pub(super) fn awaiting(filter: &str) -> String {
     format!(
         "SELECT pinned.id,pinned.control_id AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,pinned.control_title AS title,
@@ -23,8 +29,9 @@ fn items() -> String {
              SELECT {fields}
              FROM control_evidence_requests request
              {PINNED_REQUEST_JOINS}
-             WHERE request.workspace_id=$1 AND request.assignee_member_id=$2 AND {REQUEST_AWAITING_SUBMISSION}
-         ) pinned",
+             WHERE request.workspace_id=$1 AND {REQUEST_AWAITING_SUBMISSION}
+         ) pinned
+         WHERE {filter}",
         fields = pinned_request_fields()
     )
 }

@@ -1,6 +1,10 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    evidence_requests, remediation_tasks,
+};
 use crate::{
-    control_register::{CONTROL_OWNERS, current_control_definitions},
+    control_register::{CONTROL_OWNERS, current_control_definitions, member_admitted},
+    remediation_tasks::REMEDIATION_OWNERS,
     route_guard::MANAGE_PROGRAM,
 };
 
@@ -14,13 +18,36 @@ pub(super) const CONTROLS: Source = Source {
     items: controls,
 };
 
-/// Risks whose owner is not a current operator of the workspace. Every operator is asked.
+/// Risks whose owner is not a current operator of the workspace. Every member who manages the
+/// program is asked.
 pub(super) const RISKS: Source = Source {
     kind: WorkKind::RiskOwner,
     action: WorkAction::AssignOwner,
     asks: MANAGE_PROGRAM,
     grouped: false,
     items: risks,
+};
+
+/// Evidence requests waiting for a submission from an assignee who may no longer be asked for
+/// evidence. Every member who manages the program, whom the reassign route admits, is asked to
+/// reassign them, by the request's due date.
+pub(super) const REQUESTS: Source = Source {
+    kind: WorkKind::EvidenceRequest,
+    action: WorkAction::AssignOwner,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: requests,
+};
+
+/// Open remediation tasks without an owner who may still own one: the owner left, is no longer an
+/// operator, or holds no preset that does assigned work. Every member who manages the program,
+/// whom assigning a task admits, is asked, at the check where a task is reassigned, by its due date.
+pub(super) const REMEDIATIONS: Source = Source {
+    kind: WorkKind::RemediationTask,
+    action: WorkAction::OpenCheck,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: remediations,
 };
 
 /// SQL: whether `owner` is a current operator of the workspace (`$1`).
@@ -62,4 +89,12 @@ fn risks() -> String {
          WHERE risk.workspace_id=$1 AND NOT {operator}",
         operator = current_operator("COALESCE(latest.owner_member_id,risk.owner_member_id)"),
     )
+}
+
+fn requests() -> String {
+    evidence_requests::awaiting("NOT pinned.assignee_active")
+}
+
+fn remediations() -> String {
+    remediation_tasks::open(&format!("NOT {}", member_admitted(REMEDIATION_OWNERS)))
 }

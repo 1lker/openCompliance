@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -70,6 +71,7 @@ export function OverviewRemediationSection({
   return (
     <Region
       title="GitHub remediations"
+      mark={{ kind: "connector", id: "github" }}
       headingId="github-remediations-heading"
       isFocusTarget
       className="workspace-overview remediation-section overview-workflow-section"
@@ -165,11 +167,12 @@ export function OverviewRemediationSection({
 
       {ready &&
         (ready.page.tasks.length === 0 ? (
-          <Panel>
-            <Text as="p" color="secondary">
-              No GitHub remediation tasks yet. Choose Assign failed run to give a failed scheduled run an owner.
-            </Text>
-          </Panel>
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No GitHub remediation tasks yet"
+            description="Choose Assign failed run to give a failed scheduled run an owner."
+          />
         ) : (
           <VStack gap={3}>
             <Panel layout="rows">

@@ -1,9 +1,15 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{needs_attention::EXPIRED_EXCEPTIONS, route_guard::MANAGE_PROGRAM};
+use crate::{
+    control_register::member_admitted, needs_attention::EXPIRED_EXCEPTIONS,
+    route_guard::MANAGE_PROGRAM,
+};
 
-/// Approved exceptions the operator owns that have expired while their check has not passed and
-/// no retest verified it: the same exceptions Overview lists. The date is the day the exception
-/// expired, so the work is overdue from the next day.
+/// Approved exceptions the member owns that have expired while their check has not passed and
+/// no retest verified it: the same exceptions Overview lists. Every member who manages the program
+/// is asked, because a new exception or a remediation task follows one up. An exception whose owner
+/// no longer manages the program (they left, are no longer an operator, or hold no preset that
+/// grants it) is every such member's. The date is the day the exception expired, so the work is
+/// overdue from the next day.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExpiredException,
     action: WorkAction::OpenCheck,
@@ -19,6 +25,7 @@ fn items() -> String {
                 COALESCE(expired.title,expired.check_id) AS title,NULL::text AS detail,
                 (expired.expires_at AT TIME ZONE 'UTC')::date AS due_on,NULL::date AS waiting_since
          FROM ({EXPIRED_EXCEPTIONS}) expired
-         WHERE expired.owner_member_id=$2"
+         WHERE expired.owner_member_id=$2 OR NOT {follows_up}",
+        follows_up = member_admitted(MANAGE_PROGRAM),
     )
 }

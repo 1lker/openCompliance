@@ -225,7 +225,7 @@ function WorkspaceApp({
           awsHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted
           && !lacksViewCapability(access, "overview") ? (
-          <Button label="Program overview" href={views.overview.href} variant="secondary" />
+          <Link href={views.overview.href} hasUnderline>Program overview</Link>
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

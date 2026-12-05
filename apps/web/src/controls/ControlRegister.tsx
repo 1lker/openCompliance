@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { DateText } from "../ui/DateText";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
@@ -50,7 +51,7 @@ export default function ControlRegister({
   const evidenceType = parseEvidenceTypeFilter(search);
   const reviewFilter = parseReviewFilter(search);
   const filtered = Boolean(evidenceType || reviewFilter);
-  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, rememberControl, handleHistoryError, retry } =
+  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, rememberControl, handleHistoryError, staleSince, relisting, retryRelist, retry } =
     useControlRegister(access, onAccessChange, evidenceType, reviewFilter);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -133,6 +134,15 @@ export default function ControlRegister({
 
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
+      {staleSince && (
+        <Banner
+          status="warning"
+          role="status"
+          title="The list could not be refreshed"
+          description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
+          endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
+        />
+      )}
       {form && (
         <ControlDefinitionForm
           key={editing ? `${editing.id}:${editing.revision}` : "new"}
@@ -177,7 +187,7 @@ export default function ControlRegister({
             placeholder="All types"
             hasClear
             isOptional
-            onChange={(value) => onNavigateSearch(controlsSearch(value))}
+            onChange={(value) => onNavigateSearch(controlsSearch(value, reviewFilter))}
           />
           <Text type="supporting" role="status">{filtering ? "Loading controls" : controlCount(state.controls.length, Boolean(state.nextBefore))}</Text>
         </HStack>

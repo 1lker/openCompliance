@@ -4,10 +4,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { createContext, useContext, useMemo, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
+import { Mark } from "./marks/Mark";
+import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 
 type PageHeaderProps = {
   title: string;
+  /** The connector or framework the view is about; its mark sits before the title, level with the title's first line. */
+  mark?: MarkRef;
   description?: string;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
@@ -23,6 +27,7 @@ type PageHeaderProps = {
  */
 export function PageHeader({
   title,
+  mark,
   description,
   primaryAction,
   secondaryActions,
@@ -32,10 +37,11 @@ export function PageHeader({
   /** The elements screens fill through `PageHeaderDescription` and `PageHeaderActions`; `PageWithHeader` passes them. */
   areaRefs?: { description: Ref<HTMLDivElement>; actions: Ref<HTMLDivElement> };
 }) {
+  const heading = <Heading level={1} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</Heading>;
   return (
     <header className="oc-page-header">
       <VStack gap={1} className="oc-page-header-text">
-        <Heading level={1} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</Heading>
+        {mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading}
         {description && <Text type="body" color="secondary">{description}</Text>}
         {areaRefs && <div ref={areaRefs.description} className="oc-page-header-description-area" />}
       </VStack>

@@ -112,13 +112,14 @@ fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
     (group.to_owned(), kind.to_owned(), title.to_owned())
 }
 
-/// The kinds of work the member's queue offers, in source order.
+/// The kind of work of each source the member's queue reads, in source order. Two sources may give
+/// one kind of work to different members, so each source is found by its own items.
 fn offered_kinds(member: &access::Member) -> Vec<&'static str> {
     let sql = queue_sql(member, Rows::Grouped);
     SOURCES
         .iter()
+        .filter(|source| sql.contains(&format!("FROM ({}) item", (source.items)())))
         .map(|source| source.kind.as_str())
-        .filter(|kind| sql.contains(&format!("SELECT '{kind}','")))
         .collect()
 }
 
