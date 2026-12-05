@@ -131,9 +131,9 @@ const overdueRequest: OverdueRow = {
 
 const soc2: Pack = {
   origin: "shipped",
-  framework: "soc2",
+  framework: "aicpa-soc2-security",
   edition: "2017",
-  name: "SOC 2",
+  name: "SOC 2 Security",
   requirementCount: 61,
   mappedRequirementCount: 12,
   active: true,
@@ -285,10 +285,10 @@ test("shows every count with its total, each link named for what it counts", asy
   const frameworks = coverage.getByLabel("Active frameworks");
   const soc2Row = frameworks.getByRole("listitem");
   await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
-  await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2");
-  const link = frameworks.getByRole("link", { name: "SOC 2 requirements with a control: 12 of 61", exact: true });
+  await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
+  const link = frameworks.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
   await expect(link).toHaveText("12 of 61");
-  await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Fsoc2%2F2017");
+  await expect(link).toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   await expect(coverage.getByText("%")).toHaveCount(0);
 });
 
@@ -303,9 +303,9 @@ test("shows the shared failure state when framework counts cannot be read, and r
   const failure = coverage.getByRole("alert").filter({ hasText: "Could not load framework counts" });
   await expect(failure).toBeVisible({ timeout: 15_000 });
   fail = false;
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await coverage.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
-  await expect(coverage.getByRole("link", { name: "SOC 2 requirements with a control: 12 of 61", exact: true })).toBeVisible();
+  await expect(coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true })).toBeVisible();
 });
 
 test("asks the demo workspace for no framework counts", async ({ page }) => {
@@ -391,9 +391,17 @@ test("lists a request answered from the queue nowhere else on Home", async ({ pa
   await page.route(/\/api\/controls\/701\/evidence-requests\/301$/, (route) => route.fulfill({ json: { access: operator, request } }));
   await page.route(/\/api\/controls\/701\/evidence-requests\/301\/documents\?/, (route) =>
     route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } }));
+  const recordedAt = "2026-12-03T09:40:00Z";
+  const receipt = {
+    attempt: 1, submittedAt: recordedAt, submittedByMemberId: operator.memberId, submittedBy: request.assignee, manualEvidenceId: null,
+    evidence: { controlRevision: 1, title: "Approved change record", documentReference: "document-81-version-1",
+      documentDigest: `sha256:${"d".repeat(64)}`, evidenceOn: "2026-11-27", coversFrom: null, coversTo: null, validUntil: null, recordedAt },
+    document: { documentId: "81", version: 1, digest: `sha256:${"d".repeat(64)}`, fileName: "change-record.pdf",
+      contentType: "application/pdf", sizeBytes: 15 },
+  };
   await page.route("**/api/controls/701/evidence-requests/301/submit", (route) => {
     answered = true;
-    return route.fulfill({ status: 201, json: { access: operator, request: { ...request, status: "submitted" } } });
+    return route.fulfill({ status: 201, json: { access: operator, request: { ...request, status: "submitted", overdue: false, submission: receipt } } });
   });
   await page.goto("/");
   const overdue = page.getByRole("region", { name: "Overdue evidence requests", exact: true });
