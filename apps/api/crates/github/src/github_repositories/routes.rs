@@ -26,7 +26,7 @@ const OUT_OF_SCOPE: &str = "github_repository_out_of_scope";
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GitHubRepositories)]
-pub(crate) struct Repositories {
+pub struct Repositories {
     workspace_id: String,
     member_id: String,
     #[serde(flatten)]
@@ -36,7 +36,7 @@ pub(crate) struct Repositories {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = VerifyGitHubRepositoriesRequest)]
-pub(crate) struct VerifyRequest {
+pub struct VerifyRequest {
     workspace_id: String,
     member_id: String,
 }
@@ -65,7 +65,7 @@ pub(crate) struct DecisionItem {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GitHubRepositoryDecisions)]
-pub(crate) struct DecisionsRequest {
+pub struct DecisionsRequest {
     workspace_id: String,
     member_id: String,
     decisions: Vec<DecisionItem>,
@@ -123,7 +123,7 @@ fn refused(refusal: Refusal) -> ApiFailure {
         (status = 500, description = "Repositories could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn list(
+pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Repositories>, ApiFailure> {
@@ -163,7 +163,7 @@ fn respond(member: Member, report: Report) -> Repositories {
         (status = 500, description = "The listing could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<VerifyRequest>, JsonRejection>,
@@ -226,7 +226,7 @@ pub(crate) async fn verify(
         (status = 500, description = "The decisions could not be recorded", body = ApiError)
     )
 )]
-pub(crate) async fn decisions(
+pub async fn decisions(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<DecisionsRequest>, JsonRejection>,

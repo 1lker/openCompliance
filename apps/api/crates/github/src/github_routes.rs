@@ -33,10 +33,7 @@ use crate::{
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
 };
 
-pub(crate) mod coverage;
-
-#[cfg(test)]
-pub(crate) mod tests;
+pub mod coverage;
 
 /// Where the bootstrap private key was read from: the setting's name, never its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,21 +44,21 @@ pub(crate) enum KeySource {
 
 /// The private key source calls sign with, and the inventory reference it was read from.
 #[derive(Clone)]
-pub(crate) struct ActiveKey {
-    pub(crate) credentials: Result<Arc<AppCredentials>, SecretProblem>,
+pub struct ActiveKey {
+    pub credentials: Result<Arc<AppCredentials>, SecretProblem>,
     /// The inventory's secret reference; None for the environment bootstrap.
-    pub(crate) reference: Option<String>,
+    pub reference: Option<String>,
 }
 
 /// The deployment's GitHub connection, held in `AppState::github`.
-pub(crate) fn connection(state: &AppState) -> Option<&Connection> {
+pub fn connection(state: &AppState) -> Option<&Connection> {
     state
         .github
         .as_deref()
         .and_then(|github| github.downcast_ref::<Connection>())
 }
 
-pub(crate) struct Connection {
+pub struct Connection {
     workspace: String,
     /// `OPEN_COMPLIANCE_GITHUB_REPOSITORY` of a deployment that collected one repository
     /// before repositories were selected by ID. It is read only until that repository is
@@ -78,8 +75,8 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    #[cfg(test)]
-    pub(crate) fn for_test(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn for_test(
         workspace: String,
         credentials: AppCredentials,
         transport: GitHubTransport,
@@ -127,16 +124,16 @@ impl Connection {
         }
     }
 
-    pub(crate) fn workspace(&self) -> &str {
+    pub fn workspace(&self) -> &str {
         &self.workspace
     }
 
-    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+    pub fn installation_id(&self) -> NonZeroU64 {
         self.installation_id
     }
 
     /// The key every later source call uses, until the next [`Self::use_key`].
-    pub(crate) fn active(&self) -> ActiveKey {
+    pub fn active(&self) -> ActiveKey {
         match self.active.read() {
             Ok(active) => active.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
@@ -145,14 +142,14 @@ impl Connection {
 
     /// The credentials the next source call uses. A key that cannot be read fails the call
     /// as an authentication failure.
-    pub(crate) fn credentials(&self) -> Result<Arc<AppCredentials>, SourceError> {
+    pub fn credentials(&self) -> Result<Arc<AppCredentials>, SourceError> {
         self.active()
             .credentials
             .map_err(|_| SourceError::Authentication)
     }
 
     /// Replaces the key for every later source call without a restart.
-    pub(crate) fn use_key(&self, key: ActiveKey) {
+    pub fn use_key(&self, key: ActiveKey) {
         match self.active.write() {
             Ok(mut current) => *current = key,
             Err(poisoned) => *poisoned.into_inner() = key,
@@ -166,7 +163,7 @@ impl Connection {
 
     /// Replaces a key that could not be read, and only such a key: a rotation or a scheduled
     /// run that stored a readable key while this one was being read is not overwritten.
-    pub(crate) fn restore_key(&self, key: ActiveKey) {
+    pub fn restore_key(&self, key: ActiveKey) {
         let mut current = match self.active.write() {
             Ok(current) => current,
             Err(poisoned) => poisoned.into_inner(),
@@ -177,7 +174,7 @@ impl Connection {
     }
 
     /// The environment bootstrap, in force while the inventory names no reference.
-    pub(crate) fn bootstrap_key(&self) -> ActiveKey {
+    pub fn bootstrap_key(&self) -> ActiveKey {
         ActiveKey {
             credentials: self.bootstrap.clone(),
             reference: None,
@@ -185,7 +182,7 @@ impl Connection {
     }
 
     /// The same App and installation signed with another private key.
-    pub(crate) fn credentials_with_key(&self, pem: &[u8]) -> Result<AppCredentials, SourceError> {
+    pub fn credentials_with_key(&self, pem: &[u8]) -> Result<AppCredentials, SourceError> {
         AppCredentials::new(self.app_id, self.installation_id, pem)
     }
 
@@ -194,7 +191,7 @@ impl Connection {
     }
 
     /// The directory a rotated private key reference must resolve inside, when configured.
-    pub(crate) fn secret_directory(&self) -> Option<&std::path::Path> {
+    pub fn secret_directory(&self) -> Option<&std::path::Path> {
         self.secret_directory.as_deref()
     }
 
@@ -256,14 +253,14 @@ impl Connection {
     }
 
     /// The pieces that prove the installation can read the configured repository.
-    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, Option<Repository<'_>>) {
+    pub fn verification_parts(&self) -> (&GitHubTransport, Option<Repository<'_>>) {
         (&self.transport, self.repository())
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Connection {
-    pub(crate) fn fixture(
+    pub fn fixture(
         workspace: String,
         credentials: AppCredentials,
         transport: GitHubTransport,
@@ -280,7 +277,7 @@ impl Connection {
         )
     }
 
-    pub(crate) fn fixture_for(
+    pub fn fixture_for(
         workspace: String,
         repository: (&str, &str),
         credentials: AppCredentials,
@@ -300,7 +297,7 @@ impl Connection {
     }
 
     /// A connection of a deployment that names no bootstrap repository.
-    pub(crate) fn fixture_without_repository(
+    pub fn fixture_without_repository(
         workspace: String,
         credentials: AppCredentials,
         transport: GitHubTransport,
@@ -318,7 +315,7 @@ impl Connection {
     }
 
     /// A connection whose bootstrap key file could not be read at start.
-    pub(crate) fn fixture_without_bootstrap_key(
+    pub fn fixture_without_bootstrap_key(
         workspace: String,
         transport: GitHubTransport,
         secret_directory: Option<PathBuf>,
@@ -340,10 +337,7 @@ impl Connection {
     }
 }
 
-pub(crate) fn configure(
-    policy: &AccessPolicy,
-    oidc_configured: bool,
-) -> io::Result<Option<Connection>> {
+pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {
     let workspace = setting("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
     let repo = setting("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
     let app_id = setting("OPEN_COMPLIANCE_GITHUB_APP_ID");
@@ -426,7 +420,7 @@ pub(crate) fn configure(
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ConnectionStatus {
+pub struct ConnectionStatus {
     workspace_id: String,
     member_id: String,
     configured: bool,
@@ -436,7 +430,7 @@ pub(crate) struct ConnectionStatus {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct VerifyConnectionRequest {
+pub struct VerifyConnectionRequest {
     workspace_id: String,
     member_id: String,
 }
@@ -449,7 +443,7 @@ enum Reachability {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ConnectionVerification {
+pub struct ConnectionVerification {
     workspace_id: String,
     member_id: String,
     reachability: Reachability,
@@ -497,7 +491,7 @@ impl From<github_window_store::RecordedWindow> for CoverageWindow {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CaptureRequest {
+pub struct CaptureRequest {
     workspace_id: String,
     pull_request: u32,
     /// Selected repository ID, as a decimal string. Optional while one repository is selected.
@@ -506,14 +500,14 @@ pub(crate) struct CaptureRequest {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CaptureResult {
+pub struct CaptureResult {
     check_id: String,
     outcome: Outcome,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WindowRequest {
+pub struct WindowRequest {
     workspace_id: String,
     /// Required when backfillRunId is supplied.
     member_id: Option<String>,
@@ -533,7 +527,7 @@ enum WindowStatus {
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct WindowResult {
+pub struct WindowResult {
     status: WindowStatus,
     checkpoint: Option<DateTime<Utc>>,
     captured: usize,
@@ -543,14 +537,14 @@ pub(crate) struct WindowResult {
 
 #[derive(Serialize, ToSchema)]
 #[serde(untagged)]
-pub(crate) enum WindowReplyBody {
+pub enum WindowReplyBody {
     Result(WindowResult),
     Error(ApiError),
 }
 
 type WindowReply = (StatusCode, Json<WindowReplyBody>);
 
-pub(crate) fn denied() -> ApiFailure {
+pub fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
 }
 
@@ -724,7 +718,7 @@ pub(crate) fn source_error(error: SourceError) -> ApiFailure {
         (status = 404, description = "Unavailable in public demo mode", body = ApiError)
     )
 )]
-pub(crate) async fn status(
+pub async fn status(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<ConnectionStatus>, ApiFailure> {
@@ -754,7 +748,7 @@ pub(crate) async fn status(
         (status = 500, description = "The current session or recorded coverage could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<VerifyConnectionRequest>, JsonRejection>,
@@ -833,7 +827,7 @@ pub(crate) async fn verify(
         (status = 502, description = "GitHub could not supply the pull request", body = ApiError)
     )
 )]
-pub(crate) async fn capture(
+pub async fn capture(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CaptureRequest>, JsonRejection>,
@@ -926,7 +920,7 @@ pub(crate) async fn capture(
         (status = 502, description = "GitHub could not start collection", body = ApiError)
     )
 )]
-pub(crate) async fn capture_window(
+pub async fn capture_window(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<WindowRequest>, JsonRejection>,

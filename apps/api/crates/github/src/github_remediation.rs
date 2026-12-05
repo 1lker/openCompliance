@@ -19,13 +19,13 @@ use crate::{
 };
 
 #[derive(Deserialize)]
-pub(crate) struct HistoryQuery {
+pub struct HistoryQuery {
     before: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RemediationResponse {
+pub struct RemediationResponse {
     workspace_id: String,
     member_id: String,
     tasks: Vec<Task>,
@@ -34,7 +34,7 @@ pub(crate) struct RemediationResponse {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AssignRequest {
+pub struct AssignRequest {
     workspace_id: String,
     member_id: String,
     request_id: String,
@@ -45,7 +45,7 @@ pub(crate) struct AssignRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VerifyRequest {
+pub struct VerifyRequest {
     workspace_id: String,
     member_id: String,
     proof_run_id: String,
@@ -66,7 +66,7 @@ pub(crate) struct VerifyRequest {
         (status = 500, description = "Remediation could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn history(
+pub async fn history(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
@@ -103,7 +103,7 @@ pub(crate) async fn history(
         (status = 500, description = "Remediation could not be saved", body = ApiError)
     )
 )]
-pub(crate) async fn assign(
+pub async fn assign(
     State(state): State<AppState>,
     headers: HeaderMap,
     input: Result<Json<AssignRequest>, JsonRejection>,
@@ -151,7 +151,7 @@ pub(crate) async fn assign(
         (status = 500, description = "Remediation could not be verified", body = ApiError)
     )
 )]
-pub(crate) async fn verify(
+pub async fn verify(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,

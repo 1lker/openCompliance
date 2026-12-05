@@ -14,15 +14,6 @@ mod email_domain;
 mod evidence_documents;
 mod external_findings;
 mod framework_packs;
-mod github_inventory;
-mod github_remediation;
-mod github_remediation_store;
-mod github_repositories;
-mod github_routes;
-mod github_schedule;
-mod github_schedule_store;
-mod github_store;
-mod github_window_store;
 mod google_cloud;
 mod google_routes;
 mod google_schedule;
@@ -32,7 +23,6 @@ mod my_work;
 mod needs_attention;
 mod notifications;
 mod oidc_routes;
-mod portable_bundle;
 mod remediation_tasks;
 mod route_guard_app;
 mod setup_check;
@@ -75,6 +65,45 @@ mod connector_inventory {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_github::github_repositories`, with the selection tests that hand the router a
+/// GitHub connection.
+mod github_repositories {
+    pub(crate) use open_compliance_github::github_repositories::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_github::github_routes`, with the GitHub route tests that hand the router a
+/// GitHub connection, and their harness other modules' tests use.
+mod github_routes {
+    pub(crate) use open_compliance_github::github_routes::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::access::AccessPolicy,
+        crate::github_transport::AppCredentials, crate::github_transport::GitHubTransport,
+        crate::github_transport::Repository, crate::github_transport::SourceError,
+        crate::github_transport::WindowCaptures, crate::github_window_store, axum::Json,
+        axum::extract::State, axum::http::HeaderMap, axum::http::StatusCode, chrono::DateTime,
+        chrono::Utc, std::num::NonZeroU64, std::time::Duration,
+    };
+    #[cfg(test)]
+    pub(crate) mod tests;
+}
+/// `open_compliance_github::github_schedule`, with the catch-up tests that hand the router a
+/// GitHub connection.
+mod github_schedule {
+    pub(crate) use open_compliance_github::github_schedule::*;
+    #[cfg(test)]
+    use {
+        crate::AppState, crate::access, crate::collection_catch_up::CatchUpSettings,
+        crate::collection_catch_up::Step, crate::collection_catch_up::WindowCollector,
+        crate::github_approval::Outcome, crate::github_routes::Connection,
+        crate::github_schedule_store as schedules, crate::github_schedule_store::Scope,
+        crate::github_window_store as windows, axum::Json, axum::http::StatusCode,
+        chrono::DateTime, chrono::Utc, std::time::Duration,
+    };
+    #[cfg(test)]
+    mod catch_up_tests;
+}
 
 use std::{
     any::Any,
@@ -104,10 +133,17 @@ use sqlx::{
 use tokio::net::TcpListener;
 use utoipa::{OpenApi, ToSchema};
 
-use open_compliance_connectors::{checks, collection_catch_up};
+use open_compliance_connectors::checks;
+#[cfg(test)]
+use open_compliance_connectors::collection_catch_up;
 use open_compliance_core::{
     access, api_core, config, evidence_store, limits, oidc_provider, route_guard, server_secret,
 };
+use open_compliance_github::{
+    github_inventory, github_remediation, github_remediation_store, github_store, portable_bundle,
+};
+#[cfg(test)]
+use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};
 
 use access::{AccessPolicy, Role};

@@ -11,7 +11,7 @@ use crate::{
     github_transport::{Repository, SourceError, WindowCaptures},
 };
 
-pub(crate) struct CollectionWindow {
+pub struct CollectionWindow {
     pub(crate) range: Range<DateTime<Utc>>,
     pub(crate) first_start: Option<DateTime<Utc>>,
 }
@@ -27,15 +27,15 @@ impl From<Range<DateTime<Utc>>> for CollectionWindow {
 
 #[derive(Debug)]
 pub struct WindowOutcome {
-    pub(crate) complete: bool,
+    pub complete: bool,
     pub(crate) checkpoint: Option<DateTime<Utc>>,
     pub(crate) captured: usize,
-    pub(crate) check_ids: Vec<String>,
+    pub check_ids: Vec<String>,
     pub(crate) failure: Option<SourceError>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum WindowStoreError {
+pub enum WindowStoreError {
     NonContiguous(DateTime<Utc>),
     Storage,
 }
@@ -120,7 +120,7 @@ pub(crate) async fn has_ended(
         .await
 }
 
-pub(crate) async fn checkpoint(
+pub async fn checkpoint(
     pool: &PgPool,
     workspace: &str,
     installation_id: NonZeroU64,
@@ -178,7 +178,7 @@ pub(crate) async fn preflight(
     Ok(replay)
 }
 
-pub(crate) async fn record(
+pub async fn record(
     transaction: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,

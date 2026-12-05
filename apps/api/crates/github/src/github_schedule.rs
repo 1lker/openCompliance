@@ -42,13 +42,13 @@ const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
 const NOT_SELECTED: &str = "connector_repository_not_selected";
 
 #[derive(Deserialize)]
-pub(crate) struct HistoryQuery {
+pub struct HistoryQuery {
     before: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ScheduleRequest {
+pub struct ScheduleRequest {
     workspace_id: String,
     member_id: String,
     interval_hours: i32,
@@ -57,7 +57,7 @@ pub(crate) struct ScheduleRequest {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ScheduleResponse {
+pub struct ScheduleResponse {
     workspace_id: String,
     member_id: String,
     configured: bool,
@@ -88,7 +88,7 @@ pub(crate) struct ScheduleResponse {
         (status = 500, description = "Schedule history could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn history(
+pub async fn history(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
@@ -130,7 +130,7 @@ pub(crate) async fn history(
         (status = 502, description = "GitHub scope verification failed", body = ApiError)
     )
 )]
-pub(crate) async fn configure(
+pub async fn configure(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
@@ -268,7 +268,7 @@ async fn read_response(
 }
 
 /// The catch-up limits of scheduled GitHub collection, read and checked at startup.
-pub(crate) fn settings() -> std::io::Result<CatchUpSettings> {
+pub fn settings() -> std::io::Result<CatchUpSettings> {
     CatchUpSettings::load(&source_limits())
 }
 
@@ -281,7 +281,7 @@ fn source_limits() -> SourceLimits {
     }
 }
 
-pub(crate) async fn run(state: AppState, settings: CatchUpSettings) {
+pub async fn run(state: AppState, settings: CatchUpSettings) {
     if github_routes::connection(&state).is_none() || state.access.oidc.is_none() {
         return;
     }
@@ -296,10 +296,7 @@ pub(crate) async fn run(state: AppState, settings: CatchUpSettings) {
     }
 }
 
-pub(crate) async fn run_once(
-    state: &AppState,
-    settings: &CatchUpSettings,
-) -> Result<bool, sqlx::Error> {
+pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bool, sqlx::Error> {
     let Some(connection) = github_routes::connection(state) else {
         return Ok(false);
     };
@@ -514,14 +511,14 @@ fn incomplete_progress(reached: DateTime<Utc>, reason: &'static str) -> CatchUp 
 
 /// Collects and records each window of one repository of a claimed job under its claim and
 /// the current sign-in policy, keeping the checks and results for the run record.
-struct ScheduledWindows<'a> {
-    state: &'a AppState,
-    connection: &'a Connection,
-    job: &'a Job,
-    scope: Scope,
-    generation: i64,
-    check_ids: Vec<String>,
-    results: Vec<Outcome>,
+pub struct ScheduledWindows<'a> {
+    pub state: &'a AppState,
+    pub connection: &'a Connection,
+    pub job: &'a Job,
+    pub scope: Scope,
+    pub generation: i64,
+    pub check_ids: Vec<String>,
+    pub results: Vec<Outcome>,
 }
 
 impl WindowCollector for ScheduledWindows<'_> {
@@ -757,9 +754,6 @@ fn aggregate(complete: bool, outcomes: &[Outcome]) -> Outcome {
         Outcome::InsufficientEvidence
     }
 }
-
-#[cfg(test)]
-mod catch_up_tests;
 
 #[cfg(test)]
 mod tests {

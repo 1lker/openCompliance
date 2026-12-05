@@ -25,7 +25,7 @@ const MEMBERS: [(&str, usize); 3] = [
 ];
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum BundleError {
+pub enum BundleError {
     TooLarge,
     InvalidArchive,
     MissingFile,
@@ -43,7 +43,7 @@ pub(crate) enum BundleError {
 }
 
 impl BundleError {
-    pub(crate) fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::TooLarge => "too_large",
             Self::InvalidArchive => "invalid_archive",
@@ -73,15 +73,15 @@ impl std::error::Error for BundleError {}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CollectionWindow {
-    pub(crate) from: DateTime<Utc>,
-    pub(crate) until: DateTime<Utc>,
-    pub(crate) complete: bool,
+pub struct CollectionWindow {
+    pub from: DateTime<Utc>,
+    pub until: DateTime<Utc>,
+    pub complete: bool,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Verification {
+pub struct Verification {
     check_id: String,
     rule_version: String,
     recorded_outcome: Outcome,
@@ -198,7 +198,7 @@ struct Evidence {
     window: Option<CollectionWindow>,
 }
 
-pub(crate) fn build(
+pub fn build(
     check: &Check,
     workspace: &str,
     capture: &Value,
@@ -255,7 +255,7 @@ fn build_bundle(evidence: Evidence, capture: &Value) -> Result<Vec<u8>, BundleEr
     pack([&manifest_bytes, &capture_bytes, &evidence_bytes])
 }
 
-pub(crate) fn verify(reader: impl Read) -> Result<Verification, BundleError> {
+pub fn verify(reader: impl Read) -> Result<Verification, BundleError> {
     let [manifest, capture, evidence] = unpack(reader)?;
     let manifest: Manifest =
         serde_json::from_slice(&manifest).map_err(|_| BundleError::InvalidManifest)?;

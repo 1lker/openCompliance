@@ -44,7 +44,7 @@ struct CollectionCadence {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RecordedConnectionCoverage {
+pub struct RecordedConnectionCoverage {
     workspace_id: String,
     member_id: String,
     configured: bool,
@@ -111,7 +111,7 @@ struct Snapshot {
         (status = 500, description = "Recorded coverage could not be read", body = ApiError)
     )
 )]
-pub(crate) async fn read(
+pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<RecordedConnectionCoverage>, ApiFailure> {

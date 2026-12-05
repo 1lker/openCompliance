@@ -8,10 +8,7 @@
 //! health, so a rename never splits its history and one repository's failure never stops
 //! another.
 
-pub(crate) mod routes;
-
-#[cfg(test)]
-mod tests;
+pub mod routes;
 
 use std::num::NonZeroU64;
 
@@ -31,9 +28,9 @@ use crate::{
 
 /// A selected repository as collection reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SelectedRepository {
+pub struct SelectedRepository {
     pub(crate) id: NonZeroU64,
-    pub(crate) full_name: String,
+    pub full_name: String,
 }
 
 fn parse_id(value: &str) -> Result<NonZeroU64, sqlx::Error> {
@@ -43,7 +40,7 @@ fn parse_id(value: &str) -> Result<NonZeroU64, sqlx::Error> {
 }
 
 /// The selected repositories of the installation, in the order they were decided.
-pub(crate) async fn selected(
+pub async fn selected(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,
@@ -113,7 +110,7 @@ pub(crate) async fn still_selected(
 /// selection event under that member records when it entered scope; a scheduled job has no
 /// member, and the collection run it starts at once records that time. Returns whether it was
 /// selected now.
-pub(crate) async fn select_at_upgrade(
+pub async fn select_at_upgrade(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,
@@ -515,7 +512,7 @@ pub(crate) struct RollUp {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GitHubRepositoryReport)]
-pub(crate) struct Report {
+pub struct Report {
     pub(crate) roll_up: RollUp,
     /// Selected repositories first, then the others; by name within each.
     pub(crate) repositories: Vec<RepositoryState>,
@@ -612,7 +609,7 @@ const REPORT: &str = concat!(
 impl Report {
     /// The report as an audit handoff carries it: who decided is named without whether they
     /// still belong to the workspace, which only operators see.
-    pub(crate) fn for_handoff(mut self) -> Self {
+    pub fn for_handoff(mut self) -> Self {
         for repository in &mut self.repositories {
             if let Some(person) = repository.decided_by.as_mut() {
                 person.active = None;
@@ -624,7 +621,7 @@ impl Report {
 
 /// Every repository of the installation the workspace knows, its decision, coverage and
 /// health, what is not covered, and the roll-up.
-pub(crate) async fn report(
+pub async fn report(
     database: &mut PgConnection,
     workspace: &str,
     installation: NonZeroU64,

@@ -1917,6 +1917,7 @@ dependencies = [
  "oauth2",
  "open-compliance-connectors",
  "open-compliance-core",
+ "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-google-workspace",
  "open-compliance-migrations",
@@ -1991,6 +1992,29 @@ dependencies = [
  "tower-http",
  "tracing",
  "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-github"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-api",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-github-client",
+ "open-compliance-migrations",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
  "utoipa",
 ]
 

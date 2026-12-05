@@ -26,7 +26,7 @@ pub(crate) const REQUIRED_PERMISSIONS: [&str; 2] = ["metadata:read", "pull_reque
 
 /// GitHub's bootstrap. Once repositories are selected by ID, `selected` names them and is the
 /// selection; before that the deployment's bootstrap repository is.
-pub(crate) fn bootstrap(connection: &Connection, selected: Vec<String>) -> Bootstrap {
+pub fn bootstrap(connection: &Connection, selected: Vec<String>) -> Bootstrap {
     let configured = connection.bootstrap_name();
     let by_id = !selected.is_empty();
     Bootstrap {
@@ -50,7 +50,7 @@ pub(crate) fn bootstrap(connection: &Connection, selected: Vec<String>) -> Boots
 
 /// Whether GitHub may start collecting for the connection's workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Gate {
+pub enum Gate {
     Collect,
     Disconnected,
     /// Before any repository is selected by ID, the selection leaves out the deployment's
@@ -61,7 +61,7 @@ pub(crate) enum Gate {
 /// Checks the inventory before work starts: connected and, until repositories are selected by
 /// ID, the bootstrap repository selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
 /// disconnect or scope change waits for the work it would have stopped to be recorded.
-pub(crate) async fn gate(
+pub async fn gate(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<Gate, sqlx::Error> {
@@ -69,7 +69,7 @@ pub(crate) async fn gate(
 }
 
 /// Whether GitHub collects now, for readers that start no work and so hold no lock.
-pub(crate) async fn collecting(
+pub async fn collecting(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<bool, sqlx::Error> {
@@ -113,7 +113,7 @@ async fn read_gate(
 }
 
 /// Reads the key a reference names, or the environment bootstrap without one.
-pub(crate) async fn read_key(connection: &Connection, reference: Option<&str>) -> ActiveKey {
+pub async fn read_key(connection: &Connection, reference: Option<&str>) -> ActiveKey {
     let Some(reference) = reference else {
         return connection.bootstrap_key();
     };
@@ -136,7 +136,7 @@ pub(crate) async fn read_key(connection: &Connection, reference: Option<&str>) -
 
 /// The key in force: the inventory's active reference when a rotation stored one, else the
 /// environment bootstrap. Startup, each scheduled run and the setup checks read it here.
-pub(crate) async fn active_key(
+pub async fn active_key(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<ActiveKey, sqlx::Error> {
@@ -149,7 +149,7 @@ pub(crate) async fn active_key(
 /// The key a process would sign with now, for the setup checks that run outside the server:
 /// the inventory's active reference, else the environment bootstrap. Without a database, or
 /// when it cannot be read, only the bootstrap is known.
-pub(crate) async fn key_in_force(connection: &Connection, pool: Option<&PgPool>) -> ActiveKey {
+pub async fn key_in_force(connection: &Connection, pool: Option<&PgPool>) -> ActiveKey {
     let Some(pool) = pool else {
         return connection.bootstrap_key();
     };
@@ -164,7 +164,7 @@ pub(crate) async fn key_in_force(connection: &Connection, pool: Option<&PgPool>)
 /// Reads the active key again when the one in memory could not be read, so a key file that
 /// was restored reaches validation and manual collection without a restart. A readable key
 /// is left alone, and never replaced by a key another request stored in the meantime.
-pub(crate) async fn reload_unreadable_key(
+pub async fn reload_unreadable_key(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<(), sqlx::Error> {
@@ -176,10 +176,7 @@ pub(crate) async fn reload_unreadable_key(
 
 /// Loads the active key at startup. A key that cannot be read never stops the server: health
 /// becomes failing, recorded once, and every source call fails until the key is readable.
-pub(crate) async fn load_at_startup(
-    pool: &PgPool,
-    connection: &Connection,
-) -> Result<(), sqlx::Error> {
+pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(), sqlx::Error> {
     let mut database = pool.acquire().await?;
     let key = active_key(&mut database, connection).await?;
     let failing = key.credentials.is_err();
@@ -200,7 +197,7 @@ pub(crate) async fn load_at_startup(
 }
 
 /// Splits `owner/name` and accepts only a valid repository name.
-pub(crate) fn parse_repository(resource: &str) -> Option<Repository<'_>> {
+pub fn parse_repository(resource: &str) -> Option<Repository<'_>> {
     let (owner, name) = resource.split_once('/')?;
     let repository = Repository { owner, name };
     repository.valid().then_some(repository)
@@ -219,7 +216,7 @@ pub(crate) enum ResourceProblem {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = ConnectorResourceCheck)]
-pub(crate) struct ResourceCheck {
+pub struct ResourceCheck {
     resource: String,
     reachable: bool,
     #[schema(required = true)]
@@ -229,7 +226,7 @@ pub(crate) struct ResourceCheck {
 }
 
 impl ResourceCheck {
-    pub(crate) fn reachable(&self) -> bool {
+    pub fn reachable(&self) -> bool {
         self.reachable
     }
 }
@@ -246,7 +243,7 @@ fn problem(error: SourceError) -> ResourceProblem {
 }
 
 /// A dry read: mints a repository-scoped token and reads each selected repository.
-pub(crate) async fn validate(
+pub async fn validate(
     connection: &Connection,
     credentials: &AppCredentials,
     resources: &[String],
@@ -281,7 +278,7 @@ pub(crate) async fn validate(
 
 /// Health from a dry read: all reachable is healthy, a partial or rate-limited read is
 /// degraded, and nothing reachable is failing.
-pub(crate) fn validation_health(checks: &[ResourceCheck]) -> HealthChange {
+pub fn validation_health(checks: &[ResourceCheck]) -> HealthChange {
     let reachable = checks.iter().filter(|check| check.reachable).count();
     let limited = checks
         .iter()
@@ -344,7 +341,7 @@ pub(crate) fn run_health(complete: bool, reason: Option<&str>) -> HealthChange {
 /// healthy when every repository completed, degraded when only some did, otherwise as the
 /// first incomplete repository left it. A job in which any repository completed with the
 /// current reference proves that reference, and retires the one the last rotation replaced.
-pub(crate) async fn finish_job(
+pub async fn finish_job(
     transaction: &mut PgConnection,
     workspace: &str,
     finished: &[(bool, Option<&str>)],

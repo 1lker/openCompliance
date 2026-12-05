@@ -18,13 +18,13 @@ use crate::{
 pub(crate) const UNRECORDED_LOGIN: &str = "a GitHub account whose login was not recorded";
 
 #[derive(Debug)]
-pub(crate) struct StoredCapture {
-    pub(crate) check_id: String,
-    pub(crate) outcome: Outcome,
+pub struct StoredCapture {
+    pub check_id: String,
+    pub outcome: Outcome,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StoreError {
+pub enum StoreError {
     DemoWorkspace,
     Serialization,
     ConflictingRecord,
@@ -53,13 +53,13 @@ impl From<sqlx::Error> for StoreError {
 }
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct CaptureLocation {
+pub struct CaptureLocation {
     record: Option<Json<serde_json::Value>>,
     artifact_digest: Option<String>,
 }
 
 impl CaptureLocation {
-    pub(crate) async fn read(
+    pub async fn read(
         self,
         evidence_store: Option<&EvidenceStore>,
     ) -> Result<serde_json::Value, StoreError> {
@@ -78,14 +78,14 @@ impl CaptureLocation {
     }
 }
 
-pub(crate) struct ReviewCapture {
-    pub(crate) digest: String,
-    pub(crate) merged_on: Option<NaiveDate>,
-    pub(crate) change_approval_outcome: Option<Outcome>,
-    pub(crate) synthetic_example: bool,
+pub struct ReviewCapture {
+    pub digest: String,
+    pub merged_on: Option<NaiveDate>,
+    pub change_approval_outcome: Option<Outcome>,
+    pub synthetic_example: bool,
 }
 
-pub(crate) async fn review_capture(
+pub async fn review_capture(
     connection: &mut PgConnection,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
@@ -104,7 +104,7 @@ pub(crate) async fn review_capture(
 
 /// The review captures of several checks of a workspace, each a check ID and its repository, in
 /// their order, from one query. A capture that cannot be read fails only its own check.
-pub(crate) async fn review_captures(
+pub async fn review_captures(
     connection: &mut PgConnection,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
@@ -240,7 +240,7 @@ impl Observation {
 }
 
 /// Save a capture in the workspace already authorized by the caller.
-pub(crate) async fn store_capture(
+pub async fn store_capture(
     transaction: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
@@ -260,7 +260,7 @@ pub(crate) async fn store_capture(
     .await
 }
 
-pub(crate) async fn store_example(
+pub async fn store_example(
     transaction: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
@@ -436,7 +436,7 @@ async fn store(
 /// Identify the recorded revision, including the original display slug for legacy captures. A
 /// reviewer's login is a label for readers and is not part of the identity: a capture made before
 /// logins were stored and one made after it of the same pull request are the same revision.
-pub(crate) fn capture_identity(
+pub fn capture_identity(
     mut document: serde_json::Value,
 ) -> Result<(String, serde_json::Value), StoreError> {
     let fields = document.as_object_mut().ok_or(StoreError::Serialization)?;

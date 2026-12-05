@@ -17,7 +17,7 @@ const PAGE_SIZE: usize = 30;
 const HISTORY_LIMIT: i32 = 30;
 
 #[derive(Debug)]
-pub(crate) enum Error {
+pub enum Error {
     NotFound,
     InvalidProof,
     InvalidOwner,
@@ -38,9 +38,9 @@ pub(crate) struct Assignment {
     pub(crate) owner_member_id: String,
 }
 
-pub(crate) struct Proof {
-    pub(crate) run_id: i64,
-    pub(crate) check_id: String,
+pub struct Proof {
+    pub run_id: i64,
+    pub check_id: String,
 }
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
@@ -74,7 +74,7 @@ pub(crate) struct HistoryEntry {
 
 #[derive(Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Task {
+pub struct Task {
     pub(crate) id: String,
     pub(crate) failure_run_id: String,
     pub(crate) failure_check_id: String,
@@ -386,7 +386,7 @@ impl RunCapture {
     }
 }
 
-pub(crate) async fn lock_verified_retest(
+pub async fn lock_verified_retest(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     id: i64,

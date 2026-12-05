@@ -16,20 +16,20 @@ use crate::{
 const PAGE_SIZE: usize = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Scope {
-    pub(crate) installation_id: NonZeroU64,
-    pub(crate) repository_id: NonZeroU64,
+pub struct Scope {
+    pub installation_id: NonZeroU64,
+    pub repository_id: NonZeroU64,
 }
 
 /// One claimed due time of a workspace's schedule. The job collects every selected
 /// repository of the installation in turn, each under its own lease.
 #[derive(Debug)]
-pub(crate) struct Job {
+pub struct Job {
     pub(crate) workspace: String,
     pub(crate) installation_id: NonZeroU64,
     pub(crate) from: DateTime<Utc>,
     pub(crate) due_at: DateTime<Utc>,
-    pub(crate) fence: i64,
+    pub fence: i64,
 }
 
 pub(crate) struct Completion {
@@ -59,35 +59,35 @@ pub(crate) struct ScheduledSourceScope {
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ScheduleRun {
-    pub(crate) id: String,
+pub struct ScheduleRun {
+    pub id: String,
     /// Compare source scope across runs even when the repository display name changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_scope: Option<ScheduledSourceScope>,
     pub(crate) due_at: DateTime<Utc>,
     pub(crate) observed_at: DateTime<Utc>,
-    pub(crate) window_from: DateTime<Utc>,
+    pub window_from: DateTime<Utc>,
     pub(crate) window_until: DateTime<Utc>,
     pub(crate) rule_version: String,
-    pub(crate) result: Outcome,
-    pub(crate) complete: bool,
-    pub(crate) reason: Option<String>,
-    pub(crate) check_ids: Vec<String>,
+    pub result: Outcome,
+    pub complete: bool,
+    pub reason: Option<String>,
+    pub check_ids: Vec<String>,
     /// Recorded metadata for checks linked to this run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) checks: Vec<CheckSummary>,
 }
 
 #[derive(Debug)]
-pub(crate) struct ScheduleHistory {
+pub struct ScheduleHistory {
     pub(crate) schedule: Option<ScheduleSettings>,
-    pub(crate) coverage: Option<CoverageLag>,
+    pub coverage: Option<CoverageLag>,
     pub(crate) installation_id: Option<NonZeroU64>,
-    pub(crate) runs: Vec<ScheduleRun>,
+    pub runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
 }
 
-pub(crate) async fn configure(
+pub async fn configure(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
     scope: Option<Scope>,
@@ -144,7 +144,7 @@ pub(crate) async fn configure(
     Ok(())
 }
 
-pub(crate) async fn claim(
+pub async fn claim(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
     installation: NonZeroU64,
@@ -335,7 +335,7 @@ pub(crate) async fn advance(
     Ok(())
 }
 
-pub(crate) async fn read(
+pub async fn read(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
     before: Option<i64>,
