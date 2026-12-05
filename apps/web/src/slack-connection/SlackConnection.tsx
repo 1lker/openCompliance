@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -39,6 +40,8 @@ const PLAN_NAMES: Record<string, string> = {
   not_enterprise: "Free, Pro or Business+",
 };
 
+const returned = CONNECTOR_RETURNS.slack;
+
 /** Why an install that came back from Slack did not connect, by the reason the server names. */
 const INSTALL_ERRORS: Record<string, string> = {
   slack_install_cancelled: "Slack install cancelled",
@@ -47,6 +50,9 @@ const INSTALL_ERRORS: Record<string, string> = {
   slack_exchange_failed: "Slack did not finish the install. Connect again",
   slack_unavailable: "Slack did not answer. Connect again",
   slack_token_refused: "Slack refused the install. Connect again",
+  [returned.sessionEnded]: sessionEndedMessage(returned),
+  [returned.roleNotAllowed]: roleNotAllowedMessage(returned),
+  slack_origin_refused: "Slack could not be connected from that page. Connect again from this screen",
 };
 const INSTALL_FAILED = "Slack not connected. Connect again";
 
@@ -74,12 +80,18 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const [limit, setLimit] = useState("");
   const [enterprise, setEnterprise] = useState(false);
   const [ssoEnforcesMfa, setSsoEnforcesMfa] = useState(false);
+  const opened = {
+    interval: String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS),
+    limit: connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins),
+    enterprise: enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)),
+    ssoEnforcesMfa: connection?.ssoEnforcesMfa ?? false,
+  };
   useEffect(() => {
     if (!isOpen) return;
-    setInterval(String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS));
-    setLimit(connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins));
-    setEnterprise(enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)));
-    setSsoEnforcesMfa(connection?.ssoEnforcesMfa ?? false);
+    setInterval(opened.interval);
+    setLimit(opened.limit);
+    setEnterprise(opened.enterprise);
+    setSsoEnforcesMfa(opened.ssoEnforcesMfa);
   }, [isOpen, mode, connection, enterpriseOffered]);
   const enterprisePath = installing ? enterprise : (connection?.enterpriseInstall ?? false);
   const hours = Number(interval.trim());
@@ -90,6 +102,8 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     <FormDrawer isOpen={isOpen} title={mode === "schedule" ? "Edit schedule" : mode === "reconnect" ? "Reconnect Slack" : "Connect Slack"}
       subtitle="The tests read the member list only. Slack states no number for owners and admins, so set the limit you accept."
       onClose={onClose} isSubmitting={busy} submitLabel={installing ? "Continue to Slack" : "Save schedule"}
+      isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
+        || ssoEnforcesMfa !== opened.ssoEnforcesMfa}
       disabledReason={reason} error={error || undefined}
       onSubmit={() => {
         if (reason || busy) return;
@@ -166,7 +180,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
 
   useEffect(() => {
     if (!installError) return;
-    toast.failed(INSTALL_ERRORS[installError] ?? INSTALL_FAILED);
+    toast.failed(ownReason(INSTALL_ERRORS, installError) ?? INSTALL_FAILED);
     onInstallErrorShown?.();
   }, [installError, onInstallErrorShown, toast]);
 
@@ -202,7 +216,7 @@ export default function SlackConnection({ access, onHeaderAction, installError, 
       return;
     }
     onHeaderAction(connected
-      ? <Button label="Run now" variant="primary" isLoading={busy === "run"} isDisabled={busy !== ""}
+      ? <Button label="Run now" variant="secondary" isLoading={busy === "run"} isDisabled={busy !== ""}
           onClick={() => { mutation.mutate({ kind: "run", action: runSlackTests }); }} />
       : <Button label="Connect Slack" variant="primary" isDisabled={busy !== ""}
           onClick={() => { setDrawerError(""); setDrawer("connect"); }} />);

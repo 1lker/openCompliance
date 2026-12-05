@@ -14,7 +14,8 @@ export type RemediationSourceKind =
   | "prowler_finding"
   | "external_finding"
   | "review_disposition"
-  | "vendor_finding";
+  | "vendor_finding"
+  | "control_review";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
@@ -170,6 +171,19 @@ export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Pro
   });
 }
 
+/** The tasks a source opened, the open one first: a vendor finding or a control review opens at most one. */
+export async function loadSourceTasks(
+  sourceKind: RemediationSourceKind, sourceId: string, signal?: AbortSignal,
+): Promise<RemediationTask[]> {
+  return withRequestTimeout(signal, defaultLookupTimeoutMs, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${tasksPath}?${new URLSearchParams({ sourceKind, sourceId })}`, {
+      signal: fetchSignal, cache: "no-store",
+    }));
+    if (!isRecord(body) || !Array.isArray(body.tasks)) throw new RemediationApiError(500);
+    return body.tasks.map(decodeTask);
+  });
+}
+
 /** The default due date of each severity for a source that can take a task now. */
 export async function loadDueDates(
   sourceKind: RemediationSourceKind, sourceId: string, signal?: AbortSignal,
@@ -212,7 +226,7 @@ export function assignTask(
   });
 }
 
-/** Closes a task whose source closes by decision (a vendor finding), with the operator's note. */
+/** Closes a task whose source closes by decision (a vendor finding or a control review), with the operator's note. */
 export function closeTask(
   access: WorkspaceAccess, taskId: string, note: string, signal?: AbortSignal,
 ): Promise<RemediationTask> {

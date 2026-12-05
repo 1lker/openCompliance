@@ -21,7 +21,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{evidence_schedule::EvidenceSchedule, invalid, not_found},
+    control_register::{evidence_items, evidence_schedule::EvidenceSchedule, invalid, not_found},
     framework_packs::{Origin, WriteBinding, catalogue},
 };
 
@@ -320,7 +320,7 @@ pub(super) async fn read(
     request_body = AdoptStarterControls,
     responses(
         (status = 200, description = "The adoption already recorded for this request ID; nothing new was created", body = AdoptionResponse),
-        (status = 201, description = "Controls created at revision 1 with their requirement mappings; deselected entries recorded as not adopted", body = AdoptionResponse),
+        (status = 201, description = "Controls created at revision 1 with their requirement mappings and the shipped evidence items of their entries; deselected entries recorded as not adopted", body = AdoptionResponse),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
@@ -468,7 +468,16 @@ pub async fn adopt(
                 entry.evidence(),
             )?;
             let prefix = format!("adoption:{adoption_id}:{position}");
-            let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;
+            let control_id = create_control(
+                &mut tx,
+                &member,
+                &definition,
+                &prefix,
+                entry.review_interval,
+            )
+            .await?;
+            evidence_items::attach_shipped(&mut tx, &member, control_id, &entry.id, &prefix)
+                .await?;
             for pack in &chosen {
                 let codes = entry.codes(&pack.framework, &pack.edition);
                 map_requirements(&mut tx, &member, control_id, 1, pack, codes, &prefix).await?;

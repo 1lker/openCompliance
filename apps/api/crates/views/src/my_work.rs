@@ -174,7 +174,8 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a
+    /// vendor finding's remediation task, its vendor.
     #[schema(required = true)]
     parent_id: Option<String>,
     /// Control revision the link opens.

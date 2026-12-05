@@ -49,6 +49,7 @@ export default function ScheduleDrawer({
   return (
     <FormDrawer isOpen={isOpen} title={title} subtitle={subtitle}
       onClose={onClose} onSubmit={submit} submitLabel={enabled ? "Save schedule" : "Enable schedule"} isSubmitting={busy}
+      isDirty={interval !== String(intervalHours)}
       disabledReason={valid ? undefined : INTERVAL_RULE} error={error || undefined}>
       <TextInput
         label="Interval (hours)"

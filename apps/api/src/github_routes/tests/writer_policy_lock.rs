@@ -198,6 +198,25 @@ fn writers() -> [Writer; 22] {
             body: |_, _| json!({}),
             event: None,
         },
+        Writer {
+            name: "record a control review",
+            method: Method::POST,
+            path: "/api/controls/1/reviews",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "review-1",
+                    "expectedRevision": 1, "outcome": "confirmed_unchanged", "note": "Checked with the owner.",
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "set a control's review interval",
+            method: Method::PUT,
+            path: "/api/controls/1/review-interval",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalMonths": 12}),
+            event: None,
+        },
     ]
 }
 

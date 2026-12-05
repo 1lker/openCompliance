@@ -206,34 +206,14 @@ pub async fn pin(
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
         return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
     }
-    let inserted = sqlx::query(
-        "INSERT INTO control_document_pins
-             (workspace_id, control_id, control_revision, document_id, document_version, content_digest,
-              evidence_on, pinned_by_member_id, request_id)
-         SELECT v.workspace_id, $2, $3, v.document_id, v.version, v.content_digest, $6, $7, $8
-         FROM evidence_document_versions v
-         WHERE (v.workspace_id, v.document_id, v.version) = ($1, $4, $5)",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(input.expected_revision)
-    .bind(document)
-    .bind(input.version)
-    .bind(input.evidence_on)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    if inserted.rows_affected() != 1 {
-        return Err(not_found());
-    }
-    record_activity(
+    insert_pin(
         &mut tx,
         &member,
         id,
         input.expected_revision,
-        ControlActivity::EvidenceAttached,
+        (document, input.version),
+        input.evidence_on,
+        &input.request_id,
     )
     .await?;
     let pin = by_request(&mut tx, &member, &input.request_id)
@@ -247,6 +227,50 @@ pub async fn pin(
             pin,
         }),
     ))
+}
+
+/// Pins one exact document version to the control at `revision` and records the attachment.
+/// The caller holds the control's row lock. Returns the pin ID; a document version that is not
+/// in the workspace answers like a missing one.
+pub(super) async fn insert_pin(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    revision: i32,
+    (document, version): (i64, i32),
+    evidence_on: NaiveDate,
+    request_id: &str,
+) -> Result<i64, ApiFailure> {
+    let pin = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO control_document_pins
+             (workspace_id, control_id, control_revision, document_id, document_version, content_digest,
+              evidence_on, pinned_by_member_id, request_id)
+         SELECT v.workspace_id, $2, $3, v.document_id, v.version, v.content_digest, $6, $7, $8
+         FROM evidence_document_versions v
+         WHERE (v.workspace_id, v.document_id, v.version) = ($1, $4, $5)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(revision)
+    .bind(document)
+    .bind(version)
+    .bind(evidence_on)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    record_activity(
+        connection,
+        member,
+        control_id,
+        revision,
+        ControlActivity::EvidenceAttached,
+    )
+    .await?;
+    Ok(pin)
 }
 
 async fn by_request(

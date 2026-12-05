@@ -1,0 +1,504 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
+import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
+import { control, evidenceItems, itemHistory, mockEvidenceItems, offeredChange, openControl, type Write } from "./support/evidenceItems";
+import { person } from "./support/people";
+
+test("an adopted control lists each evidence item with its type, cadence, providing role and state", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
+
+  const stale = row(evidenceItems[0].name);
+  await expect(stale.getByText(/^Stale · collected/)).toBeVisible();
+  await expect(stale.locator('time[datetime="2026-06-30"]')).toBeVisible();
+  await expect(stale.getByText("Recurring evidence · Every quarter · IT · Suggested")).toBeVisible();
+  await expect(row(evidenceItems[1].name).getByText(/^Current · evidence/)).toBeVisible();
+  await expect(row(evidenceItems[2].name).getByText("Missing", { exact: true })).toBeVisible();
+  const required = row(evidenceItems[3].name);
+  await expect(required.getByText("Missing", { exact: true })).toBeVisible();
+  await expect(required.getByText("Document · When it happens · Security · Required")).toBeVisible();
+  const notApplicable = row(evidenceItems[4].name);
+  await expect(notApplicable.getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(notApplicable.getByText(/^Reason: No production database/)).toBeVisible();
+  await expect(notApplicable.getByText("Daniel Okafor", { exact: true })).toBeVisible();
+  await expect(section.getByText(/sha256:/)).toHaveCount(0);
+  await expect(section.getByText("daniel-okafor")).toHaveCount(0);
+
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("not applicable needs a reason, and a document version is linked to one item with its evidence date", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes);
+  const section = await openControl(page);
+  const removals = section.getByRole("listitem").filter({ hasText: evidenceItems[2].name });
+
+  await removals.getByRole("button", { name: `More actions for ${evidenceItems[2].name}` }).click();
+  await page.getByRole("menuitem", { name: "Mark not applicable" }).click();
+  const drawer = page.getByRole("dialog", { name: "Mark not applicable" });
+  await expect(drawer.getByText("Enter the reason.")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Mark not applicable" })).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("textbox", { name: "Reason" }).fill("Reviews have removed nothing this year.");
+  await drawer.getByRole("button", { name: "Mark not applicable" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes[0]).toEqual({
+    path: "revisions",
+    body: expect.objectContaining({
+      workspaceId: "northwind", memberId: "priya-shah", expectedRevision: 1, status: "not_applicable",
+      notApplicableReason: "Reviews have removed nothing this year.", name: evidenceItems[2].name,
+    }),
+  });
+
+  const required = section.getByRole("listitem").filter({ hasText: evidenceItems[3].name });
+  await required.getByRole("button", { name: `More actions for ${evidenceItems[3].name}` }).click();
+  await page.getByRole("menuitem", { name: "Link document" }).click();
+  const link = page.getByRole("dialog", { name: "Link document" });
+  await link.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: "Q3 removals log" }).click();
+  await expect(link.getByRole("combobox", { name: "Version" })).toContainText("Version 1");
+  await link.getByLabel("Evidence date").fill("2026-10-03");
+  await link.getByRole("button", { name: "Link version" }).click();
+  await expect(link).toHaveCount(0);
+  expect(writes[1]).toEqual({
+    path: "documents",
+    body: expect.objectContaining({ documentId: "9", version: 1, evidenceOn: "2026-10-03" }),
+  });
+  await expect(required.getByText(/^Current · evidence/)).toBeVisible();
+});
+
+test("library items a control does not hold are offered and added only when chosen", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes);
+  const section = await openControl(page);
+  await expect(section.getByText(/The starter library lists 1 evidence item/)).toBeVisible();
+  await section.getByRole("button", { name: "Review items" }).click();
+  const drawer = page.getByRole("dialog", { name: "Starter library items" });
+  await expect(drawer.getByRole("checkbox", { name: offeredChange.shipped.name })).toBeChecked();
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("button", { name: "Add chosen items" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([{
+    path: "library-changes",
+    body: expect.objectContaining({ version: 1, libraryItemIds: [offeredChange.libraryItemId] }),
+  }]);
+  await expect(section.getByText(/The starter library lists/)).toHaveCount(0);
+});
+
+test("an item's history lists every revision with who made it and when", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  await section.getByRole("listitem").filter({ hasText: name })
+    .getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const history = page.getByRole("dialog", { name: "Item history" }).getByRole("list", { name: `History of ${name}` });
+  const entries = history.getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.nth(0).getByText(name, { exact: true })).toBeVisible();
+  await expect(entries.nth(0).getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(entries.nth(0).getByText(/Revision 2$/)).toBeVisible();
+  await expect(entries.nth(0).getByText(/^Reason: No production database/)).toBeVisible();
+  await expect(entries.nth(0).getByText("Daniel Okafor", { exact: true })).toBeVisible();
+  await expect(entries.nth(0).locator('time[datetime="2026-11-20T10:00:00Z"]')).toBeVisible();
+  await expect(entries.nth(1).getByText("Active", { exact: true })).toBeVisible();
+  await expect(entries.nth(1).getByText(/Revision 1$/)).toBeVisible();
+  await expect(entries.nth(1).getByText("Priya Shah", { exact: true })).toBeVisible();
+  await expect(entries.nth(1).locator('time[datetime="2026-12-01T09:00:00Z"]')).toBeVisible();
+});
+
+test("editing a not-applicable item keeps it not applicable, and marking it applicable clears the reason", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes);
+  const section = await openControl(page);
+  const item = evidenceItems[4];
+  const menu = section.getByRole("button", { name: `More actions for ${item.name}` });
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit evidence item" });
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Review of direct production database accounts");
+  await drawer.getByRole("button", { name: "Save item" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes[0]).toEqual({
+    path: "revisions",
+    body: expect.objectContaining({
+      expectedRevision: 2, status: "not_applicable", notApplicableReason: item.notApplicableReason,
+      name: "Review of direct production database accounts",
+    }),
+  });
+
+  await section.getByRole("button", { name: "More actions for Review of direct production database accounts" }).click();
+  await page.getByRole("menuitem", { name: "Mark applicable" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1]).toEqual({
+    path: "revisions",
+    body: expect.objectContaining({ expectedRevision: 3, status: "active", notApplicableReason: null }),
+  });
+});
+
+const requiredItem = evidenceItems[3];
+
+async function openLinkDrawer(page: Page, section: Locator, name: string) {
+  await section.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Link document" }).click();
+  const link = page.getByRole("dialog", { name: "Link document" });
+  await link.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: "Q3 removals log" }).click();
+  await link.getByLabel("Evidence date").fill("2026-10-03");
+  return link;
+}
+
+test("a document version that is no longer available is reported in the link drawer, and the control stays open", async ({ page }) => {
+  await mockEvidenceItems(page, [], { fail: ({ path }) => path === "documents" ? { status: 404, error: "not_found" } : undefined });
+  const section = await openControl(page);
+  const link = await openLinkDrawer(page, section, requiredItem.name);
+  await link.getByRole("button", { name: "Link version" }).click();
+  await expect(link.getByText("That document version is no longer available.")).toBeVisible();
+  await expect(section.getByRole("listitem").filter({ hasText: requiredItem.name })).toBeVisible();
+  await expect(page.getByText("Controls unavailable")).toHaveCount(0);
+});
+
+test("a not found answer on a link while the control itself is gone still withdraws the control", async ({ page }) => {
+  await mockEvidenceItems(page, [], {
+    fail: ({ path }) => path === "documents" ? { status: 404, error: "not_found" } : undefined,
+    goneAfterFailure: true,
+  });
+  const section = await openControl(page);
+  const link = await openLinkDrawer(page, section, requiredItem.name);
+  await link.getByRole("button", { name: "Link version" }).click();
+  await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+});
+
+test("the items chosen in the starter library drawer survive a refetch while it is open", async ({ page }) => {
+  const writes: Write[] = [];
+  const offer = (id: string, name: string) => ({ ...offeredChange, libraryItemId: `access-review/${id}`, shipped: { ...offeredChange.shipped, name } });
+  const schedule = offer("review-schedule", "Review schedule naming each in-scope system");
+  const owners = offer("review-owners", "Named owner for each in-scope system");
+  const signOff = offer("review-sign-off", "Sign-off by the reviewer");
+  const exceptions = offer("review-exceptions", "Exceptions approved during a review");
+  const state = await mockEvidenceItems(page, writes, { offered: [[schedule, owners, signOff], [schedule, owners, signOff, exceptions]] });
+  const section = await openControl(page);
+  await section.getByRole("button", { name: "Review items" }).click();
+  const drawer = page.getByRole("dialog", { name: "Starter library items" });
+  const choice = (change: typeof schedule) => drawer.getByRole("checkbox", { name: change.shipped.name });
+  await choice(owners).uncheck();
+  await choice(signOff).uncheck();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => state.libraryReads).toBe(2);
+  await expect(choice(exceptions)).toBeVisible();
+  await expect(choice(owners)).not.toBeChecked();
+  await expect(choice(signOff)).not.toBeChecked();
+  await expect(choice(schedule)).toBeChecked();
+  await drawer.getByRole("button", { name: "Add chosen items" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes[0]?.body.libraryItemIds).toEqual([schedule.libraryItemId, exceptions.libraryItemId]);
+});
+
+test("the starter library drawer asks before it drops an unticked item, and closes at once when nothing changed", async ({ page }) => {
+  const offer = (id: string, name: string) => ({ ...offeredChange, libraryItemId: `access-review/${id}`, shipped: { ...offeredChange.shipped, name } });
+  const schedule = offer("review-schedule", "Review schedule naming each in-scope system");
+  const owners = offer("review-owners", "Named owner for each in-scope system");
+  await mockEvidenceItems(page, [], { offered: [[schedule, owners]] });
+  const section = await openControl(page);
+  const open = async () => {
+    await section.getByRole("button", { name: "Review items" }).click();
+    const drawer = page.getByRole("dialog", { name: "Starter library items" });
+    await expect(drawer.getByRole("checkbox", { name: owners.shipped.name })).toBeChecked();
+    return drawer;
+  };
+  await expectUntouchedClosesAtOnce(page, open);
+  await expectChangedAsksFirst(
+    page,
+    open,
+    (drawer) => drawer.getByRole("checkbox", { name: owners.shipped.name }).uncheck(),
+    (drawer) => expect(drawer.getByRole("checkbox", { name: owners.shipped.name })).not.toBeChecked(),
+  );
+});
+
+test("the same item submitted again keeps its request ID, and a changed item gets a new one", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes, { fail: (_write, index) => index < 2 ? "lost" : undefined });
+  const section = await openControl(page);
+  await section.getByRole("button", { name: "Add item" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add evidence item" });
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent");
+  await drawer.getByRole("textbox", { name: "Description" }).fill("The candidate's signed consent to the check.");
+  await drawer.getByRole("textbox", { name: "Provided by" }).fill("HR");
+  const submit = drawer.getByRole("button", { name: "Add item" });
+
+  await submit.click();
+  await expect(drawer.getByText("The change could not be saved. Try again.")).toBeVisible();
+  await submit.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(submit).toBeEnabled();
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent form");
+  await submit.click();
+  await expect(drawer).toHaveCount(0);
+  const ids = writes.map(({ body }) => body.requestId);
+  expect(ids).toHaveLength(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+
+  // Once a change went through, adding the very same item again is a new change with a new ID.
+  await section.getByRole("button", { name: "Add item" }).click();
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Signed screening consent form");
+  await drawer.getByRole("textbox", { name: "Description" }).fill("The candidate's signed consent to the check.");
+  await drawer.getByRole("textbox", { name: "Provided by" }).fill("HR");
+  await submit.click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toHaveLength(4);
+  expect(writes[3]?.body.requestId).not.toBe(ids[2]);
+});
+
+test("a retirement that fails is reported inside the confirmation, which stays open", async ({ page }) => {
+  await mockEvidenceItems(page, [], { fail: ({ body }) => body.status === "retired" ? { status: 409, error: "revision_changed" } : undefined });
+  const section = await openControl(page);
+  const name = evidenceItems[2].name;
+  await section.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Retire" }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Retire ${name}?` });
+  await confirm.getByRole("button", { name: "Retire" }).click();
+  await expect(confirm.getByText(/The item changed since you opened it/)).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText(/The item changed since you opened it/)).toHaveCount(0);
+});
+
+test("the history of an item is a list without a frame, and shows no earlier answer after the item changed", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes, { historyDelay: 1500 });
+  const section = await openControl(page);
+  const item = evidenceItems[4];
+  const menu = (name: string) => section.getByRole("button", { name: `More actions for ${name}` });
+  const history = page.getByRole("dialog", { name: "Item history" });
+
+  await menu(item.name).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("list", { name: `History of ${item.name}` })).toHaveCSS("border-top-width", "0px");
+  await history.getByRole("button", { name: "Close" }).click();
+  await expect(history).toHaveCount(0);
+
+  await menu(item.name).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit evidence item" });
+  await drawer.getByRole("textbox", { name: "Name" }).fill("Review of direct production database accounts");
+  await drawer.getByRole("button", { name: "Save item" }).click();
+  await expect(drawer).toHaveCount(0);
+
+  await menu("Review of direct production database accounts").click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  await expect(history.getByRole("listitem")).toHaveCount(3);
+});
+
+test("other actions wait while an item is being marked applicable", async ({ page }) => {
+  const writes: Write[] = [];
+  await mockEvidenceItems(page, writes, { writeDelay: 1000 });
+  const section = await openControl(page);
+  const item = evidenceItems[4];
+  await section.getByRole("button", { name: `More actions for ${item.name}` }).click();
+  await page.getByRole("menuitem", { name: "Mark applicable" }).click();
+  await expect(section.getByRole("button", { name: "Add item" })).toBeDisabled();
+  await expect(section.getByRole("button", { name: "Review items" })).toBeDisabled();
+  await expect(section.getByRole("button", { name: `More actions for ${item.name}` })).toBeDisabled();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(section.getByRole("button", { name: "Add item" })).toBeEnabled();
+});
+
+test("applying a library update says it updated the items, with the interval the library sets", async ({ page }) => {
+  const writes: Write[] = [];
+  const changed = {
+    ...offeredChange, change: "changed" as const, itemId: "31", adopted: offeredChange.shipped,
+    shipped: { ...offeredChange.shipped, type: "recurring" as const, cadence: "periodic" as const, interval: "quarterly" as const },
+  };
+  await mockEvidenceItems(page, writes, { offered: [[changed]] });
+  const section = await openControl(page);
+  await section.getByRole("button", { name: "Review items" }).click();
+  const drawer = page.getByRole("dialog", { name: "Starter library items" });
+  await expect(drawer.getByText("Recurring evidence · Every quarter · IT · Suggested")).toBeVisible();
+  await expect(drawer.getByText(/adding it takes the new text/)).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Apply chosen items" }).click();
+  await expect(drawer).toHaveCount(0);
+  const toasts = page.getByLabel("Notifications");
+  await expect(toasts.getByText("Evidence item updated")).toBeVisible();
+  await expect(toasts.getByText("Evidence item added")).toHaveCount(0);
+});
+
+const malformedItems: [string, (item: Record<string, unknown>) => Record<string, unknown>][] = [
+  ["an interval the product does not know", (item) => ({ ...item, interval: "fortnightly" })],
+  ["a person without a name", (item) => ({ ...item, revisedBy: { id: "priya-shah", active: true } })],
+  ["a document without a version", (item) => ({ ...item, latestDocument: { documentId: "7", title: "Q2 access review", evidenceOn: "2026-06-30" } })],
+  ["a condition that is not text", (item) => ({ ...item, requiredWhen: 7 })],
+];
+
+for (const [problem, damage] of malformedItems) {
+  test(`an item list with ${problem} is refused instead of shown`, async ({ page }) => {
+    await mockEvidenceItems(page, [], { items: [damage({ ...evidenceItems[0] }), evidenceItems[1]] });
+    await page.goto("/?view=controls");
+    await page.getByRole("button", { name: "Periodic access review", exact: true }).click();
+    const section = page.getByRole("region", { name: "Evidence items", exact: true });
+    await expect(section.getByText("Could not load evidence items.")).toBeVisible({ timeout: 20_000 });
+    await expect(section.getByRole("listitem")).toHaveCount(0);
+  });
+}
+
+test("a library answer with an item missing its description or providing role is not offered", async ({ page }) => {
+  const { description: _description, ...incomplete } = offeredChange.shipped;
+  const libraryChanges = { access: { workspaceId: "northwind", memberId: "priya-shah", role: "operator" }, version: 1,
+    changes: [{ ...offeredChange, shipped: incomplete }] };
+  const state = await mockEvidenceItems(page, [], { libraryChanges });
+  const section = await openControl(page);
+  await expect.poll(() => state.libraryReads).toBeGreaterThan(0);
+  await expect(section.getByRole("listitem").first()).toBeVisible();
+  await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+});
+
+test("a history with a person without a name is refused instead of shown", async ({ page }) => {
+  const [first] = (await import("./support/evidenceItems")).itemHistory;
+  await mockEvidenceItems(page, [], { revisions: [{ ...first, revisedBy: { id: "daniel-okafor" } }] });
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  await section.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  await expect(page.getByRole("dialog", { name: "Item history" }).getByText("Could not load the history.")).toBeVisible({ timeout: 20_000 });
+});
+
+/** The fill of a button, which tells a primary action from a secondary or a ghost one without reading its label. */
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+test("marking an item not applicable asks its one required question with one primary action, and a failure shows above the field", async ({ page }) => {
+  await mockEvidenceItems(page, [], { fail: ({ body }) => body.status === "not_applicable" ? { status: 409, error: "revision_changed" } : undefined });
+  const section = await openControl(page);
+  const secondaryFill = await fillOf(section.getByRole("button", { name: "Add item" }));
+  await section.getByRole("button", { name: `More actions for ${evidenceItems[2].name}` }).click();
+  await page.getByRole("menuitem", { name: "Mark not applicable" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mark not applicable" });
+  const reason = dialog.getByRole("textbox", { name: "Reason" });
+  await reason.fill("Reviews have removed nothing this year.");
+
+  // The one field is required, so it carries no mark: only optional fields do.
+  await expect(dialog.getByText("Required")).toHaveCount(0);
+  const submit = dialog.getByRole("button", { name: "Mark not applicable" });
+  expect(await fillOf(submit)).not.toBe(secondaryFill);
+  expect(await fillOf(submit)).not.toBe(await fillOf(dialog.getByRole("button", { name: "Cancel" })));
+
+  await submit.click();
+  const failure = dialog.getByRole("alert");
+  await expect(failure).toBeVisible();
+  expect((await failure.boundingBox())!.y).toBeLessThan((await reason.boundingBox())!.y);
+});
+
+test("the revisions in an item's history start at the left edge of the drawer's title", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  await section.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const drawer = page.getByRole("dialog", { name: "Item history" });
+  const entry = drawer.getByRole("list", { name: `History of ${name}` }).getByRole("listitem").first();
+  await expect(entry).toBeVisible();
+  // The drawer slides in; measure once it has stopped.
+  await drawer.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))));
+  const title = (await drawer.getByRole("heading", { name: "Item history" }).boundingBox())!;
+  const first = (await entry.getByText(name, { exact: true }).boundingBox())!;
+  expect(first.x).toBeCloseTo(title.x, 0);
+});
+
+test("a person and a date that wrap at 360 px stay closer to each other than to the line next to them", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 400, "The two parts share a line above 360 px");
+  const reviser = person("alexandra-montgomery", "Alexandra Montgomery-Okafor");
+  await mockEvidenceItems(page, [], { revisions: itemHistory.map((revision) => ({ ...revision, revisedBy: reviser })) });
+  const section = await openControl(page);
+  const name = evidenceItems[4].name;
+  const row = section.getByRole("listitem").filter({ hasText: name });
+  const gap = async (above: Locator, below: Locator) => (await below.boundingBox())!.y - (await above.boundingBox())!.y - (await above.boundingBox())!.height;
+
+  const reason = row.getByText(/^Reason:/);
+  const listedPerson = row.getByText("Daniel Okafor", { exact: true });
+  const marked = row.getByText(/^Marked not applicable/);
+  await marked.scrollIntoViewIfNeeded();
+  expect((await marked.boundingBox())!.y).toBeGreaterThan((await listedPerson.boundingBox())!.y);
+  expect(await gap(listedPerson, marked)).toBeLessThan(await gap(reason, listedPerson));
+
+  await row.getByRole("button", { name: `More actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const entry = page.getByRole("dialog", { name: "Item history" }).getByRole("listitem").first();
+  const revisionPerson = entry.getByText(reviser.displayName, { exact: true });
+  const revisionDate = entry.getByText(/Revision 2$/);
+  await expect(revisionDate).toBeVisible();
+  expect((await revisionDate.boundingBox())!.y).toBeGreaterThan((await revisionPerson.boundingBox())!.y);
+  expect(await gap(revisionPerson, revisionDate)).toBeLessThan(await gap(revisionDate, entry.getByText(/^Reason:/)));
+});
+
+/** The heights, in pixels, that the theme's spacing tokens resolve to. */
+const spacingHeights = (page: Page) => page.evaluate(() => {
+  const probe = document.createElement("div");
+  document.body.append(probe);
+  const heights = new Set<string>();
+  for (const step of ["0-5", "1", "1-5", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]) {
+    probe.style.height = `var(--spacing-${step})`;
+    heights.add(getComputedStyle(probe).height);
+  }
+  probe.remove();
+  return [...heights];
+});
+
+test("the loading states of the items and of an item's history are skeletons sized in spacing tokens", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await mockEvidenceItems(page);
+  await page.route("**/api/controls/12/evidence-items", async (route) => {
+    if (route.request().method() === "GET") await gate;
+    await route.fallback();
+  });
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  const section = page.getByRole("region", { name: "Evidence items", exact: true });
+  const bars = section.locator('[aria-busy="true"] [aria-hidden="true"]');
+  await expect(bars.first()).toBeVisible();
+  const tokens = await spacingHeights(page);
+  const heights = await bars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height));
+  expect(heights.length).toBeGreaterThan(0);
+  for (const height of heights) expect(tokens).toContain(height);
+  release();
+
+  await expect(section.getByRole("listitem").first()).toBeVisible();
+  let releaseHistory!: () => void;
+  const historyGate = new Promise<void>((resolve) => { releaseHistory = resolve; });
+  await page.route("**/api/controls/12/evidence-items/*/revisions*", async (route) => {
+    if (route.request().method() === "GET") await historyGate;
+    await route.fallback();
+  });
+  await section.getByRole("button", { name: `More actions for ${evidenceItems[4].name}` }).click();
+  await page.getByRole("menuitem", { name: "View history" }).click();
+  const historyBars = page.getByRole("dialog", { name: "Item history" }).locator('[aria-busy="true"] [aria-hidden="true"]');
+  await expect(historyBars.first()).toBeVisible();
+  const historyHeights = await historyBars.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).height));
+  expect(historyHeights.length).toBeGreaterThan(0);
+  for (const height of historyHeights) expect(tokens).toContain(height);
+  releaseHistory();
+});
+
+test("retiring a shipped item reads the library offer again, so an offer for that item is withdrawn", async ({ page }) => {
+  const shipped = evidenceItems[0];
+  const changed = {
+    ...offeredChange, change: "changed" as const, libraryItemId: shipped.libraryItemId, itemId: shipped.id, adopted: offeredChange.shipped,
+    shipped: { ...offeredChange.shipped, type: "recurring" as const, cadence: "periodic" as const, interval: "quarterly" as const },
+  };
+  const state = await mockEvidenceItems(page, [], { offered: [[changed], []] });
+  const section = await openControl(page);
+  await expect(section.getByRole("button", { name: "Review items" })).toBeVisible();
+  expect(state.libraryReads).toBe(1);
+
+  await section.getByRole("button", { name: `More actions for ${shipped.name}` }).click();
+  await page.getByRole("menuitem", { name: "Retire" }).click();
+  await page.getByRole("alertdialog", { name: `Retire ${shipped.name}?` }).getByRole("button", { name: "Retire" }).click();
+  await expect(section.getByRole("button", { name: "Review items" })).toHaveCount(0);
+  expect(state.libraryReads).toBe(2);
+});

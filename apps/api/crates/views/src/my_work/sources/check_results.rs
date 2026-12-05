@@ -1,5 +1,5 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{access::Role, needs_attention::OPEN_REMEDIATIONS};
+use crate::{access::Role, needs_attention::open_remediations};
 
 /// Checks whose latest result failed and that no one is following yet.
 pub(super) const FAILED: Source = Source {
@@ -50,7 +50,7 @@ fn items(status: &str) -> String {
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
            AND NOT EXISTS (
-               SELECT 1 FROM ({OPEN_REMEDIATIONS}) task WHERE task.failure_check_id=recorded.id
+               SELECT 1 FROM ({open_remediations}) task WHERE task.failure_check_id=recorded.id
            )
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals proposal
@@ -60,6 +60,7 @@ fn items(status: &str) -> String {
                WHERE (proposal.workspace_id,proposal.check_id)=(recorded.workspace_id,recorded.id)
                  AND (decision.decision='approved'
                       OR (decision.decision IS NULL AND proposal.expires_at > statement_timestamp()))
-           )"
+           )",
+        open_remediations = open_remediations(),
     )
 }

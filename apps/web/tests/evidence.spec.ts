@@ -332,15 +332,12 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await expect(activeTitle).toHaveCSS("color", monochrome);
   const overviewLink = page.getByRole("link", { name: "Overview", exact: true });
   const evidenceLink = page.getByRole("link", { name: "Evidence", exact: true });
-  const roadmapLink = page.getByRole("link", { name: "Roadmap", exact: true });
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   await page.keyboard.press(focusNext);
   await page.keyboard.press(focusNext);
   await expect(overviewLink).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(evidenceLink).toBeFocused();
-  await page.keyboard.press(focusNext);
-  await expect(roadmapLink).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(appearance).toBeFocused();
   await page.keyboard.press("Enter");
@@ -375,8 +372,8 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await expect(main).toHaveCSS("color-scheme", "dark");
   await expect(activeTitle).toHaveCSS("color", teal);
 
-  await roadmapLink.click();
-  await expect(page).toHaveURL(/\/roadmap$/);
+  await overviewLink.click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(main).toHaveCSS("color-scheme", "dark");
   await evidenceLink.click();
   await expect(activeTitle).toHaveCSS("color", teal);

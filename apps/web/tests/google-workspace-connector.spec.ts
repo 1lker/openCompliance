@@ -21,7 +21,7 @@ import {
   googleLatestReply,
   googleStatusReply,
 } from "./support/google-contract";
-import { dismissToasts } from "./support/toast";
+import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -481,8 +481,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
     const startConsentButtons = page.getByRole("button", { name: "Start collection", exact: true });
     await expect(startConsentButtons).toHaveCount(1);
-    await expect(page.locator(".workspace-page-actions").getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
-    await expectMobileTapTargets(page, ".gws-connector-root button, .workspace-page-actions button");
+    await expect(page.locator(".oc-page-header-actions").getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
+    await expectMobileTapTargets(page, ".gws-connector-root button, .oc-page-header-actions button");
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
@@ -520,6 +520,37 @@ test.describe("Google Workspace Directory operator screen", () => {
     expect(connectorRequests).toBe(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test("a refusal of the consent's completion comes back to this screen and says why", async ({ page }) => {
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
+    );
+    await routeGoogleStatus(page);
+    await routeInventory(page, operatorAccess, () => [connector("google_workspace")]);
+    const toastAt = async (path: string) => {
+      await page.goto(path);
+      await expect(page).toHaveURL("/google-workspace");
+      await expectOneToastOnly(page);
+      const text = (await notifications(page).innerText()).trim();
+      await dismissToasts(page);
+      return text;
+    };
+    const unnamed = await toastAt("/google-workspace?consentError=unnamed_reason");
+    const reasons = ["google_session_ended", "google_role_not_allowed", "google_origin_refused"];
+    const said = new Set<string>();
+    for (const reason of reasons) {
+      const text = await toastAt(`/google-workspace?consentError=${reason}`);
+      // Each refusal names its own reason, in words: never the generic answer, the code or a status.
+      expect(text).not.toBe(unnamed);
+      expect(text).not.toContain(reason);
+      expect(text).not.toMatch(/\b[1-5]\d\d\b/);
+      said.add(text);
+    }
+    expect(said.size).toBe(reasons.length);
+    await expect(page.getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
   });
 
   test("turns off Start collection and links to Connectors while Google Workspace is disconnected", async ({ page }) => {
