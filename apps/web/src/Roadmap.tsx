@@ -9,7 +9,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { useIsNarrow } from "./my-work/useIsNarrow";
 import { DateText } from "./ui/DateText";
 import { LifecycleText } from "./ui/status/LifecycleText";
 import { WorkspacePending } from "./WorkspaceFeedback";
@@ -137,13 +138,32 @@ function trackedSnapshot(
   }
 }
 
+class HtmlFallbackError extends Error {
+  constructor() {
+    super("Expected JSON response, received HTML");
+    this.name = "HtmlFallbackError";
+  }
+}
+
+function pullRequestHref(repository: string, number: number): string {
+  return `https://github.com/${repository}/pull/${number}`;
+}
+
 async function readJson(path: string, signal: AbortSignal): Promise<unknown> {
   const response = await fetch(path, {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(requestTimeout)]),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json() as Promise<unknown>;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (/\b(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType)) {
+    throw new HtmlFallbackError();
+  }
+  const text = await response.text();
+  if (text.trimStart().startsWith("<")) {
+    throw new HtmlFallbackError();
+  }
+  return JSON.parse(text) as unknown;
 }
 
 function useSnapshot(repository: string | undefined, trackedPullRequests: ReadonlySet<string>) {
@@ -156,8 +176,27 @@ function useSnapshot(repository: string | undefined, trackedPullRequests: Readon
 
     const controller = new AbortController();
     let timer: number | undefined;
+    let stopped = false;
+    let inFlight = false;
+
+    function clearTimer() {
+      window.clearTimeout(timer);
+      timer = undefined;
+    }
+
+    function schedule() {
+      clearTimer();
+      if (controller.signal.aborted || stopped || document.hidden) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void refresh();
+      }, refreshInterval);
+    }
 
     async function refresh() {
+      if (controller.signal.aborted || stopped || inFlight || document.hidden) return;
+      clearTimer();
+      inFlight = true;
       try {
         const value = await readJson("/roadmap-live/progress.json", controller.signal);
         const snapshot = trackedSnapshot(value, repository, trackedPullRequests);
@@ -172,21 +211,37 @@ function useSnapshot(repository: string | undefined, trackedPullRequests: Readon
             return { phase: "available", snapshot };
           });
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof HtmlFallbackError) {
+          stopped = true;
+        }
         if (!controller.signal.aborted) {
           setSync((previous) => ({ ...previous, phase: "unavailable" }));
         }
       } finally {
-        if (!controller.signal.aborted) {
-          timer = window.setTimeout(() => void refresh(), refreshInterval);
-        }
+        inFlight = false;
+        schedule();
       }
     }
 
-    void refresh();
+    function onVisibilityChange() {
+      if (document.hidden) {
+        clearTimer();
+        return;
+      }
+      if (!stopped) {
+        void refresh();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (!document.hidden) {
+      void refresh();
+    }
     return () => {
       controller.abort();
-      window.clearTimeout(timer);
+      clearTimer();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [repository, trackedPullRequests]);
 
@@ -209,7 +264,22 @@ function freshnessLabel(sync: SyncState, hasFullCoverage: boolean) {
   return hasFullCoverage ? "GitHub status is current." : null;
 }
 
+function PullRequestLink({ href, number }: { href: string; number: number }) {
+  return (
+    <Link
+      href={href}
+      type="supporting"
+      target="_blank"
+      rel="noopener noreferrer"
+      hasUnderline
+    >
+      PR #{number}
+    </Link>
+  );
+}
+
 function RoadmapPlan({ milestones, repository }: Catalog) {
+  const narrow = useIsNarrow();
   const trackedPullRequests = useMemo(() => {
     const numbers = new Set<string>();
     for (const milestone of milestones) {
@@ -268,37 +338,57 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
             <Divider />
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <Heading level={2} id={headingId}>{milestone.title}</Heading>
-              <Text type="supporting" color="secondary">
+              <Text type="supporting" color="secondary" hasTabularNumbers>
                 {milestone.done} of {milestone.items.length} complete
               </Text>
             </HStack>
             <Text as="p" color="secondary">{milestone.description}</Text>
             <List density="compact" hasDividers edge="flush">
-              {milestone.items.map((item) => (
-                <ListItem
-                  key={item.id}
-                  label={<Text type="label" weight="semibold">{item.title}</Text>}
-                  description={
-                    <VStack as="span" gap={1}>
-                      <Text color="secondary">{item.description}</Text>
-                      {itemPullRequests(item).map((number) => {
-                        const pr = sync.snapshot?.pullRequests[number];
-                        return pr && (
-                          <Text key={number} type="supporting">
-                            <Link href={pr.url} hasUnderline>PR #{number}</Link>
+              {milestone.items.map((item) => {
+                const numbers = itemPullRequests(item);
+                const livePullRequests = numbers.flatMap((number) => {
+                  const pr = sync.snapshot?.pullRequests[number];
+                  return pr ? [{ number, pr }] : [];
+                });
+                const fallbackPullRequests = repository
+                  ? numbers.filter((number) => !sync.snapshot?.pullRequests[number])
+                  : [];
+
+                return (
+                  <ListItem
+                    key={item.id}
+                    align="start"
+                    label={<Text type="label" weight="semibold">{item.title}</Text>}
+                    description={
+                      <VStack as="span" gap={1}>
+                        {narrow && <LifecycleText kind="roadmap" state={item.status} />}
+                        <Text color="secondary">{item.description}</Text>
+                        {livePullRequests.map(({ number, pr }) => (
+                          <Text key={number} type="supporting" color="secondary">
+                            <PullRequestLink href={pr.url} number={number} />
                             {" · "}
-                            <Text type="supporting">
+                            <Text type="supporting" color="secondary">
                               {pr.state === "OPEN" && pr.draft ? "Draft" : pullRequestLabels[pr.state]}
                             </Text>
                             {pr.state === "OPEN" && <> · {checkLabels[pr.checks]}</>}
                           </Text>
-                        );
-                      })}
-                    </VStack>
-                  }
-                  endContent={<LifecycleText kind="roadmap" state={item.status} />}
-                />
-              ))}
+                        ))}
+                        {repository && fallbackPullRequests.length > 0 && (
+                          <Text type="supporting" color="secondary">
+                            {fallbackPullRequests.map((number, linkIndex) => (
+                              <Fragment key={number}>
+                                {linkIndex > 0 && " · "}
+                                <PullRequestLink href={pullRequestHref(repository, number)} number={number} />
+                              </Fragment>
+                            ))}
+                          </Text>
+                        )}
+                      </VStack>
+                    }
+                    endContent={narrow ? undefined : <LifecycleText kind="roadmap" state={item.status} />}
+                  />
+                );
+              })}
             </List>
           </VStack>
         );
