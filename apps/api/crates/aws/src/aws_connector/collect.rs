@@ -873,12 +873,14 @@ pub(crate) fn result(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let requested_scope = if is_regional(&rule) {
+    // A run that listed no Region asked for the whole account.
+    let regional = is_regional(&rule) && !regions.is_empty();
+    let requested_scope = if regional {
         regions.to_vec()
     } else {
         vec![account.to_owned()]
     };
-    let description = if is_regional(&rule) {
+    let description = if regional {
         format!(
             "{} for AWS account {account} in {} Region{}.",
             rule.title,

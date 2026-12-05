@@ -242,6 +242,51 @@ async fn run_now_starts_a_run_that_records_every_test_and_the_health_it_found() 
         .await,
         i64::try_from(RULES).unwrap()
     );
+    // Each receipt exports and replays offline to the outcome it recorded, the tests that
+    // read every Region included although no Region was listed.
+    let check_ids: Vec<String> =
+        sqlx::query_scalar("SELECT check_id FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    for check_id in check_ids {
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK, "{check_id}");
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed = crate::connector_contract::portable::verify(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
+        assert_eq!(replayed.check_id, check_id);
+        assert_eq!(
+            replayed.outcome,
+            crate::connector_contract::Outcome::InsufficientEvidence
+        );
+    }
     assert_eq!(
         count(
             &pool,

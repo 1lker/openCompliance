@@ -269,6 +269,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         .into_iter()
         .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
         .chain(crate::azure::rules::RULES)
+        .chain(aws::ALL)
         .chain([crate::entra::rules::RULE])
         .chain([crate::okta_connector::rules::RULE])
 }

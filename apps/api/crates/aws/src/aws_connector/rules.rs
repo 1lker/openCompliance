@@ -235,7 +235,7 @@ pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub(crate) const ALL: [RuleIdentity; 18] = [
+pub const ALL: [RuleIdentity; 18] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,

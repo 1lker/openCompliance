@@ -1517,6 +1517,149 @@ async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
     }
 }
 
+/// The portable export of a check record, replayed offline as an auditor would.
+fn replayed(
+    mut record: serde_json::Value,
+    prefix: &str,
+) -> std::io::Result<crate::connector_contract::portable::Verification> {
+    use sha2::{Digest, Sha256};
+    record.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&record).unwrap());
+    crate::connector_contract::portable::Bundle {
+        format: crate::connector_contract::portable::FORMAT.into(),
+        workspace_id: "northwind".into(),
+        check_id: format!("{prefix}-{digest:x}"),
+        record,
+    }
+    .replay(rules::ALL)
+}
+
+/// The healthy account, except that each test added with the IAM and EC2 reads fails.
+fn failing() -> Fake {
+    let mut fake = healthy();
+    with_report_users(&mut fake, vec![console_user("priya", false)]);
+    let mut items = authorization();
+    items.push(managed(
+        "arn:aws:iam::111122223333:policy/ops-everything",
+        "ops-everything",
+        1,
+        EVERYTHING,
+    ));
+    items.push(Authorization::Role(principal(
+        "ops",
+        &["arn:aws:iam::111122223333:policy/ops-everything"],
+        Vec::new(),
+    )));
+    fake.authorization = HashMap::from([(None, page(items))]);
+    fake.group_rules.insert(
+        (US.to_owned(), None),
+        page(vec![ingress("sgr-0ssh00000000000003", 22, 22, "0.0.0.0/0")]),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        page(vec![volume("vol-0bbbbccccddddeeee", true, Some(false))]),
+    );
+    fake.snapshots.insert(
+        (US.to_owned(), None),
+        page(vec!["snap-0123456789abcdef0".to_owned()]),
+    );
+    fake.images.insert(
+        (EU.to_owned(), None),
+        page(vec!["ami-0123456789abcdef0".to_owned()]),
+    );
+    fake
+}
+
+/// The healthy account, except that every IAM and EC2 read of those tests is denied.
+fn denied() -> Fake {
+    let mut fake = healthy();
+    fake.report = Err(CallError::Denied);
+    fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
+    for region in regions() {
+        fake.group_rules
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.volumes
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.snapshots
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.snapshot_state
+            .insert(region.clone(), Err(CallError::Denied));
+        fake.images
+            .insert((region.clone(), None), Err(CallError::Denied));
+        fake.image_state.insert(region, Err(CallError::Denied));
+    }
+    fake
+}
+
+/// Every receipt replays offline to the outcome it recorded: passed on the healthy account,
+/// failed where each IAM and EC2 test finds a problem, and insufficient evidence where their
+/// reads are denied. A denied receipt relabelled as passed does not replay.
+#[tokio::test]
+async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
+    let regions = regions();
+    let now = Utc::now();
+    let mut recorded: HashMap<&str, Vec<Outcome>> = HashMap::new();
+    let mut denied_record = None;
+    for (case, fake) in [
+        ("healthy", healthy()),
+        ("failing", failing()),
+        ("denied", denied()),
+    ] {
+        let evaluations =
+            collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+        for (rule, evaluation) in evaluations {
+            let check = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+            let record = serde_json::to_value(&check).unwrap();
+            let verified = replayed(record.clone(), rule.check_prefix).unwrap();
+            assert_eq!(verified.outcome, check.outcome(), "{case}: {}", rule.id);
+            recorded.entry(rule.id).or_default().push(check.outcome());
+            if case == "denied" && rule.id == rules::CONSOLE_USERS_MFA.id {
+                denied_record = Some(record);
+            }
+        }
+    }
+    for rule in [
+        rules::CONSOLE_USERS_MFA,
+        rules::ADMIN_USERS_MFA,
+        rules::FULL_ADMIN_POLICIES,
+        rules::ADMIN_PORTS,
+        rules::HIGH_RISK_PORTS,
+        rules::VOLUMES_ENCRYPTED,
+        rules::PUBLIC_SNAPSHOTS,
+        rules::PUBLIC_IMAGES,
+    ] {
+        assert_eq!(
+            recorded[rule.id],
+            vec![
+                Outcome::Passed,
+                Outcome::Failed,
+                Outcome::InsufficientEvidence
+            ],
+            "{}",
+            rule.id
+        );
+    }
+    let mut relabelled = denied_record.unwrap();
+    relabelled["outcome"] = serde_json::json!("passed");
+    assert!(replayed(relabelled, rules::CONSOLE_USERS_MFA.check_prefix).is_err());
+
+    // A run that listed no Region records the account as its scope, so its receipts replay.
+    for (rule, evaluation) in collect::not_read(CallError::Denied, "EC2 DescribeRegions") {
+        let check = collect::result(ACCOUNT, &[], rule, evaluation, now, now);
+        assert_eq!(
+            check.collection().run.requested_scope,
+            vec![ACCOUNT.to_owned()]
+        );
+        let verified = replayed(serde_json::to_value(&check).unwrap(), rule.check_prefix).unwrap();
+        assert_eq!(
+            verified.outcome,
+            Outcome::InsufficientEvidence,
+            "{}",
+            rule.id
+        );
+    }
+}
+
 /// The healthy account, except that GetCredentialReport never answers.
 struct Hanging(Fake);
 
