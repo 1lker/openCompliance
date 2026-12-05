@@ -129,12 +129,22 @@ pub(crate) struct Analyzer {
     pub(crate) status: AnalyzerStatus,
 }
 
+/// The `lastStatus` AWS Config reports for a recorder. Only Failure is evidence of a failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecorderLastStatus {
+    Success,
+    Failure,
+    /// Pending, NotApplicable, a value AWS adds later, or no status at all: the recorder has
+    /// not reported a recording result yet.
+    NoResult,
+}
+
 /// The customer managed AWS Config recorder of a Region and its delivery channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ConfigRecorder {
     pub(crate) name: String,
     pub(crate) recording: bool,
-    pub(crate) last_status_success: bool,
+    pub(crate) last_status: RecorderLastStatus,
     pub(crate) all_supported: bool,
     pub(crate) role_arn: String,
 }

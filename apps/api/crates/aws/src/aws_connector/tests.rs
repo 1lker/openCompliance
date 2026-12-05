@@ -16,7 +16,7 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
         ConfigState, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
-        PublicAccessBlock, Source, StandardStatus, Trail, TrailStatus,
+        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
 use crate::connector_contract::{
@@ -86,7 +86,7 @@ fn recorder() -> ConfigState {
         recorder: Some(ConfigRecorder {
             name: "default".to_owned(),
             recording: true,
-            last_status_success: true,
+            last_status: RecorderLastStatus::Success,
             all_supported: true,
             role_arn: "arn:aws:iam::111122223333:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig".to_owned(),
         }),
@@ -652,6 +652,29 @@ async fn a_config_recorder_that_stopped_fails() {
         settled(&fake, rules::CONFIG_RECORDER).await.1,
         CoverageState::Partial
     );
+}
+
+/// Only a recorder whose last status is Failure fails; one that has not reported a result yet
+/// (Pending, NotApplicable or anything else) is insufficient evidence.
+#[tokio::test]
+async fn a_recorder_fails_only_on_a_failed_last_status() {
+    for (last_status, expected) in [
+        (RecorderLastStatus::Success, Outcome::Passed),
+        (RecorderLastStatus::Failure, Outcome::Failed),
+        (RecorderLastStatus::NoResult, Outcome::InsufficientEvidence),
+    ] {
+        let mut fake = healthy();
+        let mut state = recorder();
+        if let Some(recorder) = state.recorder.as_mut() {
+            recorder.last_status = last_status;
+        }
+        fake.config.insert(EU.to_owned(), Ok(state));
+        assert_eq!(
+            outcome(&fake, rules::CONFIG_RECORDER).await,
+            expected,
+            "{last_status:?}"
+        );
+    }
 }
 
 #[tokio::test]

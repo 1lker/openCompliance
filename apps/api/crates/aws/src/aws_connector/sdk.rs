@@ -13,7 +13,7 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, CallError, ConfigRecorder,
         ConfigState, CredentialReport, CredentialRow, ManagementEvents, Page, PasswordPolicy,
-        PublicAccessBlock, Source, StandardStatus, Trail, TrailStatus,
+        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
 
@@ -245,6 +245,16 @@ fn allowed_unless_denied(error: &impl ProvideErrorMetadata) -> Result<(), CallEr
     match classify(error) {
         CallError::Unavailable if error.code().is_some() => Ok(()),
         other => Err(other),
+    }
+}
+
+/// Reads a recorder's `lastStatus`: Success and Failure as such, anything else as no result yet.
+fn last_status(status: Option<&aws_sdk_config::types::RecorderStatus>) -> RecorderLastStatus {
+    use aws_sdk_config::types::RecorderStatus;
+    match status {
+        Some(RecorderStatus::Success) => RecorderLastStatus::Success,
+        Some(RecorderStatus::Failure) => RecorderLastStatus::Failure,
+        _ => RecorderLastStatus::NoResult,
     }
 }
 
@@ -528,7 +538,6 @@ impl Source for Session {
     }
 
     async fn config_state(&self, region: &str) -> Result<ConfigState, CallError> {
-        use aws_sdk_config::types::RecorderStatus;
         let client = aws_sdk_config::Client::new(&self.regional(region));
         let recorders = client
             .describe_configuration_recorders()
@@ -553,8 +562,7 @@ impl Source for Session {
                 .find(|status| status.name() == Some(name.as_str()));
             ConfigRecorder {
                 recording: status.is_some_and(|status| status.recording()),
-                last_status_success: status
-                    .is_some_and(|status| status.last_status() == Some(&RecorderStatus::Success)),
+                last_status: last_status(status.and_then(|status| status.last_status())),
                 all_supported: recorder
                     .recording_group()
                     .is_some_and(|group| group.all_supported()),
@@ -621,7 +629,25 @@ impl Source for Session {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_report;
+    use aws_sdk_config::types::RecorderStatus;
+
+    use super::{RecorderLastStatus, last_status, parse_report};
+
+    /// Each `lastStatus` AWS Config documents, a value it may add later and a missing one.
+    #[test]
+    fn a_recorder_last_status_other_than_success_or_failure_is_no_result() {
+        for (value, expected) in [
+            (Some("Success"), RecorderLastStatus::Success),
+            (Some("Failure"), RecorderLastStatus::Failure),
+            (Some("Pending"), RecorderLastStatus::NoResult),
+            (Some("NotApplicable"), RecorderLastStatus::NoResult),
+            (Some("Paused"), RecorderLastStatus::NoResult),
+            (None, RecorderLastStatus::NoResult),
+        ] {
+            let status = value.map(RecorderStatus::from);
+            assert_eq!(last_status(status.as_ref()), expected, "{value:?}");
+        }
+    }
 
     #[test]
     fn the_credential_report_reads_the_root_row_and_password_users() {

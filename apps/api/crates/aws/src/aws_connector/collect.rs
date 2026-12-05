@@ -12,7 +12,7 @@ use super::{
     rules::{self},
     source::{
         AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, CredentialReport,
-        Page, PasswordPolicy, Source, StandardStatus, Trail, TrailStatus,
+        Page, PasswordPolicy, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
     },
 };
 use crate::connector_contract::{
@@ -655,9 +655,11 @@ fn config_verdict(state: &ConfigState) -> RegionVerdict {
     let name = &recorder.name;
     if !recorder.recording {
         RegionVerdict::Fail(format!("Recorder {name} is not recording."))
-    } else if !recorder.last_status_success {
-        RegionVerdict::Fail(format!(
-            "Recorder {name} did not report a successful last status."
+    } else if recorder.last_status == RecorderLastStatus::Failure {
+        RegionVerdict::Fail(format!("Recorder {name} reported a failed last status."))
+    } else if recorder.last_status == RecorderLastStatus::NoResult {
+        RegionVerdict::Insufficient(format!(
+            "Recorder {name} has not reported a recording result yet."
         ))
     } else if !state.delivery_channel {
         RegionVerdict::Fail(format!("Recorder {name} has no delivery channel."))
