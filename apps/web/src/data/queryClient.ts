@@ -2,22 +2,12 @@ import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 
-/** TanStack Query's own default number of retries, kept for failures other than 4xx responses. */
-const libraryDefaultRetryCount = 3;
-
-/** True for a 4xx API response: retrying cannot change the answer. */
-export function isClientError(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500;
-}
-
-/** Default retry decision for every query: never after a 4xx response, otherwise the library default. */
-export function shouldRetry(failureCount: number, error: unknown): boolean {
-  return !isClientError(error) && failureCount < libraryDefaultRetryCount;
-}
-
-/** The workspace's one QueryClient. Library defaults apply except that 4xx responses are never retried. */
+/**
+ * The workspace's one QueryClient. A failed read is never repeated on its own: the screen shows its failure
+ * banner as soon as the read fails, and its Retry reads again (DESIGN.md 4.5). Library defaults apply otherwise.
+ */
 export function createWorkspaceQueryClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
 /**
