@@ -10,6 +10,7 @@ type Connector = components["schemas"]["ConnectorInventoryItem"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" } satisfies WorkspaceAccess;
 const path = "**/api/connectors/okta";
 const finishedAt = "2026-12-05T09:00:00Z";
 
@@ -99,6 +100,7 @@ function connection(overrides: Partial<OktaConnection> = {}, missing: string[] =
     configured: true,
     org: "northwind.okta.com",
     health: "verified",
+    disconnected: false,
     intervalHours: 24,
     nextRunAt: "2026-12-06T09:00:00Z",
     running: false,
@@ -162,7 +164,7 @@ test("shows enrollment and enforcement apart for each administrator, by login an
   await expect(row(page, "sam.carter@northwind.example")).toContainText("Deactivated");
   await expect(row(page, "lena.novak@northwind.example")).toContainText("Group administrator through a group");
   await expect(row(page, "lena.novak@northwind.example")).toContainText("Not in the roster");
-  await expect(result.getByRole("status").filter({ hasText: "1 administrator differs from the roster" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 administrator differs from the roster" })).toBeVisible();
 
   for (const id of [PRIYA, MARCUS, AIKO, SAM, LENA, "00gsupportadmins0003"]) {
     await expect(page.getByText(id)).toHaveCount(0);
@@ -186,15 +188,149 @@ test("a run missing one scope names it, and the scope list shows which one", asy
 
 test("a refused key is named without the API's code, and nothing is shown as read", async ({ page }) => {
   await mockSession(page, operator);
+  // As the API answers a refused key: each confirmed roster account is listed as not read, and no
+  // scope was checked.
   const refused = run({ outcome: "insufficient_evidence", failure: "key_refused" });
-  refused.receipt.assessment.accounts = [];
-  refused.receipt.assessment.differences = [];
-  await page.route(path, (route) => route.fulfill({ json: connection({ health: "revoked", latestRun: refused }) }));
+  refused.receipt.assessment = {
+    ...refused.receipt.assessment,
+    outcome: "insufficient_evidence",
+    coverage: "unknown",
+    coverageReasons: ["missing_permission"],
+    enrollment: { satisfied: 0, total: 0 },
+    enforcement: { satisfied: 0, total: 0 },
+    accounts: [PRIYA, MARCUS, AIKO, SAM].map((userId) => account({ userId, login: null, status: null, standing: "unread" })),
+    differences: [],
+  };
+  await page.route(path, (route) => route.fulfill({
+    json: { ...connection({ health: "revoked", latestRun: refused }), scopes: scopes.map(([scope, purpose]) => ({ scope, purpose, granted: null })) },
+  }));
   await page.goto("/okta");
   await expect(page.getByRole("alert").filter({ hasText: "Okta refused the service app's key" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Administrator multi-factor authentication" })).toContainText("Insufficient evidence");
-  await expect(page.getByRole("table", { name: "Okta administrators" })).toHaveCount(0);
+  const result = page.getByRole("region", { name: "Administrator multi-factor authentication" });
+  await expect(result).toContainText("Insufficient evidence");
+  const rows = page.getByRole("table", { name: "Okta administrators" }).getByRole("row").filter({ hasText: "Account not read" });
+  await expect(rows).toHaveCount(4);
+  await expect(rows.filter({ hasText: "Not read" })).toHaveCount(4);
+  await expect(result.getByText("Enrolled", { exact: true })).toHaveCount(0);
+  const list = page.getByRole("list", { name: "Okta scopes" });
+  await expect(list.getByRole("listitem").filter({ hasText: "Not checked yet" })).toHaveCount(4);
+  await expect(list.getByText("Granted", { exact: true })).toHaveCount(0);
   await expect(page.getByText("key_refused")).toHaveCount(0);
+  for (const id of [PRIYA, MARCUS, AIKO, SAM]) {
+    await expect(page.getByText(id)).toHaveCount(0);
+  }
+});
+
+test("an account listed without being evaluated fills every column, and the page shows one notice", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({}, ["okta.policies.read"]) }));
+  await page.goto("/okta");
+  // Below 640 px a row is one cell that lists only what applies to the account.
+  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
+  for (const login of ["sam.carter@northwind.example", "lena.novak@northwind.example"]) {
+    const cells = row(page, login).getByRole("cell");
+    await expect(cells).toHaveCount(wide ? 5 : 1);
+    if (wide) {
+      for (const column of [1, 2, 3]) {
+        await expect(cells.nth(column)).toHaveText(/\S/);
+      }
+    }
+  }
+  await expect(row(page, "sam.carter@northwind.example").getByRole("cell").first()).toContainText("Deactivated");
+  // A missing scope and an open roster difference: one notice, the scope's.
+  await expect(page.getByRole("status").filter({ hasText: "Okta did not grant okta.policies.read" })).toBeVisible();
+  await expect(page.getByText("1 administrator differs from the roster")).toHaveCount(0);
+});
+
+test("Run now after the session ended goes back to sign-in", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 401, json: { error: "unauthorized" } }));
+  await page.goto("/okta");
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Administrator multi-factor authentication" })).toHaveCount(0);
+});
+
+test("a disconnected Okta connection says so, shows no next run and cannot run", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(path, (route) => route.fulfill({ json: connection({ disconnected: true, nextRunAt: null }) }));
+  await page.goto("/okta");
+  await expect(page.getByRole("status").filter({ hasText: "Okta is disconnected" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expectAccessible(page);
+});
+
+test("a participant who opens the Okta address sees View unavailable and the way back", async ({ page }) => {
+  await mockSession(page, participant);
+  let reads = 0;
+  await page.route(`${path}**`, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 403, json: { error: "forbidden" } });
+  });
+  await page.goto("/?view=okta");
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to assigned policies" })).toBeVisible();
+  expect(reads).toBe(0);
+});
+
+test("an account whose result the screen cannot read is a load failure, not a broken page", async ({ page }) => {
+  await mockSession(page, operator);
+  const broken = run();
+  broken.receipt.assessment.accounts = [{ ...accounts[0]!, exclusion: { reason: 3 } } as unknown as OktaAccountResult];
+  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: broken }) }));
+  await page.goto("/okta");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load the Okta connection" })).toBeVisible();
+});
+
+test("an exclusion is saved with its reason and last day, and can be changed from the excluded account", async ({ page }) => {
+  await mockSession(page, operator);
+  const posts: Record<string, unknown>[] = [];
+  let current = connection();
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route(`${path}/roster/*`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    posts.push(body);
+    current = {
+      ...current,
+      roster: [...current.roster.filter((entry) => entry.userId !== LENA), {
+        userId: LENA, decision: "excluded", reason: body.reason as string, expiresOn: body.expiresOn as string,
+        decidedBy: { id: "priya-shah", displayName: "Priya Shah", active: true }, decidedAt: "2026-12-05T09:05:00Z",
+      }],
+    } as OktaConnection;
+    return route.fulfill({ json: current });
+  });
+  await page.goto("/okta");
+  const lena = row(page, "lena.novak@northwind.example");
+  await lena.getByRole("button", { name: "Roster actions for lena.novak@northwind.example" }).click();
+  await page.getByRole("menuitem", { name: "Exclude" }).click();
+  const drawer = page.getByRole("dialog", { name: "Exclude administrator" });
+  const today = new Date().toISOString().slice(0, 10);
+  await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveAttribute("min", today);
+  await drawer.getByLabel("Reason").fill("Covers support until the new hire starts");
+  await drawer.getByLabel("Excluded until (UTC)").fill("2999-01-31");
+  await drawer.getByRole("button", { name: "Exclude" }).click();
+  await expect(notifications(page).getByText("Excluded")).toBeVisible();
+  await expect(drawer).toBeHidden();
+  expect(posts).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, change: "excluded",
+    reason: "Covers support until the new hire starts", expiresOn: "2999-01-31",
+  }]);
+  await expect(lena).toContainText("Excluded until");
+
+  await lena.getByRole("button", { name: "Roster actions for lena.novak@northwind.example" }).click();
+  await page.getByRole("menuitem", { name: "Change exclusion" }).click();
+  const change = page.getByRole("dialog", { name: "Change exclusion" });
+  await expect(change.getByLabel("Reason")).toHaveValue("Covers support until the new hire starts");
+  await change.getByLabel("Reason").fill("Covers support until the second new hire starts");
+  await change.getByRole("button", { name: "Save exclusion" }).click();
+  await expect(change).toBeHidden();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, change: "excluded",
+    reason: "Covers support until the second new hire starts", expiresOn: "2999-01-31",
+  });
 });
 
 test("the roster takes an administrator in, and an exclusion needs a reason and an expiry", async ({ page }) => {

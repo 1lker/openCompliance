@@ -481,3 +481,15 @@ test("asks a signed-out visitor to sign in and requests no queue", async ({ page
   await expect(page.getByRole("heading", { level: 1, name: "Sign in to view your work" })).toBeVisible();
   expect(requested).toBe(false);
 });
+
+test("an Okta connection that needs attention is named Okta and opens the Okta screen", async ({ page }) => {
+  await routeSession(page, operator, async () => ({
+    status: 200,
+    json: queue(operator, {
+      waiting: group([item({ kind: "connector_attention", id: "okta", title: "Okta", waitingSince: "2026-12-02" })]),
+    }),
+  }));
+  await page.goto("/?view=my-work");
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("row").filter({ hasText: "Okta" });
+  await expect(rowLink(page, row, "Okta", "Open connection")).toHaveAttribute("href", "/okta");
+});
