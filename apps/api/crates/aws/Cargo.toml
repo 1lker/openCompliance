@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+getrandom.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 aws-config.workspace = true
@@ -27,3 +28,6 @@ aws-sdk-securityhub.workspace = true
 aws-smithy-http-client.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
+
+[dev-dependencies]
+open-compliance-migrations.workspace = true

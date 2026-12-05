@@ -381,17 +381,18 @@ impl Source for Session {
         })
     }
 
-    async fn credential_report(&self) -> Result<CredentialReport, CallError> {
+    async fn request_credential_report(&self) -> Result<bool, CallError> {
         use aws_sdk_iam::types::ReportStateType;
-        let iam = aws_sdk_iam::Client::new(&self.config);
-        let generated = iam
+        let generated = aws_sdk_iam::Client::new(&self.config)
             .generate_credential_report()
             .send()
             .await
             .map_err(|error| classify(&error))?;
-        if generated.state() != Some(&ReportStateType::Complete) {
-            return Err(CallError::NotReady);
-        }
+        Ok(generated.state() == Some(&ReportStateType::Complete))
+    }
+
+    async fn credential_report(&self) -> Result<CredentialReport, CallError> {
+        let iam = aws_sdk_iam::Client::new(&self.config);
         let report = match iam.get_credential_report().send().await {
             Ok(report) => report,
             Err(error)

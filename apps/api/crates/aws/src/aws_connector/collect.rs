@@ -2,16 +2,17 @@
 //! Anything that could not be read is a coverage gap named per call and Region, never a
 //! pass.
 
-use std::{collections::BTreeMap, future::Future};
+use std::{collections::BTreeMap, future::Future, time::Duration};
 
 use chrono::{DateTime, Utc};
+use tokio::time::Instant;
 
 use super::{
-    PasswordStandard,
+    PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
     rules::{self},
     source::{
-        AnalyzerKind, AnalyzerStatus, CallError, ConfigState, CredentialReport, Page, Source,
-        StandardStatus, Trail, TrailStatus,
+        AccountSummary, AnalyzerKind, AnalyzerStatus, CallError, ConfigState, CredentialReport,
+        Page, PasswordPolicy, Source, StandardStatus, Trail, TrailStatus,
     },
 };
 use crate::connector_contract::{
@@ -349,13 +350,40 @@ pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Eva
 /// The credential report and account summary, read once for the three tests that use them.
 pub(crate) struct IamFacts {
     report: Result<CredentialReport, CallError>,
-    summary: Result<super::source::AccountSummary, CallError>,
+    summary: Result<AccountSummary, CallError>,
 }
 
-pub(crate) async fn iam_facts<S: Source>(source: &S) -> IamFacts {
-    IamFacts {
-        report: source.credential_report().await,
-        summary: source.account_summary().await,
+/// The wait before the next check of the credential report, by the AWS SDKs' documented
+/// backoff: random(0, 1) times the smaller of the maximum and the base doubled per retry.
+fn report_backoff(retry: u32) -> Duration {
+    let ceiling = REPORT_BACKOFF_BASE
+        .checked_mul(2_u32.saturating_pow(retry))
+        .map_or(REPORT_BACKOFF_MAX, |delay| delay.min(REPORT_BACKOFF_MAX));
+    let fraction = getrandom::u32().map_or(1.0, |value| f64::from(value) / f64::from(u32::MAX));
+    ceiling.mul_f64(fraction)
+}
+
+/// Reads the credential report requested at the start of the run. While IAM is still
+/// generating it, checks again after each backoff, and stops when the report is complete or
+/// the next wait would end past the run's deadline.
+pub(crate) async fn report_when_ready<S: Source>(
+    source: &S,
+    requested: Result<bool, CallError>,
+    deadline: Instant,
+) -> Result<CredentialReport, CallError> {
+    requested?;
+    let mut retry = 0;
+    loop {
+        match source.credential_report().await {
+            Err(CallError::NotReady) => {}
+            done => return done,
+        }
+        retry += 1;
+        let delay = report_backoff(retry);
+        if source.now() + delay >= deadline {
+            return Err(CallError::NotReady);
+        }
+        source.pause(delay).await;
     }
 }
 
@@ -439,8 +467,8 @@ pub(crate) fn root_access_keys(facts: &IamFacts) -> Evaluation {
     Evaluation::account(outcome, facts)
 }
 
-pub(crate) async fn password_policy<S: Source>(
-    source: &S,
+pub(crate) fn password_policy(
+    policy: Result<Option<PasswordPolicy>, CallError>,
     facts: &IamFacts,
     standard: &PasswordStandard,
 ) -> Evaluation {
@@ -449,7 +477,7 @@ pub(crate) async fn password_policy<S: Source>(
         Err(error) => return Evaluation::unreadable(REPORT, *error),
         Ok(report) => report,
     };
-    let policy = match source.password_policy().await {
+    let policy = match policy {
         Err(error) => return Evaluation::unreadable(CALL, error),
         Ok(policy) => policy,
     };
@@ -712,33 +740,64 @@ pub(crate) async fn security_hub<S: Source>(source: &S, regions: &[String]) -> E
     )
 }
 
-/// Runs every test and returns each with its rule, in [`rules::ALL`] order.
+/// Names the run's time budget as the call that could not finish.
+const BUDGET: &str = "The run's time budget";
+
+/// One read that must finish by the deadline; past it, the read is a gap, and what was read
+/// before it is kept.
+async fn by<T>(
+    deadline: Instant,
+    read: impl Future<Output = Result<T, CallError>>,
+) -> Result<T, CallError> {
+    tokio::time::timeout_at(deadline, read)
+        .await
+        .unwrap_or(Err(CallError::Unavailable))
+}
+
+/// One test that must finish by the deadline; past it, the test is insufficient evidence.
+async fn test_by(deadline: Instant, test: impl Future<Output = Evaluation>) -> Evaluation {
+    tokio::time::timeout_at(deadline, test)
+        .await
+        .unwrap_or_else(|_| Evaluation::unreadable(BUDGET, CallError::Unavailable))
+}
+
+/// Runs every test by the deadline and returns each with its rule, in [`rules::ALL`] order.
+/// The credential report is requested first and read last, so IAM generates it while the
+/// other tests read.
 pub(crate) async fn run_all<S: Source>(
     source: &S,
     regions: &[String],
     standard: &PasswordStandard,
+    deadline: Instant,
 ) -> Vec<(RuleIdentity, Evaluation)> {
-    let iam = iam_facts(source).await;
+    let requested = by(deadline, source.request_credential_report()).await;
+    let s3 = test_by(deadline, s3_public_access(source)).await;
+    let trails = test_by(deadline, cloudtrail(source, regions)).await;
+    let guardduty = test_by(deadline, guardduty(source, regions)).await;
+    let ebs = test_by(deadline, ebs_encryption(source, regions)).await;
+    let analyzer = test_by(deadline, access_analyzer(source, regions)).await;
+    let recorder = test_by(deadline, config_recorder(source, regions)).await;
+    let hub = test_by(deadline, security_hub(source, regions)).await;
+    let summary = by(deadline, source.account_summary()).await;
+    let policy = by(deadline, source.password_policy()).await;
+    let iam = IamFacts {
+        report: report_when_ready(source, requested, deadline).await,
+        summary,
+    };
     vec![
-        (rules::S3_PUBLIC_ACCESS, s3_public_access(source).await),
-        (rules::CLOUDTRAIL, cloudtrail(source, regions).await),
+        (rules::S3_PUBLIC_ACCESS, s3),
+        (rules::CLOUDTRAIL, trails),
         (rules::ROOT_MFA, root_mfa(&iam)),
         (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
         (
             rules::PASSWORD_POLICY,
-            password_policy(source, &iam, standard).await,
+            password_policy(policy, &iam, standard),
         ),
-        (rules::GUARDDUTY, guardduty(source, regions).await),
-        (rules::EBS_ENCRYPTION, ebs_encryption(source, regions).await),
-        (
-            rules::ACCESS_ANALYZER,
-            access_analyzer(source, regions).await,
-        ),
-        (
-            rules::CONFIG_RECORDER,
-            config_recorder(source, regions).await,
-        ),
-        (rules::SECURITY_HUB, security_hub(source, regions).await),
+        (rules::GUARDDUTY, guardduty),
+        (rules::EBS_ENCRYPTION, ebs),
+        (rules::ACCESS_ANALYZER, analyzer),
+        (rules::CONFIG_RECORDER, recorder),
+        (rules::SECURITY_HUB, hub),
     ]
 }
 

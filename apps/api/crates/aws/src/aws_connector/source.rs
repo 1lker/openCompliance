@@ -1,7 +1,9 @@
 //! What the AWS tests read, one provider call at a time. The SDK implements it for live
 //! runs and the tests implement it with hand-written responses.
 
-use std::future::Future;
+use std::{future::Future, time::Duration};
+
+use tokio::time::Instant;
 
 use crate::connector_contract::CoverageReason;
 
@@ -165,6 +167,10 @@ pub(crate) trait Source: Sync {
         region: &str,
         arn: &str,
     ) -> impl Future<Output = Result<ManagementEvents, CallError>> + Send;
+    /// Asks IAM for a credential report (GenerateCredentialReport); true once IAM says it is
+    /// complete.
+    fn request_credential_report(&self) -> impl Future<Output = Result<bool, CallError>> + Send;
+    /// Reads the credential report; [`CallError::NotReady`] while IAM is still generating it.
     fn credential_report(&self)
     -> impl Future<Output = Result<CredentialReport, CallError>> + Send;
     fn account_summary(&self) -> impl Future<Output = Result<AccountSummary, CallError>> + Send;
@@ -201,4 +207,12 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<StandardStatus>, CallError>> + Send;
+    /// Waits between two checks of the credential report.
+    fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
+        tokio::time::sleep(delay)
+    }
+    /// The time the run's budget is measured against.
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 }

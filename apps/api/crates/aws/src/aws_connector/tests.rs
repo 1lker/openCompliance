@@ -1,9 +1,14 @@
 //! Contract tests of the AWS tests on hand-written provider responses: pass, fail and
 //! insufficient evidence for every test, plus paging and permission-denied cases.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use chrono::Utc;
+use tokio::time::Instant;
 
 use super::{
     PasswordStandard, collect,
@@ -14,7 +19,9 @@ use super::{
         PublicAccessBlock, Source, StandardStatus, Trail, TrailStatus,
     },
 };
-use crate::connector_contract::{CoverageReason, CoverageState, Outcome, RuleIdentity};
+use crate::connector_contract::{
+    CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
+};
 
 const ACCOUNT: &str = "111122223333";
 const EU: &str = "eu-west-1";
@@ -30,7 +37,15 @@ struct Fake {
     trails: HashMap<String, Answer<Vec<Trail>>>,
     status: HashMap<String, Answer<TrailStatus>>,
     events: HashMap<String, Answer<ManagementEvents>>,
+    /// What GenerateCredentialReport answers: true once the report is complete.
+    requested: Answer<bool>,
     report: Answer<CredentialReport>,
+    /// How many checks of the report answer that IAM is still generating it.
+    report_ready_after: usize,
+    report_checks: Arc<Mutex<usize>>,
+    /// The time the run waited between checks, on a clock only the waits move.
+    waited: Arc<Mutex<Duration>>,
+    started: Instant,
     summary: Answer<AccountSummary>,
     policy: Answer<Option<PasswordPolicy>>,
     detectors: HashMap<(String, Option<String>), Answer<Page<String>>>,
@@ -96,6 +111,11 @@ fn healthy() -> Fake {
                 all_read_write: true,
             }),
         )]),
+        requested: Ok(true),
+        report_ready_after: 0,
+        report_checks: Arc::new(Mutex::new(0)),
+        waited: Arc::new(Mutex::new(Duration::ZERO)),
+        started: Instant::now(),
         report: Ok(CredentialReport {
             root: CredentialRow {
                 password_enabled: true,
@@ -167,7 +187,15 @@ impl Source for Fake {
     async fn management_events(&self, _: &str, arn: &str) -> Answer<ManagementEvents> {
         get(&self.events, &arn.to_owned())
     }
+    async fn request_credential_report(&self) -> Answer<bool> {
+        self.requested
+    }
     async fn credential_report(&self) -> Answer<CredentialReport> {
+        let mut checks = self.report_checks.lock().unwrap();
+        *checks += 1;
+        if *checks <= self.report_ready_after {
+            return Err(CallError::NotReady);
+        }
         self.report.clone()
     }
     async fn account_summary(&self) -> Answer<AccountSummary> {
@@ -205,17 +233,29 @@ impl Source for Fake {
     ) -> Answer<Page<StandardStatus>> {
         get(&self.standards, &(region.to_owned(), token))
     }
+    async fn pause(&self, delay: Duration) {
+        *self.waited.lock().unwrap() += delay;
+    }
+    fn now(&self) -> Instant {
+        self.started + *self.waited.lock().unwrap()
+    }
+}
+
+/// The deadline a run gets: the schedule lease from now.
+fn lease() -> Instant {
+    Instant::now() + Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap())
 }
 
 /// Runs every test and returns the settled outcome and coverage of one rule.
 async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
     let now = Utc::now();
     let regions = regions();
-    let (rule, evaluation) = collect::run_all(fake, &regions, &PasswordStandard::default())
-        .await
-        .into_iter()
-        .find(|(identity, _)| identity.id == rule.id)
-        .unwrap();
+    let (rule, evaluation) =
+        collect::run_all(fake, &regions, &PasswordStandard::default(), lease())
+            .await
+            .into_iter()
+            .find(|(identity, _)| identity.id == rule.id)
+            .unwrap();
     let result = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
     let coverage = &result.collection().coverage;
     (
@@ -637,6 +677,54 @@ async fn security_hub_off_is_insufficient_never_failed() {
     );
 }
 
+#[tokio::test]
+async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
+    let mut fake = healthy();
+    fake.requested = Ok(false);
+    fake.report_ready_after = 2;
+    for rule in [
+        rules::ROOT_MFA,
+        rules::ROOT_ACCESS_KEYS,
+        rules::PASSWORD_POLICY,
+    ] {
+        *fake.report_checks.lock().unwrap() = 0;
+        assert_eq!(settled(&fake, rule).await.0, Outcome::Passed, "{}", rule.id);
+        assert_eq!(*fake.report_checks.lock().unwrap(), 3, "{}", rule.id);
+    }
+    assert!(*fake.waited.lock().unwrap() > Duration::ZERO);
+}
+
+#[tokio::test]
+async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unproven() {
+    let mut fake = healthy();
+    fake.requested = Ok(false);
+    fake.report_ready_after = usize::MAX;
+    let regions = regions();
+    let evaluations =
+        collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+    assert_eq!(evaluations.len(), rules::ALL.len());
+    let now = Utc::now();
+    for (rule, evaluation) in evaluations {
+        let result = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+        let expected = if [
+            rules::ROOT_MFA,
+            rules::ROOT_ACCESS_KEYS,
+            rules::PASSWORD_POLICY,
+        ]
+        .iter()
+        .any(|report| report.id == rule.id)
+        {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        };
+        assert_eq!(result.outcome(), expected, "{}", rule.id);
+    }
+    let waited = *fake.waited.lock().unwrap();
+    assert!(waited > Duration::ZERO);
+    assert!(waited < Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap()));
+}
+
 #[test]
 fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
     let now = Utc::now();
@@ -712,5 +800,73 @@ mod settings {
             load(&values, false, true),
             Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"))
         );
+    }
+}
+
+mod migration {
+    use std::borrow::Cow;
+
+    use sqlx::PgPool;
+
+    use crate::access;
+
+    const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+    /// The migration that adds AWS; the one before it is the newest a database can already hold.
+    const AWS_MIGRATION: i64 = 97;
+
+    /// A database that already holds an event of every kind another connector added keeps it
+    /// when AWS joins: the restated kinds keep every earlier kind.
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn the_aws_migration_keeps_events_of_every_earlier_kind() {
+        let base = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        let name: String = format!("oc_aws_migration_{}", access::random_token().unwrap())
+            .chars()
+            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+            .take(48)
+            .collect();
+        sqlx::query(&format!("CREATE DATABASE {name}"))
+            .execute(&base)
+            .await
+            .unwrap();
+        let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
+            .await
+            .unwrap();
+        let full = &open_compliance_migrations::MIGRATOR;
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version < AWS_MIGRATION)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO workspaces (id) VALUES ('northwind');
+             INSERT INTO access_events (workspace_id, member_id, kind) VALUES
+                 ('northwind', 'priya', 'google_schedule_configured'),
+                 ('northwind', 'priya', 'google_cloud_schedule_configured'),
+                 ('northwind', 'priya', 'azure_schedule_configured'),
+                 ('northwind', 'priya', 'email_domain_added'),
+                 ('northwind', 'priya', 'policy_control_linked');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let applied = full.run(&pool).await;
+        let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+            .execute(&base)
+            .await
+            .unwrap();
+        applied.unwrap();
+        assert_eq!(kept, 5);
     }
 }

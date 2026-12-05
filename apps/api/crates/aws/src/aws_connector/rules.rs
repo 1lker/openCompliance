@@ -213,7 +213,7 @@ pub const CATALOG_ROOT_MFA: CatalogRule = catalog(
         checks: "The root user row of the IAM credential report, cross-checked with the account summary.",
         passes_when: "The root user has MFA active, or has no password and no active access key.",
         fails_when: "The root user has a password or an active access key without MFA.",
-        insufficient_when: "The credential report or account summary could not be read, the report is still being generated, or the two disagree.",
+        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, or the two disagree.",
     }],
 );
 
@@ -226,7 +226,7 @@ pub const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
         checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
         passes_when: "Neither root access key is active.",
         fails_when: "A root access key is active.",
-        insufficient_when: "The credential report or account summary could not be read, the report is still being generated, or the two disagree.",
+        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, or the two disagree.",
     }],
 );
 
@@ -239,7 +239,7 @@ pub const CATALOG_PASSWORD_POLICY: CatalogRule = catalog(
         checks: "The IAM account password policy against the configured standard: all four character classes, a minimum length, reuse prevention and a maximum age.",
         passes_when: "A policy exists, requires all four character classes, and meets the minimum length, reuse prevention and maximum age of the standard.",
         fails_when: "No policy exists, a value is below the standard, or reuse prevention or a maximum age is not set.",
-        insufficient_when: "The policy or the credential report could not be read. The result is not applicable when no IAM user has a console password.",
+        insufficient_when: "The policy or the credential report could not be read, or IAM was still generating the report when the run's time ran out. The result is not applicable when no IAM user has a console password.",
     }],
 );
 

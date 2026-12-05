@@ -35,6 +35,12 @@ use collect::Evaluation;
 use sdk::{Session, SessionError};
 use source::CallError;
 
+/// The AWS SDKs' documented retry backoff, which spaces the checks of a credential report that
+/// IAM is still generating: random(0, 1) x min(maximum, base x 2^retry), with the 1-second base
+/// AWS gives for throttling and its 20-second maximum. AWS documents no generation time for the
+/// report. https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+const REPORT_BACKOFF_BASE: Duration = Duration::from_secs(1);
+const REPORT_BACKOFF_MAX: Duration = Duration::from_secs(20);
 /// IAM's limits for an external ID: 2 to 1,224 characters.
 const EXTERNAL_ID_LENGTH: RangeInclusive<usize> = 2..=1224;
 /// STS limit for a role session name.
@@ -399,9 +405,14 @@ fn run_health(
     }
 }
 
-async fn read(config: &Config) -> Reading {
+/// Reads the account by the deadline: each test that does not finish by then is insufficient
+/// evidence, and the tests read before it keep their results.
+async fn read(config: &Config, deadline: tokio::time::Instant) -> Reading {
     let configured = config.regions.clone().unwrap_or_default();
-    let session = match Session::open(config).await {
+    let opened = tokio::time::timeout_at(deadline, Session::open(config))
+        .await
+        .unwrap_or(Err(SessionError::AssumeRole(CallError::Unavailable)));
+    let session = match opened {
         Ok(session) => session,
         Err(error) => {
             let (failure, call_error, call) = session_failure(error);
@@ -416,7 +427,10 @@ async fn read(config: &Config) -> Reading {
     };
     let regions = match &config.regions {
         Some(regions) => regions.clone(),
-        None => match session.enabled_regions().await {
+        None => match tokio::time::timeout_at(deadline, session.enabled_regions())
+            .await
+            .unwrap_or(Err(CallError::Unavailable))
+        {
             Ok(regions) => regions,
             Err(error) => {
                 let evaluations = collect::not_read(error, "EC2 DescribeRegions");
@@ -429,7 +443,7 @@ async fn read(config: &Config) -> Reading {
             }
         },
     };
-    let evaluations = collect::run_all(&session, &regions, &config.password).await;
+    let evaluations = collect::run_all(&session, &regions, &config.password, deadline).await;
     Reading {
         health: run_health(None, &evaluations),
         regions,
@@ -466,9 +480,8 @@ pub(crate) struct Collected {
     reading: Reading,
 }
 
-/// Reads the account and records every test. A run that cannot finish within the schedule
-/// lease records insufficient evidence for every test. A disconnected connector reads nothing,
-/// and a disconnect committed during the run stops its results being stored.
+/// Reads the account and records every test. A disconnected connector reads nothing, and a
+/// disconnect committed during the run stops its results being stored.
 pub(crate) async fn run(
     pool: &PgPool,
     config: &Config,
@@ -499,21 +512,7 @@ pub(crate) async fn collect_run(pool: &PgPool, config: &Config) -> Result<Collec
     drop(connection);
     let started_at = Utc::now();
     let lease = Duration::from_secs(u64::try_from(LEASE_SECONDS).unwrap_or_default());
-    let reading = match tokio::time::timeout(lease, read(config)).await {
-        Ok(reading) => reading,
-        Err(_) => {
-            let evaluations = collect::not_read(CallError::Unavailable, "The run's time budget");
-            Reading {
-                health: run_health(
-                    Some((Failure::RegionsUnreadable, CallError::Unavailable)),
-                    &evaluations,
-                ),
-                regions: config.regions.clone().unwrap_or_default(),
-                evaluations,
-                failure: Some(Failure::RegionsUnreadable),
-            }
-        }
-    };
+    let reading = read(config, tokio::time::Instant::now() + lease).await;
     Ok(Collected {
         started_at,
         finished_at: Utc::now(),

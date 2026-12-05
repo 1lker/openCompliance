@@ -175,7 +175,7 @@ Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as abo
 
 Open **AWS account** in the evidence workspace as an operator. **Run now** runs every test once. **Enable schedule** sets an interval of 1–168 hours; scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns the schedule off. A run that cannot assume the role, cannot list Regions or does not finish within the 180-second run lease records every test as insufficient evidence, and the schedule carries on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the account. Each test records a connector check with the account, the Regions it read, its coverage and its observations. A Region that could not be read is named in the check and makes the result insufficient evidence, never a pass. GuardDuty and Security Hub are paid services: a Region where they are off is insufficient evidence, never a failure.
 
-The root user tests read the IAM credential report. IAM builds it on request and keeps it for four hours; a run that finds it still being built records those two tests as insufficient evidence, and the next run reads it.
+The root user and password policy tests read the IAM credential report. IAM builds it on request and reuses one younger than four hours, so a run asks for it first, reads everything else, and then checks it, waiting between checks by the AWS SDKs' documented backoff, until IAM says it is complete or the run's 180-second lease ends. If the lease ends first, only those three tests record insufficient evidence; every other test keeps its result.
 
 ### Check it works
 
