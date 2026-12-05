@@ -153,7 +153,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, and no custom policy that grants full administrator access. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, and no public EBS snapshots or AMIs. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -175,7 +175,7 @@ The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `
 
 ### Permissions
 
-The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub` and `securityhub:GetEnabledStandards`. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
 
 ### Create the role
 
@@ -234,6 +234,8 @@ The root user, password policy and IAM user MFA tests read the IAM credential re
 
 The administrator MFA test and the custom policy test read `GetAccountAuthorizationDetails` to its last page: every user, group and role with its attached and inline policies, and the default version of every managed policy. A user is an administrator when AWS managed `AdministratorAccess`, or any policy with a statement that allows every action (`*`) on every resource (`*`), is attached to the user or to one of its groups, or embedded in either. A policy document that cannot be parsed, or an administrator the credential report does not list yet, leaves the result insufficient evidence unless another user or policy already fails; IAM regenerates the report at most once every four hours. The custom policy test reads customer managed policies that are attached to someone and every inline policy; AWS managed `AdministratorAccess` is counted by the administrator MFA test, not failed here.
 
+The two port tests read every security group rule of each selected Region once. A rule fails when it is inbound, its source is `0.0.0.0/0` or `::/0`, and it allows a watched port over TCP, UDP or every protocol, a port range that contains the port included. The remote administration test watches ports 22 and 3389 (Security Hub CSPM EC2.53 and EC2.54) and names the network interfaces and instances that use each open group; the high-risk test watches the 24 ports of Security Hub CSPM EC2.19. Security Hub does not let anyone change either list, so neither is a setting. The volume test reads only volumes in use. The snapshot test fails on a snapshot of the account that every AWS account may restore, and on snapshot block public access that blocks only new sharing or is off; the AMI test fails on a public AMI of the account, disabled and deprecated ones included, and on AMI block public access that is off.
+
 ### The tests and their starter controls
 
 | Test | Starter controls |
@@ -251,6 +253,11 @@ The administrator MFA test and the custom policy test read `GetAccountAuthorizat
 | MFA for IAM users with a console password | Authentication standard, Two-step verification for administrators |
 | MFA for IAM administrators | Two-step verification for administrators, Privileged access restricted |
 | No custom policy grants full administrator access | Privileged access restricted, Access control rules |
+| No remote administration port open to the internet | Network security |
+| No high-risk port open to the internet | Network security |
+| Attached EBS volumes encrypted | Encryption in transit and at rest |
+| No public EBS snapshots | Data masking and leakage prevention |
+| No public AMIs | Data masking and leakage prevention |
 
 ### Check it works
 

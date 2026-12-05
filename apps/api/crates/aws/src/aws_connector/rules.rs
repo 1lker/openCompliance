@@ -177,8 +177,65 @@ pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
     "No customer managed policy in use and no inline policy allows every action on every resource.",
 );
 
+pub(crate) const ADMIN_PORTS: RuleIdentity = identity(
+    "aws-ec2-no-admin-ports-open",
+    "aws-ec2-no-admin-ports-open@1",
+    "aws-ec2-no-admin-ports-open",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeNetworkInterfaces",
+    ],
+    "No remote administration port open to the internet",
+    "No security group allows SSH or RDP from the whole internet in any selected Region.",
+);
+
+pub(crate) const HIGH_RISK_PORTS: RuleIdentity = identity(
+    "aws-ec2-no-high-risk-ports-open",
+    "aws-ec2-no-high-risk-ports-open@1",
+    "aws-ec2-no-high-risk-ports-open",
+    &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    "No high-risk port open to the internet",
+    "No security group allows a high-risk port from the whole internet in any selected Region.",
+);
+
+pub(crate) const VOLUMES_ENCRYPTED: RuleIdentity = identity(
+    "aws-ec2-ebs-volumes-encrypted",
+    "aws-ec2-ebs-volumes-encrypted@1",
+    "aws-ec2-ebs-volumes-encrypted",
+    &["ec2:DescribeRegions", "ec2:DescribeVolumes"],
+    "Attached EBS volumes encrypted",
+    "Every attached EBS volume in every selected Region is encrypted.",
+);
+
+pub(crate) const PUBLIC_SNAPSHOTS: RuleIdentity = identity(
+    "aws-ec2-ebs-snapshots-not-public",
+    "aws-ec2-ebs-snapshots-not-public@1",
+    "aws-ec2-ebs-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSnapshots",
+        "ec2:GetSnapshotBlockPublicAccessState",
+    ],
+    "No public EBS snapshots",
+    "No snapshot of the account can be restored by everyone, and snapshot block public access blocks all sharing in every selected Region.",
+);
+
+pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
+    "aws-ec2-no-public-amis",
+    "aws-ec2-no-public-amis@1",
+    "aws-ec2-no-public-amis",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeImages",
+        "ec2:GetImageBlockPublicAccessState",
+    ],
+    "No public AMIs",
+    "No AMI of the account is public, and AMI block public access is on in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub(crate) const ALL: [RuleIdentity; 13] = [
+pub(crate) const ALL: [RuleIdentity; 18] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -192,6 +249,11 @@ pub(crate) const ALL: [RuleIdentity; 13] = [
     CONSOLE_USERS_MFA,
     ADMIN_USERS_MFA,
     FULL_ADMIN_POLICIES,
+    ADMIN_PORTS,
+    HIGH_RISK_PORTS,
+    VOLUMES_ENCRYPTED,
+    PUBLIC_SNAPSHOTS,
+    PUBLIC_IMAGES,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -383,5 +445,70 @@ pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
         passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
         fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
         insufficient_when: AUTHORIZATION_FAILURE,
+    }],
+);
+
+pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
+    ADMIN_PORTS,
+    REGION_SCOPE,
+    "Remove the open rule, and reach instances through Systems Manager Session Manager, a VPN or a narrow source range.",
+    &[RuleVersion {
+        version: "aws-ec2-no-admin-ports-open@1",
+        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
+        passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
+        fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_HIGH_RISK_PORTS: CatalogRule = catalog(
+    HIGH_RISK_PORTS,
+    REGION_SCOPE,
+    "Restrict the rule's source range or remove the rule.",
+    &[RuleVersion {
+        version: "aws-ec2-no-high-risk-ports-open@1",
+        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
+        passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
+        fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_VOLUMES_ENCRYPTED: CatalogRule = catalog(
+    VOLUMES_ENCRYPTED,
+    REGION_SCOPE,
+    "Snapshot the volume, copy the snapshot with encryption, and replace the volume with one restored from the encrypted copy.",
+    &[RuleVersion {
+        version: "aws-ec2-ebs-volumes-encrypted@1",
+        checks: "The encryption of every EBS volume that is in use in each selected Region.",
+        passes_when: "Every in-use volume is encrypted, or no volume is in use.",
+        fails_when: "An in-use volume is not encrypted; the result names the volume and its instance.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or did not say whether an in-use volume is encrypted. The result names the call and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_PUBLIC_SNAPSHOTS: CatalogRule = catalog(
+    PUBLIC_SNAPSHOTS,
+    REGION_SCOPE,
+    "Remove public sharing from each listed snapshot, and set snapshot block public access to block all sharing in each Region.",
+    &[RuleVersion {
+        version: "aws-ec2-ebs-snapshots-not-public@1",
+        checks: "The account's own EBS snapshots that every AWS account may restore, and the snapshot block public access state, in each selected Region.",
+        passes_when: "No snapshot of the account is restorable by everyone, and block public access blocks all sharing, in every selected Region.",
+        fails_when: "A snapshot is restorable by everyone, or block public access blocks only new sharing (snapshots shared earlier stay public) or is off.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
+    PUBLIC_IMAGES,
+    REGION_SCOPE,
+    "Make each listed AMI private, and turn on block public access for AMIs in each Region.",
+    &[RuleVersion {
+        version: "aws-ec2-no-public-amis@1",
+        checks: "The account's own AMIs, disabled and deprecated ones included, that every AWS account may launch, and the AMI block public access state, in each selected Region.",
+        passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
+        fails_when: "An AMI of the account is public, or AMI block public access is off.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
     }],
 );

@@ -254,6 +254,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_CONSOLE_USERS_MFA,
     aws::CATALOG_ADMIN_USERS_MFA,
     aws::CATALOG_FULL_ADMIN_POLICIES,
+    aws::CATALOG_ADMIN_PORTS,
+    aws::CATALOG_HIGH_RISK_PORTS,
+    aws::CATALOG_VOLUMES_ENCRYPTED,
+    aws::CATALOG_PUBLIC_SNAPSHOTS,
+    aws::CATALOG_PUBLIC_IMAGES,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];

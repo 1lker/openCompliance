@@ -20,6 +20,7 @@ use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity, Target,
 };
 
+mod ec2;
 mod iam;
 
 use iam::Authorizations;
@@ -804,6 +805,12 @@ pub(crate) async fn run_all<S: Source>(
     let analyzer = test_by(deadline, access_analyzer(source, regions)).await;
     let recorder = test_by(deadline, config_recorder(source, regions)).await;
     let hub = test_by(deadline, security_hub(source, regions)).await;
+    let group_rules = ec2::group_rules(source, regions, deadline).await;
+    let admin_ports = test_by(deadline, ec2::admin_ports(source, &group_rules)).await;
+    let high_risk_ports = ec2::high_risk_ports(&group_rules);
+    let volumes = test_by(deadline, ec2::volumes_encrypted(source, regions)).await;
+    let snapshots = test_by(deadline, ec2::public_snapshots(source, regions)).await;
+    let images = test_by(deadline, ec2::public_images(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -837,6 +844,11 @@ pub(crate) async fn run_all<S: Source>(
             rules::FULL_ADMIN_POLICIES,
             iam::full_admin_policies(&iam.authorization),
         ),
+        (rules::ADMIN_PORTS, admin_ports),
+        (rules::HIGH_RISK_PORTS, high_risk_ports),
+        (rules::VOLUMES_ENCRYPTED, volumes),
+        (rules::PUBLIC_SNAPSHOTS, snapshots),
+        (rules::PUBLIC_IMAGES, images),
     ]
 }
 

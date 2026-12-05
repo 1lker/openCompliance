@@ -135,6 +135,50 @@ pub(crate) enum Authorization {
     Policy(ManagedPolicy),
 }
 
+/// One rule of a security group, as EC2 DescribeSecurityGroupRules returns it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityGroupRule {
+    pub(crate) group_id: String,
+    pub(crate) rule_id: String,
+    pub(crate) egress: bool,
+    /// `tcp`, `udp`, `icmp`, `-1` for every protocol, or a protocol number.
+    pub(crate) protocol: String,
+    /// -1 or absent for every port.
+    pub(crate) from_port: Option<i32>,
+    pub(crate) to_port: Option<i32>,
+    pub(crate) cidr_ipv4: Option<String>,
+    pub(crate) cidr_ipv6: Option<String>,
+}
+
+/// A network interface that uses a security group, and the instance it is attached to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NetworkInterface {
+    pub(crate) id: String,
+    pub(crate) instance: Option<String>,
+}
+
+/// An EBS volume and whether it is attached and encrypted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Volume {
+    pub(crate) id: String,
+    pub(crate) in_use: bool,
+    /// None when EC2 did not say.
+    pub(crate) encrypted: Option<bool>,
+    pub(crate) instances: Vec<String>,
+}
+
+/// A Region's snapshot or AMI block public access state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BlockPublicAccess {
+    /// Snapshots: block-all-sharing, so snapshots shared earlier are no longer public.
+    BlockAllSharing,
+    /// block-new-sharing: new public sharing is refused, earlier public sharing stays.
+    BlockNewSharing,
+    Unblocked,
+    /// A value EC2 adds later, or none: what it blocks is unknown.
+    Unknown(String),
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -287,6 +331,43 @@ pub(crate) trait Source: Sync {
         &self,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<Authorization>, CallError>> + Send;
+    fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<SecurityGroupRule>, CallError>> + Send;
+    /// The network interfaces that use one security group.
+    fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<NetworkInterface>, CallError>> + Send;
+    fn volumes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Volume>, CallError>> + Send;
+    /// IDs of the account's own snapshots that every AWS account may restore.
+    fn public_snapshots(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    fn snapshot_block_public_access(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
+    /// IDs of the account's own AMIs that every AWS account may launch.
+    fn public_images(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    fn image_block_public_access(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

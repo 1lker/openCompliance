@@ -11,11 +11,11 @@ use aws_smithy_http_client::{
 use super::{
     Config,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, Page, PasswordPolicy, Principal,
-        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
-        UserCredentials,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
+        CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
+        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
+        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -250,6 +250,18 @@ impl Session {
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
+            Probe::SecurityGroupRules => self.security_group_rules(region, None).await.map(drop),
+            Probe::NetworkInterfaces => self
+                .group_interfaces(region, PROBE_NAME, None)
+                .await
+                .map(drop),
+            Probe::Volumes => self.volumes(region, None).await.map(drop),
+            Probe::Snapshots => self.public_snapshots(region, None).await.map(drop),
+            Probe::SnapshotBlockPublicAccess => {
+                self.snapshot_block_public_access(region).await.map(drop)
+            }
+            Probe::Images => self.public_images(region, None).await.map(drop),
+            Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
         };
         result.err()
     }
@@ -281,6 +293,13 @@ enum Probe {
     DeliveryChannels,
     Hub,
     EnabledStandards,
+    SecurityGroupRules,
+    NetworkInterfaces,
+    Volumes,
+    Snapshots,
+    SnapshotBlockPublicAccess,
+    Images,
+    ImageBlockPublicAccess,
 }
 
 impl Probe {
@@ -307,6 +326,13 @@ impl Probe {
             "config:DescribeDeliveryChannels" => Self::DeliveryChannels,
             "securityhub:DescribeHub" => Self::Hub,
             "securityhub:GetEnabledStandards" => Self::EnabledStandards,
+            "ec2:DescribeSecurityGroupRules" => Self::SecurityGroupRules,
+            "ec2:DescribeNetworkInterfaces" => Self::NetworkInterfaces,
+            "ec2:DescribeVolumes" => Self::Volumes,
+            "ec2:DescribeSnapshots" => Self::Snapshots,
+            "ec2:GetSnapshotBlockPublicAccessState" => Self::SnapshotBlockPublicAccess,
+            "ec2:DescribeImages" => Self::Images,
+            "ec2:GetImageBlockPublicAccessState" => Self::ImageBlockPublicAccess,
             _ => return None,
         })
     }
@@ -543,6 +569,54 @@ fn authorization_page(
         None
     };
     Ok(Page { items, next })
+}
+
+/// The token of the next page, when the response names one.
+fn next_page(token: Option<&str>) -> Option<String> {
+    token.filter(|token| !token.is_empty()).map(str::to_owned)
+}
+
+/// A security group rule. A rule without its group, its direction or its protocol is
+/// unreadable, never an outbound or closed rule.
+fn group_rule(
+    rule: &aws_sdk_ec2::types::SecurityGroupRule,
+) -> Result<SecurityGroupRule, CallError> {
+    Ok(SecurityGroupRule {
+        group_id: rule.group_id().ok_or(CallError::Unavailable)?.to_owned(),
+        rule_id: rule.security_group_rule_id().unwrap_or_default().to_owned(),
+        egress: rule.is_egress().ok_or(CallError::Unavailable)?,
+        protocol: rule.ip_protocol().ok_or(CallError::Unavailable)?.to_owned(),
+        from_port: rule.from_port(),
+        to_port: rule.to_port(),
+        cidr_ipv4: rule.cidr_ipv4().map(str::to_owned),
+        cidr_ipv6: rule.cidr_ipv6().map(str::to_owned),
+    })
+}
+
+/// An EBS volume. A volume without its ID or its state is unreadable, never detached.
+fn listed_volume(volume: &aws_sdk_ec2::types::Volume) -> Result<Volume, CallError> {
+    use aws_sdk_ec2::types::VolumeState;
+    Ok(Volume {
+        id: volume.volume_id().ok_or(CallError::Unavailable)?.to_owned(),
+        in_use: volume.state().ok_or(CallError::Unavailable)? == &VolumeState::InUse,
+        encrypted: volume.encrypted(),
+        instances: volume
+            .attachments()
+            .iter()
+            .filter_map(|attachment| attachment.instance_id().map(str::to_owned))
+            .collect(),
+    })
+}
+
+/// A Region's block public access state, by the values EC2 documents; any other value, or
+/// none, is unknown.
+fn block_state(value: Option<&str>) -> BlockPublicAccess {
+    match value {
+        Some("block-all-sharing") => BlockPublicAccess::BlockAllSharing,
+        Some("block-new-sharing") => BlockPublicAccess::BlockNewSharing,
+        Some("unblocked") => BlockPublicAccess::Unblocked,
+        other => BlockPublicAccess::Unknown(other.unwrap_or("none").to_owned()),
+    }
 }
 
 impl Source for Session {
@@ -872,6 +946,165 @@ impl Source for Session {
             .map_err(|error| classify(&error))?;
         authorization_page(&output)
     }
+
+    async fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<SecurityGroupRule>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_security_group_rules()
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .security_group_rules()
+                .iter()
+                .map(group_rule)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> Result<Page<NetworkInterface>, CallError> {
+        use aws_sdk_ec2::types::Filter;
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_network_interfaces()
+            .filters(Filter::builder().name("group-id").values(group).build())
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .network_interfaces()
+                .iter()
+                .map(|interface| {
+                    Ok(NetworkInterface {
+                        id: interface
+                            .network_interface_id()
+                            .ok_or(CallError::Unavailable)?
+                            .to_owned(),
+                        instance: interface
+                            .attachment()
+                            .and_then(|attachment| attachment.instance_id())
+                            .map(str::to_owned),
+                    })
+                })
+                .collect::<Result<_, CallError>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn volumes(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<Volume>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_volumes()
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .volumes()
+                .iter()
+                .map(listed_volume)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn public_snapshots(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_snapshots()
+            .owner_ids("self")
+            .restorable_by_user_ids("all")
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .snapshots()
+                .iter()
+                .map(|snapshot| {
+                    snapshot
+                        .snapshot_id()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn snapshot_block_public_access(
+        &self,
+        region: &str,
+    ) -> Result<BlockPublicAccess, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .get_snapshot_block_public_access_state()
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(block_state(output.state().map(|state| state.as_str())))
+    }
+
+    async fn public_images(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_images()
+            .owners("self")
+            .executable_users("all")
+            .include_deprecated(true)
+            .include_disabled(true)
+            .set_next_token(token)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .images()
+                .iter()
+                .map(|image| {
+                    image
+                        .image_id()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn image_block_public_access(
+        &self,
+        region: &str,
+    ) -> Result<BlockPublicAccess, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .get_image_block_public_access_state()
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        Ok(block_state(output.image_block_public_access_state()))
+    }
 }
 
 #[cfg(test)]
@@ -883,9 +1116,68 @@ mod tests {
     };
 
     use super::{
-        CallError, ConsolePasswords, Probe, RecorderLastStatus, authorization_page, last_status,
-        listed_trail, parse_report, trail_status, url_decoded,
+        BlockPublicAccess, CallError, ConsolePasswords, Probe, RecorderLastStatus,
+        authorization_page, block_state, group_rule, last_status, listed_trail, listed_volume,
+        parse_report, trail_status, url_decoded,
     };
+
+    /// EC2 fields AWS may leave out are unreadable, never read as an outbound rule or a
+    /// detached volume, and a block public access state EC2 does not document is unknown.
+    #[test]
+    fn ec2_fields_that_are_missing_are_unreadable_not_safe() {
+        use aws_sdk_ec2::types::{SecurityGroupRule, Volume, VolumeAttachment, VolumeState};
+        let rule = SecurityGroupRule::builder()
+            .group_id("sg-0a1b2c3d4e5f60718")
+            .security_group_rule_id("sgr-0123456789abcdef0")
+            .is_egress(false)
+            .ip_protocol("tcp")
+            .from_port(22)
+            .to_port(22)
+            .cidr_ipv4("0.0.0.0/0")
+            .build();
+        let read = group_rule(&rule).unwrap();
+        assert!(!read.egress);
+        assert_eq!(read.from_port, Some(22));
+        assert_eq!(
+            group_rule(
+                &SecurityGroupRule::builder()
+                    .group_id("sg-1")
+                    .ip_protocol("tcp")
+                    .build()
+            ),
+            Err(CallError::Unavailable)
+        );
+        let volume = Volume::builder()
+            .volume_id("vol-0f1e2d3c4b5a69788")
+            .state(VolumeState::InUse)
+            .attachments(
+                VolumeAttachment::builder()
+                    .instance_id("i-0123456789abcdef0")
+                    .build(),
+            )
+            .build();
+        let read = listed_volume(&volume).unwrap();
+        assert!(read.in_use);
+        assert_eq!(read.encrypted, None);
+        assert_eq!(read.instances, vec!["i-0123456789abcdef0".to_owned()]);
+        assert_eq!(
+            listed_volume(&Volume::builder().volume_id("vol-1").encrypted(true).build()),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            block_state(Some("block-all-sharing")),
+            BlockPublicAccess::BlockAllSharing
+        );
+        assert_eq!(block_state(Some("unblocked")), BlockPublicAccess::Unblocked);
+        assert_eq!(
+            block_state(Some("block-some-sharing")),
+            BlockPublicAccess::Unknown("block-some-sharing".to_owned())
+        );
+        assert_eq!(
+            block_state(None),
+            BlockPublicAccess::Unknown("none".to_owned())
+        );
+    }
     use crate::aws_connector::{rules, source::Authorization};
 
     /// Verify connection probes every action a test calls; an action with no probe would

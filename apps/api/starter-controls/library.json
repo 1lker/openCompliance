@@ -1020,7 +1020,8 @@
         "azure-storage-secure-transfer@1",
         "azure-storage-min-tls@1",
         "azure-keyvault-recoverable@1",
-        "aws-ec2-ebs-default-encryption@1"
+        "aws-ec2-ebs-default-encryption@1",
+        "aws-ec2-ebs-volumes-encrypted@1"
       ],
       "mappings": [
         {
@@ -1092,7 +1093,9 @@
         "azure-storage-no-public-blob-access@1",
         "github.secret-scanning-enabled@1",
         "aws-s3-account-public-access-block@1",
-        "aws-access-analyzer-enabled@1"
+        "aws-access-analyzer-enabled@1",
+        "aws-ec2-ebs-snapshots-not-public@1",
+        "aws-ec2-no-public-amis@1"
       ],
       "mappings": [
         {
@@ -1235,7 +1238,9 @@
         "google-cloud.sql-not-open-to-internet@1",
         "azure-nsg-no-rdp-from-internet@1",
         "azure-nsg-no-ssh-from-internet@1",
-        "azure-sql-public-network@1"
+        "azure-sql-public-network@1",
+        "aws-ec2-no-admin-ports-open@1",
+        "aws-ec2-no-high-risk-ports-open@1"
       ],
       "mappings": [
         {

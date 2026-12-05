@@ -14,11 +14,11 @@ use super::{
     PasswordStandard, collect,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, CallError,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, Page, PasswordPolicy, Principal,
-        PublicAccessBlock, RecorderLastStatus, Source, StandardStatus, Trail, TrailStatus,
-        UserCredentials,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
+        CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
+        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
+        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::connector_contract::{
@@ -58,6 +58,14 @@ struct Fake {
     hub: HashMap<String, Answer<bool>>,
     standards: HashMap<(String, Option<String>), Answer<Page<StandardStatus>>>,
     authorization: HashMap<Option<String>, Answer<Page<Authorization>>>,
+    group_rules: HashMap<(String, Option<String>), Answer<Page<SecurityGroupRule>>>,
+    /// The network interfaces of a security group, by Region and group.
+    interfaces: HashMap<(String, String), Answer<Page<NetworkInterface>>>,
+    volumes: HashMap<(String, Option<String>), Answer<Page<Volume>>>,
+    snapshots: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    snapshot_state: HashMap<String, Answer<BlockPublicAccess>>,
+    images: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    image_state: HashMap<String, Answer<BlockPublicAccess>>,
 }
 
 fn regions() -> Vec<String> {
@@ -141,6 +149,35 @@ fn authorization() -> Vec<Authorization> {
     ]
 }
 
+const WEB_GROUP: &str = "sg-0a1b2c3d4e5f60718";
+
+/// An inbound rule from `source` for one port range over TCP.
+fn ingress(rule_id: &str, from: i32, to: i32, source: &str) -> SecurityGroupRule {
+    SecurityGroupRule {
+        group_id: WEB_GROUP.to_owned(),
+        rule_id: rule_id.to_owned(),
+        egress: false,
+        protocol: "tcp".to_owned(),
+        from_port: Some(from),
+        to_port: Some(to),
+        cidr_ipv4: Some(source.to_owned()),
+        cidr_ipv6: None,
+    }
+}
+
+fn volume(id: &str, in_use: bool, encrypted: Option<bool>) -> Volume {
+    Volume {
+        id: id.to_owned(),
+        in_use,
+        encrypted,
+        instances: if in_use {
+            vec!["i-0123456789abcdef0".to_owned()]
+        } else {
+            Vec::new()
+        },
+    }
+}
+
 fn recorder() -> ConfigState {
     ConfigState {
         recorder: Some(ConfigRecorder {
@@ -208,6 +245,13 @@ fn healthy() -> Fake {
         hub: HashMap::new(),
         standards: HashMap::new(),
         authorization: HashMap::from([(None, page(authorization()))]),
+        group_rules: HashMap::new(),
+        interfaces: HashMap::new(),
+        volumes: HashMap::new(),
+        snapshots: HashMap::new(),
+        snapshot_state: HashMap::new(),
+        images: HashMap::new(),
+        image_state: HashMap::new(),
     };
     for region in regions() {
         fake.trails
@@ -229,6 +273,29 @@ fn healthy() -> Fake {
         fake.hub.insert(region.clone(), Ok(true));
         fake.standards
             .insert((region.clone(), None), page(vec![StandardStatus::Ready]));
+        // HTTPS is open to everyone and SSH only to the office range.
+        fake.group_rules.insert(
+            (region.clone(), None),
+            page(vec![
+                ingress("sgr-0https000000000001", 443, 443, "0.0.0.0/0"),
+                ingress("sgr-0ssh00000000000002", 22, 22, "10.20.0.0/16"),
+            ]),
+        );
+        // An unencrypted volume that is not attached is out of scope.
+        fake.volumes.insert(
+            (region.clone(), None),
+            page(vec![
+                volume("vol-0f1e2d3c4b5a69788", true, Some(true)),
+                volume("vol-0aaaabbbbccccdddd", false, Some(false)),
+            ]),
+        );
+        fake.snapshots
+            .insert((region.clone(), None), page(Vec::new()));
+        fake.snapshot_state
+            .insert(region.clone(), Ok(BlockPublicAccess::BlockAllSharing));
+        fake.images.insert((region.clone(), None), page(Vec::new()));
+        fake.image_state
+            .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
     }
     fake
 }
@@ -298,6 +365,39 @@ impl Source for Fake {
     }
     async fn authorization_details(&self, token: Option<String>) -> Answer<Page<Authorization>> {
         get(&self.authorization, &token)
+    }
+    async fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityGroupRule>> {
+        get(&self.group_rules, &(region.to_owned(), token))
+    }
+    async fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<NetworkInterface>> {
+        if token.is_some() {
+            return Err(CallError::Unavailable);
+        }
+        get(&self.interfaces, &(region.to_owned(), group.to_owned()))
+    }
+    async fn volumes(&self, region: &str, token: Option<String>) -> Answer<Page<Volume>> {
+        get(&self.volumes, &(region.to_owned(), token))
+    }
+    async fn public_snapshots(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.snapshots, &(region.to_owned(), token))
+    }
+    async fn snapshot_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
+        get(&self.snapshot_state, &region.to_owned())
+    }
+    async fn public_images(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.images, &(region.to_owned(), token))
+    }
+    async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
+        get(&self.image_state, &region.to_owned())
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -1165,6 +1265,222 @@ async fn a_custom_policy_that_allows_everything_fails_and_names_who_uses_it() {
     );
 }
 
+fn region_fact<'a>(evaluation: &'a collect::Evaluation, region: &str) -> &'a str {
+    evaluation
+        .facts
+        .iter()
+        .find(|fact| fact.key == format!("region-{region}"))
+        .map(|fact| fact.detail.as_str())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn ssh_open_to_the_internet_fails_and_names_the_group_and_its_instance() {
+    let mut fake = healthy();
+    fake.group_rules.insert(
+        (US.to_owned(), None),
+        page(vec![ingress("sgr-0ssh00000000000003", 22, 22, "0.0.0.0/0")]),
+    );
+    fake.interfaces.insert(
+        (US.to_owned(), WEB_GROUP.to_owned()),
+        page(vec![NetworkInterface {
+            id: "eni-0123456789abcdef0".to_owned(),
+            instance: Some("i-0123456789abcdef0".to_owned()),
+        }]),
+    );
+    let evaluation = evaluated(&fake, rules::ADMIN_PORTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let us = region_fact(&evaluation, US);
+    assert!(us.contains(WEB_GROUP), "{us}");
+    assert!(us.contains("tcp port 22 from 0.0.0.0/0"), "{us}");
+    assert!(us.contains("instance i-0123456789abcdef0"), "{us}");
+    assert!(region_fact(&evaluation, EU).starts_with("No security group rule"));
+    // Port 22 is also on the high-risk list.
+    assert_eq!(
+        outcome(&fake, rules::HIGH_RISK_PORTS).await,
+        Outcome::Failed
+    );
+
+    // When the group's network interfaces cannot be read the open rule still fails, and the
+    // result says what was not read.
+    fake.interfaces.insert(
+        (US.to_owned(), WEB_GROUP.to_owned()),
+        Err(CallError::Denied),
+    );
+    let evaluation = evaluated(&fake, rules::ADMIN_PORTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, US).contains("EC2 DescribeNetworkInterfaces was denied"));
+}
+
+#[tokio::test]
+async fn a_database_port_open_over_ipv6_fails_only_the_high_risk_test() {
+    let mut fake = healthy();
+    let mut mysql = ingress("sgr-0mysql0000000000004", 3306, 3306, "0.0.0.0/0");
+    mysql.cidr_ipv4 = None;
+    mysql.cidr_ipv6 = Some("::/0".to_owned());
+    fake.group_rules
+        .insert((EU.to_owned(), None), page(vec![mysql]));
+    assert_eq!(outcome(&fake, rules::ADMIN_PORTS).await, Outcome::Passed);
+    let evaluation = evaluated(&fake, rules::HIGH_RISK_PORTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, EU).contains("port 3306 from ::/0"));
+}
+
+/// A Region whose security group rules could not be read leaves both port tests unproven,
+/// never passed, and names the call and the Region.
+#[tokio::test]
+async fn an_unread_region_leaves_the_port_tests_unproven() {
+    let mut fake = healthy();
+    fake.group_rules
+        .insert((EU.to_owned(), None), Err(CallError::Denied));
+    for rule in [rules::ADMIN_PORTS, rules::HIGH_RISK_PORTS] {
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::MissingPermission]
+            ),
+            "{}",
+            rule.id
+        );
+        let evaluation = evaluated(&fake, rule).await;
+        assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+        assert!(region_fact(&evaluation, EU).contains("EC2 DescribeSecurityGroupRules was denied"));
+    }
+}
+
+#[tokio::test]
+async fn an_attached_unencrypted_volume_fails_and_a_detached_one_is_ignored() {
+    let mut fake = healthy();
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        page(vec![volume("vol-0bbbbccccddddeeee", true, Some(false))]),
+    );
+    let evaluation = evaluated(&fake, rules::VOLUMES_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(
+        region_fact(&evaluation, US)
+            .contains("vol-0bbbbccccddddeeee (instance i-0123456789abcdef0)")
+    );
+
+    // EC2 not saying whether an attached volume is encrypted is unproven, never a pass.
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        page(vec![volume("vol-0bbbbccccddddeeee", true, None)]),
+    );
+    assert_eq!(
+        outcome(&fake, rules::VOLUMES_ENCRYPTED).await,
+        Outcome::InsufficientEvidence
+    );
+
+    // A listing that stops before its last page is a gap.
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![volume("vol-0f1e2d3c4b5a69788", true, Some(true))],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_public_snapshot_or_sharing_not_fully_blocked_fails() {
+    let mut fake = healthy();
+    fake.snapshots.insert(
+        (US.to_owned(), None),
+        page(vec!["snap-0123456789abcdef0".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, US).contains("snap-0123456789abcdef0"));
+
+    for state in [
+        BlockPublicAccess::BlockNewSharing,
+        BlockPublicAccess::Unblocked,
+    ] {
+        let mut fake = healthy();
+        fake.snapshot_state.insert(EU.to_owned(), Ok(state.clone()));
+        assert_eq!(
+            outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+            Outcome::Failed,
+            "{state:?}"
+        );
+    }
+
+    // A state EC2 does not document is unproven.
+    let mut fake = healthy();
+    fake.snapshot_state.insert(
+        EU.to_owned(),
+        Ok(BlockPublicAccess::Unknown("block-some-sharing".to_owned())),
+    );
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        Outcome::InsufficientEvidence
+    );
+
+    // A denied listing is unproven while sharing is blocked, and still fails when it is not.
+    let mut fake = healthy();
+    fake.snapshots
+        .insert((EU.to_owned(), None), Err(CallError::Denied));
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        Outcome::InsufficientEvidence
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await;
+    assert!(region_fact(&evaluation, EU).contains("EC2 DescribeSnapshots was denied"));
+    fake.snapshot_state
+        .insert(EU.to_owned(), Ok(BlockPublicAccess::Unblocked));
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn a_public_ami_or_unblocked_ami_sharing_fails() {
+    let mut fake = healthy();
+    fake.images.insert(
+        (EU.to_owned(), None),
+        page(vec!["ami-0123456789abcdef0".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_IMAGES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, EU).contains("ami-0123456789abcdef0"));
+
+    let mut fake = healthy();
+    fake.image_state
+        .insert(US.to_owned(), Ok(BlockPublicAccess::Unblocked));
+    assert_eq!(outcome(&fake, rules::PUBLIC_IMAGES).await, Outcome::Failed);
+
+    fake.image_state
+        .insert(US.to_owned(), Err(CallError::Throttled));
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::PUBLIC_IMAGES).await, US)
+            .contains("EC2 GetImageBlockPublicAccessState was rate limited")
+    );
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]
@@ -1260,6 +1576,36 @@ impl Source for Hanging {
     }
     async fn authorization_details(&self, token: Option<String>) -> Answer<Page<Authorization>> {
         self.0.authorization_details(token).await
+    }
+    async fn security_group_rules(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityGroupRule>> {
+        self.0.security_group_rules(region, token).await
+    }
+    async fn group_interfaces(
+        &self,
+        region: &str,
+        group: &str,
+        token: Option<String>,
+    ) -> Answer<Page<NetworkInterface>> {
+        self.0.group_interfaces(region, group, token).await
+    }
+    async fn volumes(&self, region: &str, token: Option<String>) -> Answer<Page<Volume>> {
+        self.0.volumes(region, token).await
+    }
+    async fn public_snapshots(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.public_snapshots(region, token).await
+    }
+    async fn snapshot_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
+        self.0.snapshot_block_public_access(region).await
+    }
+    async fn public_images(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.public_images(region, token).await
+    }
+    async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
+        self.0.image_block_public_access(region).await
     }
 }
 
