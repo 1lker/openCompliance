@@ -370,6 +370,44 @@ test("keeps the section an old Overview link named", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
 });
 
+const answeredRequest = {
+  id: "301", controlId: "701", controlRevision: 1, controlTitle: overdueRequest.controlTitle, prompt: overdueRequest.prompt,
+  assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Priya Shah"),
+  dueOn: "2026-11-28", requestedAt: "2026-11-20T09:00:00Z", requestedByMemberId: operator.memberId,
+  requestedBy: person(operator.memberId, "Priya Shah"), status: "open", overdue: true, submission: null, history: [], reassignments: [],
+};
+
+/** Routes what answering request 301 from the queue reads and writes. `onAnswered` runs when the answer is recorded. */
+async function routeAnswer(page: Page, onAnswered: () => void) {
+  await page.route(/\/api\/controls\/701\/evidence-requests\/301$/, (route) => route.fulfill({ json: { access: operator, request: answeredRequest } }));
+  await page.route(/\/api\/controls\/701\/evidence-requests\/301\/documents\?/, (route) =>
+    route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } }));
+  const recordedAt = "2026-12-03T09:40:00Z";
+  const receipt = {
+    attempt: 1, submittedAt: recordedAt, submittedByMemberId: operator.memberId, submittedBy: answeredRequest.assignee, manualEvidenceId: null,
+    evidence: { controlRevision: 1, title: "Approved change record", documentReference: "document-81-version-1",
+      documentDigest: `sha256:${"d".repeat(64)}`, evidenceOn: "2026-11-27", coversFrom: null, coversTo: null, validUntil: null, recordedAt },
+    document: { documentId: "81", version: 1, digest: `sha256:${"d".repeat(64)}`, fileName: "change-record.pdf",
+      contentType: "application/pdf", sizeBytes: 15 },
+  };
+  await page.route("**/api/controls/701/evidence-requests/301/submit", (route) => {
+    onAnswered();
+    return route.fulfill({ status: 201, json: { access: operator, request: { ...answeredRequest, status: "submitted", overdue: false, submission: receipt } } });
+  });
+}
+
+/** Answers the overdue request from the queue's own row, through the drawer it opens. */
+async function answerFromQueue(page: Page) {
+  await queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })
+    .getByRole("button", { name: "Upload evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
+  await drawer.locator('input[type="file"]').setInputFiles({ name: "change-record.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 record") });
+  await drawer.getByLabel("Evidence title").fill("Approved change record");
+  await drawer.getByLabel("Evidence date").fill("2026-11-27");
+  await drawer.getByRole("button", { name: "Submit evidence", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+}
+
 test("lists a request answered from the queue nowhere else on Home", async ({ page }) => {
   await routeWorkspace(page, operator);
   let answered = false;
@@ -382,42 +420,60 @@ test("lists a request answered from the queue nowhere else on Home", async ({ pa
       requests: answered ? [] : [overdueRequest], nextAfter: null,
     },
   }));
-  const request = {
-    id: "301", controlId: "701", controlRevision: 1, controlTitle: overdueRequest.controlTitle, prompt: overdueRequest.prompt,
-    assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Priya Shah"),
-    dueOn: "2026-11-28", requestedAt: "2026-11-20T09:00:00Z", requestedByMemberId: operator.memberId,
-    requestedBy: person(operator.memberId, "Priya Shah"), status: "open", overdue: true, submission: null, history: [], reassignments: [],
-  };
-  await page.route(/\/api\/controls\/701\/evidence-requests\/301$/, (route) => route.fulfill({ json: { access: operator, request } }));
-  await page.route(/\/api\/controls\/701\/evidence-requests\/301\/documents\?/, (route) =>
-    route.fulfill({ status: 201, json: { document: { id: "81" }, version: { version: 1 } } }));
-  const recordedAt = "2026-12-03T09:40:00Z";
-  const receipt = {
-    attempt: 1, submittedAt: recordedAt, submittedByMemberId: operator.memberId, submittedBy: request.assignee, manualEvidenceId: null,
-    evidence: { controlRevision: 1, title: "Approved change record", documentReference: "document-81-version-1",
-      documentDigest: `sha256:${"d".repeat(64)}`, evidenceOn: "2026-11-27", coversFrom: null, coversTo: null, validUntil: null, recordedAt },
-    document: { documentId: "81", version: 1, digest: `sha256:${"d".repeat(64)}`, fileName: "change-record.pdf",
-      contentType: "application/pdf", sizeBytes: 15 },
-  };
-  await page.route("**/api/controls/701/evidence-requests/301/submit", (route) => {
-    answered = true;
-    return route.fulfill({ status: 201, json: { access: operator, request: { ...request, status: "submitted", overdue: false, submission: receipt } } });
-  });
+  await routeAnswer(page, () => { answered = true; });
   await page.goto("/");
   const overdue = page.getByRole("region", { name: "Overdue evidence requests", exact: true });
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
 
-  await queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })
-    .getByRole("button", { name: "Upload evidence", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Submit evidence", exact: true });
-  await drawer.locator('input[type="file"]').setInputFiles({ name: "change-record.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 record") });
-  await drawer.getByLabel("Evidence title").fill("Approved change record");
-  await drawer.getByLabel("Evidence date").fill("2026-11-27");
-  await drawer.getByRole("button", { name: "Submit evidence", exact: true }).click();
-  await expect(drawer).toHaveCount(0);
+  await answerFromQueue(page);
   await expect(queue(page).getByRole("row").filter({ hasText: overdueRequest.prompt })).toHaveCount(0);
   await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
   await expect(overdue.getByText("No overdue evidence requests assigned to you.")).toBeVisible();
+});
+
+test("keeps the overdue requests when their refresh fails, and Retry reads the first page again", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let answered = false;
+  let refresh: "listed" | "failing" | "recovered" = "listed";
+  const second = { ...overdueRequest, id: "302", prompt: "Upload the vendor attestation" };
+  const reads: URLSearchParams[] = [];
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: answered ? { ...myWork, groups: { ...myWork.groups, overdue: emptyGroup } } : myWork,
+  }));
+  // The first page holds one of two requests; once 301 is answered, 302 is the one that is left.
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => {
+    reads.push(new URL(route.request().url()).searchParams);
+    if (refresh === "failing") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: refresh === "listed"
+        ? { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 2, requests: [overdueRequest], nextAfter: "301" }
+        : { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 1, requests: [second], nextAfter: null },
+    });
+  });
+  await routeAnswer(page, () => { answered = true; });
+  await page.goto("/");
+  const overdue = page.getByRole("region", { name: "Overdue evidence requests", exact: true });
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+
+  refresh = "failing";
+  await answerFromQueue(page);
+  // The failed refresh is a refresh, not a failed "Load more": the list stays, and the page says so.
+  const stale = overdue.getByRole("status");
+  await expect(stale).toBeVisible();
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+  await expect(overdue.getByRole("alert")).toHaveCount(0);
+  await expect(overdue.getByRole("button", { name: "Load more overdue requests" })).toHaveCount(0);
+
+  refresh = "recovered";
+  const readsBefore = reads.length;
+  await overdue.getByRole("button", { name: "Retry loading overdue requests" }).click();
+  await expect(overdue.getByRole("link", { name: second.prompt })).toBeVisible();
+  await expect(overdue.getByRole("link", { name: overdueRequest.prompt })).toHaveCount(0);
+  await expect(stale).toHaveCount(0);
+  // Retry reads the first page again; it neither asks for the page after 301 nor adds to the list it holds.
+  const retried = reads.slice(readsBefore);
+  expect(retried).toHaveLength(1);
+  expect(retried[0]!.get("after")).toBeNull();
 });
 
 test("keeps a reviewer's landing as it was, without the operator queue", async ({ page }) => {
@@ -426,4 +482,158 @@ test("keeps a reviewer's landing as it was, without the operator queue", async (
   await expect(page.getByRole("heading", { level: 1, name: "Overview", exact: true })).toBeVisible();
   await expect(queue(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
+});
+
+/** What a visible tab does when it comes back to the foreground: the queue and framework counts read again. */
+async function returnToTab(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+test("keeps the whole Home when framework counts are not offered in this scope", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/session" || pathname === "/api/framework-packs") reads.push(pathname);
+  });
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByLabel("Check results")).toBeVisible();
+  await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // Only the framework counts are withdrawn: no refresh warning over the rest of the page, no failure banner.
+  await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
+  await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
+  await expect(coverage.getByRole("alert")).toHaveCount(0);
+  expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
+});
+
+test("reads the session once when the framework counts answer is not a list of packs", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/session" || pathname === "/api/framework-packs") reads.push(pathname);
+  });
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: "none" } }));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByLabel("Check results")).toBeVisible();
+  await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBeGreaterThan(0);
+  // A loop that discards the session would read it, and the counts, again within a moment.
+  await page.waitForTimeout(500);
+  expect(reads.filter((path) => path === "/api/session")).toHaveLength(1);
+  expect(reads.filter((path) => path === "/api/framework-packs")).toHaveLength(1);
+  await expect(coverage.getByLabel("Check results")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
+});
+
+for (const [status, heading] of [
+  [401, "Sign in to Open Compliance"],
+  [403, "Evidence access unavailable"],
+] as const) {
+  test(`asks the session again when framework counts are refused with ${status}`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    await page.route("**/api/framework-packs", (route) => route.fulfill({ status, json: { error: "refused" } }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+  });
+}
+
+test("keeps the framework counts under a refresh warning with their load time when a refresh fails", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = false;
+  await page.route("**/api/framework-packs", (route) => (fail
+    ? route.fulfill({ status: 500, json: { error: "unavailable" } })
+    : route.fulfill({ json: { access: operator, packs: [soc2] } })));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  const link = coverage.getByRole("link", { name: "SOC 2 Security requirements with a control: 12 of 61", exact: true });
+  await expect(link).toBeVisible();
+
+  fail = true;
+  await returnToTab(page);
+  // The read is tried again before it counts as failed, so the warning comes after a few seconds.
+  const stale = coverage.getByRole("status").filter({ hasText: "loaded at" });
+  await expect(stale).toBeVisible({ timeout: 15_000 });
+  await expect(link).toBeVisible();
+  await expect(coverage.getByRole("alert")).toHaveCount(0);
+
+  fail = false;
+  await coverage.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(link).toBeVisible();
+});
+
+test("says nothing is waiting, and names what is watched, when the operator's queue is empty", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const none = { ...myWork, groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup } };
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: none }));
+  await page.goto("/");
+  const needs = queue(page);
+  await expect(needs.getByRole("heading", { level: 3, name: "Nothing is waiting for you" })).toBeVisible();
+  await expect(needs.getByText(/Failed checks, overdue reviews and requests/)).toBeVisible();
+  await expect(needs.getByRole("table")).toHaveCount(0);
+  await expect(needs.getByRole("alert")).toHaveCount(0);
+  await expect(needs.getByRole("link", { name: "View all", exact: true })).toBeVisible();
+});
+
+test("shows the shared failure state when the queue cannot be read, and reads it again on Retry", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = true;
+  await page.route("**/api/my-work", (route) => (fail
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fulfill({ json: myWork })));
+  await page.goto("/");
+  const failure = queue(page).getByRole("alert").filter({ hasText: "Could not load your work" });
+  await expect(failure).toBeVisible();
+  await expect(queue(page).getByRole("table")).toHaveCount(0);
+
+  fail = false;
+  await queue(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
+});
+
+test("keeps the queue under a refresh warning with its load time when a refresh fails", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  let fail = false;
+  await page.route("**/api/my-work", (route) => (fail
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fulfill({ json: myWork })));
+  await page.goto("/");
+  const row = queue(page).getByRole("row").filter({ hasText: checks[0]!.title });
+  await expect(row).toBeVisible();
+
+  fail = true;
+  await returnToTab(page);
+  const stale = queue(page).getByRole("status").filter({ hasText: "loaded at" });
+  await expect(stale).toBeVisible();
+  await expect(row).toBeVisible();
+  await expect(queue(page).getByRole("alert")).toHaveCount(0);
+
+  fail = false;
+  await queue(page).getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(row).toBeVisible();
+});
+
+test("reads in the dark appearance with every text readable", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
+  });
+  await routeWorkspace(page, operator);
+  await page.goto("/");
+  await expect(queue(page).getByRole("row").filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overdue evidence requests", exact: true }).getByRole("link", { name: overdueRequest.prompt })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
