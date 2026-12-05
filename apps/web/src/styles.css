@@ -139,14 +139,6 @@ html, body {
 }
 
 @media (width < 48rem) {
-  .workspace-nav-links {
-    max-inline-size: calc(100vi - var(--spacing-4));
-  }
-
-  .evidence-topbar .astryx-top-nav-item {
-    padding-inline: var(--spacing-1-5);
-  }
-
   .evidence-detail-sheet {
     padding: var(--spacing-4);
   }
