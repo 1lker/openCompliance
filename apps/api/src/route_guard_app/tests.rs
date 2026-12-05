@@ -153,6 +153,13 @@ fn a_route_that_admits_nobody_names_no_capability_and_is_refused() {
     let nobody = Requirement::Members(crate::route_guard::Admits::external(&[]));
     assert!(nobody.admits().unwrap().is_empty());
     assert_eq!(nobody.capability_label(), "");
+    // No capability to hold admits nobody either, however the declaration spells it.
+    let holding_none = crate::route_guard::Admits {
+        internal: crate::route_guard::Internal::HoldingAny(&[]),
+        external: &[],
+    };
+    assert!(holding_none.is_empty());
+    assert_eq!(Requirement::Members(holding_none).capability_label(), "");
     let internal_by_role = crate::route_guard::Admits::external(&[Role::Operator]);
     let operator = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
     assert!(
