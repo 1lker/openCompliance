@@ -53,6 +53,27 @@ export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): st
 }
 export type View = ViewKey | "github";
 
+/**
+ * DESIGN.md 4.7: the one line a view's header shows under its title. A view that is not listed draws its own line
+ * (My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage, Google Workspace) or has none yet.
+ */
+const viewDescriptions: Partial<Record<View, string>> = {
+  evidence: "Check results from your connected sources, newest first.",
+  controls: "The controls you operate, with their owners, evidence and review dates.",
+  "risk-register": "Risks to the program, with their owners, ratings and treatment.",
+  "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
+  engagements: "Engagements with independent auditors and the evidence shared with them.",
+  members: "People who can sign in to this workspace, and their roles.",
+  connectors: "The sources evidence is collected from, and their health.",
+  "program-scope": "The systems, entities and environments the program covers.",
+  activity: "Who did what in this workspace, newest first.",
+  "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
+};
+
+export function viewDescription(key: View): string | undefined {
+  return viewDescriptions[key];
+}
+
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
 export const viewIcons: Record<View, NavIcon> = {

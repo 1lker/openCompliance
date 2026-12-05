@@ -35,6 +35,7 @@ import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/sele
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
+import { viewDescription } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 
 const accessGuidance =
@@ -227,8 +228,11 @@ function WorkspaceApp({
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
-        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
-          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
+        description={roleRestricted ? undefined
+          : view === "my-work" ? MY_WORK_DESCRIPTION
+            : view === "notifications" ? NOTIFICATIONS_DESCRIPTION
+              : view === "controls" && parseControlsRoute(search).kind !== "catalogue" ? undefined
+                : viewDescription(view)}
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
