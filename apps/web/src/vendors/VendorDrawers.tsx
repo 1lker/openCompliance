@@ -156,6 +156,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
+      : !fields.ownerMemberId ? "Choose the owner."
       : !fields.country.trim() ? "Enter the country."
         : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
@@ -181,7 +182,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} />
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={2000} isDisabled={write.busy} />
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
-        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={write.busy} width="100%" />
+        onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={write.busy} width="100%"
+        isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
       <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={write.busy} />
       <Selector label="Processing role" value={fields.processingRole} options={options(processingRoleLabels)}

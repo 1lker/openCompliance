@@ -128,6 +128,7 @@ export function RemediationOwnerPanel({
                 value={selectedOwner}
                 onChange={setSelectedOwner}
                 onAuthFailure={onAuthFailure}
+                knownPeople={owner ? [owner] : undefined}
                 isRequired
                 isDisabled={busy}
                 width="100%"

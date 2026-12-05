@@ -91,7 +91,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           ? `Upload ${allowedTypesText(limits)}.`
           : null;
   const titleProblem = target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
-  const missing = fileProblem ?? titleProblem;
+  const ownerProblem = target?.kind === "new" && !ownerMemberId ? "Choose the owner." : null;
+  const missing = fileProblem ?? titleProblem ?? ownerProblem;
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
     target,
     file && [file.name, file.size, file.type, file.lastModified],
@@ -177,6 +178,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             value={ownerMemberId}
             onChange={setOwnerMemberId}
             onAuthFailure={onAccessChange}
+            isRequired
             isDisabled={busy}
             width="100%"
           />
