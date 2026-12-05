@@ -9,7 +9,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { DateText } from "../ui/DateText";
@@ -38,8 +38,10 @@ function mainAction(detail: PolicyDetail): Main {
   return { label: "New draft revision", action: "revise" };
 }
 
-export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
+export default function PolicyRecord({ access, detail, vm, onAccessChange, notice }: {
   access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel; onAccessChange: (error?: ApiError) => void;
+  /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
+  notice?: ReactNode;
 }) {
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -105,13 +107,14 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
         </MetadataList>
       </div>
       {error && !action && <Banner status="error" role="alert" title={error} />}
+      {notice && !error && !vm.refusal && !action && notice}
       {vm.refusal && !action && (
         <Banner status="error" role="alert" collapsible={false}
           title={vm.refusal.length === 1 ? "A placeholder is still in this draft." : `${vm.refusal.length} placeholders are still in this draft.`}
           description={(
             <VStack gap={2}>
               <Text as="p">It cannot be submitted for review until each one is replaced. Replace them in a new draft revision, then submit again.</Text>
-              <List aria-label="Placeholders still in the draft">
+              <List aria-label="Placeholders still in the draft" density="compact">
                 {vm.refusal.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
               </List>
             </VStack>

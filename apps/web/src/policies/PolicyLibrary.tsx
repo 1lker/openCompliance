@@ -132,12 +132,10 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
             description="Load the current policy before continuing."
             endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
         )}
-        {panel.kind === "ready" && templateDraft?.revision.policyId === panel.detail.policy.id && (
-          <TemplateDraftNotice draft={templateDraft} />
-        )}
         {panel.kind === "ready" && (
           <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm}
-            onAccessChange={onAccessChange} />
+            onAccessChange={onAccessChange}
+            notice={templateDraft?.revision.policyId === panel.detail.policy.id ? <TemplateDraftNotice draft={templateDraft} /> : undefined} />
         )}
       </VStack>
     );
@@ -194,7 +192,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
           onCreated={(draft) => {
             setTemplateStart(undefined);
             setTemplateDraft(draft);
-            vm.open(draft.revision, `Draft revision ${draft.revision.revision} saved from the ${draft.template.title} template.`);
+            vm.open(draft.revision, `${draft.template.title} draft saved.`);
           }} />
       )}
       {panel.kind === "new" && (
@@ -221,7 +219,7 @@ function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
       {notLinked.length > 0 && (
         <VStack gap={2}>
           <Text as="p" weight="semibold">Not linked to these controls, because they are not added yet</Text>
-          <List aria-label="Controls the draft is not linked to">
+          <List aria-label="Controls the draft is not linked to" density="compact">
             {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
           </List>
         </VStack>
