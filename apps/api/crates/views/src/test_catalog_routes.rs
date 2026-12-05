@@ -51,6 +51,7 @@ pub(crate) async fn sources(
     state: &AppState,
     google_cloud: &GoogleCloudConfig,
     azure: AzureConfig,
+    entra: EntraConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -197,23 +198,27 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    // Microsoft Entra ID reads as configured once a run of this workspace recorded health.
-    let recorded = health::current(tx, workspace, Provider::Entra)
-        .await
-        .map_err(access::unavailable)?;
-    let entra = match connector_inventory::collection_state(
-        tx,
-        workspace,
-        Provider::Entra,
-        recorded != HealthState::NotConfigured,
-    )
-    .await
-    .map_err(access::unavailable)?
-    {
-        CollectionState::Connected => recorded,
-        CollectionState::NotConfigured | CollectionState::Disconnected => {
-            HealthState::NotConfigured
+    // Microsoft Entra ID is configured by the deployment for one workspace; before its first
+    // run it reads as configured.
+    let entra_configured = crate::entra::routes::configured_for(entra, workspace).is_some();
+    let entra = if entra_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Entra, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Entra)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
         }
+    } else {
+        HealthState::NotConfigured
     };
     let entra_interval_hours = if entra != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
@@ -263,11 +268,20 @@ pub async fn list(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    entra: EntraConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        entra,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, library)
         .await
         .map_err(access::unavailable)?;
@@ -298,6 +312,7 @@ pub async fn read(
     State(state): State<AppState>,
     google_cloud: GoogleCloudConfig,
     azure: AzureConfig,
+    entra: EntraConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -306,7 +321,15 @@ pub async fn read(
     let Path(rule_id) = path.map_err(|_| not_found())?;
     let after = after_cursor(query)?;
     let library = library::shipped()?;
-    let sources = sources(&state, &google_cloud, azure, &mut tx, &member.workspace_id).await?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        entra,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
     let mut detail = view::rule(
         &mut tx,
         viewer(&member),

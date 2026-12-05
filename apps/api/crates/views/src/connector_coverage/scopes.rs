@@ -46,11 +46,17 @@ impl Configured {
                 BTreeSet::from([config.account_id().to_owned()]),
             ));
         }
-        if let Some(Extension(config)) = entra
-            && config.workspace == workspace
-        {
-            scopes.push((Provider::Entra, BTreeSet::from([config.tenant_id.clone()])));
-        }
+        // Microsoft Entra ID reads the deployment's tenant; with no tenant set for this
+        // workspace, no earlier tenant's result counts.
+        scopes.push((
+            Provider::Entra,
+            match entra {
+                Some(Extension(config)) if config.workspace == workspace => {
+                    BTreeSet::from([config.tenant_id.clone()])
+                }
+                _ => BTreeSet::new(),
+            },
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             scopes.push((Provider::GoogleCloud, projects));
         }

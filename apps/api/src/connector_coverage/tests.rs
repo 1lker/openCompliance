@@ -1276,6 +1276,72 @@ async fn an_entra_test_counts_only_for_the_configured_tenant() {
     assert_eq!(test_of(&view, "entra", rule)["covers"], false);
 }
 
+/// The test catalog's entry for the Microsoft Entra ID test, as `deployment` serves it.
+async fn entra_catalog_entry(deployment: &axum::Router, operator: &str) -> Value {
+    let (status, catalog) = get(deployment, "/api/test-catalog", operator).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == crate::entra::rules::RULE.id)
+        .cloned()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn entra_is_not_set_up_once_removed_and_is_configured_with_its_schedule_before_a_run() {
+    const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+    let pool = database().await;
+    let rule = crate::entra::rules::RULE.id;
+    // An earlier passing run, then the deployment drops the Entra settings.
+    let workspace = access::random_token().unwrap();
+    let plain = app(&pool, None);
+    let operator = sign_in(&pool, &plain, &workspace, "operator", Role::Operator).await;
+    record_health(&pool, &workspace, Provider::Entra, HealthState::Verified).await;
+    record_entra_result(&pool, &workspace, TENANT).await;
+    let (status, view) = get(&plain, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(connector(&view, "entra")["state"], "not_set_up");
+    assert_eq!(test_of(&view, "entra", rule)["covers"], false);
+    assert_eq!(
+        entra_catalog_entry(&plain, &operator).await["connectorHealth"],
+        "not_configured"
+    );
+
+    // A deployment that reads the tenant, with the schedule on and no run yet.
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &plain, &workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO entra_check_schedules (workspace_id, interval_hours, enabled, updated_by_member_id)
+         VALUES ($1, 24, true, 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let config = std::sync::Arc::new(crate::entra::Config {
+        workspace: workspace.clone(),
+        tenant_id: TENANT.to_owned(),
+        accounts: vec!["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01".to_owned()],
+        credentials: crate::entra::Credentials::ClientSecret {
+            client_id: "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340".to_owned(),
+            file: "/run/secrets/entra".into(),
+        },
+    });
+    let deployment = app(&pool, None).layer(axum::Extension(config));
+    let entry = entra_catalog_entry(&deployment, &operator).await;
+    assert_eq!(entry["connectorHealth"], "configured");
+    assert_eq!(
+        entry["cadence"],
+        json!({"kind": "scheduled", "intervalHours": 24})
+    );
+    let (status, view) = get(&deployment, ENDPOINT, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_ne!(connector(&view, "entra")["state"], "not_set_up");
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_whose_first_run_read_part_of_its_scope_has_not_run_and_keeps_the_reason() {
