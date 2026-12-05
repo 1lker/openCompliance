@@ -131,6 +131,7 @@ export function RemediationOwnerPanel({
                 isRequired
                 isDisabled={busy}
                 width="100%"
+                knownPeople={task?.owner ? [task.owner] : undefined}
               />
 
               <HStack gap={2} wrap="wrap">
