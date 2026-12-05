@@ -368,7 +368,7 @@ pub fn consent_not_allowed(refusal: Refusal) -> Response {
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=303,description="Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=303,description="Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="The member's role stopped admitting the connection while it was made; nothing was stored"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,

@@ -13,6 +13,8 @@ import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
+import { roleNotAllowedDescription } from "./connector-return/connectorReturn";
+import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { documentsSearch } from "./evidence-documents/route";
@@ -79,6 +81,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
@@ -136,10 +139,10 @@ function WorkspaceApp({
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {view === "google-workspace" ? (
+        {view === "google-workspace" || view === "slack" ? (
           <EmptyState
             title="View unavailable"
-            description="This view is not available for your current workspace role."
+            description={refusedConnector ? roleNotAllowedDescription(refusedConnector) : "This view is not available for your current workspace role."}
             headingLevel={2}
             actions={
               <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
@@ -203,7 +206,7 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} />;
+    content = <ViewUnavailable access={access} refused={refusedConnector} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
     vendorHeader = view === "vendors" && !verifyingNavigation

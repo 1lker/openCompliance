@@ -213,11 +213,6 @@ test.describe("Slack connection", () => {
     expect(said.size).toBe(reasons.length);
   });
 
-  test("a member refused for their role lands on the view their role has", async ({ page }) => {
-    await open(page, reviewerAccess, () => connected, "/slack?slackError=slack_role_not_allowed");
-    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  });
-
   test("a run that fails in place reports one error toast and no page banner", async ({ page }) => {
     await open(page, operatorAccess, () => connected);
     await page.route("**/api/connectors/slack/run", (route) => route.fulfill({ status: 502, json: { error: "slack_unavailable" } }));

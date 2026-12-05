@@ -1,20 +1,18 @@
 import { useEffect } from "react";
+import { CONNECTOR_RETURNS } from "../../connector-return/connectorReturn";
+import { useReturnedReason } from "../../connector-return/useReturnedReason";
 import GoogleWorkspaceConnector from "../../google-workspace/GoogleWorkspaceConnector";
 import { consentErrorMessage } from "../../google-workspace/consentErrors";
 import { useActionToast } from "../../ui/feedback";
 import { WorkspacePending } from "../../WorkspaceFeedback";
-import { useReturnedReason } from "../useReturnedReason";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
-
-/** The search parameter in which the server names why a consent that came back from Google was not completed. */
-const CONSENT_ERROR = "consentError";
 
 export default function GoogleWorkspaceScreen() {
   const { access, sessionKey, verifyingNavigation, overview, onAccessChange } = useWorkspaceRoute();
   const { onGoogleHeaderAction } = useShellActions();
   const toast = useActionToast();
-  const { reason: consentError, shown } = useReturnedReason(CONSENT_ERROR, "google-workspace");
+  const { reason: consentError, shown } = useReturnedReason(CONNECTOR_RETURNS["google-workspace"].param, "google-workspace");
   useEffect(() => {
     if (!consentError) return;
     toast.failed(consentErrorMessage(consentError));

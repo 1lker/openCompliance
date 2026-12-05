@@ -147,8 +147,32 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, role: Role) -> St
         .to_owned()
 }
 
-async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> (StatusCode, Value) {
+async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> Answer {
     call_with(app, route, cookie, "1").await
+}
+
+/// What a route answered: the status, its JSON body (null when it has none) and, for a redirect,
+/// where it sent the browser.
+struct Answer {
+    status: StatusCode,
+    body: Value,
+    location: Option<String>,
+}
+
+/// The ends of the screen addresses a page route's refusals redirect to, by what the guard decided.
+const SESSION_ENDED: &str = "session_ended";
+const ROLE_NOT_ALLOWED: &str = "role_not_allowed";
+const ORIGIN_REFUSED: &str = "origin_refused";
+
+impl Answer {
+    /// A redirect to a screen address that names `reason`.
+    fn redirected_for(&self, reason: &str) -> bool {
+        self.status == StatusCode::SEE_OTHER
+            && self
+                .location
+                .as_deref()
+                .is_some_and(|location| location.ends_with(reason))
+    }
 }
 
 /// Calls the route with every path parameter set to `parameter`.
@@ -157,7 +181,7 @@ async fn call_with(
     route: &Declared,
     cookie: Option<&str>,
     parameter: &str,
-) -> (StatusCode, Value) {
+) -> Answer {
     let mut request = Request::builder()
         .method(route.method.clone())
         .uri(format!("/api{}", with_parameters(&route.path, parameter)))
@@ -178,13 +202,18 @@ async fn call_with(
         .await
         .unwrap();
     let status = response.status();
+    let location = response
+        .headers()
+        .get(header::LOCATION)
+        .map(|value| value.to_str().unwrap().to_owned());
     let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
         .await
         .unwrap();
-    (
+    Answer {
         status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        location,
+    }
 }
 
 /// The guard's refusals of a role: the shared one, and the one a route that records refused
@@ -197,13 +226,24 @@ fn refused_for_role(status: StatusCode, body: &Value) -> bool {
         )
 }
 
-/// The guard refused the call: with the role's refusal, or, on a route a browser submits as a
-/// page, by sending the browser back to the screen.
-fn refused(route: &Declared, status: StatusCode, body: &Value) -> bool {
+/// The guard refused the call for the role: with the role's refusal, or, on a route a browser
+/// submits as a page, by sending the browser back to the screen with that reason.
+fn refused(route: &Declared, answer: &Answer) -> bool {
     match route.refusal_answer {
-        RefusalAnswer::Json => refused_for_role(status, body),
-        RefusalAnswer::Page => status == StatusCode::SEE_OTHER,
+        RefusalAnswer::Json => refused_for_role(answer.status, &answer.body),
+        RefusalAnswer::Page => answer.redirected_for(ROLE_NOT_ALLOWED),
     }
+}
+
+/// The guard turned the call away for any reason it decides: the role's refusal, a session that
+/// ended, or a request that did not come from the application's own page.
+fn turned_away(route: &Declared, answer: &Answer) -> bool {
+    answer.status == StatusCode::UNAUTHORIZED
+        || refused(route, answer)
+        || (route.refusal_answer == RefusalAnswer::Page
+            && [SESSION_ENDED, ORIGIN_REFUSED]
+                .iter()
+                .any(|reason| answer.redirected_for(reason)))
 }
 
 #[tokio::test]
@@ -232,38 +272,38 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         let Some(roles) = route.requirement.roles() else {
             continue;
         };
-        let (status, _) = call(&app, route, None).await;
+        let answer = call(&app, route, None).await;
         let without_session = match route.refusal_answer {
-            RefusalAnswer::Json => StatusCode::UNAUTHORIZED,
-            RefusalAnswer::Page => StatusCode::SEE_OTHER,
+            RefusalAnswer::Json => answer.status == StatusCode::UNAUTHORIZED,
+            RefusalAnswer::Page => answer.redirected_for(SESSION_ENDED),
         };
-        if status != without_session {
+        if !without_session {
             failures.push(format!(
-                "{} {}: answered {status} without a session",
-                route.method, route.path
+                "{} {}: answered {} to {:?} without a session",
+                route.method, route.path, answer.status, answer.location
             ));
         }
         for (role, cookie) in &sessions {
-            let (status, body) = call(&app, route, Some(cookie)).await;
+            let answer = call(&app, route, Some(cookie)).await;
             if roles.contains(role) {
-                if status == StatusCode::UNAUTHORIZED || refused(route, status, &body) {
+                if turned_away(route, &answer) {
                     failures.push(format!(
-                        "{} {}: refused the admitted role {role:?} with {status}",
-                        route.method, route.path
+                        "{} {}: refused the admitted role {role:?} with {} {:?}",
+                        route.method, route.path, answer.status, answer.location
                     ));
                 }
-            } else if !refused(route, status, &body) {
+            } else if !refused(route, &answer) {
                 failures.push(format!(
-                    "{} {}: answered {status} {body} to the role {role:?}, which it does not admit",
-                    route.method, route.path
+                    "{} {}: answered {} {} {:?} to the role {role:?}, which it does not admit",
+                    route.method, route.path, answer.status, answer.body, answer.location
                 ));
             } else if route.path.contains('{') {
                 // The role is refused before any input is read, so a malformed ID changes nothing.
-                let (status, body) = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
-                if !refused(route, status, &body) {
+                let answer = call_with(&app, route, Some(cookie), MALFORMED_ID).await;
+                if !refused(route, &answer) {
                     failures.push(format!(
-                        "{} {}: answered {status} {body} to the role {role:?} with a malformed ID",
-                        route.method, route.path
+                        "{} {}: answered {} {} {:?} to the role {role:?} with a malformed ID",
+                        route.method, route.path, answer.status, answer.body, answer.location
                     ));
                 }
             }
@@ -343,10 +383,12 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
         requirement: crate::route_guard::ANY_MEMBER,
         refusal_answer: RefusalAnswer::Json,
     };
-    let (status, body) = call(&widened, &route, Some(&cookie)).await;
+    let answer = call(&widened, &route, Some(&cookie)).await;
     assert!(
-        refused_for_role(status, &body),
-        "a tester read the vendor register: {status} {body}"
+        refused_for_role(answer.status, &answer.body),
+        "a tester read the vendor register: {} {}",
+        answer.status,
+        answer.body
     );
 }
 
