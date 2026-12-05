@@ -111,6 +111,10 @@ fn startup_check(loaded: &Result<ItemSet, Vec<String>>) -> io::Result<&ItemSet> 
 /// The shipped item set. The server refuses to start when it is invalid, so this only fails in
 /// a process that skipped the startup check.
 pub fn shipped() -> Result<&'static ItemSet, ApiFailure> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(replacement) = test_support::replacement() {
+        return Ok(replacement);
+    }
     loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped evidence item set failed validation");
         api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
@@ -170,6 +174,42 @@ pub(crate) fn validate(mut set: ItemSet, library: &Library) -> Result<ItemSet, V
         Ok(set)
     } else {
         Err(problems)
+    }
+}
+
+/// Lets a test run a request against a later item set than the one this build ships, which no
+/// release has produced yet.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
+    use std::future::Future;
+
+    use super::{ItemSet, shipped};
+
+    tokio::task_local! {
+        static REPLACEMENT: &'static ItemSet;
+    }
+
+    pub(super) fn replacement() -> Option<&'static ItemSet> {
+        REPLACEMENT.try_with(|set| *set).ok()
+    }
+
+    /// Runs `future` with the shipped set replaced by its successor: the next version, with each
+    /// listed item (its ID and new name) renamed.
+    pub async fn with_successor<F: Future>(renamed: &[(&str, &str)], future: F) -> F::Output {
+        let Ok(shipped) = shipped() else {
+            panic!("the shipped set is valid");
+        };
+        let mut set = shipped.clone();
+        set.version += 1;
+        for (id, name) in renamed {
+            let item = set
+                .items
+                .iter_mut()
+                .find(|item| item.id == *id)
+                .expect("the renamed item is shipped");
+            item.name = (*name).to_owned();
+        }
+        REPLACEMENT.scope(Box::leak(Box::new(set)), future).await
     }
 }
 
@@ -235,6 +275,11 @@ mod tests {
         assert!(broken(|file| file["items"][1]["id"] = file["items"][0]["id"].clone()).is_err());
         assert!(broken(|file| file["formatVersion"] = 2.into()).is_err());
         assert!(startup_check(&parse("{}", library())).is_err());
+    }
+
+    #[test]
+    fn an_item_set_that_lists_no_items_stops_startup() {
+        assert!(broken(|file| file["items"] = Value::Array(Vec::new())).is_err());
     }
 
     #[test]
