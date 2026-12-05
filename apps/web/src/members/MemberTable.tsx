@@ -5,6 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -30,6 +31,10 @@ export function sharedMemberNames(members: readonly MemberRow[]) {
   return shared;
 }
 
+/**
+ * The member's entry. Three layers at most: the name with the role, one supporting line (the address and, only where
+ * two members share a name, the ID), and, narrow, the status with its date as the same sentence.
+ */
 function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   member: MemberRow; isSelf: boolean; showId: boolean; isNarrow: boolean;
 }) {
@@ -39,17 +44,15 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
       <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
       <VStack gap={0.5} style={{ minWidth: 0 }}>
         <Text weight="semibold" style={{ overflowWrap: "anywhere" }}>
-          <bdi>{name}</bdi>{isSelf && " · You"}
-          {isNarrow && <Text weight="normal"> · {member.role ? memberRoles[member.role] : "No role"}</Text>}
+          <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
+          {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{member.role ? memberRoles[member.role] : "No role"}</Text>}
         </Text>
-        {member.contactEmail && <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{member.contactEmail}</Text>}
-        {showId && <Text type="supporting" style={{ overflowWrap: "anywhere" }}><bdi>{member.memberId}</bdi></Text>}
-        {isNarrow && (
-          <HStack as="span" gap={1} vAlign="center" wrap="wrap">
-            <MemberStatus member={member} />
-            {member.role && <Text type="supporting">· <LastSignIn member={member} /></Text>}
-          </HStack>
+        {(member.contactEmail || showId) && (
+          <Text type="supporting" style={{ overflowWrap: "anywhere" }}>
+            {member.contactEmail}{member.contactEmail && showId && " · "}{showId && <bdi>{member.memberId}</bdi>}
+          </Text>
         )}
+        {isNarrow && <MemberStatus member={member} detail={narrowDetail(member)} />}
         {member.exampleRoster && (
           <HStack as="span" gap={1} vAlign="center" data-example-roster={member.memberId}>
             <Icon icon="info" size="xsm" color="secondary" />
@@ -61,15 +64,15 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
   );
 }
 
-/** Active is on; an ended membership is a plain word with the day it ended. */
-function MemberStatus({ member }: { member: MemberRow }) {
-  return (
-    <LifecycleText
-      kind="member"
-      state={member.role ? "active" : "ended"}
-      detail={member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : undefined}
-    />
-  );
+/** Active is on; an ended membership is a plain word. */
+function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNode }) {
+  return <LifecycleText kind="member" state={member.role ? "active" : "ended"} detail={detail} />;
+}
+
+/** A narrow entry says the status and its date in one sentence: the last sign-in of an active member, the end of an ended one. */
+function narrowDetail(member: MemberRow) {
+  if (member.role) return <LastSignIn member={member} />;
+  return member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : undefined;
 }
 
 function LastSignIn({ member }: { member: MemberRow }) {
@@ -79,7 +82,7 @@ function LastSignIn({ member }: { member: MemberRow }) {
 }
 
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
-  if (member.role === null) return <Text type="supporting">Not available</Text>;
+  if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text>Switch role</Text>;
   if (method === "oidc") {
     return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
@@ -105,7 +108,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
   const identity: TableColumn<MemberRow> = {
     key: "member",
     header: "Member",
-    width: proportional(2, { minWidth: isNarrow ? 0 : 180 }),
+    width: proportional(1),
     renderCell: (member) => (
       <MemberIdentity member={member} isSelf={member.memberId === selfId}
         showId={sharedNames.has(memberLabel(member))} isNarrow={isNarrow} />
@@ -139,33 +142,38 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     {
       key: "role",
       header: "Role",
-      width: pixel(112),
+      width: pixel(96),
       renderCell: (member) => <Text>{member.role ? memberRoles[member.role] : "None"}</Text>,
     },
     {
       key: "status",
       header: "Status",
       width: pixel(120),
-      renderCell: (member) => <MemberStatus member={member} />,
+      renderCell: (member) => (
+        <VStack gap={0.5}>
+          <MemberStatus member={member} />
+          {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}
+        </VStack>
+      ),
     },
     {
       key: "signIn",
       header: "Sign-in",
-      width: proportional(1, { minWidth: 160 }),
+      width: proportional(1),
       renderCell: (member) => <SignIn member={member} method={method} />,
     },
     {
       key: "lastSignIn",
       header: "Last sign-in",
-      width: pixel(150),
+      width: pixel(120),
       renderCell: (member) => member.lastSignedInAt
         ? <CheckTimestamp value={member.lastSignedInAt} />
-        : <Text type="supporting">Not yet</Text>,
+        : <Text color="secondary">Not yet</Text>,
     },
     actions,
   ];
   return (
-    <VStack className="members-table-frame">
+    <VStack className="members-table-frame oc-whole-times">
       <Table aria-label="Workspace members" data={members} idKey="memberId" density="compact" verticalAlign="top"
         columns={columns} />
     </VStack>
