@@ -666,6 +666,52 @@ async fn a_phone_enrollment_counts_and_the_other_weak_ones_do_not() {
     }
 }
 
+/// A phone enrollment beside another enrollment that may prove possession, such as a security
+/// key or Okta Verify, is not "SMS or voice only"; beside email it still is. An account enrolled
+/// through its phone enrollment names that enrollment in its observation, never "no active factor".
+#[tokio::test]
+async fn a_phone_enrollment_is_sms_or_voice_only_alone_and_its_observation_names_it() {
+    let (_dir, key, _) = private_key();
+    let enrollments = format!("/api/v1/users/{AIKO}/authenticator-enrollments");
+    let phone = json!({"id": "lae1", "type": "phone", "key": "phone_number", "status": "ACTIVE"});
+    for (beside, key_name, only) in [
+        ("security_key", "webauthn", false),
+        ("app", "okta_verify", false),
+        ("email", "okta_email", true),
+    ] {
+        let fake = FakeOkta::start().await;
+        fake.set(
+            &enrollments,
+            Page::ok(json!([
+                phone,
+                {"id": "lae2", "type": beside, "key": key_name, "status": "ACTIVE"}
+            ])),
+        );
+        let collected = observe(&config(&fake, key.clone()), &northwind_roster(), deadline()).await;
+        let aiko = account(&collected.receipt, AIKO);
+        assert_eq!(aiko.enrollment, Some(Enrollment::Enrolled), "{beside}");
+        assert_eq!(aiko.sms_or_voice_only, only, "{beside}");
+    }
+
+    let fake = FakeOkta::start().await;
+    fake.set(&enrollments, Page::ok(json!([phone])));
+    let collected = observe(&config(&fake, key), &northwind_roster(), deadline()).await;
+    let receipt = &collected.receipt;
+    let result = super::rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
+    let aiko = result
+        .observations()
+        .iter()
+        .find(|observation| observation.key == format!("account-{AIKO}"))
+        .map(|observation| observation.detail.clone())
+        .unwrap();
+    assert!(!aiko.contains("no active factor"), "{aiko}");
+    assert!(
+        aiko.contains("an active phone authenticator enrollment"),
+        "{aiko}"
+    );
+    assert!(aiko.contains("enrolled (SMS or voice only)"), "{aiko}");
+}
+
 /// A Classic Engine org has no authenticator enrollments API: the factor list is its whole
 /// record. The org's engine is read once, and no account asks for enrollments, so an account
 /// with no factor is not enrolled and the accounts after it are still read.
