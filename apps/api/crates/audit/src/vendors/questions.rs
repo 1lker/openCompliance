@@ -15,6 +15,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
@@ -301,9 +302,34 @@ impl QuestionSet {
     }
 }
 
+/// The questions that do not fit the schema, each named by its id: serde alone reports an unknown
+/// tier or field with a line and column, which does not say which question to fix.
+fn malformed_questions(raw: &Value) -> Vec<String> {
+    let Some(questions) = raw.get("questions").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    questions
+        .iter()
+        .filter_map(|question| {
+            let error = ReviewQuestion::deserialize(question).err()?;
+            let id = question
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("(no id)");
+            Some(format!("question '{id}': {error}"))
+        })
+        .collect()
+}
+
 fn parse(source: &str) -> Result<QuestionSet, Vec<String>> {
-    let set: QuestionSet =
+    let raw: Value =
         serde_json::from_str(source).map_err(|error| vec![format!("malformed: {error}")])?;
+    let malformed = malformed_questions(&raw);
+    if !malformed.is_empty() {
+        return Err(malformed);
+    }
+    let set: QuestionSet =
+        serde_json::from_value(raw).map_err(|error| vec![format!("malformed: {error}")])?;
     let tiering = tiering::shipped()
         .as_ref()
         .map_err(|error| vec![format!("vendor tiering rule unavailable: {error}")])?;
