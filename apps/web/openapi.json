@@ -7959,7 +7959,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/okta/roster/{userId}": {
@@ -8060,7 +8061,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/okta/runs": {
@@ -8150,7 +8152,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/okta/schedule": {
@@ -8240,7 +8243,8 @@
               }
             }
           }
-        }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/connectors/slack": {
