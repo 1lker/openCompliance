@@ -386,42 +386,61 @@ async fn insert_item(
     insert_revision(
         connection,
         member,
-        item,
-        1,
-        definition,
-        (EvidenceItemStatus::Active, None),
-        request_id,
+        &NewRevision {
+            item,
+            revision: 1,
+            definition,
+            status: EvidenceItemStatus::Active,
+            reason: None,
+            library_version: library.map(|(_, version)| version),
+            request_id,
+        },
     )
     .await?;
     Ok(Some(item))
 }
 
+/// One revision to record: the item, its number, what it asks for and its status.
+struct NewRevision<'a> {
+    item: i64,
+    revision: i32,
+    definition: &'a EvidenceItemDefinition,
+    status: EvidenceItemStatus,
+    reason: Option<&'a str>,
+    /// The shipped item set version a library change was taken from.
+    library_version: Option<i32>,
+    request_id: &'a str,
+}
+
+/// Records the revision. A request ID the member already used for another revision or item
+/// answers `request_id_reused`, as every other writer answers it.
 async fn insert_revision(
     connection: &mut PgConnection,
     member: &Member,
-    item: i64,
-    revision: i32,
-    definition: &EvidenceItemDefinition,
-    (status, reason): (EvidenceItemStatus, Option<&str>),
-    request_id: &str,
+    revision: &NewRevision<'_>,
 ) -> Result<(), ApiFailure> {
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO control_evidence_item_revisions
             (workspace_id, item_id, revision, definition, status, not_applicable_reason,
-             revised_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             revised_by_member_id, request_id, library_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (workspace_id, revised_by_member_id, request_id) DO NOTHING",
     )
     .bind(&member.workspace_id)
-    .bind(item)
-    .bind(revision)
-    .bind(DbJson(definition))
-    .bind(status.as_str())
-    .bind(reason)
+    .bind(revision.item)
+    .bind(revision.revision)
+    .bind(DbJson(revision.definition))
+    .bind(revision.status.as_str())
+    .bind(revision.reason)
     .bind(&member.member_id)
-    .bind(request_id)
+    .bind(revision.request_id)
+    .bind(revision.library_version)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;
+    if inserted.rows_affected() == 0 {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
     Ok(())
 }
 
@@ -724,7 +743,7 @@ pub async fn revise(
     .map_err(access::unavailable)?;
     if let Some((item, revision, DbJson(saved), DbJson(saved_status), saved_reason)) = recorded {
         if item != path.item
-            || revision != input.expected_revision + 1
+            || input.expected_revision.checked_add(1) != Some(revision)
             || saved != definition
             || saved_status != input.status
             || saved_reason != reason
@@ -753,11 +772,15 @@ pub async fn revise(
     insert_revision(
         &mut tx,
         &member,
-        path.item,
-        revision,
-        &definition,
-        (input.status, reason.as_deref()),
-        request_id,
+        &NewRevision {
+            item: path.item,
+            revision,
+            definition: &definition,
+            status: input.status,
+            reason: reason.as_deref(),
+            library_version: None,
+            request_id,
+        },
     )
     .await?;
     let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
@@ -1037,10 +1060,13 @@ struct AttachedRow {
     library_item_id: String,
     library_version: i32,
     library_definition: DbJson<EvidenceItemDefinition>,
+    /// The item's newest revision retires it.
+    retired: bool,
 }
 
 /// What the shipped item set would add to or change on a control adopted from a starter entry.
-/// Nothing for a control that did not come from the library. Reads only.
+/// Nothing for a control that did not come from the library, and nothing for an item the
+/// control retired. Reads only.
 async fn library_changes(
     connection: &mut PgConnection,
     member: &Member,
@@ -1060,9 +1086,15 @@ async fn library_changes(
         return Ok(Vec::new());
     };
     let attached = sqlx::query_as::<_, AttachedRow>(
-        "SELECT id, library_item_id, library_version, library_definition
-         FROM control_evidence_items
-         WHERE workspace_id = $1 AND control_id = $2 AND library_item_id IS NOT NULL",
+        "SELECT i.id, i.library_item_id, i.library_version, i.library_definition,
+                latest.status = 'retired' AS retired
+         FROM control_evidence_items i
+         CROSS JOIN LATERAL (
+             SELECT r.status FROM control_evidence_item_revisions r
+             WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+             ORDER BY r.revision DESC LIMIT 1
+         ) latest
+         WHERE i.workspace_id = $1 AND i.control_id = $2 AND i.library_item_id IS NOT NULL",
     )
     .bind(&member.workspace_id)
     .bind(control_id)
@@ -1074,6 +1106,8 @@ async fn library_changes(
     for item in set.of_entry(&entry) {
         let shipped = item.definition();
         match attached.iter().find(|row| row.library_item_id == item.id) {
+            // A retired item left the control; a newer set neither brings it back nor changes it.
+            Some(row) if row.retired => {}
             None => changes.push(EvidenceItemLibraryChange {
                 library_item_id: item.id.clone(),
                 change: EvidenceItemChangeKind::Added,
@@ -1177,8 +1211,8 @@ pub async fn apply_library_changes(
     require_control(&mut tx, &member, id, true).await?;
     let set = shipped::shipped()?;
     let request_id = &input.binding.request_id;
-    let replayed = sqlx::query_as::<_, (i64, Option<String>)>(
-        "SELECT i.control_id, i.library_item_id
+    let replayed = sqlx::query_as::<_, (i64, Option<String>, Option<i32>)>(
+        "SELECT i.control_id, i.library_item_id, r.library_version
          FROM control_evidence_item_revisions r
          JOIN control_evidence_items i ON (i.workspace_id, i.id) = (r.workspace_id, r.item_id)
          WHERE r.workspace_id = $1 AND r.revised_by_member_id = $2
@@ -1194,10 +1228,13 @@ pub async fn apply_library_changes(
     .map_err(access::unavailable)?;
     if !replayed.is_empty() {
         let same = replayed.len() == input.library_item_ids.len()
-            && replayed
-                .iter()
-                .zip(&input.library_item_ids)
-                .all(|((control, item), chosen)| *control == id && item.as_ref() == Some(chosen));
+            && replayed.iter().zip(&input.library_item_ids).all(
+                |((control, item, version), chosen)| {
+                    *control == id
+                        && item.as_ref() == Some(chosen)
+                        && *version == Some(input.version)
+                },
+            );
         if !same {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
@@ -1244,6 +1281,9 @@ pub async fn apply_library_changes(
             (EvidenceItemChangeKind::Changed, Some(item)) => {
                 let item = positive_id(item)?;
                 let (current, status) = lock_item(&mut tx, &member, ItemPath { id, item }).await?;
+                if status == EvidenceItemStatus::Retired {
+                    return Err(api_error(StatusCode::CONFLICT, "evidence_item_retired"));
+                }
                 let reason = sqlx::query_scalar::<_, Option<String>>(
                     "SELECT not_applicable_reason FROM control_evidence_item_revisions
                      WHERE (workspace_id, item_id, revision) = ($1, $2, $3)",
@@ -1260,11 +1300,15 @@ pub async fn apply_library_changes(
                 insert_revision(
                     &mut tx,
                     &member,
-                    item,
-                    revision,
-                    &change.shipped,
-                    (status, reason.as_deref()),
-                    &item_request,
+                    &NewRevision {
+                        item,
+                        revision,
+                        definition: &change.shipped,
+                        status,
+                        reason: reason.as_deref(),
+                        library_version: Some(set.version),
+                        request_id: &item_request,
+                    },
                 )
                 .await?;
                 sqlx::query(

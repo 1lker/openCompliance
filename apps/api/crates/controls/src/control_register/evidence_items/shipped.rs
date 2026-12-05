@@ -77,10 +77,6 @@ impl ItemSet {
     pub fn of_entry<'a>(&'a self, entry: &'a str) -> impl Iterator<Item = &'a ShippedItem> {
         self.items.iter().filter(move |item| item.entry == entry)
     }
-
-    pub fn item(&self, id: &str) -> Option<&ShippedItem> {
-        self.items.iter().find(|item| item.id == id)
-    }
 }
 
 /// The item set shipped with this build, parsed and validated once.
@@ -139,6 +135,9 @@ pub(crate) fn validate(mut set: ItemSet, library: &Library) -> Result<ItemSet, V
     }
     if set.name.trim().is_empty() || set.note.trim().is_empty() {
         problems.push("the item set needs a name and a note".to_owned());
+    }
+    if set.items.is_empty() {
+        problems.push("the item set lists no items".to_owned());
     }
     let mut ids = HashSet::new();
     for item in &mut set.items {

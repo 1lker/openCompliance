@@ -31,6 +31,8 @@ CREATE TABLE control_evidence_item_revisions (
     revised_by_member_id text NOT NULL,
     revised_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     request_id text NOT NULL,
+    -- The shipped item set version a library change was taken from; empty for the team's own edits.
+    library_version integer CHECK (library_version > 0),
     PRIMARY KEY (workspace_id, item_id, revision),
     UNIQUE (workspace_id, revised_by_member_id, request_id),
     FOREIGN KEY (workspace_id, item_id) REFERENCES control_evidence_items (workspace_id, id),
