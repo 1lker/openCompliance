@@ -455,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_templates_have_plain_text_headings_no_bold_and_nist_password_wording() {
+    fn shipped_templates_have_plain_text_headings_no_bold_no_backticks_and_nist_password_wording() {
         let templates = require_valid().unwrap();
         for template in &templates.templates {
             assert!(
@@ -471,6 +471,19 @@ mod tests {
                 "{}: found Markdown bold markers",
                 template.id
             );
+            for (field, value) in [
+                ("title", &template.title),
+                ("purpose", &template.purpose),
+                ("scope", &template.scope),
+                ("ownerRole", &template.owner_role),
+                ("content", &template.content),
+            ] {
+                assert!(
+                    !value.contains('`'),
+                    "{}: found a Markdown code mark (backtick) in {field}",
+                    template.id
+                );
+            }
             assert!(
                 !template.content.contains('\u{2014}'),
                 "{}: found em dash in template content",
@@ -635,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn markdown_heading_or_bold_markers_stop_startup() {
+    fn markdown_heading_bold_or_code_markers_stop_startup() {
         let library = library::require_valid().unwrap();
         for heading in [
             "# Heading\nBody",
@@ -656,6 +669,15 @@ mod tests {
         bold.templates[0].content.push_str("\nKeep **bold** out.");
         let error = startup_check(&validate(bold, library, catalogue::all())).unwrap_err();
         assert!(error.to_string().contains("Markdown bold markers"));
+
+        let id = shipped_set().templates[0].id.clone();
+        let message =
+            startup_says_after(|set| set.templates[0].content.push_str("\nKeep `code` out."));
+        assert!(message.contains("Markdown code mark"), "{message}");
+        assert!(message.contains(&format!("{id}: content")), "{message}");
+        let message = startup_says_after(|set| set.templates[0].purpose.push_str(" Handles `x`."));
+        assert!(message.contains("Markdown code mark"), "{message}");
+        assert!(message.contains(&format!("{id}: purpose")), "{message}");
     }
 
     #[test]
