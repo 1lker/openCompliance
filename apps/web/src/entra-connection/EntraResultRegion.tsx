@@ -5,11 +5,11 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText } from "../test-catalog/display";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { Panel } from "../ui/Panel";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { ActionRegion } from "./ActionRegion";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 
