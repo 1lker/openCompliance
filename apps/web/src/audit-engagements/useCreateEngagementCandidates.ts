@@ -128,8 +128,12 @@ export function useCreateEngagementCandidates({
     return () => controller.abort();
   }, [access, onAuthFailure]);
 
-  /** Checks whose choice was taken back while their revision was being read: they are not added when it arrives. */
-  const withdrawn = useRef(new Set<string>());
+  /**
+   * The read each check is waiting on, by check ID. A read adds its check only while it is still the one waited
+   * on: taking the check back removes the entry, and ticking it again replaces the entry with a newer read, so an
+   * earlier read that ends later can neither add a check taken back nor end the wait of the newer read.
+   */
+  const awaited = useRef(new Map<string, symbol>());
 
   /**
    * Resolves the current revision of every check at once and selects each that resolved, in the order given.
@@ -145,7 +149,9 @@ export function useCreateEngagementCandidates({
         (check) => !pending.has(check.id)
           && !selections.some((entry) => entry.kind === "check" && entry.checkId === check.id),
       );
-      for (const check of chosen) withdrawn.current.delete(check.id);
+      const reads = new Map(chosen.map((check) => [check.id, Symbol(check.id)] as const));
+      for (const [id, read] of reads) awaited.current.set(id, read);
+      const current = (id: string) => awaited.current.get(id) === reads.get(id);
       const waiting = new Set(chosen.filter((check) => !known[check.id]).map((check) => check.id));
       if (waiting.size > 0) {
         setCheckState((prev) => ({
@@ -176,11 +182,13 @@ export function useCreateEngagementCandidates({
         const check = chosen[index]!;
         if (outcome.status === "fulfilled") resolved[check.id] = outcome.value;
         else if (outcome.reason instanceof ScopeMismatch || isAuthError(outcome.reason)) refusal ??= outcome.reason;
-        else if (!withdrawn.current.has(check.id)) failed.push(check);
+        else if (current(check.id)) failed.push(check);
       });
+      // A check taken back or ticked again has left this read's wait; a newer read keeps its own.
+      const ended = new Set([...waiting].filter((id) => current(id) || !awaited.current.has(id)));
       setCheckState((prev) => ({
         ...prev,
-        resolvingIds: prev.resolvingIds.filter((id) => !waiting.has(id)),
+        resolvingIds: prev.resolvingIds.filter((id) => !ended.has(id)),
         digests: { ...prev.digests, ...resolved },
         ...(failed.length > 0
           ? { error: `Could not select ${failed[0]!.title}. Your other choices are kept.`, failed: { kind: "select" as const, checks: failed } }
@@ -192,7 +200,8 @@ export function useCreateEngagementCandidates({
         return;
       }
       for (const check of chosen) {
-        if (withdrawn.current.delete(check.id)) continue;
+        if (!current(check.id)) continue;
+        awaited.current.delete(check.id);
         const digest = resolved[check.id];
         if (digest) onAddSelection({ kind: "check", checkId: check.id, evidenceRevisionDigest: digest }, check.title);
       }
@@ -209,7 +218,7 @@ export function useCreateEngagementCandidates({
       }
       const pending = checkState.resolvingIds.filter((id) => ids.has(id));
       if (pending.length === 0) return;
-      for (const id of pending) withdrawn.current.add(id);
+      for (const id of pending) awaited.current.delete(id);
       setCheckState((prev) => ({ ...prev, resolvingIds: prev.resolvingIds.filter((id) => !pending.includes(id)) }));
     },
     [checkState.resolvingIds, onRemoveSelection, selections],
