@@ -75,11 +75,12 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     return () => controller.abort();
   }, [isOpen]);
 
+  const failed = (read: TemplateRead<unknown>) => read.status === "error" || read.status === "unavailable";
   const template = templates.data?.find(({ id }) => id === chosen);
   const plan = template && library.data ? planTemplate(template, library.data) : undefined;
   const options = (templates.data ?? []).map(({ id, title }) => ({ value: id, label: title }));
   const missing = !template ? "Choose a template."
-    : !plan ? (library.status === "error" ? "The controls could not be loaded." : "Loading the controls.") : "";
+    : !plan ? (failed(library) ? "The controls could not be loaded." : "Loading the controls.") : "";
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -112,17 +113,17 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       subtitle="Creates a draft you can edit. Nothing is in force until it is approved."
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
-      {templates.status === "error" && (
-        <Banner status="error" role="alert" collapsible={false} title="Could not load the templates."
-          endContent={<Button label="Retry" variant="secondary" onClick={templates.refetch} />} />
-      )}
-      {library.status === "error" && (
-        <Banner status="error" role="alert" collapsible={false} title="Could not load the controls."
-          endContent={<Button label="Retry" variant="secondary" onClick={library.refetch} />} />
+      {(failed(templates) || failed(library)) && (
+        <Banner status="error" role="alert" collapsible={false}
+          title={failed(templates) ? "Could not load the templates." : "Could not load the controls."}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => {
+            if (failed(templates)) templates.refetch();
+            if (failed(library)) library.refetch();
+          }} />} />
       )}
       <Selector label="Template" options={options} value={chosen} onChange={(value) => setChosen(value ?? undefined)}
         hasSearch searchPlaceholder="Search templates by title" isDisabled={create.isPending || !templates.data}
-        isLoading={!templates.data && templates.status !== "error"}
+        isLoading={!templates.data && !failed(templates)}
         placeholder={templates.data ? "Choose a template" : "Loading templates"} emptyText="No templates match." width="100%" />
       {template && plan && <TemplateSummary template={template} plan={plan} />}
     </FormDrawer>
