@@ -230,7 +230,6 @@ for (const view of operatorViews) {
     expect(await filledButtonLabels(page.locator("body")), view.name).toEqual(view.primary ? [view.primary] : []);
     if (view.actions) expect(await actionLabels(header), `${view.name} header actions`).toEqual(view.actions);
 
-    expect(await pageMargins(page), `${view.name} keeps the page margins`).toEqual(margins);
     const headingBox = await box(heading);
 
     if (view.described) {

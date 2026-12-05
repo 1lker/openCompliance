@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { partialReadReason, requirementsByFramework } from "../test-catalog/display";
+import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
 import type { CoverageConnector, CoverageConnectorState, CoverageRequirement, CoverageTest } from "./transport";
@@ -72,15 +73,17 @@ export function RequirementCodes({ requirements }: { requirements: CoverageRequi
   return (
     <VStack gap={1}>
       {requirementsByFramework(requirements).map((group) => (
-        <Text key={group.key}>
-          <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
-          {group.codes.map((requirement, index) => (
-            <span key={requirement.identifier}>
-              {index > 0 && ", "}
-              <Code size="inherit">{requirement.identifier}</Code>
-            </span>
-          ))}
-        </Text>
+        <Mark key={group.key} kind="framework" id={group.framework}>
+          <Text>
+            <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
+            {group.codes.map((requirement, index) => (
+              <span key={requirement.identifier}>
+                {index > 0 && ", "}
+                <Code size="inherit">{requirement.identifier}</Code>
+              </span>
+            ))}
+          </Text>
+        </Mark>
       ))}
     </VStack>
   );
