@@ -4,6 +4,7 @@ import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
+import { viewPaths, viewSearchForLocation } from "../routes/paths";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -11,9 +12,11 @@ import {
   isDataViewReady,
   isProtectedView,
   isReadyWorkspaceState,
+  isRoleRestricted,
   isRouteRestricted,
   isSessionView,
   resolveConfirmedReview404,
+  roleStartView,
   selectWorkspaceChecks,
 } from "./selectors";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
@@ -22,14 +25,6 @@ import { useReviewScopeState } from "./useReviewScopeState";
 import { useSignInLanding } from "./useSignInLanding";
 import { useSessionViewAccess } from "./useSessionViewAccess";
 import { useWorkspaceNavigation } from "./useWorkspaceNavigation";
-
-/** Connector views a participant may open by address: each answers View unavailable instead of falling back to their own views. */
-const participantRestrictedViews = ["google-workspace", "slack", "aws", "okta"] as const;
-export type ParticipantRestrictedView = (typeof participantRestrictedViews)[number];
-
-export function isParticipantRestrictedView(view: string): view is ParticipantRestrictedView {
-  return (participantRestrictedViews as readonly string[]).includes(view);
-}
 
 export function useWorkspaceSession() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -92,11 +87,7 @@ export function useWorkspaceSession() {
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
   );
-  const participant = access?.role === "participant";
-  const participantConnectorRestricted = participant && isParticipantRestrictedView(requestedView);
-  const view = participant && !participantConnectorRestricted
-    ? (requestedView === "my-work" ? "my-work" : "assigned-policies")
-    : requestedView;
+  const view = requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
   const evidenceDocuments = view === "evidence" && isEvidenceDocumentsRoute(search);
   const evidenceSessionRoute = focusedException || evidenceDocuments;
@@ -245,23 +236,14 @@ export function useWorkspaceSession() {
     setState,
   });
 
-  const needsTesterHomeRedirect = access?.role === "tester" && search === "";
+  // The home path shows the overview; a role that cannot see it is sent on to its start screen.
+  const startView = access ? roleStartView(access) : undefined;
+  const needsStartRedirect = startView !== undefined && search === "" && isRoleRestricted(access, "overview");
   useEffect(() => {
-    if (needsTesterHomeRedirect) {
-      onNavigateSearch("?view=findings", { replace: true });
+    if (needsStartRedirect && startView) {
+      onNavigateSearch(viewSearchForLocation(viewPaths[startView], ""), { replace: true });
     }
-  }, [needsTesterHomeRedirect, onNavigateSearch]);
-
-  useEffect(() => {
-    if (
-      participant
-      && !participantConnectorRestricted
-      && search !== "?view=assigned-policies"
-      && search !== "?view=my-work"
-    ) {
-      onNavigateSearch("?view=assigned-policies", { replace: true });
-    }
-  }, [participant, participantConnectorRestricted, search, onNavigateSearch]);
+  }, [needsStartRedirect, startView, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
   const { checks, nextCursor, requested, selected, openingId, unavailable } = selectWorkspaceChecks(
@@ -289,7 +271,7 @@ export function useWorkspaceSession() {
     }
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
-  const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : view;
+  const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute);
 
   return {
@@ -301,7 +283,8 @@ export function useWorkspaceSession() {
     checkView,
     protectedView,
     roleRestricted,
-    needsTesterHomeRedirect,
+    needsStartRedirect,
+    startView,
     state,
     overview,
     access,

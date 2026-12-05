@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewPaths, viewSearchForLocation } from "../routes/paths";
-import { parseView } from "./selectors";
+import { isRoleRestricted, parseView, roleStartView } from "./selectors";
 
 /**
- * Where a person lands after signing in with a one-time code on the start page. A reviewer opens their
- * engagements instead of an Overview they have no use for, and a link to a specific view keeps that view.
+ * Where a person lands when the first session read shows who they are: their role's start screen
+ * (`roleStartView`) instead of an Overview that is not about their work. It applies right after a sign-in
+ * on the Overview, and on the bare home path to a role that cannot see the Overview; a link to a specific
+ * view keeps that view.
  *
- * The landing is decided from the first session read after the sign-in, before any Overview is read, and the
- * engagements view takes that read as its own instead of asking for the session again.
+ * The landing is decided from that first session read, before any Overview is read, and the start view
+ * takes that read as its own instead of asking for the session again.
  */
 export function useSignInLanding({
   access,
@@ -34,13 +36,18 @@ export function useSignInLanding({
     if (access) pendingRef.current = false;
   }, [access]);
 
-  /** Opens the reviewer's engagements for the session just read; false leaves the view as requested. */
+  /** Opens the role's start view for the session just read; false leaves the view as requested. */
   const land = useCallback((admitted: WorkspaceAccess, attempt: number) => {
-    if (!pendingRef.current) return false;
+    const afterSignIn = pendingRef.current;
     pendingRef.current = false;
-    if (admitted.role !== "reviewer" || parseView(searchRef.current) !== "overview") return false;
+    const requested = searchRef.current;
+    const landing = afterSignIn
+      ? parseView(requested) === "overview"
+      : requested === "" && isRoleRestricted(admitted, "overview");
+    const start = roleStartView(admitted);
+    if (!landing || start === "overview") return false;
     landedAttemptRef.current = attempt;
-    onNavigateSearch(viewSearchForLocation(viewPaths.engagements, ""), { replace: true });
+    onNavigateSearch(viewSearchForLocation(viewPaths[start], ""), { replace: true });
     return true;
   }, [onNavigateSearch, searchRef]);
 

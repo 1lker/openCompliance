@@ -15,7 +15,6 @@ const menuWidth = 240;
 const layouts = {
   rail: { alignment: "start", placement: "above", className: "workspace-rail-utility-button", isIconOnly: false },
   collapsed: { alignment: "start", placement: "end", className: "workspace-rail-icon-button", isIconOnly: true },
-  topbar: { alignment: "end", placement: "below", className: undefined, isIconOnly: false },
 } as const;
 
 /** Role switch for the example workspace, shaped like the Appearance menu. */

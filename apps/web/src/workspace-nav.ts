@@ -3,7 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { ApplicabilityIcon, AwsIcon, AzureIcon, ConnectorCoverageIcon, ConnectorsIcon, EmailDomainsIcon, EntraIcon, FrameworksIcon, GoogleCloudIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, OktaIcon, PoliciesIcon, SetupCheckIcon, SlackIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
-import { isRoleRestricted } from "./workspace-session/selectors";
+import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
   operator: "Operator",
@@ -44,6 +44,11 @@ export const views = {
 } as const;
 
 export type ViewKey = keyof typeof views;
+
+/** The link to the screen a member starts on after sign-in (`roleStartView`). */
+export function startHref(access: WorkspaceAccess): string {
+  return views[roleStartView(access)].href;
+}
 
 /** An operator starts on Home at `/`; every other role keeps the overview of recorded checks there. */
 const OPERATOR_HOME_LABEL = "Home";
@@ -143,7 +148,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
   tester: ["my-work", "findings"],
-  participant: [],
+  participant: ["my-work", "assigned-policies"],
 };
 
 export const workflowNavGroups: readonly {
