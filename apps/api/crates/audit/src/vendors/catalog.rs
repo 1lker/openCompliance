@@ -363,8 +363,11 @@ mod tests {
             !SHIPPED.contains('\u{2014}'),
             "shipped catalog must not contain em dashes"
         );
-        let categories: BTreeSet<VendorCategory> =
-            catalog.vendors.iter().map(|vendor| vendor.category).collect();
+        let categories: BTreeSet<VendorCategory> = catalog
+            .vendors
+            .iter()
+            .map(|vendor| vendor.category)
+            .collect();
         assert_eq!(categories.len(), 14);
         for vendor in &catalog.vendors {
             for cert in &vendor.certifications {
