@@ -360,6 +360,29 @@ test.describe("the denied state waits for the session", () => {
     });
   }
 
+  test("a reviewer back on Evidence's documents route, from the Evidence checks, sees it load before the denied state", async ({ page }) => {
+    // The documents route and the checks share the view "evidence", but only the checks are a reviewer's.
+    await routeWorkspace(page, reviewer);
+    await page.goto("/evidence?section=documents");
+    await expect(deniedState(page)).toBeVisible();
+    const navigation = await openNavigation(page);
+    await navigation.getByRole("link", { name: "Evidence", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
+    await expect(deniedState(page)).toHaveCount(0);
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route("**/api/session", async (route) => {
+      await answered;
+      await route.fulfill({ json: reviewer });
+    });
+    await page.goBack();
+    await expect(page).toHaveURL("/evidence?section=documents");
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeAttached();
+    await expect(deniedState(page)).toHaveCount(0);
+    answer();
+    await expect(deniedState(page)).toBeVisible();
+  });
+
   test("a participant back on a check view outside their role leaves the loading state for the denied state", async ({ page }) => {
     await routeWorkspace(page, participant);
     const goBack = await returnToOutsideView(page, "/evidence");
