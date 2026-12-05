@@ -82,6 +82,9 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(drawer).toBeVisible();
+    // The drawer slides in; outlines are measured where it comes to rest.
+    await expect.poll(() => drawer.evaluate((node) =>
+      node.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length)).toBe(0);
     await expect(drawer.getByRole("link", { name: "Roadmap", exact: true })).toHaveAttribute("aria-current", "page");
     const overview = drawer.getByRole("link", { name: "Overview", exact: true });
     const stops = await drawer.locator("a[href], button").count();
