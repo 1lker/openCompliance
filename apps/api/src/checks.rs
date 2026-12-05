@@ -359,5 +359,7 @@ pub(crate) async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
     transaction.commit().await
 }
 
+pub(crate) mod export;
+
 #[cfg(test)]
 mod tests;

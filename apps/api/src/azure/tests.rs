@@ -2451,7 +2451,7 @@ mod routes {
         .fetch_one(&pool)
         .await
         .unwrap();
-        let payload: crate::ExportRequest =
+        let payload: crate::checks::export::ExportRequest =
             serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
         let exported = serving(
             &state.access,

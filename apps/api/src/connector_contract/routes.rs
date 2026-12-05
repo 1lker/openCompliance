@@ -6,7 +6,10 @@ use axum::{
 };
 
 use super::portable::{self, Bundle};
-use crate::{ApiFailure, AppState, ExportRequest, access, api_error};
+use crate::{
+    ApiFailure, AppState, access, api_error,
+    checks::export::{ExportRequest, finish_export, scoped_export},
+};
 
 #[utoipa::path(
     post,
@@ -30,7 +33,7 @@ pub(crate) async fn export(
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
-    let (mut tx, member, _) = crate::scoped_export(&state, &id, &headers, payload).await?;
+    let (mut tx, member, _) = scoped_export(&state, &id, &headers, payload).await?;
     let record = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
         "SELECT record.record FROM connector_check_records record
          JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
@@ -60,7 +63,7 @@ pub(crate) async fn export(
     if bytes.len() > open_compliance_api::google_workspace::portable::MAX_BYTES {
         return Err(refused());
     }
-    crate::finish_export(tx, &member, &id).await?;
+    finish_export(tx, &member, &id).await?;
     let hash = open_compliance_api::google_workspace::portable::digest(&bytes);
     Ok((
         [
