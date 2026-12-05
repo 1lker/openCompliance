@@ -356,7 +356,6 @@ export default function GitHubConnection() {
               capability="GitHub connection"
               consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected. Create the App here, then the server administrator adds its settings."
               access={{ workspaceId: state.connection.workspaceId, memberId: state.connection.memberId, role: "operator" }}
-              headingLevel={2}
             />
             <CreateGitHubApp scope={state.connection} onAccessFailure={handleAccessFailure} />
           </VStack>

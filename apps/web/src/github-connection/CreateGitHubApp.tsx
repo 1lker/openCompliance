@@ -1,7 +1,10 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
+import { useClipboard } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -22,9 +25,15 @@ import type { RepositoryScope } from "./repositories";
 
 const DEFAULT_NAME = "Open Compliance";
 
-/** The App's details and private key, shown once, with the settings the server administrator sets. */
-function CreatedAppDrawer({ app, onClose }: { app: CreatedApp; onClose: () => void }) {
+/**
+ * The App's details and private key, shown once, with the settings the server administrator sets. Closing
+ * before the key is downloaded or copied asks first, because the key cannot be shown again.
+ */
+function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; workspaceId: string; onClose: () => void }) {
   const keyFile = `${app.slug}.private-key.pem`;
+  const [saved, setSaved] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { copy, isCopied } = useClipboard({ announce: "Copied private key" });
   function download() {
     const url = URL.createObjectURL(new Blob([app.privateKey], { type: "application/x-pem-file" }));
     const link = document.createElement("a");
@@ -32,33 +41,49 @@ function CreatedAppDrawer({ app, onClose }: { app: CreatedApp; onClose: () => vo
     link.download = keyFile;
     link.click();
     URL.revokeObjectURL(url);
+    setSaved(true);
+  }
+  function copyKey() {
+    void copy(app.privateKey).then((copied) => { if (copied) setSaved(true); });
   }
   return (
-    <InfoDrawer title="GitHub App created" subtitle={app.name} isOpen onClose={onClose}
-      footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}>
-      <VStack gap={4}>
-        <Banner status="warning" title="Save the private key now"
-          description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page." />
-        <MetadataList label={{ position: "top" }}>
-          <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
-          {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
-          <MetadataListItem label="Private key">
-            <HStack gap={2} wrap="wrap">
-              <Button label="Download key" variant="secondary" onClick={download} />
-              <Identifier value={app.privateKey} label="private key" />
-            </HStack>
-          </MetadataListItem>
-        </MetadataList>
-        <VStack gap={2}>
-          <Text weight="semibold">Next steps</Text>
-          <Text as="p">1. Put the key file on the server, readable only by the app, and set:</Text>
-          <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_APP_ID={app.appId}</Code></Text>
-          <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/run/secrets/{keyFile}</Code></Text>
-          <Text as="p">2. Install the App on the repositories in scope and set <Code size="inherit">OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID</Code> to the number at the end of the installation page address, and <Code size="inherit">OPEN_COMPLIANCE_GITHUB_WORKSPACE</Code> to this workspace.</Text>
-          <Text as="p">3. Restart the app, then verify and select repositories on this screen.</Text>
+    <>
+      <InfoDrawer title="GitHub App created" subtitle={app.name} isOpen onClose={() => (saved ? onClose() : setConfirming(true))}
+        footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}>
+        <VStack gap={4}>
+          <Banner status="warning" title="Save the private key now"
+            description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page." />
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
+            {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
+            <MetadataListItem label="Private key">
+              <HStack gap={2} wrap="wrap">
+                <Button label="Download key" variant="secondary" onClick={download} />
+                <Button label={isCopied ? "Key copied" : "Copy key"} variant="secondary" onClick={copyKey}
+                  icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />} />
+              </HStack>
+            </MetadataListItem>
+          </MetadataList>
+          <VStack gap={2}>
+            <Text weight="semibold">Next steps</Text>
+            <Text as="p">1. Put the key file on the server, readable only by the app, and set:</Text>
+            <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_APP_ID={app.appId}</Code></Text>
+            <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/run/secrets/{keyFile}</Code></Text>
+            <Text as="p">2. Install the App on the repositories in scope and set <Code size="inherit">OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID</Code> to the number at the end of the installation page address, and <Code size="inherit">OPEN_COMPLIANCE_GITHUB_WORKSPACE</Code> to this workspace:</Text>
+            <Identifier value={workspaceId} label="workspace ID" />
+            <Text as="p">3. Restart the app, then verify and select repositories on this screen.</Text>
+          </VStack>
         </VStack>
-      </VStack>
-    </InfoDrawer>
+      </InfoDrawer>
+      <AlertDialog
+        isOpen={confirming}
+        onOpenChange={(open) => { if (!open) setConfirming(false); }}
+        title="Close without the key?"
+        description="The private key is not saved anywhere, and this panel cannot show it again."
+        actionLabel="Close without key"
+        onAction={onClose}
+      />
+    </>
   );
 }
 
@@ -140,7 +165,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
           </VStack>
         </FormDrawer>
       )}
-      {created && <CreatedAppDrawer app={created} onClose={() => setCreated(undefined)} />}
+      {created && <CreatedAppDrawer app={created} workspaceId={scope.workspaceId} onClose={() => setCreated(undefined)} />}
     </VStack>
   );
 }

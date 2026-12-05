@@ -24,13 +24,13 @@ const repositoryRules = [
 
 type Outcome = "passed" | "failed" | "insufficient_evidence";
 
-function result(ruleId: string, title: string, outcome: Outcome, missing: string[] = []) {
+function result(ruleId: string, title: string, outcome: Outcome, missing: string[] = [], reasons?: string[]) {
   return {
     ruleId,
     title,
     outcome,
     coverage: outcome === "insufficient_evidence" ? "unknown" : "complete",
-    coverageReasons: missing.length > 0 ? ["missing_permission"] : [],
+    coverageReasons: reasons ?? (missing.length > 0 ? ["missing_permission"] : []),
     missingPermissions: missing,
     checkId: `github-settings-${ruleId.slice(7)}`,
     checkedAt: "2026-12-04T09:00:00Z",
@@ -160,6 +160,7 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
   });
   await page.goto("/?view=github");
   await expectNotSetUp(page.getByRole("group", { name: "GitHub connection" }), { isOperator: true });
+  await expect(page.getByRole("heading", { name: "GitHub connection" })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
   const drawer = page.getByRole("dialog", { name: "Create GitHub App" });
@@ -195,6 +196,76 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
     .toHaveAttribute("href", "https://github.com/apps/open-compliance-northwind/installations/new");
   expect(conversions).toEqual([{ workspaceId: "example", memberId: "operator", code: "a1b2c3" }]);
   expect(new URL(page.url()).searchParams.get("code")).toBeNull();
+  // The key is downloaded or copied, never shown; the workspace value is there to copy.
+  await expect(created.getByText(/BEGIN RSA PRIVATE KEY|-----/)).toHaveCount(0);
+  await expect(created.getByRole("button", { name: "Copy key" })).toBeVisible();
+  await expect(created.getByRole("button", { name: "Copy workspace ID" })).toBeVisible();
+
+  // Closing before the key is saved asks first; Cancel keeps the panel and the key.
+  await created.getByRole("button", { name: /close/i }).first().click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(created).toBeVisible();
+  await created.getByRole("button", { name: /close/i }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close without key" }).click();
+  await expect(created).toHaveCount(0);
+});
+
+test("closes the created App's panel without asking once the key is downloaded", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
+  await page.route(conversionPath, (route) => route.fulfill({
+    json: {
+      appId: "31337", slug: "open-compliance-northwind", name: "Open Compliance Northwind",
+      htmlUrl: "https://github.com/apps/open-compliance-northwind", owner: "northwind",
+      privateKey: "-----BEGIN RSA PRIVATE KEY-----\nsynthetic\n-----END RSA PRIVATE KEY-----\n",
+    },
+  }));
+  await page.goto("/?view=github");
+  await page.evaluate(() => sessionStorage.setItem("open-compliance.github-app-manifest-state", "started-here"));
+  await page.goto("/github?code=a1b2c3&state=started-here");
+  const created = page.getByRole("dialog", { name: "GitHub App created" });
+  const download = page.waitForEvent("download");
+  await created.getByRole("button", { name: "Download key" }).click();
+  expect((await download).suggestedFilename()).toBe("open-compliance-northwind.private-key.pem");
+  await created.getByRole("button", { name: /close/i }).first().click();
+  await expect(created).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("puts the permissions banner's action under its text on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await openConfigured(page, () => report({ accepted: false }));
+  const region = testsRegion(page);
+  const steps = region.getByText(/^An organization owner opens the installation/);
+  const action = region.getByRole("link", { name: "Open GitHub" });
+  await expect(action).toBeVisible();
+  const text = await steps.boundingBox();
+  const button = await action.boundingBox();
+  expect(button && text && button.y >= text.y + text.height).toBe(true);
+  // The text keeps most of the banner's width instead of wrapping beside the action.
+  expect(text && text.width > 200).toBe(true);
+});
+
+test("says why a result is insufficient when GitHub refused a read without naming a permission", async ({ page }) => {
+  const refused = report({ accepted: true });
+  const dispatch = refused.repositories[1]!;
+  dispatch.tests = dispatch.tests.map((test) => {
+    if (test.ruleId === "github.required-status-checks") {
+      return result(test.ruleId, test.title, "insufficient_evidence", [], ["missing_permission"]);
+    }
+    if (test.ruleId === "github.dependabot-alerts-enabled") {
+      return result(test.ruleId, test.title, "insufficient_evidence", [], ["source_unavailable"]);
+    }
+    return test;
+  });
+  await openConfigured(page, () => refused);
+  await testsRegion(page).getByRole("button", { name: "View tests for northwind/dispatch" }).click();
+  const panel = page.getByRole("dialog", { name: "northwind/dispatch" });
+  await expect(panel.getByText("GitHub refused the read.")).toHaveCount(1);
+  await expect(panel.getByText("GitHub could not be read, or did not show this setting.")).toHaveCount(1);
+  await expect(panel.getByText(/^Accept .* for the GitHub App\.$/)).toHaveCount(0);
 });
 
 test("refuses a return that this browser did not start", async ({ page }) => {

@@ -37,9 +37,10 @@ function withOpenTests(search: string, targetId: string | undefined): string {
 }
 
 const reasonText: Record<string, string> = {
+  missing_permission: "GitHub refused the read.",
   pagination_gap: "GitHub did not return every page.",
   rate_limit: "GitHub limited requests.",
-  source_unavailable: "GitHub did not show this setting.",
+  source_unavailable: "GitHub could not be read, or did not show this setting.",
   out_of_licence: "The setting is not available on the plan.",
 };
 
@@ -52,7 +53,8 @@ function TestGap({ test }: { test: SettingsTest }) {
       </Text>
     );
   }
-  const reason = test.coverageReasons.find((item) => item !== "missing_permission");
+  // A refused read that names no permission (a 403 for a setting the plan lacks) still says why.
+  const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
   return reason ? <Text type="supporting">{reasonText[reason]}</Text> : null;
 }
 
@@ -127,6 +129,9 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
 }
 
 function PermissionsBanner({ report, missing }: { report: SettingsReport; missing: MissingPermission[] }) {
+  // On a narrow screen the action goes under the text, so the text keeps the banner's width.
+  const isNarrow = useIsNarrow();
+  const action = <Button label="Open GitHub" variant="secondary" href={installationUrl(report)} />;
   return (
     <Banner
       status="warning"
@@ -141,9 +146,10 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
           <Text as="p">
             An organization owner opens the installation in GitHub, reviews the request and accepts it. Then run the tests again.
           </Text>
+          {isNarrow && <HStack>{action}</HStack>}
         </VStack>
       }
-      endContent={<Button label="Open GitHub" variant="secondary" href={installationUrl(report)} />}
+      endContent={isNarrow ? undefined : action}
     />
   );
 }
