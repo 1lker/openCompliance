@@ -10,6 +10,7 @@ import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
 import { workGroupKeys, type MyWork, type WorkItem } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Region } from "../ui/Region";
@@ -84,7 +85,12 @@ export default function HomeQueue({
           )}
         </>
       )}
-      {opened?.parentId && (
+      {opened?.kind === "remediation_task" && (
+        <RemediationTaskDrawer access={access} taskId={opened.id}
+          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+      )}
+      {opened?.kind === "evidence_request" && opened.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
           onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />

@@ -10,6 +10,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
+import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -90,7 +92,8 @@ function rowTitle(item: WorkItem): string {
   return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
 }
 
-function actionLabel(item: WorkItem): string {
+function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
+  if (opensTaskInPlace(item, access)) return "Open task";
   return isGroupedRow(item) ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction]) : actionLabels[item.primaryAction];
 }
 
@@ -135,8 +138,17 @@ export function Why({ item, asOf }: { item: QueueRow; asOf: string }) {
 /** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
 export type OpenItem = (item: WorkItem) => void;
 
-function opensInPlace(item: WorkItem) {
-  return item.kind === "evidence_request" && Boolean(item.parentId) && !isGroupedRow(item);
+/**
+ * A remediation task whose check or vendor the member cannot open is done in a drawer over the queue: it shows the check and
+ * takes the fix, so the row never leads to a view that would refuse them.
+ */
+function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
+  return item.kind === "remediation_task" && !isGroupedRow(item)
+    && lacksViewCapability(access, item.checkId || !item.parentId ? "evidence" : "vendors");
+}
+
+function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
+  return (item.kind === "evidence_request" && Boolean(item.parentId) && !isGroupedRow(item)) || opensTaskInPlace(item, access);
 }
 
 function ItemTitle({ item, access, onOpen, asLink }: {
@@ -151,7 +163,7 @@ function ItemTitle({ item, access, onOpen, asLink }: {
     <VStack gap={0.5} className="my-work-item">
       {asLink ? (
         <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
-          onClick={opensInPlace(item) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+          onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
       ) : (
         <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
       )}
@@ -170,12 +182,12 @@ function ActionButton({ item, access, width, onOpen, id, describedBy }: {
   /** The row's title, when the button is the row's only control and its label alone does not name the record. */
   describedBy?: string;
 }) {
-  const inPlace = opensInPlace(item);
+  const inPlace = opensInPlace(item, access);
   return (
     <Button
       id={id}
       aria-describedby={describedBy}
-      label={actionLabel(item)}
+      label={actionLabel(item, access)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
@@ -414,7 +426,11 @@ export default function MyWork({
             ))}
         </>
       )}
-      {opened?.parentId && (
+      {opened?.kind === "remediation_task" && (
+        <RemediationTaskDrawer access={access} taskId={opened.id} onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
+      )}
+      {opened?.kind === "evidence_request" && opened.parentId && (
         <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
           onClose={() => setOpened(undefined)} onAccessError={onAccessError}
           onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
