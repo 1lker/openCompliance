@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -142,7 +142,9 @@ export default function OverdueEvidenceRequests({
         </SegmentedControl>
       }
     >
-      {status === "loading" && !shown && <Spinner label="Loading overdue evidence requests" />}
+      {status === "loading" && !shown && (
+        <Skeleton height="var(--spacing-10)" aria-busy="true" aria-label="Loading overdue evidence requests" />
+      )}
       {status === "unavailable" && (
         <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
       )}
@@ -177,16 +179,12 @@ export default function OverdueEvidenceRequests({
                     </Link>
                   }
                   description={
-                    <VStack gap={0.5}>
-                      <Text type="supporting" color="secondary">
-                        {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
-                        <CalendarDate value={item.dueOn} /> (UTC)
-                      </Text>
-                      <Text type="supporting" color="secondary">
-                        Assignee <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
-                        {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
-                      </Text>
-                    </VStack>
+                    <Text type="supporting" color="secondary">
+                      {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
+                      <CalendarDate value={item.dueOn} /> (UTC) ·{" "}
+                      <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
+                      {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}, assignee
+                    </Text>
                   }
                 />
               ))}

@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -151,11 +152,12 @@ export function OverviewRemediationSection({
 
       {ready &&
         (ready.page.tasks.length === 0 ? (
-          <Panel>
-            <Text as="p" color="secondary">
-              Assigned GitHub remediation tasks will appear here.
-            </Text>
-          </Panel>
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No GitHub remediation tasks"
+            description="Use Assign failed run to give a failed GitHub run to a member, and the fix is tracked here."
+          />
         ) : (
           <VStack gap={3}>
             <Panel layout="rows">

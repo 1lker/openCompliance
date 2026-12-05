@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
@@ -16,6 +15,7 @@ import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
+import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   isGroupedRow,
@@ -186,7 +186,7 @@ function ActionButton({ item, access, width, onOpen, id, describedBy }: {
       label={actionLabel(item)}
       href={inPlace ? undefined : workRowHref(item, item.group, access)}
       onClick={inPlace ? () => onOpen(item) : undefined}
-      variant="secondary"
+      variant="ghost"
       size="sm"
       width={width}
       className="my-work-action"
@@ -285,20 +285,25 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
   const cursor = group.nextCursor;
   const rows = queueRows(group.items, groupKey);
   return (
-    <VStack as="section" gap={1} aria-labelledby={headingId} className="my-work-group">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id={headingId}>{groupTitles[groupKey]}</Heading>
-        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {group.items.length < group.total
-            ? `Showing ${group.items.length} of ${group.total}`
-            : `${group.total} ${group.total === 1 ? "item" : "items"}`}
-        </Text>
-      </HStack>
-      {groupKey === "dueSoon" && dueSoonDays !== null && (
-        <Text type="supporting" color="secondary">
-          Due within {dueSoonDays} {dueSoonDays === 1 ? "day" : "days"}
-        </Text>
+    <Region
+      title={groupTitles[groupKey]}
+      headingId={headingId}
+      className="my-work-group"
+      meta={group.items.length < group.total
+        ? `Showing ${group.items.length} of ${group.total}`
+        : `${group.total} ${group.total === 1 ? "item" : "items"}`}
+      description={groupKey === "dueSoon" && dueSoonDays !== null
+        ? `Due within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
+        : undefined}
+      actions={cursor && more !== "error" && (
+        <Button
+          label="Show more"
+          variant="secondary"
+          isLoading={more === "loading"}
+          onClick={() => onMore(groupKey, cursor)}
+        />
       )}
+    >
       <WorkTable rows={rows} headingId={headingId} asOf={asOf} access={access} onOpen={onOpen} showWhy={groupKey !== "noDate" || rows.some(hasReason)} />
       {more === "error" && (
         <Banner
@@ -308,17 +313,7 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
           endContent={cursor && <Button label="Retry" onClick={() => onMore(groupKey, cursor)} />}
         />
       )}
-      {cursor && more !== "error" && (
-        <HStack>
-          <Button
-            label="Show more"
-            variant="secondary"
-            isLoading={more === "loading"}
-            onClick={() => onMore(groupKey, cursor)}
-          />
-        </HStack>
-      )}
-    </VStack>
+    </Region>
   );
 }
 
