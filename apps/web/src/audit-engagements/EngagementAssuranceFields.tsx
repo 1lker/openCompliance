@@ -31,7 +31,7 @@ function registerDescription(choices: RegisterChoices<unknown>, ready: string) {
   return choices.status === "error" ? "This list could not be loaded. You can create the engagement without it." : ready;
 }
 
-/** `In scope <dates>`; an entry that never held a day in scope says so on its own. */
+/** `In scope <dates>` of the register's latest period; a period that held no day says `0 days in scope` on its own. */
 function scopeOptionDescription({ inScopeFrom, retiredOn }: { inScopeFrom: string; retiredOn: string | null }) {
   const dates = scopeDatesText(inScopeFrom, retiredOn);
   return neverInScopeRetiredOn(inScopeFrom, retiredOn) ? dates : `In scope ${dates}`;

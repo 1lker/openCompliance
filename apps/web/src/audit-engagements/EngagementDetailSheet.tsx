@@ -33,7 +33,7 @@ import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
 import AssuranceChanges from "./AssuranceChanges";
-import { neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
+import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import EngagementContinuity from "./EngagementContinuity";
 import { assuranceLabel, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
@@ -46,14 +46,16 @@ import { useActionToast } from "../ui/feedback";
 
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
 
-/** `In scope <dates>` for every stretch the entry held a day; an entry that never held one says so on its own. */
+/** `In scope <dates>` for every stretch that held a day; an entry none of whose stretches did says so once, from its newest. */
 function ScopeEntryDates({ inScope }: { inScope: ScopeStretches }) {
-  const held = inScope.filter(({ inScopeFrom, retiredOn }) => !neverInScopeRetiredOn(inScopeFrom, retiredOn));
-  const shown = held.length > 0 ? held : inScope;
+  const held = heldPeriods(inScope);
+  const newest = inScope[inScope.length - 1];
+  const never = held.length === 0 && newest ? neverInScopeRetiredOn(newest.inScopeFrom, newest.retiredOn) : undefined;
+  if (never) return <NeverInScope retiredOn={never} />;
   return (
     <>
-      {held.length > 0 && "In scope "}
-      {shown.map((dates, index) => (
+      In scope{" "}
+      {held.map((dates, index) => (
         <Fragment key={dates.inScopeFrom}>
           {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
         </Fragment>
