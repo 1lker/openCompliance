@@ -185,7 +185,7 @@ test("opens no upload form from Evidence when storage is not set up", async ({ p
   const posts = await storageNotSetUp(page);
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
-  await page.getByRole("button", { name: "Upload document" }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page).toHaveURL(/[?&]section=documents/);
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -249,7 +249,7 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
   expect(documentRequests).toBe(0);
 });
 
-test("operators reach documents and upload from Evidence when the workspace has no checks", async ({ page }) => {
+test("operators reach documents from Evidence and upload there when the workspace has no checks", async ({ page }) => {
   await sessions(page, operator);
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   const api = documentApi(page);
@@ -258,11 +258,14 @@ test("operators reach documents and upload from Evidence when the workspace has 
   await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
+  // DESIGN.md 4.6: uploading belongs to the Documents section; the checks section has no such action.
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]section=documents/);
   await page.getByRole("button", { name: "Upload document" }).click();
   const drawer = page.getByRole("dialog", { name: "Upload document" });
   await expect(drawer).toBeVisible();
-  await expect(page).toHaveURL(/[?&]section=documents/);
   await drawer.locator("input[type=file]").setInputFiles({
     name: "Information security policy.pdf",
     mimeType: "application/pdf",

@@ -63,6 +63,27 @@ const azureTests = [
   { ruleId: "azure-defender-plans-enabled", title: "Defender plans are on" },
 ];
 
+/** Azure as the connection endpoint reports it once connected and run. */
+const azureConnected = {
+  access: operator, configured: true, tests: azureTests, tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  subscriptions: ["11111111-2222-3333-4444-555555555555"], clientId: "12345678-90ab-cdef-1234-567890abcdef",
+  credentialSource: "client_secret", schedule: { enabled: true, intervalHours: 24 }, health: "verified",
+  disconnected: false,
+  lastRun: {
+    startedAt: "2026-12-04T05:59:00Z", finishedAt: "2026-12-04T06:00:00Z", complete: true, subscriptions: 1,
+    requested: false, running: false,
+  },
+  nextRunAt: "2026-12-05T06:00:00Z",
+  results: [{
+    subscriptionId: "11111111-2222-3333-4444-555555555555", subscriptionName: "Northwind production",
+    tests: [{
+      ruleId: "azure-defender-plans-enabled", title: "Defender plans are on",
+      result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
+      checkId: "check-azure-defender-plans-enabled",
+    }],
+  }],
+};
+
 /** A reply for each state of a connection view; a spec picks one with `mockConnection`. */
 export const connections = {
   aws: {
@@ -104,25 +125,9 @@ export const connections = {
   },
   azure: {
     path: "**/api/connectors/azure",
-    connected: {
-      access: operator, configured: true, tests: azureTests, tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-      subscriptions: ["11111111-2222-3333-4444-555555555555"], clientId: "12345678-90ab-cdef-1234-567890abcdef",
-      credentialSource: "client_secret", schedule: { enabled: true, intervalHours: 24 }, health: "verified",
-      disconnected: false,
-      lastRun: {
-        startedAt: "2026-12-04T05:59:00Z", finishedAt: "2026-12-04T06:00:00Z", complete: true, subscriptions: 1,
-        requested: false, running: false,
-      },
-      nextRunAt: "2026-12-05T06:00:00Z",
-      results: [{
-        subscriptionId: "11111111-2222-3333-4444-555555555555", subscriptionName: "Northwind production",
-        tests: [{
-          ruleId: "azure-defender-plans-enabled", title: "Defender plans are on",
-          result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
-          checkId: "check-azure-defender-plans-enabled",
-        }],
-      }],
-    },
+    connected: azureConnected,
+    /** Connected, with no run yet: the action in the header reads `Run now`, not `Run again`. */
+    neverRun: { ...azureConnected, lastRun: null, nextRunAt: null, results: [] },
   },
   slack: {
     path: "**/api/connectors/slack",

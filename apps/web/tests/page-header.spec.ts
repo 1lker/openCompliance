@@ -65,7 +65,9 @@ const operatorViews: ViewCase[] = [
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Roadmap", path: viewPaths.roadmap },
   { name: "Tests", path: viewPaths.tests, described: true },
-  { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: ["Upload document"], described: true },
+  // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
+  // Documents section's.
+  { name: "Evidence checks", path: viewPaths.evidence, title: "Evidence", actions: [], described: true },
   {
     name: "Evidence check, opened", path: viewPaths.evidence, title: "Evidence", actions: ["Download evidence"], described: true,
     mock: (page) => routeOpenedCheck(page, evidenceChecks.plain),
@@ -96,8 +98,12 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.connected })),
   },
   {
-    name: "Azure, connected", path: viewPaths.azure, title: "Azure connection",
+    name: "Azure, connected", path: viewPaths.azure, title: "Azure connection", actions: ["Run again"],
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.connected })),
+  },
+  {
+    name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure connection", actions: ["Run now"],
+    mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.neverRun })),
   },
   { name: "Email domains, none listed", path: viewPaths["email-domains"], primary: "Add domain" },
   {
@@ -236,7 +242,7 @@ for (const view of operatorViews) {
       await expect(page.getByText(description.replace(/\.$/, "")), `${view.name} says it once`).toHaveCount(1);
     }
 
-    if (!view.actions && !view.primary) return;
+    if (!view.primary && !view.actions?.length) return;
     const actions = await actionsBox(header);
     if (wide) {
       expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(margins.right, 0);
@@ -260,6 +266,18 @@ test("the Documents section of Evidence does not carry the line that describes t
   await page.goto(`${viewPaths.evidence}?section=documents`);
   await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
   expect(await headerDescription(pageHeader(page))).not.toBe(checksLine);
+});
+
+test("an exception's evidence page does not carry the line that describes the list of check results", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await page.goto(viewPaths.evidence);
+  await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page)), "the checks section has its line").not.toBe("");
+
+  const digest = `sha256:${"b".repeat(64)}`;
+  await page.goto(`${viewPaths.evidence}?${new URLSearchParams({ check: "release-approval", revision: digest, exception: "9" })}`);
+  await expect(page.getByRole("heading", { name: "Exception evidence", level: 2 })).toBeVisible();
+  expect(await headerDescription(pageHeader(page))).toBe("");
 });
 
 test("each navigation label is the title of the page it opens", async ({ page }) => {
