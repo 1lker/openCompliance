@@ -102,7 +102,7 @@ for (const connection of connections) {
       await expect(page.getByRole("main").getByRole("alert")).toHaveCount(1);
       await page.getByLabel("Access code").fill("one-time-code");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      await expect(page.getByRole("button", { name: connection.connectAction, exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
       await expect(page).toHaveURL(connection.path);
       await page.waitForTimeout(500);
       await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
