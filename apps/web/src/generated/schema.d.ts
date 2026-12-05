@@ -14888,7 +14888,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Origin refused */
+            /** @description The member's role stopped admitting the connection while it was made; nothing was stored */
             403: {
                 headers: {
                     [name: string]: unknown;

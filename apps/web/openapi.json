@@ -6756,7 +6756,7 @@
             "description": "Sign-in required"
           },
           "403": {
-            "description": "Origin refused"
+            "description": "The member's role stopped admitting the connection while it was made; nothing was stored"
           },
           "404": {
             "description": "Connector unavailable"
