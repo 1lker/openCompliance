@@ -70,11 +70,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       guardView("overview")(options);
     },
   });
+  /** Home is the overview's place; its old path keeps working by moving to Home with its search. */
   const overviewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.overview,
-    validateSearch: searchParams(),
-    ...screenOptions("overview", loadOverview),
+    beforeLoad: ({ location }) => {
+      throw redirect({ href: `${homePath}${location.searchStr}`, replace: true });
+    },
   });
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -97,7 +99,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence", "starter"),
+    validateSearch: searchParams("control", "request", "revision", "evidence", "starter", "owner", "review"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({

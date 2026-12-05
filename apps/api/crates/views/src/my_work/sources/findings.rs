@@ -7,6 +7,7 @@ pub(super) const SOURCE: Source = Source {
     kind: WorkKind::Finding,
     action: WorkAction::RecordReport,
     roles: &[Role::Tester],
+    grouped: false,
     items,
 };
 
