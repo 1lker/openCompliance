@@ -3,8 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../WorkspaceOverview";
@@ -91,7 +93,17 @@ export function OverviewRemediationSection({
       )}
     >
 
-      {state.kind === "loading" && <Spinner label="Loading GitHub remediations" />}
+      {state.kind === "loading" && (
+        <>
+          <VisuallyHidden role="status">Loading GitHub remediations</VisuallyHidden>
+          <Panel aria-busy="true">
+            <VStack gap={3} aria-hidden="true">
+              <Skeleton width="45%" height="var(--spacing-5)" />
+              <Skeleton width="85%" height="var(--spacing-8)" />
+            </VStack>
+          </Panel>
+        </>
+      )}
 
       {state.kind === "error" && (
         <Banner
@@ -152,7 +164,7 @@ export function OverviewRemediationSection({
         (ready.page.tasks.length === 0 ? (
           <Panel>
             <Text as="p" color="secondary">
-              Assigned GitHub remediation tasks will appear here.
+              No GitHub remediation tasks yet. Choose Assign failed run to give a failed scheduled run an owner.
             </Text>
           </Panel>
         ) : (
