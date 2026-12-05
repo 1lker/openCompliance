@@ -442,6 +442,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
 | An async result with no visible change | `useAnnounce` |
 
+- A page with several parts that load on their own still shows one banner. It names the parts that could not be read, its `Retry` reads them again, and each part's heading row carries its own load time.
 - `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
 - A form drawer closes every toast on screen as it opens (`clearToasts` in `feedback.ts`), because a toast sits in the corner where the drawer's pinned footer is and would cover `Cancel` and the primary. The confirmation has done its job once the person starts the next task, and the result stays on the page.
 - Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
@@ -451,7 +452,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
 - Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
 - One retry label: `Retry`.
-- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that the administrator of the server that runs Open Compliance sets it up, with an `Open Setup check` link; every other role is told to ask an operator. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
 ### 4.6 Primary action per view
 
@@ -557,7 +558,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
 | `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
 | `marks/Mark` | `HStack`, `Icon`, `Text` | `kind`, `id`, `size?: "md" \| "lg"`, `children` (the name) | Logos drawn per screen; see "Marks" |
-| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3 \| 4` | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
+| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3`, `labelledBy?` (the page heading, when the name is not drawn) | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
 | `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
 | `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?})` | Inline success text, success banners |
 | `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
