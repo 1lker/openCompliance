@@ -2147,6 +2147,37 @@ test("a former owner who rejoined the workspace still reads as having left, on E
   await expect(overviewOwner).toContainText("Left the workspace");
 });
 
+test("the Evidence timeline marks a former owner who rejoined as having left, as the Ownership card does", async ({ page }) => {
+  const rejoined = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [unownedTask("115", [{
+    kind: "assigned", taskId: "115", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: rejoined.id, owner: rejoined, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const timeline = page.getByRole("region", { name: "Remediation", exact: true })
+    .getByRole("list", { name: "Remediation timeline" });
+  await expect(timeline.locator(".oc-person", { hasText: "Marco Alvarez" })).toContainText("Left the workspace");
+});
+
+test("the Ownership card does not say a former owner who rejoined is out of the workspace", async ({ page }) => {
+  const rejoined = person("operator-2", "Marco Alvarez", true);
+  await routeOperatorRemediation(page, [unownedTask("116", [{
+    kind: "assigned", taskId: "116", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: rejoined.id, owner: rejoined, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }])]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const ownership = page.getByRole("region", { name: "Remediation", exact: true }).locator(".remediation-card", {
+    has: page.getByRole("heading", { name: "Ownership", exact: true }),
+  });
+  await expect(ownership.getByText("Retained remediation history")).toBeVisible();
+  // He is a member again; only the task has no owner.
+  await expect(ownership).not.toContainText("no longer a workspace member");
+});
+
 test("Overview says a removed owner left once, in the owner's own mark", async ({ page }) => {
   const former = person("former-operator", "Dana Okafor", false);
   const task = unownedTask("113", [{
@@ -2162,6 +2193,24 @@ test("Overview says a removed owner left once, in the owner's own mark", async (
   await expect(card.locator(".oc-person", { hasText: "Dana Okafor" })).toContainText("Left the workspace");
   await expect(card.getByText("Left the workspace")).toHaveCount(1);
   await expect(card.getByText("Former operator removed")).toHaveCount(0);
+});
+
+test("the Evidence timeline says a removed owner left once, in the owner's own mark", async ({ page }) => {
+  const former = person("former-operator", "Dana Okafor", false);
+  const task = unownedTask("114", [{
+    kind: "assigned", taskId: "114", actorMemberId: "operator-1", actor: named("operator-1"),
+    ownerMemberId: former.id, owner: former, proofRunId: null, proofCheckId: null,
+    recordedAt: "2026-11-25T02:15:00Z",
+  }]);
+  await routeOperatorRemediation(page, [task]);
+
+  await page.goto(`/?view=evidence&check=${failedCheckId}`);
+  const remediation = page.getByRole("region", { name: "Remediation", exact: true });
+  const timeline = remediation.getByRole("list", { name: "Remediation timeline" });
+  const entry = timeline.getByRole("listitem").filter({ has: page.locator(".oc-person", { hasText: "Dana Okafor" }) });
+  await expect(entry.locator(".oc-person", { hasText: "Dana Okafor" })).toContainText("Left the workspace");
+  await expect(entry.getByText("Left the workspace")).toHaveCount(1);
+  await expect(entry).not.toContainText("subsequently removed");
 });
 
 test("a task with no owner and no assignment on record says No owner instead of an empty owner", async ({ page }) => {
