@@ -37,7 +37,11 @@ const workActions: readonly WorkAction[] = [
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
 
-export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"];
+/**
+ * The groups in the order Home and My work list them: active work first, overdue and then waiting
+ * on the member, then work by the date it comes due, then work with no date.
+ */
+export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "waiting", "dueSoon", "upcoming", "noDate"];
 /** The path segment that names each group when the next page is requested. */
 const groupPaths: Record<WorkGroupKey, Schemas["WorkState"]> = {
   overdue: "overdue",

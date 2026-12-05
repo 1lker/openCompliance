@@ -227,7 +227,7 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
           oktaHeaderAction
         ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
-          <Button label="Program overview" href={views.overview.href} variant="secondary" />
+          <Link href={views.overview.href} hasUnderline>Program overview</Link>
         ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
           && !roleRestricted && !verifyingNavigation ? (
           <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

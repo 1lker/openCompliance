@@ -46835,7 +46835,7 @@
       },
       "WorkState": {
         "type": "string",
-        "description": "The groups of the queue, in the order the web lists them.",
+        "description": "The groups of the queue, by the time state of their work.",
         "enum": [
           "overdue",
           "due_soon",

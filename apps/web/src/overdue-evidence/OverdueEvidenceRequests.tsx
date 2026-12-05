@@ -3,14 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { FORMER_OPERATOR_LABEL } from "../ui/Person";
@@ -32,13 +32,19 @@ function requestKey(item: OverdueRequest) {
 export default function OverdueEvidenceRequests({
   access,
   onAccessChange,
+  refreshKey,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  /** Changes when a request may have been answered elsewhere on the screen; the list is read again, keeping the current one meanwhile. */
+  refreshKey?: number;
 }) {
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  /** What the failed read was for: the list itself, the next page of it, or a refresh that kept the list on screen. */
+  const [failed, setFailed] = useState<"list" | "next page" | "refresh">("list");
+  const [loadedAt, setLoadedAt] = useState<string>();
   const pending = useRef<AbortController | null>(null);
   const loadMore = useRef<HTMLButtonElement>(null);
   const requestLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
@@ -48,13 +54,14 @@ export default function OverdueEvidenceRequests({
   const shown = page?.scope === scope ? page : undefined;
 
   const load = useCallback(
-    (previous?: OverduePage, trigger?: HTMLButtonElement | null) => {
+    (previous?: OverduePage, trigger?: HTMLButtonElement | null, keepShown = false) => {
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
       const signal = controller.signal;
       setStatus("loading");
-      if (!previous) setPage(undefined);
+      if (!previous && !keepShown) setPage(undefined);
+      const purpose = previous ? "next page" : keepShown ? "refresh" : "list";
 
       async function read() {
         const pageSignal = bounded(signal);
@@ -81,6 +88,7 @@ export default function OverdueEvidenceRequests({
               pendingFocus.current = { scope, trigger, next: firstNew && requestKey(firstNew) };
             }
             setPage(next);
+            setLoadedAt(new Date().toISOString());
             setStatus("ready");
           },
           (failure: unknown) => {
@@ -95,6 +103,7 @@ export default function OverdueEvidenceRequests({
                 onAccessChange(failure);
               }
             } else {
+              setFailed(purpose);
               setStatus("error");
             }
           },
@@ -111,6 +120,13 @@ export default function OverdueEvidenceRequests({
     return () => pending.current?.abort();
   }, [load]);
 
+  const refreshed = useRef(refreshKey);
+  useLayoutEffect(() => {
+    if (refreshed.current === refreshKey) return;
+    refreshed.current = refreshKey;
+    load(undefined, undefined, true);
+  }, [load, refreshKey]);
+
   useLayoutEffect(() => {
     const move = pendingFocus.current;
     pendingFocus.current = undefined;
@@ -119,33 +135,48 @@ export default function OverdueEvidenceRequests({
     (move.next ? requestLinks.current.get(move.next) ?? document.getElementById(HEADING_ID) : document.getElementById(HEADING_ID))?.focus();
   }, [scope, shown]);
 
+  // A failed read is the page's one banner; Retry reads again what failed: the next page, the first page behind the list on screen, or the list.
+  const failedRead = status === "error";
+  const retryRead = useCallback(
+    () => load(failed === "next page" ? shown : undefined, undefined, failed === "refresh" && Boolean(shown)),
+    [failed, load, shown],
+  );
+  useHomeRead("overdue", { failed: failedRead, hasResult: Boolean(shown), retry: retryRead });
+
   return (
     <Region
       title="Overdue evidence requests"
       headingId={HEADING_ID}
       isFocusTarget
-      meta={shown && <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>}
+      meta={shown && metaLine([
+        <>{shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)</>,
+        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+      ])}
       actions={
-        <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
-          <SegmentedControlItem value="mine" label="Assigned to me" />
-          <SegmentedControlItem value="all" label="All overdue" />
-        </SegmentedControl>
+        <>
+          <SegmentedControl label="Overdue requests to show" value={scope} onChange={(value) => setScope(value as OverdueScope)}>
+            <SegmentedControlItem value="mine" label="Assigned to me" />
+            <SegmentedControlItem value="all" label="All overdue" />
+          </SegmentedControl>
+          {shown?.nextAfter && status !== "error" && (
+            <Button
+              label="Load more overdue requests"
+              variant="secondary"
+              ref={loadMore}
+              isLoading={status === "loading"}
+              onClick={() => load(shown, loadMore.current)}
+            />
+          )}
+        </>
       }
     >
-      {status === "loading" && !shown && <Spinner label="Loading overdue evidence requests" />}
+      {status === "loading" && !shown && (
+        <Skeleton height="var(--spacing-10)" aria-busy="true" aria-label="Loading overdue evidence requests" />
+      )}
       {status === "unavailable" && (
         <Banner role="alert" status="warning" title="Overdue evidence requests are unavailable." />
       )}
-      {status === "error" && (
-        <Banner
-          role="alert"
-          status="error"
-          title={shown ? "Could not load more overdue requests." : "Could not load overdue evidence requests."}
-          endContent={
-            <Button label="Retry loading overdue requests" variant="secondary" onClick={() => load(shown)} />
-          }
-        />
-      )}
+      {failedRead && !shown && <Text type="body" color="secondary">Not available</Text>}
       {shown &&
         (shown.requests.length ? (
           <Panel layout="flush" className="overview-panel-list">
@@ -167,16 +198,12 @@ export default function OverdueEvidenceRequests({
                     </Link>
                   }
                   description={
-                    <VStack gap={0.5}>
-                      <Text type="supporting" color="secondary">
-                        {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
-                        <CalendarDate value={item.dueOn} /> (UTC)
-                      </Text>
-                      <Text type="supporting" color="secondary">
-                        Assignee <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
-                        {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}
-                      </Text>
-                    </VStack>
+                    <Text type="supporting" color="secondary">
+                      {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
+                      <CalendarDate value={item.dueOn} /> (UTC) ·{" "}
+                      <bdi>{personInSentence(item.assignee ?? item.assigneeMemberId, item.assigneeActive)}</bdi>
+                      {item.assignee || item.assigneeActive ? "" : ` (${FORMER_OPERATOR_LABEL.toLowerCase()})`}, assignee
+                    </Text>
                   }
                 />
               ))}
@@ -191,18 +218,6 @@ export default function OverdueEvidenceRequests({
             </Text>
           </Panel>
         ))}
-      {shown?.nextAfter && status !== "error" && (
-        <VStack hAlign="start">
-          <Button
-            label="Load more overdue requests"
-            variant="secondary"
-            size="sm"
-            ref={loadMore}
-            isLoading={status === "loading"}
-            onClick={() => load(shown, loadMore.current)}
-          />
-        </VStack>
-      )}
     </Region>
   );
 }
