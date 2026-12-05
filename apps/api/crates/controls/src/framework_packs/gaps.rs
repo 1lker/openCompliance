@@ -12,10 +12,13 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, types::Json as JsonColumn};
 use utoipa::ToSchema;
 
-use super::{Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, packs};
+use super::{
+    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    format::RequirementDetails, packs,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -71,6 +74,8 @@ struct RequirementRow {
     title: String,
     parent_identifier: Option<String>,
     description: Option<String>,
+    section: bool,
+    details: Option<JsonColumn<RequirementDetails>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -82,6 +87,10 @@ pub(crate) struct Requirement {
     parent: Option<String>,
     #[schema(required = true)]
     description: Option<String>,
+    /// What the pack's source says about the requirement, when it says anything.
+    #[serde(skip_serializing_if = "RequirementDetails::is_empty")]
+    #[schema(required = false)]
+    details: RequirementDetails,
     state: RequirementState,
     controls: Vec<MappedControl>,
     /// Starter controls for this requirement the team chose not to adopt.
@@ -158,11 +167,12 @@ pub async fn requirements(
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
     let pack = active_pack(&mut tx, &member, &path, false).await?;
-    let rows = sqlx::query_as::<_, RequirementRow>(
-        "SELECT id, identifier, title, parent_identifier, description
-         FROM framework_pack_requirements WHERE workspace_id = $1 AND pack_id = $2
-         ORDER BY position",
-    )
+    let rows = sqlx::query_as::<_, RequirementRow>(&format!(
+        "SELECT r.id, r.identifier, r.title, r.parent_identifier, r.description, r.details,
+                {REQUIREMENT_IS_SECTION} AS section
+         FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
+         ORDER BY r.position"
+    ))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .fetch_all(&mut *tx)
@@ -218,10 +228,6 @@ pub async fn requirements(
     };
     tx.commit().await.map_err(access::unavailable)?;
 
-    let parents: HashSet<&str> = rows
-        .iter()
-        .filter_map(|row| row.parent_identifier.as_deref())
-        .collect();
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
     for mapping in mappings {
         by_requirement
@@ -237,7 +243,7 @@ pub async fn requirements(
     let mut requirements = Vec::with_capacity(rows.len());
     for row in &rows {
         let controls = by_requirement.remove(&row.id).unwrap_or_default();
-        let state = if parents.contains(row.identifier.as_str()) {
+        let state = if row.section {
             RequirementState::Section
         } else if controls.is_empty() {
             counts.no_control += 1;
@@ -251,6 +257,11 @@ pub async fn requirements(
             title: row.title.clone(),
             parent: row.parent_identifier.clone(),
             description: row.description.clone(),
+            details: row
+                .details
+                .as_ref()
+                .map(|details| details.0.clone())
+                .unwrap_or_default(),
             state,
             controls,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
