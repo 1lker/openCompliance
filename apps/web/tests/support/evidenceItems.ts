@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { components } from "../../src/generated/schema";
 import { person } from "./people";
 
@@ -72,8 +72,12 @@ export const offeredChange: components["schemas"]["EvidenceItemLibraryChange"] =
 
 const [, , , , notApplicable] = evidenceItems;
 
+type Revision = components["schemas"]["EvidenceItemRevision"];
+type LibraryChange = components["schemas"]["EvidenceItemLibraryChange"];
+export type Write = { path: string; body: Record<string, unknown> };
+
 // The history of the not-applicable item, newest first.
-export const itemHistory: components["schemas"]["EvidenceItemRevision"][] = [
+export const itemHistory: Revision[] = [
   {
     revision: 2, definition: { ...definition(notApplicable) }, status: "not_applicable",
     notApplicableReason: notApplicable.notApplicableReason, revisedBy: notApplicable.revisedBy, revisedAt: notApplicable.revisedAt,
@@ -89,39 +93,100 @@ function definition(item: EvidenceItem): components["schemas"]["EvidenceItemDefi
   return { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule };
 }
 
-export async function mockEvidenceItems(page: Page, writes: { path: string; body: Record<string, unknown> }[] = []) {
+/** How a write is answered instead of with the item: an HTTP failure, or an answer that never arrives. */
+type Failure = { status: number; error: string } | "lost";
+
+export type MockOptions = {
+  /** What each read of the library changes answers, in order; the last answer repeats. */
+  offered?: LibraryChange[][];
+  /** Answers write number `index` (from 0) with a failure. */
+  fail?: (write: Write, index: number) => Failure | undefined;
+  /** Milliseconds each write waits before it is answered. */
+  writeDelay?: number;
+  /** Milliseconds each history read after the first waits. */
+  historyDelay?: number;
+  /** The control's reads answer 404 once a write has failed. */
+  goneAfterFailure?: boolean;
+  /** The items the control lists, when a spec needs others than `evidenceItems`. */
+  items?: unknown[];
+  /** The library changes answer, when a spec needs a malformed one. */
+  libraryChanges?: unknown;
+  /** The revisions an item's history answers, when a spec needs malformed ones. */
+  revisions?: unknown[];
+};
+
+/** What the mock has been asked so far. */
+export type MockState = { libraryReads: number; historyReads: number };
+
+export async function mockEvidenceItems(page: Page, writes: Write[] = [], options: MockOptions = {}): Promise<MockState> {
+  const state: MockState = { libraryReads: 0, historyReads: 0 };
   const current = new Map<string, EvidenceItem>();
+  const history = new Map<string, Revision[]>([[notApplicable.id, [...itemHistory]]]);
+  let gone = false;
+  const answerFailure = async (route: Route, write: Write, index: number) => {
+    const failure = options.fail?.(write, index);
+    if (!failure) return false;
+    if (options.goneAfterFailure) gone = true;
+    if (failure === "lost") await route.abort("failed");
+    else await route.fulfill({ status: failure.status, json: { error: failure.error } });
+    return true;
+  };
+  const notFound = (route: Route) => route.fulfill({ status: 404, json: { error: "not_found" } });
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
     (route) => route.fulfill({ json: { access: operator, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
   await page.route("**/api/controls/12/policies*", (route) => route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-  await page.route("**/api/controls/12/evidence-items/library-changes", (route) => {
+  await page.route("**/api/controls/12/evidence-items/library-changes", async (route) => {
     if (route.request().method() === "POST") {
-      writes.push({ path: "library-changes", body: route.request().postDataJSON() });
+      const write = { path: "library-changes", body: route.request().postDataJSON() };
+      writes.push(write);
+      if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
+      if (await answerFailure(route, write, writes.length - 1)) return;
       return route.fulfill({ status: 201, json: { access: operator, version: 1, changes: [] } });
     }
-    return route.fulfill({ json: { access: operator, version: 1, changes: [offeredChange] } });
+    if (gone) return notFound(route);
+    const reads = options.offered ?? [[offeredChange]];
+    const changes = reads[Math.min(state.libraryReads, reads.length - 1)];
+    state.libraryReads += 1;
+    return route.fulfill({ json: options.libraryChanges ?? { access: operator, version: 1, changes } });
   });
-  await page.route("**/api/controls/12/evidence-items/*/*", (route) => {
+  await page.route("**/api/controls/12/evidence-items/*/*", async (route) => {
+    const [, , , , , itemId, kind] = new URL(route.request().url()).pathname.split("/");
+    const found = current.get(itemId ?? "") ?? evidenceItems.find(({ id }) => id === itemId)!;
     if (route.request().method() === "GET") {
-      return route.fulfill({ json: { access: operator, revisions: itemHistory, nextBefore: null } });
+      if (gone) return notFound(route);
+      state.historyReads += 1;
+      if (options.historyDelay && state.historyReads > 1) await new Promise((resolve) => setTimeout(resolve, options.historyDelay));
+      const revisions = options.revisions
+        ?? history.get(itemId ?? "")
+        ?? [{ revision: found.revision, definition: definition(found), status: found.status, notApplicableReason: found.notApplicableReason,
+          revisedBy: found.revisedBy, revisedAt: found.revisedAt } satisfies Revision];
+      return route.fulfill({ json: { access: operator, revisions, nextBefore: null } });
     }
     const body = route.request().postDataJSON() as Record<string, unknown>;
-    const [, , , , , itemId, kind] = new URL(route.request().url()).pathname.split("/");
-    writes.push({ path: kind ?? "", body });
-    const item = current.get(itemId ?? "") ?? evidenceItems.find(({ id }) => id === itemId)!;
+    const write = { path: kind ?? "", body };
+    writes.push(write);
+    if (options.writeDelay) await new Promise((resolve) => setTimeout(resolve, options.writeDelay));
+    if (await answerFailure(route, write, writes.length - 1)) return;
     const next = kind === "revisions"
-      ? { ...item, revision: item.revision + 1, status: body.status, notApplicableReason: body.notApplicableReason,
-        state: body.status === "not_applicable" ? "not_applicable" : item.state === "not_applicable" ? "missing" : item.state }
-      : { ...item, state: "current", documentCount: item.documentCount + 1,
+      ? { ...found, ...definitionFields(body), revision: found.revision + 1, status: body.status, notApplicableReason: body.notApplicableReason,
+        state: body.status === "not_applicable" ? "not_applicable" : found.state === "not_applicable" ? "missing" : found.state }
+      : { ...found, state: "current", documentCount: found.documentCount + 1,
         latestDocument: { documentId: body.documentId, title: "Q3 removals log", version: body.version, evidenceOn: body.evidenceOn } };
     current.set(itemId ?? "", next as EvidenceItem);
+    if (kind === "revisions") {
+      history.set(itemId ?? "", [{
+        revision: next.revision, definition: definition(next as EvidenceItem), status: body.status as Revision["status"],
+        notApplicableReason: (body.notApplicableReason as string | null) ?? null, revisedBy: person(operator.memberId, "Priya Shah"),
+        revisedAt: "2026-12-05T10:00:00Z",
+      }, ...(history.get(itemId ?? "") ?? [])]);
+    }
     return route.fulfill({ status: 201, json: { access: operator, item: next } });
   });
-  await page.route("**/api/controls/12/evidence-items", (route) => route.fulfill({
-    json: { access: operator, items: evidenceItems, nextAfter: null },
+  await page.route("**/api/controls/12/evidence-items", (route) => gone ? notFound(route) : route.fulfill({
+    json: { access: operator, items: options.items ?? evidenceItems, nextAfter: null },
   }));
   await page.route("**/api/documents", (route) => route.fulfill({
     json: { access: operator, documents: [{ id: "9", title: "Q3 removals log" }], total: 1, nextBefore: null,
@@ -133,6 +198,13 @@ export async function mockEvidenceItems(page: Page, writes: { path: string; body
       versions: [{ version: 1, digest: `sha256:${"5c".repeat(32)}`, sizeBytes: 20411, contentType: "application/pdf",
         fileName: "removals-q3.pdf", uploadedByMemberId: operator.memberId, uploadedAt: "2026-10-03T08:00:00Z" }] },
   }));
+  return state;
+}
+
+/** The definition fields a write carries, as the item holds them afterwards. */
+function definitionFields(body: Record<string, unknown>) {
+  const { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule } = body;
+  return { name, description, type, cadence, interval, providingRole, need, requiredWhen, rule };
 }
 
 export async function openControl(page: Page) {

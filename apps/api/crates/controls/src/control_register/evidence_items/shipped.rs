@@ -277,6 +277,19 @@ mod tests {
     }
 
     #[test]
+    fn every_required_when_condition_is_a_clause_that_follows_the_words_required_when() {
+        for item in &require_valid().unwrap().items {
+            if let Some(condition) = &item.required_when {
+                assert!(
+                    condition.starts_with(char::is_lowercase),
+                    "evidence item {}: {condition}",
+                    item.id
+                );
+            }
+        }
+    }
+
+    #[test]
     fn an_item_set_that_lists_no_items_stops_startup() {
         assert!(broken(|file| file["items"] = Value::Array(Vec::new())).is_err());
     }
