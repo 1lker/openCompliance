@@ -68,68 +68,6 @@ export function MembersIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** A directory card with a person and text lines: the Google Workspace directory. */
-export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <rect x="3" y="4.5" width="18" height="15" rx="2" />
-      <circle cx="9" cy="10.5" r="2" />
-      <path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4" />
-      <path d="M15 10h3" />
-      <path d="M15 14h3" />
-    </NavIcon>
-  );
-}
-
-/** A cloud: the Google Cloud projects the connector reads. */
-export function GoogleCloudIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.4 4.3 4.3 0 0 0 7 18Z" />
-    </NavIcon>
-  );
-}
-
-/** A channel mark: the connected Slack workspace. */
-export function SlackIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <path d="M9 4 7 20" />
-      <path d="M17 4l-2 16" />
-      <path d="M4 9h16" />
-      <path d="M3 15h16" />
-    </NavIcon>
-  );
-}
-
-/** An envelope: the mail domains whose records are read from public DNS. */
-export function EmailDomainsIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <rect x="3" y="5.5" width="18" height="13" rx="2" />
-      <path d="M3.5 7.5 12 13l8.5-5.5" />
-    </NavIcon>
-  );
-}
-
-/** A cloud: the Azure subscriptions the tests read. */
-export function AzureIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.46A3.75 3.75 0 0 1 17.25 18.5Z" />
-    </NavIcon>
-  );
-}
-
-/** A cloud over a baseline: the connected AWS account. */
-export function AwsIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5Z" />
-    </NavIcon>
-  );
-}
-
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (

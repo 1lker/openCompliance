@@ -179,8 +179,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       page,
       "alpha",
       "Operator",
-      ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
-      [],
+      ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "Connectors"],
+      ["GitHub connection", "Google Workspace"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -216,7 +216,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       "alpha",
       "Reviewer",
       ["Overview", "Evidence", "Audit engagements", "Roadmap"],
-      ["External findings", "GitHub connection", "Google Workspace"],
+      ["External findings", "Connectors", "GitHub connection", "Google Workspace"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -250,7 +250,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       "alpha",
       "Tester",
       ["External findings", "Roadmap"],
-      ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"],
+      ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -362,8 +362,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         opPage,
         "alpha",
         "Operator",
-        ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
-        [],
+        ["Home", "Evidence", "Audit engagements", "External findings", "Roadmap", "Connectors"],
+        ["GitHub connection", "Google Workspace"],
       );
       await expectZeroAxeViolations(opPage);
       await expectNoHorizontalOverflow(opPage);
@@ -400,7 +400,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         "alpha",
         "Reviewer",
         ["Overview", "Evidence", "Audit engagements", "Roadmap"],
-        ["External findings", "GitHub connection", "Google Workspace"],
+        ["External findings", "Connectors", "GitHub connection", "Google Workspace"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);
@@ -427,7 +427,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         "alpha",
         "Tester",
         ["External findings", "Roadmap"],
-        ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"],
+        ["Overview", "Evidence", "Audit engagements", "Connectors", "GitHub connection", "Google Workspace"],
       );
       await expectZeroAxeViolations(testerPage);
       await expectNoHorizontalOverflow(testerPage);

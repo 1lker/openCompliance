@@ -436,7 +436,7 @@ test.describe("Google Workspace latest-run contract", () => {
 });
 
 test.describe("Google Workspace Directory operator screen", () => {
-  test("shows Google Workspace in operator navigation and blocks reviewer, tester, and participant with zero connector reads", async ({
+  test("an operator reaches Google Workspace from Connectors, and reviewer, tester and participant are blocked with zero connector reads", async ({
     page,
   }) => {
     let activeAccess: WorkspaceAccess = operatorAccess;
@@ -463,11 +463,16 @@ test.describe("Google Workspace Directory operator screen", () => {
       return route.fulfill({ json: googleLatestReply(null, "not_configured") });
     });
     await routeGoogleStatus(page);
+    await page.route(/\/api\/connectors\/inventory$/, (route) =>
+      route.fulfill({ json: { access: operatorAccess, connectors: [] } }));
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
     const opNav = await openNavigation(page);
-    const gwsLink = opNav.getByRole("link", { name: "Google Workspace", exact: true });
+    await expect(opNav.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
+    await opNav.getByRole("link", { name: "Connectors", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
+    const gwsLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Google Workspace", exact: true });
     await expect(gwsLink).toBeVisible();
     await gwsLink.click();
 

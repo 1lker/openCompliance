@@ -94,8 +94,11 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Roadmap", "GitHub connection", "Google Workspace"]) {
+  for (const name of ["Overview", "Evidence", "Roadmap", "Connectors"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
+  }
+  for (const name of ["GitHub connection", "Google Workspace"]) {
+    await expect(overviewNavigation.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
   await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
