@@ -7,15 +7,14 @@ export type Loaded<T> =
   | { status: "loading"; data: T | null }
   | { status: "ready"; data: T }
   | { status: "failed"; data: T | null }
-  | { status: "denied"; data: null }
   | { status: "missing"; data: null };
 
+/** A signed-out or refused read goes through the session's one sign-in and refusal path, never a retryable failure. */
 function settle<T>(failure: unknown, previous: T | null, onAccessChange: (error?: ApiError) => void): Loaded<T> {
-  if (failure instanceof VendorApiError && failure.status === 401) {
+  if (failure instanceof VendorApiError && (failure.status === 401 || failure.status === 403)) {
     onAccessChange(failure);
-    return { status: "failed", data: previous };
+    return { status: "loading", data: previous };
   }
-  if (failure instanceof VendorApiError && failure.status === 403) return { status: "denied", data: null };
   if (failure instanceof VendorApiError && failure.status === 404) return { status: "missing", data: null };
   return { status: "failed", data: previous };
 }

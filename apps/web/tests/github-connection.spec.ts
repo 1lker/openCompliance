@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
-import { reportOf, routeRepositories } from "./support/githubRepositories";
+import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
 import { expectNotSetUp } from "./support/notSetUp";
 import { dismissToasts, expectOneToastOnly } from "./support/toast";
 
@@ -37,6 +37,7 @@ const reachable = {
 // These specs cover the connection, capture and verification; the repositories have their own spec.
 test.beforeEach(async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
+  await routeOperatorSession(page);
 });
 
 test("records one scoped pull request and opens its exact evidence", { tag: "@matrix" }, async ({ page }) => {
@@ -75,7 +76,7 @@ test("clears the capture form when workspace permissions change", async ({ page 
   await page.goto("/?view=github");
   await page.getByLabel("Pull request number").fill("42");
   await page.getByRole("button", { name: "Record pull request" }).click();
-  await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expect(page.getByText("example/dispatch")).toHaveCount(0);
   await expect(page.getByLabel("Pull request number")).toHaveCount(0);
 });
@@ -125,7 +126,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/capture"));
     allowed = false;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
     await expect(page.getByText("example/dispatch")).toHaveCount(0);
     await expect(number).toHaveCount(0);
     await canceled;
@@ -133,7 +134,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
     releaseCapture();
     await completedCapture;
     await expect(page).toHaveURL(/\/github$/);
-    await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   } finally {
     releaseCapture();
   }
@@ -202,7 +203,7 @@ test("omits verification for an unconfigured connector", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });
 
-test("uses the connector sign-in and permission states when verification access is refused", async ({ page }) => {
+test("sends a refused verification through the workspace's own sign-in and refusal path", async ({ page }) => {
   let status = 401;
   await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -210,13 +211,14 @@ test("uses the connector sign-in and permission states when verification access 
 
   await page.goto("/?view=github");
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 
   status = 403;
   await page.reload();
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
   await expect(page.getByText(configuredConnection.repository)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Verify connection" })).toHaveCount(0);
 });

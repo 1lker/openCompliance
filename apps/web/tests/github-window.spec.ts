@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { reportOf, routeRepositories } from "./support/githubRepositories";
+import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
 
 const connectionPath = "**/api/connectors/github";
 const windowPath = `${connectionPath}/window`;
@@ -19,7 +19,7 @@ const today = new Date("2026-12-02T12:00:00Z");
 test.beforeEach(async ({ page }) => {
   await routeRepositories(page, () => reportOf([]));
   await page.route("**/api/connectors/inventory", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await routeOperatorSession(page);
 });
 
 test("collects a scoped UTC window and distinguishes source coverage from check outcomes", { tag: "@matrix" }, async ({ page }) => {

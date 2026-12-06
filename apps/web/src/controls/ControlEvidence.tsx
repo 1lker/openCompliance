@@ -147,7 +147,7 @@ export default function ControlEvidence({
               )}
               {!vm.choices && vm.error && (
                 <Button
-                  label="Retry loading checks"
+                  label="Retry"
                   variant="secondary"
                   style={touchTarget}
                   onClick={() => void vm.choose()}
@@ -228,7 +228,7 @@ export default function ControlEvidence({
           title="Could not load linked evidence."
           endContent={(
             <Button
-              label="Retry loading links"
+              label="Retry"
               variant="secondary"
               style={touchTarget}
               onClick={() => void vm.loadLinks()}

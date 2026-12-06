@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { sessionScopeKey, shouldRetry } from "../data/queryClient";
+import { sessionScopeKey } from "../data/queryClient";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import type { PolicyControlLink } from "./linksTransport";
 
@@ -65,7 +65,6 @@ export function useLinkQuery<T>(
     queryKey,
     queryFn: ({ signal }) => read(bounded(signal)),
     enabled: enabled && !unavailable,
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
 
   const rejectScope = useCallback((failure: unknown) => {

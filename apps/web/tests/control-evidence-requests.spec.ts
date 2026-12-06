@@ -113,7 +113,7 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
   });
   const panel = await openRequests(page);
   await expect(panel.getByRole("alert")).toContainText("Could not load evidence requests.");
-  await panel.getByRole("button", { name: "Retry loading evidence requests" }).press("Enter");
+  await panel.getByRole("button", { name: "Retry" }).press("Enter");
   await expect(panel).toContainText("No evidence requests for this control.");
   const form = await fillRequest(page, panel);
   const send = form.getByRole("button", { name: "Send request", exact: true });
@@ -373,7 +373,7 @@ test("loads the exact custody record before accepting and retries the same revie
   await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
   await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record.");
   await expect(page.getByRole("dialog", { name: "Review evidence" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "Retry loading submission" }).press("Enter");
+  await panel.getByRole("button", { name: "Retry" }).press("Enter");
   const form = page.getByRole("dialog", { name: "Review evidence", exact: true });
   await expect(form).toContainText(originalEvidence.documentReference);
   await expect(form).toContainText(truncateMiddle(originalEvidence.documentDigest));
@@ -503,7 +503,7 @@ test("a concurrent review retires the write form while the exact refresh retries
   const panel = await openRequests(page);
   const form = await acceptForm(panel);
   await form.getByRole("button", { name: "Record review", exact: true }).press("Enter");
-  const retry = panel.getByRole("button", { name: "Retry loading submission", exact: true });
+  const retry = panel.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(form).toHaveCount(0);
   await retry.press("Enter");

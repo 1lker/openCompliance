@@ -120,7 +120,7 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
     handled.current = true;
     const { returned, rest } = manifestReturn(returnSearch.current);
     if (!returned) return;
-    navigate.current(rest, { replace: true });
+    navigate.current(rest, { replace: true, settled: true });
     if ("mismatch" in returned) {
       setReturnFailure("GitHub returned to a different browser session. Create the App again from this browser.");
       return;

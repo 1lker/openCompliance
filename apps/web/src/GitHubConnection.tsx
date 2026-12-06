@@ -13,7 +13,6 @@ import { collectionBlock, CollectionNotice, collectionRefusals } from "./connect
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
-import { EvidenceSignIn } from "./EvidenceAccess";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
 import CreateGitHubApp from "./github-connection/CreateGitHubApp";
 import GitHubRepositories from "./github-connection/GitHubRepositories";
@@ -33,6 +32,7 @@ import { DateText } from "./ui/DateText";
 import { NotSetUp } from "./ui/NotSetUp";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
+import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
@@ -41,14 +41,13 @@ type ConnectionScope = { workspaceId: string; memberId: string };
 /** `repository` is the deployment's own repository; a deployment that names none leaves it out. */
 type ConfiguredConnection = ConnectionScope & { configured: true; repository?: string };
 type Connection = ConfiguredConnection | (ConnectionScope & { configured: false });
-type AccessFailure = "sign_in" | "denied";
 type State =
-  | { kind: "loading" | "error" | AccessFailure }
+  | { kind: "loading" | "error" }
   | { kind: "ready"; connection: Connection; connector: Connector | undefined; signal: AbortSignal };
 
-function accessFailure(error: unknown): AccessFailure | undefined {
-  if (error instanceof ApiError && error.status === 401) return "sign_in";
-  if (error instanceof ApiError && error.status === 403) return "denied";
+/** A signed-out or refused read: the session's own sign-in and refusal path answers it. */
+function accessFailure(error: unknown): ApiError | undefined {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return error;
 }
 
 /** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
@@ -251,6 +250,9 @@ function ConfiguredView({
 }
 
 export default function GitHubConnection() {
+  const { onAccessChange } = useWorkspaceRoute();
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const lifetime = useRef<AbortController | null>(null);
@@ -262,10 +264,10 @@ export default function GitHubConnection() {
   }
 
   const handleAccessFailure = useCallback((error: unknown) => {
-    const kind = accessFailure(error);
-    if (!kind) return false;
+    const refused = accessFailure(error);
+    if (!refused) return false;
     lifetime.current?.abort();
-    setState({ kind });
+    onAccessChangeRef.current(refused);
     return true;
   }, []);
 
@@ -311,7 +313,9 @@ export default function GitHubConnection() {
       } catch (error) {
         if (controller.signal.aborted) return;
         controller.abort();
-        setState({ kind: accessFailure(error) ?? "error" });
+        const refused = accessFailure(error);
+        if (refused) onAccessChangeRef.current(refused);
+        else setState({ kind: "error" });
       } finally {
         checking = false;
       }
@@ -336,17 +340,6 @@ export default function GitHubConnection() {
   switch (state.kind) {
     case "loading":
       return <WorkspacePending view="github" />;
-    case "sign_in":
-      return <EvidenceSignIn onSuccess={refresh} />;
-    case "denied":
-      return (
-        <Banner
-          status="warning"
-          role="alert"
-          title={<Heading level={2}>GitHub access unavailable</Heading>}
-          description="Only workspace operators can record GitHub evidence."
-        />
-      );
     case "error":
       return (
         <Banner

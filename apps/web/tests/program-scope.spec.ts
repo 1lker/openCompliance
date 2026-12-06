@@ -588,6 +588,7 @@ test("a re-entered entry whose latest period retired on its first day keeps its 
 
   const detail = page.locator("#scope-entry-detail");
   await expect(detail.getByRole("heading", { name: reentered.name, level: 2 })).toBeVisible();
+  await expect(page).toHaveTitle(/^Billing service · /);
   const text = await detail.innerText();
   expect(text.slice(0, text.indexOf("In-scope periods"))).toContain("1 Jan 2025 – 31 Dec 2025");
   const items = detail.getByRole("list", { name: "In-scope periods" }).getByRole("listitem");

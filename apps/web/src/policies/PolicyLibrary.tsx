@@ -31,6 +31,7 @@ import type { PolicyDetail } from "./transport";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function PolicyRecordPending() {
   return (
@@ -94,6 +95,8 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   const requiredState: RequiredPoliciesState = required.data ? { status: "ready", ...required.data }
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
+  const recordTitle = records.page?.items.find(({ id }) => id === openId)?.title ?? (panel.kind === "ready" ? panel.detail.policy.title : undefined);
+  useRecordTitle(inRecord ? recordTitle : undefined);
   const templateOf = (target: { controlId: string } | { starterEntryId: string }) => {
     if (!templates.data || !library.data) return undefined;
     const entryId = "starterEntryId" in target ? target.starterEntryId : entryOfControl(library.data, target.controlId);
@@ -114,7 +117,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
   if (!records.page && records.status === "loading") return <WorkspacePending view="policies" />;
 
   if (inRecord) {
-    const title = records.page?.items.find(({ id }) => id === openId)?.title ?? (panel.kind === "ready" ? panel.detail.policy.title : "Policy");
+    const title = recordTitle ?? "Policy";
     return (
       <VStack gap={4} className="policy-view">
         <Breadcrumbs label="Policy navigation">
@@ -125,7 +128,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         {panel.kind === "error" && (
           <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
             description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
-            endContent={<Button label="Retry loading policy" variant="secondary" onClick={vm.retry} />} />
+            endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
         )}
         {panel.kind === "stale" && (
           <Banner status="warning" role="alert" title="The policy revision changed."
@@ -151,7 +154,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         )}
         <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
       </PageHeaderActions>
-      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
+      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
         canAct={vm.canChoose && records.page !== undefined}
         onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
         createdFromRow={createdFromRow}
@@ -164,14 +167,16 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
           setStarterEntry(entryId);
         }}
         onRetry={required.refetch} />
-      <Region title="All policies" headingId="all-policies-heading">
-        {records.page && (
-          <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
-            onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
-        )}
-        <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
-          disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
-      </Region>
+      {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
+      {requiredState.status !== "loading" && (
+        <Region title="All policies" headingId="all-policies-heading">
+          {records.page && (
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={vm.select} rowRef={rowRef} />
+          )}
+          <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
+            disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
+        </Region>
+      )}
       <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
         start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
         onLinked={(links) => {

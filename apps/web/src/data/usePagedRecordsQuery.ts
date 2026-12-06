@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } fr
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ScopePage } from "../program-scope/transport";
 import { bounded, isScopeFailure, merge } from "../program-scope/useScopeRecords";
-import { shouldRetry } from "./queryClient";
 
 type PagedData<T> = InfiniteData<ScopePage<T>, string | null>;
 
@@ -28,7 +27,6 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled: !unavailable,
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
 
   useLayoutEffect(() => {
