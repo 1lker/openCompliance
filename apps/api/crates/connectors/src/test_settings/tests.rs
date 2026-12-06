@@ -87,6 +87,7 @@ fn unset_none_operator_and_default_are_four_different_states() {
     );
     assert_eq!(defaults.range("range"), Some((2, 8)));
     let set = defaults
+        .clone()
         .with("repositories", Value::Names { names: vec![] })
         .with("days", Value::Days { days: 30 })
         .with("range", Value::Range { min: 1, max: 3 });

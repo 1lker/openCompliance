@@ -238,9 +238,8 @@ struct SuperAdminInputs {
 /// account that is not enrolled could be one the operator means to exclude, so the verdict waits
 /// for the setting.
 fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
-    if inputs.listed == 0 {
-        Outcome::InsufficientEvidence
-    } else if inputs.not_enrolled > 0 && unset(settings, EXCLUDED_ACCOUNTS.key) {
+    let waits = inputs.not_enrolled > 0 && unset(settings, EXCLUDED_ACCOUNTS.key);
+    if inputs.listed == 0 || waits {
         Outcome::InsufficientEvidence
     } else if inputs.not_enrolled > 0 {
         Outcome::Failed
@@ -264,11 +263,9 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
         }
     };
     let outcome = judge(inputs.counted);
-    Some(if inputs.listed == 0 {
-        Outcome::InsufficientEvidence
-    } else if unset(settings, BREAK_GLASS_ACCOUNTS.key)
-        && (0..inputs.counted).any(|count| judge(count) != outcome)
-    {
+    let waits = unset(settings, BREAK_GLASS_ACCOUNTS.key)
+        && (0..inputs.counted).any(|count| judge(count) != outcome);
+    Some(if inputs.listed == 0 || waits {
         Outcome::InsufficientEvidence
     } else {
         outcome
