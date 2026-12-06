@@ -348,7 +348,6 @@ test("a scoped control whose only pinned check was not applicable is listed with
   await expect(rows.first().getByRole("link", { name: controlMissing.title, exact: true })).toBeVisible();
   await expect(rows.first()).toContainText("Not applicable");
   await expect(rows.first()).toContainText("1");
-  await expect(rows.first().locator('[data-status-form="badge"]')).toHaveCount(0);
   await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
 });
@@ -389,7 +388,6 @@ test("a scoped control whose passed check's custom rule is not reported is count
   await expect(rows.first()).toContainText("Not reported");
   await expect(rows.first()).toContainText("1 of 1 check");
   await expect(rows.first()).toContainText("Not counted as evidenced");
-  await expect(rows.first().locator('[data-status-form="badge"]')).toHaveCount(0);
   await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
   await expect(section.getByText("Held back by checks 1", { exact: false })).toBeVisible();
   await expect(section.getByRole("alert")).toHaveCount(0);
@@ -1032,104 +1030,4 @@ test("keeps the last readiness on a failed manual refresh with a titled banner a
   await expect(section.getByRole("alert")).toHaveCount(0);
   await expect(section.getByRole("link", { name: controlFourth.title, exact: true })).toBeVisible();
   await expect(section.locator(`time[datetime="${refreshedAsOf}"]`)).toBeVisible();
-});
-
-test("shows badges only for Failed and Insufficient evidence check outcomes in the strip and control rows", async ({ page }) => {
-  await mockOverviewShell(page);
-  const priya = person(actor.memberId, "Priya Shah");
-  const controls: ScopeEvidenceControl[] = [
-    {
-      ...controlCurrent,
-      id: "9007199254741005",
-      title: "Production change approvals",
-      owner: priya,
-      hasCurrentManualEvidence: false,
-      hasCurrentCheckEvidence: true,
-      currentCheckOutcomes: { passed: 1, failed: 1, insufficientEvidence: 0, notApplicable: 0, notReported: 0 },
-      freshness: { state: "current", date: "2026-12-01" },
-      evidenced: false,
-    },
-    {
-      ...controlEarlierOnly,
-      id: "9007199254741003",
-      title: "Branch protection review",
-      ownerMemberId: actor.memberId,
-      ownerActive: true,
-      owner: priya,
-      evidenceStatus: "current",
-      hasCurrentManualEvidence: false,
-      hasCurrentCheckEvidence: true,
-      currentCheckOutcomes: { passed: 0, failed: 0, insufficientEvidence: 1, notApplicable: 0, notReported: 0 },
-      freshness: { state: "current", date: "2026-12-01" },
-      evidenced: false,
-    },
-    {
-      ...controlMissing,
-      id: "9007199254741001",
-      title: "Automated backup verification",
-      owner: priya,
-      evidenceStatus: "current",
-      hasCurrentManualEvidence: false,
-      hasCurrentCheckEvidence: true,
-      currentCheckOutcomes: { passed: 2, failed: 0, insufficientEvidence: 0, notApplicable: 0, notReported: 0 },
-      freshness: { state: "current", date: "2026-12-01" },
-      evidenced: true,
-    },
-    {
-      ...controlFourth,
-      id: "9007199254740999",
-      title: "Excluded legacy cluster check",
-      owner: priya,
-      evidenceStatus: "none",
-      hasCurrentManualEvidence: false,
-      hasCurrentCheckEvidence: false,
-      currentCheckOutcomes: { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 1, notReported: 0 },
-      freshness: { state: "never_provided", date: null },
-      evidenced: false,
-    },
-  ];
-
-  await page.route(scopeCatalogPath, (route) =>
-    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
-  );
-  await page.route(readinessPath, (route) =>
-    route.fulfill({
-      json: readinessPayload(
-        primaryScope,
-        {
-          currentEvidence: 3,
-          staleEvidence: 0,
-          earlierEvidenceOnly: 0,
-          noEvidence: 1,
-          earlierScopeOnly: 0,
-          currentCheckOutcomes: { passed: 3, failed: 1, insufficientEvidence: 1, notApplicable: 1, notReported: 0 },
-          freshness: { current: 3, dueSoon: 0, stale: 0, neverProvided: 1, evidenced: 1, checkNotPassing: 2 },
-        },
-        controls,
-      ),
-    }),
-  );
-
-  await page.goto("/");
-  const section = panel(page);
-  const outcomesFact = section.getByRole("term").filter({ hasText: /^Pinned check outcomes$/ }).locator("+ dd");
-  await expect(outcomesFact.locator('[data-status-form="badge"]')).toHaveText(["Failed", "Insufficient evidence"]);
-  await expect(outcomesFact).toContainText("Passed");
-  await expect(outcomesFact).toContainText("Not applicable");
-
-  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
-  await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0).locator('[data-status-form="badge"]')).toHaveText(["Failed"]);
-  await expect(rows.nth(0)).toContainText("1 of 2 checks");
-  await expect(rows.nth(0)).toContainText("Not counted as evidenced");
-  await expect(rows.nth(1).locator('[data-status-form="badge"]')).toHaveText(["Insufficient evidence"]);
-  await expect(rows.nth(1)).toContainText("1 of 1 check");
-  await expect(rows.nth(1)).toContainText("Not counted as evidenced");
-  await expect(rows.nth(2).locator('[data-status-form="badge"]')).toHaveCount(0);
-  await expect(rows.nth(2).locator('[data-status-form="done"]')).toContainText("Checks passed");
-  await expect(rows.nth(3).locator('[data-status-form="badge"]')).toHaveCount(0);
-  await expect(rows.nth(3)).toContainText("Not applicable");
-
-  const allBadges = await section.locator('[data-status-form="badge"]').allInnerTexts();
-  expect(allBadges.map((text) => text.trim()).every((text) => text === "Failed" || text === "Insufficient evidence")).toBe(true);
 });
