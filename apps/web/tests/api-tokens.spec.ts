@@ -338,7 +338,7 @@ test("a session that ended while the list loads goes back to sign-in", async ({ 
 });
 
 for (const [refusal, status, heading] of [
-  ["refuses this member", 403, "Workspace access unavailable"],
+  ["refuses this member", 403, "View unavailable"],
   ["does not offer", 404, "API tokens unavailable"],
 ] as const) {
   test(`a list the server ${refusal} shows no tokens and offers no create action`, async ({ page }) => {
