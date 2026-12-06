@@ -43,12 +43,14 @@ export default function PublishedDocumentPeek({
   if (notFound || !document) {
     return (
       <InfoDrawer title="Document not found" isOpen onClose={onClose}>
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="Document not found"
-          description="This Trust Center publication could not be found in this workspace."
-        />
+        <VStack gap={0} data-trust-center-peek="true">
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="Document not found"
+            description="This Trust Center publication could not be found in this workspace."
+          />
+        </VStack>
       </InfoDrawer>
     );
   }
@@ -69,6 +71,7 @@ export default function PublishedDocumentPeek({
       onClose={onClose}
       footer={published ? (
         <MoreMenu
+          data-trust-center-peek-actions={document.id}
           label={`More actions for ${document.publicTitle}`}
           alignment="end"
           items={[
@@ -82,7 +85,7 @@ export default function PublishedDocumentPeek({
         />
       ) : undefined}
     >
-      <VStack gap={5}>
+      <VStack gap={5} data-trust-center-peek="true">
         <LifecycleText
           kind="record"
           state={published ? "active" : "withdrawn"}

@@ -1,8 +1,11 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,14 +31,49 @@ import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 const STACKED_QUERY = "(width < 40rem)";
 
+type WithdrawSource = "table" | "peek";
+
 type ConfirmTask =
-  | { kind: "withdraw"; document: TrustCenterDocument; error?: string }
+  | { kind: "withdraw"; document: TrustCenterDocument; source: WithdrawSource; error?: string }
   | { kind: "turn_off_subprocessors"; error?: string };
 
-type FocusTarget = { kind: "publish" } | { kind: "menu"; id: string } | { kind: "heading" };
+type FocusTarget =
+  | { kind: "publish" }
+  | { kind: "menu"; id: string }
+  | { kind: "peek-menu"; id: string }
+  | { kind: "peek-heading" }
+  | { kind: "heading" };
 
-function focusElement(target: FocusTarget) {
+function openPeekDialog(): HTMLDialogElement | null {
+  return document
+    .querySelector<HTMLElement>('[data-trust-center-peek="true"]')
+    ?.closest<HTMLDialogElement>("dialog[open]") ?? null;
+}
+
+function peekHeadingOrClose(dialog: HTMLDialogElement): HTMLElement | null {
+  const heading = dialog.querySelector<HTMLElement>("h2");
+  if (heading) {
+    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+    return heading;
+  }
+  return dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
+}
+
+function focusElement(target: FocusTarget): HTMLElement | null {
   if (target.kind === "publish") return document.getElementById(PUBLISH_DOCUMENT_BUTTON_ID);
+  if (target.kind === "peek-menu") {
+    const dialog = openPeekDialog();
+    if (dialog) {
+      const menu = dialog.querySelector<HTMLElement>(`button[data-trust-center-peek-actions="${CSS.escape(target.id)}"]`);
+      return menu ?? peekHeadingOrClose(dialog);
+    }
+    const fallbackMenu = document.querySelector<HTMLElement>(`button[data-trust-center-doc-actions="${CSS.escape(target.id)}"]`);
+    if (fallbackMenu) return fallbackMenu;
+  }
+  if (target.kind === "peek-heading") {
+    const dialog = openPeekDialog();
+    if (dialog) return peekHeadingOrClose(dialog);
+  }
   if (target.kind === "menu") {
     const menu = document.querySelector<HTMLElement>(`button[data-trust-center-doc-actions="${CSS.escape(target.id)}"]`);
     if (menu) return menu;
@@ -47,8 +85,9 @@ function focusElement(target: FocusTarget) {
 
 /**
  * Operator Trust Center screen (IAN-15, IAN-311):
- * DESIGN.md patterns 1 (register + InfoDrawer peek), 2 (FormDrawer publish), 11 (destructive
- * Withdraw/Turn off in MoreMenu -> AlertDialog), and 18 (horizontal facts strip + ActionRegion).
+ * Astryx `table-page` template (960 px mixed-content column, multi-column facts above tables)
+ * paired with DESIGN.md patterns 1 (register + InfoDrawer peek), 2 (FormDrawer publish),
+ * 11 (destructive Withdraw/Turn off in MoreMenu -> AlertDialog), and 18 (facts strip + ActionRegion).
  */
 export default function TrustCenterView({
   access,
@@ -107,21 +146,22 @@ export default function TrustCenterView({
     openPeek(result.id);
   }
 
-  async function handleWithdraw(doc: TrustCenterDocument) {
+  async function handleWithdraw(doc: TrustCenterDocument, source: WithdrawSource) {
+    const nextFocus: FocusTarget = source === "peek" ? { kind: "peek-heading" } : { kind: "heading" };
     const result = await vm.withdraw(doc.id);
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
         setTask(undefined);
-        setFocusTarget({ kind: "heading" });
+        setFocusTarget(nextFocus);
         if (result.message) toast.failed(result.message);
       } else if (result.message) {
-        setTask({ kind: "withdraw", document: doc, error: result.message });
+        setTask({ kind: "withdraw", document: doc, source, error: result.message });
       }
       return;
     }
     setTask(undefined);
     toast.done("Document withdrawn");
-    setFocusTarget({ kind: "heading" });
+    setFocusTarget(nextFocus);
   }
 
   async function handleTurnOnSubprocessors() {
@@ -182,25 +222,8 @@ export default function TrustCenterView({
     : undefined;
   const peekNotFound = route.documentId !== null && openedDocument === undefined;
 
-  const factsItems = (
-    <>
-      <MetadataListItem label="Public page">
-        <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
-      </MetadataListItem>
-      <MetadataListItem label="Published documents">
-        <Text hasTabularNumbers>{overview.publishedCount}</Text>
-      </MetadataListItem>
-      <MetadataListItem label="Subprocessor list">
-        <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
-      </MetadataListItem>
-      <MetadataListItem label="Active subprocessors">
-        <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
-      </MetadataListItem>
-    </>
-  );
-
   return (
-    <VStack gap={5}>
+    <>
       <PageHeaderActions>
         {overview.documentStorageAvailable && (
           <Button
@@ -216,50 +239,85 @@ export default function TrustCenterView({
         />
       </PageHeaderActions>
 
-      {vm.status === "error" && (
-        <Banner
-          status="warning"
-          role="status"
-          title={<Heading level={2}>Trust Center could not be refreshed</Heading>}
-          description={vm.loadedAt
-            ? <>Showing results loaded at <DateText value={vm.loadedAt} withTime />.</>
-            : "Showing the last loaded Trust Center state."}
-          endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
-        />
-      )}
+      <Layout height="auto" contentWidth={960} padding={0}>
+        <VStack gap={6}>
+          {vm.status === "error" && (
+            <Banner
+              status="warning"
+              role="status"
+              title={<Heading level={2}>Trust Center could not be refreshed</Heading>}
+              description={vm.loadedAt
+                ? <>Showing results loaded at <DateText value={vm.loadedAt} withTime />.</>
+                : "Showing the last loaded Trust Center state."}
+              endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+            />
+          )}
 
-      <Panel>
-        {isStacked
-          ? <MetadataList label={{ position: "top" }}>{factsItems}</MetadataList>
-          : <MetadataList orientation="horizontal">{factsItems}</MetadataList>}
-      </Panel>
+          <Panel>
+            <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+              <MetadataListItem label="Public page">
+                <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
+              </MetadataListItem>
+              <MetadataListItem label="Published documents">
+                {isStacked ? (
+                  <HStack minHeight="var(--spacing-11)" vAlign="center">
+                    <Text hasTabularNumbers>{overview.publishedCount}</Text>
+                  </HStack>
+                ) : (
+                  <Text hasTabularNumbers>{overview.publishedCount}</Text>
+                )}
+              </MetadataListItem>
+              <MetadataListItem label="Subprocessor list">
+                {isStacked ? (
+                  <HStack minHeight="var(--spacing-11)" vAlign="center">
+                    <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
+                  </HStack>
+                ) : (
+                  <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
+                )}
+              </MetadataListItem>
+              <MetadataListItem label="Active subprocessors">
+                {isStacked ? (
+                  <HStack minHeight="var(--spacing-11)" vAlign="center">
+                    <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
+                  </HStack>
+                ) : (
+                  <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
+                )}
+              </MetadataListItem>
+            </MetadataList>
+          </Panel>
 
-      <PublishedDocumentsSection
-        access={access}
-        documentStorageAvailable={overview.documentStorageAvailable}
-        documents={overview.documents}
-        publishedCount={overview.publishedCount}
-        withdrawnCount={overview.withdrawnCount}
-        filter={route.status}
-        openedId={route.documentId}
-        onFilterChange={setStatusFilter}
-        onOpenPeek={openPeek}
-        onRequestWithdraw={(doc) => {
-          toast.clearFailures();
-          setTask({ kind: "withdraw", document: doc });
-        }}
-      />
+          <PublishedDocumentsSection
+            access={access}
+            documentStorageAvailable={overview.documentStorageAvailable}
+            documents={overview.documents}
+            publishedCount={overview.publishedCount}
+            withdrawnCount={overview.withdrawnCount}
+            filter={route.status}
+            openedId={route.documentId}
+            onFilterChange={setStatusFilter}
+            onOpenPeek={openPeek}
+            onRequestWithdraw={(doc) => {
+              toast.clearFailures();
+              setTask({ kind: "withdraw", document: doc, source: "table" });
+            }}
+          />
 
-      <SubprocessorsSection
-        enabled={overview.settings.subprocessorsEnabled}
-        subprocessors={overview.subprocessors}
-        busy={vm.isUpdatingSettings}
-        onTurnOn={() => void handleTurnOnSubprocessors()}
-        onRequestTurnOff={() => {
-          toast.clearFailures();
-          setTask({ kind: "turn_off_subprocessors" });
-        }}
-      />
+          <Divider />
+
+          <SubprocessorsSection
+            enabled={overview.settings.subprocessorsEnabled}
+            subprocessors={overview.subprocessors}
+            busy={vm.isUpdatingSettings}
+            onTurnOn={() => void handleTurnOnSubprocessors()}
+            onRequestTurnOff={() => {
+              toast.clearFailures();
+              setTask({ kind: "turn_off_subprocessors" });
+            }}
+          />
+        </VStack>
+      </Layout>
 
       <PublishDocumentDrawer
         access={access}
@@ -283,7 +341,7 @@ export default function TrustCenterView({
           onClose={closePeek}
           onRequestWithdraw={(doc) => {
             toast.clearFailures();
-            setTask({ kind: "withdraw", document: doc });
+            setTask({ kind: "withdraw", document: doc, source: "peek" });
           }}
         />
       )}
@@ -294,7 +352,11 @@ export default function TrustCenterView({
           onOpenChange={(open) => {
             if (!open && !vm.isWithdrawing) {
               setTask(undefined);
-              setFocusTarget({ kind: "menu", id: task.document.id });
+              setFocusTarget(
+                task.source === "peek"
+                  ? { kind: "peek-menu", id: task.document.id }
+                  : { kind: "menu", id: task.document.id },
+              );
             }
           }}
           title={`Withdraw ${task.document.publicTitle}?`}
@@ -305,7 +367,7 @@ export default function TrustCenterView({
           actionLabel={task.error ? "Retry" : "Withdraw document"}
           cancelLabel="Cancel"
           isActionLoading={vm.isWithdrawing}
-          onAction={() => void handleWithdraw(task.document)}
+          onAction={() => void handleWithdraw(task.document, task.source)}
         />
       )}
 
@@ -326,6 +388,6 @@ export default function TrustCenterView({
           onAction={() => void handleTurnOffSubprocessors()}
         />
       )}
-    </VStack>
+    </>
   );
 }

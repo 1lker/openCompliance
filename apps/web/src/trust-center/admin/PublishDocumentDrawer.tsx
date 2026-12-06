@@ -146,6 +146,12 @@ export default function PublishDocumentDrawer({
     && trimmedSearch === ""
     && !chosen;
 
+  const versionsPending = Boolean(chosen)
+    && (versionsQuery.isPending || (versionsQuery.isFetching && versions.length === 0));
+  const versionsFailed = Boolean(chosen) && versionsQuery.isError && versions.length === 0;
+  const versionsMissing = Boolean(chosen) && !versionsPending && !versionsFailed && versions.length === 0;
+  const versionUnready = Boolean(chosen) && (versionsPending || versionsFailed || version === undefined);
+
   const disabledReason = !canReadDocuments
     ? "Your workspace capabilities do not include reading Evidence documents."
     : documentsQuery.isPending
@@ -154,18 +160,26 @@ export default function PublishDocumentDrawer({
         ? "Retry loading Evidence documents to choose one."
         : noDocumentsInWorkspace
           ? "Upload an evidence document before publishing to the Trust Center."
-          : undefined;
+          : versionsPending
+            ? "Wait for document versions to load."
+            : versionsFailed
+              ? "Retry loading document versions before publishing."
+              : versionsMissing
+                ? "This document has no uploaded versions to publish."
+                : chosen && version === undefined
+                  ? "Choose a version before publishing."
+                  : undefined;
 
   function submit() {
-    if (busy || disabledReason) return;
+    if (busy || disabledReason || versionUnready) return;
     const next = (!chosen ? { field: "documentId" as const, message: "Choose an evidence document." } : null)
-      ?? (chosen && versionsQuery.data && version === undefined
+      ?? (chosen && version === undefined
         ? { field: "version" as const, message: "Choose a version." }
         : null)
       ?? titleProblem(publicTitle)
       ?? summaryProblem(publicSummary);
     setProblem(next);
-    if (next || !chosen) {
+    if (next || !chosen || version === undefined) {
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -174,7 +188,7 @@ export default function PublishDocumentDrawer({
     const trimmedSummary = publicSummary.trim();
     onSubmit({
       documentId: chosen.id,
-      ...(version !== undefined ? { version } : {}),
+      version,
       ...(trimmedTitle ? { publicTitle: trimmedTitle } : {}),
       ...(trimmedSummary ? { publicSummary: trimmedSummary } : {}),
     });
