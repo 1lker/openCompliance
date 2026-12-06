@@ -550,8 +550,9 @@ async fn a_key_policy_open_to_everyone_fails_and_caller_account_limits_it() {
 }
 
 /// A function policy fails when it allows everyone, a function URL auth type condition
-/// included, or lets Amazon S3 invoke the function without aws:SourceAccount; a wildcard
-/// aws:SourceAccount is insufficient evidence that names the key.
+/// included, or lets Amazon S3 invoke the function without aws:SourceAccount or with a wildcard
+/// or a policy variable as its value; an aws:SourceAccount condition the test cannot judge, such
+/// as StringNotEquals, is insufficient evidence that names the key.
 #[tokio::test]
 async fn a_function_policy_open_to_everyone_or_to_any_s3_bucket_fails() {
     assert_eq!(
@@ -939,35 +940,35 @@ async fn a_topic_or_repository_policy_the_test_cannot_judge_is_insufficient() {
             queue(EU, "orders"),
             rules::QUEUE_POLICY,
             "SQS GetQueueAttributes",
-            "queue orders",
+            "queue orders".to_owned(),
         ),
         (
             PolicyResource::Topic,
             topic(EU, "alerts"),
             rules::TOPIC_POLICY,
             "SNS GetTopicAttributes",
-            "topic alerts",
+            "topic alerts".to_owned(),
         ),
         (
             PolicyResource::Key,
             OWN_KEY.to_owned(),
             rules::KEY_POLICY,
             "KMS GetKeyPolicy",
-            "key 1234abcd",
+            format!("key {OWN_KEY}"),
         ),
         (
             PolicyResource::Function,
             "api".to_owned(),
             rules::FUNCTION_POLICY,
             "Lambda GetPolicy",
-            "function api",
+            "function api".to_owned(),
         ),
         (
             PolicyResource::Repository,
             "web".to_owned(),
             rules::REPOSITORY_POLICY,
             "ECR GetRepositoryPolicy",
-            "repository web",
+            "repository web".to_owned(),
         ),
     ] {
         let mut fake = healthy();
