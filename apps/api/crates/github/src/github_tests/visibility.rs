@@ -21,17 +21,31 @@ use crate::{
     test_settings::{Kind, Parameter, RuleParameters, Settings},
 };
 
+/// The longest owner GitHub allows: an account name has at most 39 characters.
+/// https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
+const OWNER_MAX: usize = 39;
+/// The longest repository name GitHub allows: 100 characters.
+/// https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository
+const NAME_MAX: usize = 100;
+
 /// Whether `name` can be a repository's full name: an owner and a repository name, each of the
-/// letters, digits and punctuation GitHub allows in them.
+/// letters, digits and punctuation GitHub allows in them, within GitHub's lengths, and neither
+/// `.` nor `..`.
 fn repository_full_name(name: &str) -> bool {
-    let allowed = |part: &str| {
+    let allowed = |part: &str, longest: usize| {
         !part.is_empty()
+            && part.len() <= longest
+            && !matches!(part, "." | "..")
             && part
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     };
-    matches!(name.split_once('/'), Some((owner, repository)) if allowed(owner) && allowed(repository))
+    matches!(name.split_once('/'), Some((owner, repository)) if allowed(owner, OWNER_MAX) && allowed(repository, NAME_MAX))
 }
+
+/// The visibilities GitHub shows for a repository.
+/// https://docs.github.com/en/rest/repos/repos#get-a-repository
+const VISIBILITIES: [&str; 3] = ["public", "private", "internal"];
 
 /// The repositories approved to be public. Specific to the organisation, so it has no default.
 pub const APPROVED_PUBLIC: Parameter = Parameter {
@@ -74,19 +88,25 @@ fn approved(names: &[String], repository: &str) -> bool {
 
 fn outcome(inputs: &VisibilityInputs, settings: &Settings) -> Outcome {
     match inputs.visibility.as_deref() {
-        None => Outcome::InsufficientEvidence,
-        Some(visibility) if visibility != "public" => Outcome::Passed,
-        Some(_) => match settings.names(APPROVED_PUBLIC.key) {
+        Some("private" | "internal") => Outcome::Passed,
+        Some("public") => match settings.names(APPROVED_PUBLIC.key) {
             None => Outcome::InsufficientEvidence,
             Some(names) if approved(&names, &inputs.repository) => Outcome::Passed,
             Some(_) => Outcome::Failed,
         },
+        _ => Outcome::InsufficientEvidence,
     }
 }
 
+/// Replays a record only when it judged a repository's full name and one of GitHub's
+/// visibilities, or none.
 fn judge(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs: VisibilityInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    Some(outcome(&inputs, &judged.settings))
+    let shown = inputs
+        .visibility
+        .as_deref()
+        .is_none_or(|visibility| VISIBILITIES.contains(&visibility));
+    (shown && repository_full_name(&inputs.repository)).then(|| outcome(&inputs, &judged.settings))
 }
 
 fn unread(gap: &Gap) -> String {
@@ -109,7 +129,7 @@ pub fn result(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     let inputs = VisibilityInputs {
-        repository: target.name.clone(),
+        repository: facts.map_or_else(|_| target.name.clone(), |facts| facts.full_name.clone()),
         visibility: facts.ok().and_then(|facts| facts.visibility.clone()),
     };
     let (gaps, shown) = match (facts, inputs.visibility.as_deref()) {
@@ -166,17 +186,23 @@ pub fn result(
         .with_settings(settings.clone())
 }
 
-/// The visibility GitHub shows for a repository: `visibility`, or, where GitHub leaves it out,
-/// `private`. https://docs.github.com/en/rest/repos/repos#get-a-repository
+/// The visibility GitHub shows for a repository: `visibility`, or, where GitHub leaves it out or
+/// shows null, `private`. A value GitHub does not document, or one its `private` flag
+/// contradicts, is not shown. https://docs.github.com/en/rest/repos/repos#get-a-repository
 pub fn shown(described: &serde_json::Value) -> Option<String> {
-    described
-        .get("visibility")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .or_else(|| {
-            described
-                .get("private")
-                .and_then(serde_json::Value::as_bool)
-                .map(|private| if private { "private" } else { "public" }.to_owned())
-        })
+    let private = described
+        .get("private")
+        .and_then(serde_json::Value::as_bool);
+    match described.get("visibility") {
+        None | Some(serde_json::Value::Null) => {
+            private.map(|private| if private { "private" } else { "public" }.to_owned())
+        }
+        Some(serde_json::Value::String(visibility))
+            if VISIBILITIES.contains(&visibility.as_str())
+                && private.is_none_or(|private| private == (visibility != "public")) =>
+        {
+            Some(visibility.clone())
+        }
+        Some(_) => None,
+    }
 }

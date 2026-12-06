@@ -31,13 +31,18 @@ use crate::{
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
-/// One open alert: its number, its severity (for a secret scanning alert, the type of secret)
-/// and when GitHub opened it. Never the secret or any part of it.
+/// One open alert: its number, its severity (for a secret scanning alert, the type of secret),
+/// when GitHub opened it, and what else the record names it by. Never the secret or any part of
+/// it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alert {
     pub number: u64,
     pub kind: String,
     pub created_at: DateTime<Utc>,
+    /// The alert's metadata the record keeps, none of it secret: for Dependabot the severity,
+    /// package, ecosystem and advisory ids; for code scanning the security severity, rule and
+    /// tool; for secret scanning the type of secret and its validity.
+    pub about: String,
 }
 
 /// One repository's open alerts of each kind, each listing read through every page. `None` when
@@ -166,10 +171,15 @@ pub const LOW_DAYS: Parameter = days(
     "Days to fix a low alert",
     "How many days a low severity Dependabot alert may stay open, from when GitHub opened it to the end of the run.",
 );
-pub const CODE_SCANNING_DAYS: Parameter = days(
-    "critical_high_days",
-    "Days to fix a critical or high alert",
-    "How many days a code scanning alert of critical or high security severity may stay open, from when GitHub opened it to the end of the run.",
+pub const CODE_SCANNING_CRITICAL_DAYS: Parameter = days(
+    "critical_days",
+    "Days to fix a critical alert",
+    "How many days a code scanning alert of critical security severity may stay open, from when GitHub opened it to the end of the run.",
+);
+pub const CODE_SCANNING_HIGH_DAYS: Parameter = days(
+    "high_days",
+    "Days to fix a high alert",
+    "How many days a code scanning alert of high security severity may stay open, from when GitHub opened it to the end of the run.",
 );
 pub const SECRET_DAYS: Parameter = days(
     "resolution_days",
@@ -216,11 +226,18 @@ pub const RULES: [AlertRule; 5] = [
     AlertRule {
         rule: CODE_SCANNING_CRITICAL_HIGH,
         family: Family::CodeScanning,
-        groups: &[Group {
-            severities: &["critical", "high"],
-            parameter: CODE_SCANNING_DAYS,
-            noun: "critical or high alerts",
-        }],
+        groups: &[
+            Group {
+                severities: &["critical"],
+                parameter: CODE_SCANNING_CRITICAL_DAYS,
+                noun: "critical alerts",
+            },
+            Group {
+                severities: &["high"],
+                parameter: CODE_SCANNING_HIGH_DAYS,
+                noun: "high severity alerts",
+            },
+        ],
     },
     AlertRule {
         rule: SECRET_ALERTS_RESOLVED,
@@ -249,7 +266,7 @@ pub const PARAMETERS: [RuleParameters; 5] = [
     },
     RuleParameters {
         rule_id: CODE_SCANNING_CRITICAL_HIGH.id,
-        parameters: &[CODE_SCANNING_DAYS],
+        parameters: &[CODE_SCANNING_CRITICAL_DAYS, CODE_SCANNING_HIGH_DAYS],
     },
     RuleParameters {
         rule_id: SECRET_ALERTS_RESOLVED.id,
@@ -257,32 +274,33 @@ pub const PARAMETERS: [RuleParameters; 5] = [
     },
 ];
 
-/// Every alert rule's replay judges its recorded inputs again with its recorded settings.
+/// Every alert rule's replay judges its recorded inputs again with its recorded settings, each
+/// with the settings of its own rule.
 pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: DEPENDABOT_CRITICAL.id,
         rule_version: DEPENDABOT_CRITICAL.version,
-        judge,
+        judge: judge::<0>,
     },
     Judge {
         rule_id: DEPENDABOT_HIGH.id,
         rule_version: DEPENDABOT_HIGH.version,
-        judge,
+        judge: judge::<1>,
     },
     Judge {
         rule_id: DEPENDABOT_MEDIUM_LOW.id,
         rule_version: DEPENDABOT_MEDIUM_LOW.version,
-        judge,
+        judge: judge::<2>,
     },
     Judge {
         rule_id: CODE_SCANNING_CRITICAL_HIGH.id,
         rule_version: CODE_SCANNING_CRITICAL_HIGH.version,
-        judge,
+        judge: judge::<3>,
     },
     Judge {
         rule_id: SECRET_ALERTS_RESOLVED.id,
         rule_version: SECRET_ALERTS_RESOLVED.version,
-        judge,
+        judge: judge::<4>,
     },
 ];
 
@@ -380,18 +398,46 @@ fn outcome(inputs: &AlertInputs, settings: &Settings, finished_at: DateTime<Utc>
     Outcome::Passed
 }
 
-fn judge(judged: &Judged<'_>) -> Option<Outcome> {
+/// Replays a record of [`RULES`]`[RULE]` only when it holds what that rule records: a group for
+/// each of its settings, in order, exactly when the listing was read in full, and in each group an
+/// oldest opening time exactly when an alert is open.
+fn judge<const RULE: usize>(judged: &Judged<'_>) -> Option<Outcome> {
+    let rule = &RULES[RULE];
     let inputs: AlertInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    Some(outcome(&inputs, &judged.settings, judged.finished_at))
+    let grouped = if inputs.listed {
+        inputs.groups.len() == rule.groups.len()
+            && inputs
+                .groups
+                .iter()
+                .zip(rule.groups)
+                .all(|(inputs, group)| inputs.setting == group.parameter.key)
+    } else {
+        inputs.groups.is_empty()
+    };
+    let dated = inputs
+        .groups
+        .iter()
+        .all(|group| (group.open > 0) == group.oldest_opened_at.is_some());
+    (grouped && dated).then(|| outcome(&inputs, &judged.settings, judged.finished_at))
 }
 
 fn unread(gap: &Gap) -> String {
-    match gap.permission {
-        Some(permission) => {
+    match (gap.permission, gap.answer) {
+        (Some(permission), _) => {
             format!("Not read: the GitHub App has not been granted {permission} (read).")
         }
-        None => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
+        (None, Some(answer)) => format!("Not read: {answer}."),
+        (None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
     }
+}
+
+/// The fact that counts the alerts a recorded result leaves out to stay within its export size.
+fn left_out(family: Family, count: usize) -> (String, String, String) {
+    fact(
+        format!("{}-alerts-not-listed", family.key()),
+        "Not listed",
+        format!("{count} more of the alerts named above are counted and not listed here."),
+    )
 }
 
 fn fact(key: String, label: &str, detail: String) -> (String, String, String) {
@@ -483,13 +529,16 @@ pub fn result(
             })
             .collect()
     });
+    // The alerts the result names: each one open longer than its days, or, while the days are
+    // not set, each one open.
+    let mut named: Vec<(String, String, String)> = Vec::new();
     if let Some(alerts) = listed {
         for group in rule.groups {
-            let judged: Vec<&Alert> = alerts.iter().filter(|alert| group.judges(alert)).collect();
-            let oldest = judged
-                .iter()
-                .min_by_key(|alert| (alert.created_at, alert.number));
-            let text = match (oldest, settings.days(group.parameter.key)) {
+            let mut judged: Vec<&Alert> =
+                alerts.iter().filter(|alert| group.judges(alert)).collect();
+            judged.sort_by_key(|alert| (alert.created_at, alert.number));
+            let days = settings.days(group.parameter.key);
+            let text = match (judged.first(), days) {
                 (None, _) => format!("No {} are open.", group.noun),
                 (Some(oldest), days) => {
                     let mut text = format!(
@@ -514,6 +563,26 @@ pub fn result(
                 &format!("Open {}", group.noun),
                 text,
             ));
+            for alert in judged {
+                let state = match days {
+                    Some(days)
+                        if finished_at - alert.created_at > Duration::days(i64::from(days)) =>
+                    {
+                        format!("open longer than {}", day_text(days))
+                    }
+                    Some(_) => continue,
+                    None => format!("open while {} is not set", group.parameter.label),
+                };
+                named.push(fact(
+                    format!("{}-alert-{}", family.key(), alert.number),
+                    &format!("Alert #{}", alert.number),
+                    format!(
+                        "Opened {}, {state}: {}.",
+                        alert.created_at.format("%Y-%m-%d"),
+                        alert.about
+                    ),
+                ));
+            }
         }
     }
     let inputs = AlertInputs {
@@ -538,35 +607,44 @@ pub fn result(
             )
         })
         .collect();
-    let evaluation = Evaluation {
-        outcome: decided,
-        gaps,
-        facts: detail,
-        named: None,
+    let judged = serde_json::to_value(&inputs).unwrap_or_default();
+    // The result with the first `kept` named alerts, counting the rest in one fact.
+    let keeping = |kept: usize| {
+        let mut facts = detail.clone();
+        facts.extend(named[..kept].iter().cloned());
+        if kept < named.len() {
+            facts.push(left_out(family, named.len() - kept));
+        }
+        let mut result = run::result(
+            workspace,
+            rule.rule,
+            target.clone(),
+            Evaluation {
+                outcome: decided,
+                gaps: gaps.clone(),
+                facts,
+                named: None,
+            },
+            started_at,
+            finished_at,
+        );
+        if decided == Outcome::InsufficientEvidence && !waiting.is_empty() {
+            result = result.undecided(vec![Observation {
+                key: "setting-missing".to_owned(),
+                label: "Setting not set".to_owned(),
+                detail: format!(
+                    "The verdict depends on it: {} Set it on this test's page.",
+                    waiting.join(" ")
+                ),
+                source: "Open Compliance test settings".to_owned(),
+                observed_at: finished_at,
+            }]);
+        }
+        result
+            .with_judged(judged.clone())
+            .with_settings(settings.clone())
     };
-    let mut result = run::result(
-        workspace,
-        rule.rule,
-        target,
-        evaluation,
-        started_at,
-        finished_at,
-    );
-    if decided == Outcome::InsufficientEvidence && !waiting.is_empty() {
-        result = result.undecided(vec![Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "The verdict depends on it: {} Set it on this test's page.",
-                waiting.join(" ")
-            ),
-            source: "Open Compliance test settings".to_owned(),
-            observed_at: finished_at,
-        }]);
-    }
-    result
-        .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
-        .with_settings(settings.clone())
+    run::fitting(workspace, named.len(), keeping)
 }
 
 /// Every alert rule's result on one repository, in [`super::rules::ALERT_RULES`] order.
@@ -605,18 +683,58 @@ fn opened(record: &Value) -> Option<(u64, DateTime<Utc>)> {
     Some((number, created_at))
 }
 
-/// A Dependabot alert as GitHub lists it: its severity is the advisory's.
+/// The severities GitHub documents for a Dependabot alert.
+/// https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository
+const DEPENDABOT_SEVERITIES: [&str; 4] = ["low", "medium", "high", "critical"];
+
+fn text<'a>(record: &'a Value, pointer: &str) -> Option<&'a str> {
+    record
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+}
+
+/// The metadata the record keeps of an alert, each part GitHub showed, in order.
+fn about(parts: &[Option<String>]) -> String {
+    parts
+        .iter()
+        .flatten()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// A Dependabot alert as GitHub lists it: its severity is the advisory's, or the vulnerability's
+/// where the advisory shows none. A severity GitHub does not document makes the alert
+/// unreadable.
 /// https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository
 pub fn dependabot_alert(record: &Value) -> Option<Alert> {
     let (number, created_at) = opened(record)?;
     let kind = record
         .pointer("/security_advisory/severity")
-        .or_else(|| record.pointer("/security_vulnerability/severity"))
-        .and_then(Value::as_str)?;
+        .and_then(Value::as_str)
+        .or_else(|| {
+            record
+                .pointer("/security_vulnerability/severity")
+                .and_then(Value::as_str)
+        })
+        .filter(|severity| DEPENDABOT_SEVERITIES.contains(severity))?;
+    let package = text(record, "/dependency/package/name").map(|name| {
+        match text(record, "/dependency/package/ecosystem") {
+            Some(ecosystem) => format!("{name} ({ecosystem})"),
+            None => name.to_owned(),
+        }
+    });
     Some(Alert {
         number,
         kind: kind.to_owned(),
         created_at,
+        about: about(&[
+            Some(kind.to_owned()),
+            package,
+            text(record, "/security_advisory/ghsa_id").map(str::to_owned),
+            text(record, "/security_advisory/cve_id").map(str::to_owned),
+        ]),
     })
 }
 
@@ -633,11 +751,17 @@ pub fn code_scanning_alert(record: &Value) -> Option<Alert> {
         number,
         kind: kind.to_owned(),
         created_at,
+        about: about(&[
+            Some(kind.to_owned()),
+            text(record, "/rule/id").map(|rule| format!("rule {rule}")),
+            text(record, "/tool/name").map(str::to_owned),
+        ]),
     })
 }
 
-/// A secret scanning alert as GitHub lists it: its number, the type of secret and when it
-/// opened. The secret itself is never read into the alert.
+/// A secret scanning alert as GitHub lists it: its number, the type of secret, whether GitHub
+/// found the secret still valid, and when it opened. The secret itself is never read into the
+/// alert.
 /// https://docs.github.com/en/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository
 pub fn secret_scanning_alert(record: &Value) -> Option<Alert> {
     let (number, created_at) = opened(record)?;
@@ -646,5 +770,9 @@ pub fn secret_scanning_alert(record: &Value) -> Option<Alert> {
         number,
         kind: kind.to_owned(),
         created_at,
+        about: about(&[
+            Some(kind.to_owned()),
+            text(record, "/validity").map(|validity| format!("validity {validity}")),
+        ]),
     })
 }
