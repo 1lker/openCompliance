@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -39,6 +39,11 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
 
 function coveragePanel(page: Page) {
   return page.getByRole("region", { name: "Recorded GitHub coverage", exact: true });
+}
+
+/** The panel's alert banner, found by its role and the title it carries as a heading. */
+function titled(page: Page, panel: Locator, title: string) {
+  return panel.getByRole("alert").filter({ has: page.getByRole("heading", { name: title, level: 3, exact: true }) });
 }
 
 function deferred() {
@@ -181,12 +186,12 @@ test("retries a transport error and rejects a current successful response for an
   });
   await page.goto("/");
   const panel = coveragePanel(page);
-  await expect(panel.getByRole("alert").filter({ hasText: "Could not load recorded GitHub coverage" })).toBeVisible();
+  await expect(titled(page, panel, "Could not load recorded GitHub coverage")).toBeVisible();
   await panel.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeFocused();
   await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
-  await expect(panel.getByRole("alert").filter({ hasText: "Recorded GitHub coverage unavailable" })).toBeVisible();
+  await expect(titled(page, panel, "Recorded GitHub coverage unavailable")).toBeVisible();
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
 });

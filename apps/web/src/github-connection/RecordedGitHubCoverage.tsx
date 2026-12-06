@@ -222,7 +222,6 @@ export default function RecordedGitHubCoverage({
           status="warning"
           role="alert"
           title={<Heading level={3}>Recorded GitHub coverage unavailable</Heading>}
-          description="Recorded GitHub coverage is not available for this scope."
         />
       )}
       {state.kind === "error" && (
@@ -230,7 +229,6 @@ export default function RecordedGitHubCoverage({
           status="error"
           role="alert"
           title={<Heading level={3}>Could not load recorded GitHub coverage</Heading>}
-          description="The recorded coverage could not be read. Try again."
           endContent={
             <Button
               label="Retry"
