@@ -14,14 +14,14 @@ export type StepKey = SetupStep["key"];
 
 const checklistPath = "/api/workspace/setup-checklist";
 
-const STAGE_KEYS: readonly string[] = [
+export const STAGE_KEYS: readonly string[] = [
   "frameworks_and_scope", "controls_and_owners", "policies", "evidence", "people", "systems", "vendors", "risks", "audit",
 ] satisfies readonly StageKey[];
 
 const STEP_KEYS: readonly string[] = [
   "frameworks_active", "scope_recorded", "applicability_recorded", "requirements_mapped", "owners_assigned",
   "policies_in_force", "evidence_collected", "policies_acknowledged", "training_completed", "connectors_working",
-  "vendors_tiered", "risks_assessed", "risks_approved", "auditor_invited",
+  "reviews_scheduled", "vendors_tiered", "risks_assessed", "risks_approved", "auditor_invited", "auditor_request_list_ready",
 ] satisfies readonly StepKey[];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,6 +57,28 @@ export async function readSetupChecklist(access: WorkspaceAccess, signal: AbortS
     throw new ControlScopeError();
   }
   return payload as unknown as SetupChecklist;
+}
+
+/** This device remembers, per member, whether the checklist was complete when Home last read it. */
+function completeKey(access: WorkspaceAccess) {
+  return `open-compliance.setup-checklist-complete:${sessionScopeKey(access).join("|")}`;
+}
+
+/** Whether the checklist was complete when this member's Home last read it on this device. */
+export function rememberedComplete(access: WorkspaceAccess): boolean {
+  try {
+    return window.localStorage.getItem(completeKey(access)) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberComplete(access: WorkspaceAccess, complete: boolean) {
+  try {
+    window.localStorage.setItem(completeKey(access), String(complete));
+  } catch {
+    // Without storage, Home shows the loading checklist until the read answers.
+  }
 }
 
 export const setupChecklistKeys = {
