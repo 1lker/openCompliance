@@ -9,7 +9,7 @@
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
-      "title": "Product cybersecurity risk management policy",
+      "title": "Risk management policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-13(2)",
@@ -21,7 +21,7 @@
     },
     {
       "policy": "incident-response-policy",
-      "title": "Vulnerability and severe incident reporting policy",
+      "title": "Incident response policy",
       "need": "required",
       "requirements": [
         "ART-14(1)",
@@ -38,7 +38,7 @@
     },
     {
       "policy": "supplier-security-policy",
-      "title": "Third-party and open-source component due diligence policy",
+      "title": "Supplier security policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-13(5)",
@@ -49,7 +49,7 @@
     },
     {
       "policy": "change-management-policy",
-      "title": "Series production and security update change management policy",
+      "title": "Change management policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-13(14)",

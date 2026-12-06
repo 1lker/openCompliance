@@ -9,7 +9,7 @@
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
-      "title": "AI and security risk management policy",
+      "title": "Risk management policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-9(1)",
@@ -31,7 +31,7 @@
     },
     {
       "policy": "incident-response-policy",
-      "title": "Incident response and serious AI incident reporting policy",
+      "title": "Incident response policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-17(1)(i)",
@@ -48,7 +48,7 @@
     },
     {
       "policy": "supplier-security-policy",
-      "title": "AI value-chain and supplier security policy",
+      "title": "Supplier security policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-25(4)",
@@ -59,7 +59,7 @@
     },
     {
       "policy": "data-protection-policy",
-      "title": "Data protection and AI bias-data safeguards policy",
+      "title": "Data protection policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-4a(1)",

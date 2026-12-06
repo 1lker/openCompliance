@@ -9,7 +9,7 @@
   "requiredPolicies": [
     {
       "policy": "information-security-policy",
-      "title": "Policy on the security of network and information systems",
+      "title": "Information security policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(a)",
@@ -20,7 +20,7 @@
     },
     {
       "policy": "risk-management-policy",
-      "title": "Cybersecurity risk management policy",
+      "title": "Risk management policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(a)",
@@ -32,7 +32,7 @@
     },
     {
       "policy": "incident-response-policy",
-      "title": "Incident handling policy",
+      "title": "Incident response policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(b)",
@@ -43,7 +43,7 @@
     },
     {
       "policy": "business-continuity-policy",
-      "title": "Business continuity, disaster recovery and crisis management policy",
+      "title": "Business continuity policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(c)",
@@ -54,7 +54,7 @@
     },
     {
       "policy": "backup-policy",
-      "title": "Backup and redundancy plan",
+      "title": "Backup policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(c)",
@@ -64,7 +64,7 @@
     },
     {
       "policy": "supplier-security-policy",
-      "title": "Supply chain security policy",
+      "title": "Supplier security policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(d)",
@@ -74,7 +74,7 @@
     },
     {
       "policy": "change-management-policy",
-      "title": "Change management and secure development policy",
+      "title": "Change management policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(e)",
@@ -86,7 +86,7 @@
     },
     {
       "policy": "cryptography-and-key-management-policy",
-      "title": "Cryptography and encryption policy",
+      "title": "Cryptography and key management policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(h)",
@@ -97,7 +97,7 @@
     },
     {
       "policy": "access-control-policy",
-      "title": "Logical and physical access control policy",
+      "title": "Access control policy",
       "need": "required",
       "requirements": [
         "ART-21(2)(i)",
@@ -109,7 +109,7 @@
     },
     {
       "policy": "acceptable-use-policy",
-      "title": "Asset handling and removable media policy",
+      "title": "Acceptable use policy",
       "need": "required_when_applicable",
       "requirements": [
         "ART-21(2)(i)",

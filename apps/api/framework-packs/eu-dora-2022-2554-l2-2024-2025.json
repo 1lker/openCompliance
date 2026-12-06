@@ -9,7 +9,7 @@
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
-      "title": "ICT risk management framework and security policy",
+      "title": "Risk management policy",
       "need": "required",
       "requirements": [
         "DORA-ART-6",
@@ -32,7 +32,7 @@
     },
     {
       "policy": "business-continuity-policy",
-      "title": "ICT business continuity, response and recovery policy",
+      "title": "Business continuity policy",
       "need": "required",
       "requirements": [
         "DORA-ART-11",
@@ -44,7 +44,7 @@
     },
     {
       "policy": "backup-policy",
-      "title": "ICT backup, restoration and recovery policy",
+      "title": "Backup policy",
       "need": "required",
       "requirements": [
         "DORA-ART-12",
@@ -54,7 +54,7 @@
     },
     {
       "policy": "incident-response-policy",
-      "title": "ICT-related incident management and reporting policy",
+      "title": "Incident response policy",
       "need": "required",
       "requirements": [
         "DORA-ART-17",
@@ -66,7 +66,7 @@
     },
     {
       "policy": "supplier-security-policy",
-      "title": "Policy on ICT services supporting critical or important functions provided by ICT third-party service providers",
+      "title": "Supplier security policy",
       "need": "required_when_applicable",
       "requirements": [
         "DORA-ART-28(2)",
@@ -78,7 +78,7 @@
     },
     {
       "policy": "change-management-policy",
-      "title": "ICT project and change management policy",
+      "title": "Change management policy",
       "need": "required",
       "requirements": [
         "DORA-ART-9",
@@ -90,7 +90,7 @@
     },
     {
       "policy": "access-control-policy",
-      "title": "Identity and logical/physical access control policy",
+      "title": "Access control policy",
       "need": "required",
       "requirements": [
         "DORA-ART-9",
@@ -102,7 +102,7 @@
     },
     {
       "policy": "logging-and-monitoring-policy",
-      "title": "ICT logging and anomalous activity detection policy",
+      "title": "Logging and monitoring policy",
       "need": "required",
       "requirements": [
         "DORA-ART-10",

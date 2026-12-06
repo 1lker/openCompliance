@@ -514,6 +514,29 @@ mod tests {
         assert_eq!(linked_controls, expected_controls);
     }
 
+    /// The required-policies list merges the packs that name one policy into one row, so every
+    /// pack names it by its template's title and the row reads the same whichever pack came first.
+    #[test]
+    fn every_pack_names_a_required_policy_by_its_template_title() {
+        let templates = require_valid().unwrap();
+        for pack in catalogue::all() {
+            for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
+                let template = templates
+                    .templates
+                    .iter()
+                    .find(|template| template.id == item.policy)
+                    .unwrap_or_else(|| panic!("missing required policy slug: {}", item.policy));
+                assert_eq!(
+                    item.title.to_lowercase(),
+                    template.title.to_lowercase(),
+                    "{} in {}",
+                    item.policy,
+                    pack.file.framework
+                );
+            }
+        }
+    }
+
     #[test]
     fn shipped_templates_have_plain_text_headings_no_bold_no_backticks_and_nist_password_wording() {
         let templates = require_valid().unwrap();
