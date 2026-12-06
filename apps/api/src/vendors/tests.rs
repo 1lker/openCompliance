@@ -1589,7 +1589,10 @@ async fn offboarded_and_existing_catalog_vendors_can_be_added_again_without_conf
     assert_eq!(page["total"], 2);
     assert_eq!(
         ids(&page["vendors"]),
-        [second["id"].as_str().unwrap(), first["id"].as_str().unwrap()]
+        [
+            second["id"].as_str().unwrap(),
+            first["id"].as_str().unwrap()
+        ]
     );
     assert_eq!(page["vendors"][0]["status"], "proposed");
     assert_eq!(page["vendors"][1]["status"], "ended");
@@ -1667,8 +1670,13 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     assert_eq!(foreign_list["vendors"], json!([]));
 
     let selected_path = format!("{VENDORS}/{}", selected["id"].as_str().unwrap());
-    let (missing_status, missing_body) =
-        call(&fx.app, &format!("{VENDORS}/999999999"), Some(&foreign), None).await;
+    let (missing_status, missing_body) = call(
+        &fx.app,
+        &format!("{VENDORS}/999999999"),
+        Some(&foreign),
+        None,
+    )
+    .await;
     let (foreign_status, foreign_body) = call(&fx.app, &selected_path, Some(&foreign), None).await;
     assert_eq!(missing_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_status, StatusCode::NOT_FOUND);
@@ -1761,7 +1769,9 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
 
     let unselected_path = format!("{VENDORS}/{}", unselected["id"].as_str().unwrap());
     assert_eq!(
-        call(&fx.app, &unselected_path, Some(&reviewer), None).await.0,
+        call(&fx.app, &unselected_path, Some(&reviewer), None)
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
 }

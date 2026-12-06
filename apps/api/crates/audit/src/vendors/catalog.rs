@@ -1024,8 +1024,9 @@ mod tests {
                 "{vendor_id}: Microsoft certifications must name their standard rather than \"other\""
             ));
         }
-        let url = Url::parse(source_url)
-            .map_err(|error| format!("{vendor_id}: {kind} has invalid URL {source_url}: {error}"))?;
+        let url = Url::parse(source_url).map_err(|error| {
+            format!("{vendor_id}: {kind} has invalid URL {source_url}: {error}")
+        })?;
         if url.scheme() != "https" || url.query().is_some() || url.fragment().is_some() {
             return Err(format!(
                 "{vendor_id}: {kind} must cite a canonical offering or registry URL without query or fragment: {source_url}"
@@ -2072,7 +2073,11 @@ mod tests {
             let vendor = shipped_vendor(&catalog, vendor_id);
             let cert = cert_by_kind(vendor, expected_kind);
             assert_eq!(cert.source_url, expected_url, "{vendor_id}");
-            assert_eq!(cert.access, Some(CertificationAccess::Public), "{vendor_id}");
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "{vendor_id}"
+            );
         }
 
         let new_relic = cert_by_kind(shipped_vendor(&catalog, "new-relic"), "CSA STAR (Level 1)");
