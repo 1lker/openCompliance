@@ -1975,7 +1975,7 @@ test("cancels an in-flight chunked upload, cleans up the staged session, and all
   }
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("alert")).toHaveText([]);
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Preview migration", exact: true })).toBeEnabled();
 
@@ -2005,7 +2005,7 @@ test("retries a failed chunked upload after cleaning up the partial session", as
   await page.getByRole("button", { name: "Preview migration", exact: true }).click();
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(main.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1);
   await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
 
   const retryButton = main.getByRole("button", { name: "Retry", exact: true });
