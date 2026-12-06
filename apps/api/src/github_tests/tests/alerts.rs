@@ -890,7 +890,7 @@ fn replay_refuses_inputs_its_rule_does_not_record() {
         AlertSettings::defaults()
             .with_days(DEPENDABOT_HIGH.id, "high_days", 30)
             .0[index(DEPENDABOT_HIGH.id)]
-            .clone(),
+        .clone(),
     ] {
         assert_eq!(
             (critical.judge)(&portable::Judged {
