@@ -322,6 +322,7 @@ async fn event(
         (status = 404, description = "Unavailable in public demo mode", body = ApiError)
     )
 )]
+#[allow(clippy::too_many_arguments)]
 pub async fn list(
     State(state): State<AppState>,
     google: GoogleConfig,

@@ -500,7 +500,7 @@ test("a connection that could not be loaded loads on Retry", async ({ page }) =>
   failing = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
 });
 
 test("the header keeps the page's one description line while loading, after a failure, not set up and connected", async ({ page }) => {
