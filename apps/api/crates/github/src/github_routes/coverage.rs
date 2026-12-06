@@ -247,6 +247,53 @@ pub(super) async fn record_observation(
     })
 }
 
+/// Recorded coverage across the installation's selected repositories, for a connection configured
+/// without the legacy `OPEN_COMPLIANCE_GITHUB_REPOSITORY` setting.
+pub(super) async fn selected_coverage(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation: NonZeroU64,
+) -> Result<CollectionCoverage, ApiFailure> {
+    let installation = installation.to_string();
+    let (checkpoint, last_window): (Option<DateTime<Utc>>, Option<DbJson<RecordedWindow>>) =
+        sqlx::query_as(
+            "SELECT (
+                 SELECT max(scope.checkpoint)
+                 FROM github_repositories repo
+                 JOIN github_collection_checkpoints scope
+                   ON (scope.workspace_id, scope.installation_id, scope.repository_id) =
+                      (repo.workspace_id, repo.installation_id, repo.repository_id)
+                 WHERE repo.workspace_id = $1
+                   AND repo.installation_id = $2::text::numeric
+                   AND repo.decision = 'selected'
+             ) AS checkpoint,
+             (
+                 SELECT jsonb_build_object(
+                     'from', run.window_from, 'until', run.window_until,
+                     'recorded_at', run.recorded_at, 'failure', run.failure, 'captured', run.captured
+                 )
+                 FROM github_repositories repo
+                 JOIN github_collection_runs run
+                   ON (run.workspace_id, run.installation_id, run.repository_id) =
+                      (repo.workspace_id, repo.installation_id, repo.repository_id)
+                 WHERE repo.workspace_id = $1
+                   AND repo.installation_id = $2::text::numeric
+                   AND repo.decision = 'selected'
+                 ORDER BY run.recorded_at DESC, run.id DESC
+                 LIMIT 1
+             ) AS last_window",
+        )
+        .bind(workspace)
+        .bind(&installation)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(CollectionCoverage {
+        checkpoint,
+        last_window: last_window.map(|window| window.0.into()),
+    })
+}
+
 fn repository_label(connection: &Connection) -> Option<String> {
     connection
         .bootstrap_name()

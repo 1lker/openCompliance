@@ -306,12 +306,12 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
         "UPDATE remediation_tasks SET default_due_on = $3, due_on = $3
          WHERE workspace_id = $1 AND id = $2",
     )
-        .bind(&workspace)
-        .bind(task_a_id.parse::<i64>().unwrap())
-        .bind(yesterday)
-        .execute(&pool)
-        .await
-        .unwrap();
+    .bind(&workspace)
+    .bind(task_a_id.parse::<i64>().unwrap())
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     // Seed an approved expired exception and a pending exception proposal on installation A checks.
     let expired_digest = seed::evidence_digest(&pool, &workspace, "org-a-expired-exc").await;

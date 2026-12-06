@@ -19773,7 +19773,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Which selected resources the current credential reaches and which permissions are missing */
+            /** @description Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected */
             200: {
                 headers: {
                     [name: string]: unknown;

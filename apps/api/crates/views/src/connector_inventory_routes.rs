@@ -386,7 +386,7 @@ pub async fn list(
     tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
     responses(
-        (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing", body = Validation),
+        (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError),

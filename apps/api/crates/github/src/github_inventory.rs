@@ -9,7 +9,7 @@ use std::{num::NonZeroU64, sync::Arc};
 use crate::{
     AppState,
     connector_contract::{
-        CoverageReason, Provider,
+        CheckResult, CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
     },
     connector_inventory::{
@@ -395,6 +395,169 @@ fn failure_health(problems: Vec<ResourceProblem>, reached: bool) -> HealthChange
     }
 }
 
+/// Health recorded when a GitHub connection action reaches GitHub with no problem.
+pub(crate) fn verified_health() -> HealthChange {
+    HealthChange {
+        state: HealthState::Verified,
+        reason: None,
+    }
+}
+
+/// Health recorded when a GitHub connection action times out waiting for GitHub.
+pub(crate) fn timeout_health() -> HealthChange {
+    HealthChange {
+        state: HealthState::Revoked,
+        reason: Some(CoverageReason::SourceUnavailable),
+    }
+}
+
+/// Health from one GitHub upstream error when nothing was read, using the same four states and
+/// reason categories as Validate on Connectors and scheduled runs.
+pub(crate) fn source_health(error: SourceError) -> HealthChange {
+    match error {
+        SourceError::RateLimited => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::RateLimit),
+        },
+        SourceError::ScopeDenied => HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::MissingPermission),
+        },
+        SourceError::Authentication | SourceError::Configuration => HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        },
+        SourceError::PageLimit | SourceError::WindowLimit | SourceError::InvalidResponse => {
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::PaginationGap),
+            }
+        }
+        SourceError::Unavailable => HealthChange {
+            state: HealthState::Revoked,
+            reason: Some(CoverageReason::SourceUnavailable),
+        },
+    }
+}
+
+/// Priority rank of a GitHub upstream error when combining multiple reads into one health state.
+fn error_rank(error: SourceError) -> u8 {
+    match error {
+        SourceError::RateLimited => 0,
+        SourceError::ScopeDenied => 1,
+        SourceError::PageLimit | SourceError::WindowLimit | SourceError::InvalidResponse => 2,
+        SourceError::Unavailable => 3,
+        SourceError::Authentication | SourceError::Configuration => 4,
+    }
+}
+
+/// The most severe error among non-empty GitHub probe errors.
+pub(crate) fn worst_source_error(errors: &[SourceError]) -> SourceError {
+    errors
+        .iter()
+        .copied()
+        .min_by_key(|error| error_rank(*error))
+        .unwrap_or(SourceError::Unavailable)
+}
+
+/// Health from a multi-read GitHub probe (such as verifying every selected repository), given
+/// whether any read succeeded.
+pub(crate) fn probe_health(errors: &[SourceError], reached: bool) -> HealthChange {
+    let Some(worst) = errors
+        .iter()
+        .copied()
+        .min_by_key(|error| error_rank(*error))
+    else {
+        return verified_health();
+    };
+    let change = source_health(worst);
+    if reached && change.state == HealthState::Revoked {
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: change.reason,
+        }
+    } else {
+        change
+    }
+}
+
+/// Health from a single GitHub action whose primary read succeeded and whose follow-up reads
+/// (such as pull request reviews or dismissal events) produced `errors`.
+pub(crate) fn partial_source_health(errors: &[SourceError]) -> HealthChange {
+    probe_health(errors, true)
+}
+
+/// Health from one interactive `Run tests` execution over selected repositories and (for an
+/// organization installation) the organization. When reading the installation itself failed,
+/// `installation_error` preserves the exact upstream failure (so refused credentials record no
+/// reason category instead of a missing permission).
+pub fn settings_run_health(
+    installation_error: Option<SourceError>,
+    results: &[CheckResult],
+) -> HealthChange {
+    if let Some(error) = installation_error {
+        return source_health(error);
+    }
+    let reached = results
+        .iter()
+        .any(|result| result.collection().coverage.state() == CoverageState::Complete);
+    let reasons: Vec<CoverageReason> = results
+        .iter()
+        .flat_map(|result| result.collection().coverage.reasons().iter().copied())
+        .collect();
+    let worst = [
+        CoverageReason::RateLimit,
+        CoverageReason::MissingPermission,
+        CoverageReason::PaginationGap,
+        CoverageReason::SourceUnavailable,
+        CoverageReason::OutOfLicence,
+        CoverageReason::UnconfirmedRoster,
+    ]
+    .into_iter()
+    .find(|reason| reasons.contains(reason));
+    let Some(worst) = worst else {
+        return verified_health();
+    };
+    let state = match worst {
+        CoverageReason::RateLimit | CoverageReason::PaginationGap => HealthState::Degraded,
+        CoverageReason::MissingPermission
+        | CoverageReason::SourceUnavailable
+        | CoverageReason::OutOfLicence
+        | CoverageReason::UnconfirmedRoster => {
+            if reached {
+                HealthState::Degraded
+            } else {
+                HealthState::Revoked
+            }
+        }
+    };
+    HealthChange {
+        state,
+        reason: Some(worst),
+    }
+}
+
+/// Records one GitHub connection health event inside the caller's write transaction.
+pub async fn record_health(
+    database: &mut PgConnection,
+    workspace: &str,
+    change: HealthChange,
+) -> Result<(), sqlx::Error> {
+    health::record(database, workspace, Provider::Github, change).await
+}
+
+/// Records connection health for an interactive `Run tests` execution inside the caller's write
+/// transaction.
+pub async fn record_settings_run_health(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation_error: Option<SourceError>,
+    results: &[CheckResult],
+) -> Result<(), sqlx::Error> {
+    let change = settings_run_health(installation_error, results);
+    record_health(database, workspace, change).await
+}
+
 /// Health from a finished scheduled run: complete is healthy, a partial or limited run is
 /// degraded, and a refused or unreachable source is failing.
 pub(crate) fn run_health(complete: bool, reason: Option<&str>) -> HealthChange {
@@ -456,4 +619,169 @@ pub async fn finish_job(
         store::retire_previous_reference(transaction, workspace, Provider::Github, used).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+
+    use super::*;
+    use crate::connector_contract::{
+        Collection, CollectionRun, Coverage, Outcome, Target, github::RULE,
+    };
+
+    fn check(coverage: Coverage) -> CheckResult {
+        let now = Utc::now();
+        CheckResult::new(
+            Collection {
+                rule: RULE,
+                run: CollectionRun {
+                    requested_scope: vec!["101".to_owned()],
+                    window_from: None,
+                    as_of: now,
+                    collector_version: "test",
+                    started_at: now,
+                    finished_at: now,
+                },
+                target: Target {
+                    id: "101".to_owned(),
+                    name: "acme/api".to_owned(),
+                },
+                coverage,
+            },
+            Outcome::Passed,
+            Vec::new(),
+            "test check".to_owned(),
+        )
+    }
+
+    #[test]
+    fn source_health_maps_every_github_error_to_shared_states() {
+        assert_eq!(
+            source_health(SourceError::RateLimited),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            }
+        );
+        assert_eq!(
+            source_health(SourceError::ScopeDenied),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        for error in [SourceError::Authentication, SourceError::Configuration] {
+            assert_eq!(
+                source_health(error),
+                HealthChange {
+                    state: HealthState::Revoked,
+                    reason: None,
+                }
+            );
+        }
+        for error in [
+            SourceError::PageLimit,
+            SourceError::WindowLimit,
+            SourceError::InvalidResponse,
+        ] {
+            assert_eq!(
+                source_health(error),
+                HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::PaginationGap),
+                }
+            );
+        }
+        assert_eq!(
+            source_health(SourceError::Unavailable),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::SourceUnavailable),
+            }
+        );
+    }
+
+    #[test]
+    fn probe_and_partial_health_degrade_when_any_read_succeeded() {
+        assert_eq!(probe_health(&[], true), verified_health());
+        assert_eq!(
+            probe_health(&[SourceError::ScopeDenied], true),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        assert_eq!(
+            probe_health(&[SourceError::ScopeDenied], false),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        assert_eq!(
+            probe_health(
+                &[SourceError::Unavailable, SourceError::RateLimited],
+                false
+            ),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            }
+        );
+        assert_eq!(
+            partial_source_health(&[SourceError::Unavailable]),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::SourceUnavailable),
+            }
+        );
+    }
+
+    #[test]
+    fn settings_run_health_preserves_installation_auth_failure_and_aggregates_gaps() {
+        assert_eq!(
+            settings_run_health(Some(SourceError::Authentication), &[]),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            }
+        );
+        assert_eq!(
+            settings_run_health(Some(SourceError::ScopeDenied), &[]),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        let complete = check(Coverage::complete());
+        let missing_perm =
+            check(Coverage::complete().and(false, CoverageReason::MissingPermission));
+        let rate_limited = check(Coverage::complete().and(false, CoverageReason::RateLimit));
+        assert_eq!(
+            settings_run_health(None, std::slice::from_ref(&complete)),
+            verified_health()
+        );
+        assert_eq!(
+            settings_run_health(None, &[complete.clone(), missing_perm.clone()]),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        assert_eq!(
+            settings_run_health(None, std::slice::from_ref(&missing_perm)),
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        );
+        assert_eq!(
+            settings_run_health(None, &[complete, missing_perm, rate_limited]),
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            }
+        );
+    }
 }

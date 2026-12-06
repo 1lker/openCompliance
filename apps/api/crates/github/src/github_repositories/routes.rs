@@ -16,6 +16,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    github_inventory,
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
 };
@@ -178,12 +179,29 @@ pub async fn verify(
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     let listed = tokio::time::timeout(PREPARE_TIMEOUT, connection.list_installation())
         .await
-        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?;
+        .map_err(|_| None)
+        .and_then(|result| result.map_err(Some));
 
-    // Recheck the operator before disclosing even a provider error.
+    // Recheck the operator before disclosing even a provider error or recording health.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let listed = listed.map_err(source_error)?;
+    let listed = match listed {
+        Ok(listed) => listed,
+        Err(error) => {
+            let (change, failure) = match error {
+                Some(error) => (github_inventory::source_health(error), source_error(error)),
+                None => (
+                    github_inventory::timeout_health(),
+                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                ),
+            };
+            github_inventory::record_health(&mut tx, &member.workspace_id, change)
+                .await
+                .map_err(access::unavailable)?;
+            tx.commit().await.map_err(access::unavailable)?;
+            return Err(failure);
+        }
+    };
     let installation = connection.installation_id();
     record_listing(&mut tx, &member.workspace_id, installation, &listed)
         .await
@@ -204,6 +222,13 @@ pub async fn verify(
         .await
         .map_err(access::unavailable)?;
     }
+    github_inventory::record_health(
+        &mut tx,
+        &member.workspace_id,
+        github_inventory::verified_health(),
+    )
+    .await
+    .map_err(access::unavailable)?;
     let report = report(&mut tx, &member.workspace_id, installation)
         .await
         .map_err(access::unavailable)?;
