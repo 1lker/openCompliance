@@ -79,6 +79,7 @@ function catalog(access: WorkspaceAccess, entries: Entry[], unknownRuleId: strin
         lastCompleteRunAt: null,
       }],
     }] : [],
+    custom: [],
   };
 }
 

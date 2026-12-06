@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import type { SelfReportedSource, WorkspaceAccess } from "../api";
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
@@ -8,7 +8,7 @@ import { ControlScopeError, requestControlPayload } from "./transport";
 export type EvidenceLink = components["schemas"]["EvidenceLink"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckCursor = components["schemas"]["CheckCursor"];
-export type EvidencePreview = CheckSummary & { digest: string };
+export type EvidencePreview = CheckSummary & { digest: string; selfReported?: SelfReportedSource };
 export type PinnedEvidenceReceipt = ReviewedEvidenceReceipt;
 
 export class PinnedEvidenceIntegrityError extends Error {
@@ -88,8 +88,10 @@ export async function listEvidenceChoices(access: WorkspaceAccess, cursor: Check
 export async function previewEvidence(access: WorkspaceAccess, checkId: string, signal: AbortSignal): Promise<EvidencePreview> {
   const review = await loadCheckReview(checkId, signal);
   if (!reviewMatchesAccess(review, access, checkId)) throw new ControlScopeError();
-  const { id, title, repository, checkedAt, status } = review.evidence;
-  return { id, title, repository, checkedAt, status, digest: review.evidenceRevisionDigest };
+  const { id, title, repository, checkedAt, status, selfReported } = review.evidence;
+  return {
+    id, title, repository, checkedAt, status, digest: review.evidenceRevisionDigest, ...(selfReported ? { selfReported } : {}),
+  };
 }
 
 export async function attachEvidence(

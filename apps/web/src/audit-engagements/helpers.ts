@@ -1,4 +1,4 @@
-import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
+import { ApiError, decodeSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
@@ -277,6 +277,12 @@ export function parsePinnedCheckEvidence(evidence: unknown): Check | undefined {
     || !evidence.observations.every(isObservation)) {
     return undefined;
   }
+  let selfReported: SelfReportedSource | undefined;
+  try {
+    selfReported = evidence.selfReported == null ? undefined : decodeSelfReported(evidence.selfReported);
+  } catch {
+    return undefined;
+  }
   return {
     id: evidence.id,
     title: evidence.title,
@@ -287,6 +293,7 @@ export function parsePinnedCheckEvidence(evidence: unknown): Check | undefined {
     rule: evidence.rule,
     bundleAvailable: typeof evidence.bundleAvailable === "boolean" ? evidence.bundleAvailable : null,
     observations: evidence.observations,
+    ...(selfReported ? { selfReported } : {}),
   };
 }
 

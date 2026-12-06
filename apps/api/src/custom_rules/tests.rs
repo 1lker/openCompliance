@@ -693,6 +693,22 @@ async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define
     assert_eq!(record.status, StatusCode::OK, "{}", record.text);
     assert_eq!(record.body["results"].as_array().unwrap().len(), 1);
     assert_eq!(record.body["controls"], json!([]));
+    // The reviewer's check and the evidence its review and handoff keep both name the result self-reported.
+    let check = get(&app, &reviewer, &format!("/api/checks/{selected_id}")).await;
+    assert_eq!(check.status, StatusCode::OK, "{}", check.text);
+    assert_eq!(check.body["check"]["selfReported"]["tokenName"], "Script");
+    let review = get(
+        &app,
+        &reviewer,
+        &format!("/api/checks/{selected_id}/review"),
+    )
+    .await;
+    assert_eq!(review.status, StatusCode::OK, "{}", review.text);
+    assert_eq!(review.body["evidence"]["selfReported"]["ruleId"], RULE_A);
+    assert_eq!(
+        review.body["evidence"]["selfReported"]["tokenName"],
+        "Script"
+    );
     assert_eq!(
         get(&app, &reviewer, &format!("{RULES}/{RULE_B}"))
             .await

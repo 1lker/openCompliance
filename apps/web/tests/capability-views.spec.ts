@@ -589,7 +589,7 @@ test("a control owner reads the test catalogue for their automated control", { t
   const reads: string[] = [];
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => {
     reads.push(route.request().method());
-    return route.fulfill({ json: { access: controlOwner, entries: [changeApproval], unknown: [] } });
+    return route.fulfill({ json: { access: controlOwner, entries: [changeApproval], unknown: [], custom: [] } });
   });
   await page.goto("/?view=controls");
   const navigation = await workspaceNavigation(page);

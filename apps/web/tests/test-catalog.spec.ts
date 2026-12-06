@@ -82,6 +82,7 @@ function catalog(access: WorkspaceAccess, entries: Entry[] = [github, google]): 
         lastCompleteRunAt: null,
       }],
     }] : [],
+    custom: [],
   };
 }
 

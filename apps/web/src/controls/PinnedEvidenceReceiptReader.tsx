@@ -14,6 +14,7 @@ import type { CSSProperties, KeyboardEvent, Ref } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
@@ -225,11 +226,15 @@ export default function PinnedEvidenceReceiptReader({
                     </Text>
                   </VStack>
                 </MetadataListItem>
-                <MetadataListItem label="Repository">
-                  <Code style={wrapAnywhere}>
-                    <bdi>{state.receipt.evidence.repository}</bdi>
-                  </Code>
-                </MetadataListItem>
+                {state.receipt.evidence.selfReported ? (
+                  <SelfReportedSubject subject={state.receipt.evidence.repository} source={state.receipt.evidence.selfReported} />
+                ) : (
+                  <MetadataListItem label="Repository">
+                    <Code style={wrapAnywhere}>
+                      <bdi>{state.receipt.evidence.repository}</bdi>
+                    </Code>
+                  </MetadataListItem>
+                )}
                 <MetadataListItem label="Evidence revision">
                   <Code style={wrapAnywhere}>
                     <bdi>{state.receipt.evidenceRevisionDigest}</bdi>

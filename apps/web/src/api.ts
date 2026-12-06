@@ -19,6 +19,7 @@ export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
+export type SelfReportedSource = components["schemas"]["SelfReportedSource"];
 export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
 
 export class ApiError extends Error {
@@ -189,6 +190,30 @@ export function decodeCheckSource(value: unknown): CheckSource {
   };
 }
 
+const selfReportedCoverage: ReadonlySet<string> = new Set(["complete", "incomplete", "not_stated"]);
+
+/** The custom rule and API token behind a self-reported check, which a script pushed. */
+export function decodeSelfReported(value: unknown): SelfReportedSource {
+  if (
+    !isRecord(value)
+    || typeof value.ruleId !== "string"
+    || typeof value.ruleTitle !== "string"
+    || typeof value.tokenName !== "string"
+    || typeof value.coverage !== "string"
+    || !selfReportedCoverage.has(value.coverage)
+    || (value.coverageReason !== null && typeof value.coverageReason !== "string")
+  ) {
+    throw new Error("Invalid self-reported source payload");
+  }
+  return {
+    ruleId: value.ruleId,
+    ruleTitle: value.ruleTitle,
+    tokenName: value.tokenName,
+    coverage: value.coverage,
+    coverageReason: value.coverageReason,
+  };
+}
+
 function decodeCheck(value: unknown): Check {
   if (
     !isRecord(value)
@@ -219,6 +244,9 @@ function decodeCheck(value: unknown): Check {
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
     ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
   };
 }
 
