@@ -2,7 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import { formatLateness } from "../format";
-import { formOf, StatusMark, UNKNOWN_STATUS } from "./StatusMark";
+import { formOf, StatusMark, UNKNOWN_STATUS, type StatusTextSize } from "./StatusMark";
 
 /** The server computes the state against its clock; the web only renders it. */
 export type TimeState =
@@ -50,30 +50,32 @@ export function DueText({
   prefix,
   asOf,
   noDateText = DEFAULT_NO_DATE_TEXT,
+  size = "body",
 }: {
   date: string | null;
   state: TimeState;
   prefix?: string;
   asOf?: string;
   noDateText?: string;
+  size?: StatusTextSize;
 }) {
-  if (!date) return <Text type="body" color="secondary">{noDateText}</Text>;
+  if (!date) return <Text type={size} color="secondary">{noDateText}</Text>;
   if (state === "none") {
     return (
-      <Text type="body">
+      <Text type={size}>
         {lead(prefix)}
         <DateText value={date} />
       </Text>
     );
   }
   const timeForm = formOf<TimeForm, null>(TIME_FORMS, state, null);
-  if (!timeForm) return <StatusMark {...UNKNOWN_STATUS} />;
+  if (!timeForm) return <StatusMark {...UNKNOWN_STATUS} size={size} />;
   const { form, text } = timeForm;
   const lateness = state === "overdue" && asOf ? formatLateness(date, asOf) : null;
   const label = <>{text(<DateText value={date} />, prefix)}{lateness ? ` · ${lateness}` : ""}</>;
   return form === "plain"
-    ? <StatusMark form="plain" icon="clock" label={label} />
-    : <StatusMark form="attention" label={label} />;
+    ? <StatusMark form="plain" icon="clock" label={label} size={size} />
+    : <StatusMark form="attention" label={label} size={size} />;
 }
 
 /** A time fact shown without its date: a period not started yet, or a period answer that is missing. */

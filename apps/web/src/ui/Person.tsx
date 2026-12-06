@@ -47,6 +47,7 @@ export function Person({
   operator,
   emptyLabel = NO_OWNER_LABEL,
   inline = false,
+  size = "body",
 }: {
   person: PersonRecord | null;
   secondary?: ReactNode;
@@ -54,12 +55,13 @@ export function Person({
   operator?: boolean;
   emptyLabel?: string;
   inline?: boolean;
+  size?: "body" | "supporting";
 }) {
   if (!person) {
     return (
       <HStack gap={1.5} vAlign="center" className="oc-person">
         <Icon icon="oc:noOwner" size="sm" color="warning" />
-        <Text type="body" color="secondary">{emptyLabel}</Text>
+        <Text type={size} color="secondary">{emptyLabel}</Text>
       </HStack>
     );
   }
@@ -70,9 +72,9 @@ export function Person({
   const supportingText = supporting.map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>);
   if (inline) {
     return (
-      <HStack gap={2} vAlign="start" className="oc-person">
+      <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">
         <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
-        <Text type="body" className="oc-person-text">
+        <Text type={size} className="oc-person-text">
           {name}
           {supporting.length > 0 && <Text type="supporting" color="secondary">{" · "}{supportingText}</Text>}
         </Text>
@@ -83,7 +85,7 @@ export function Person({
     <HStack gap={2} vAlign="center" className="oc-person">
       <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />
       <VStack gap={0} className="oc-person-text">
-        <Text type="body">{name}</Text>
+        <Text type={size}>{name}</Text>
         {supporting.length > 0 && <Text type="supporting" color="secondary">{supportingText}</Text>}
       </VStack>
     </HStack>

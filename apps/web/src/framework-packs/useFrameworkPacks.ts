@@ -30,7 +30,7 @@ export function useIsNarrow() {
 
 /** True below the width where the app shell shows its rail, so a wide table has less room. */
 export function useIsBelowWide() {
-  return useMedia("(max-width: 1023px)");
+  return useMedia("(width < 64rem)");
 }
 
 /** Loads one framework-pack resource, keeping the last good result and its load time through a failed refresh. */
