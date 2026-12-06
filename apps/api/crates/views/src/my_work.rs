@@ -47,10 +47,12 @@ pub enum WorkKind {
     ControlOwner,
     RiskOwner,
     ConnectorAttention,
+    RiskAcceptanceDecision,
+    RiskAcceptanceReview,
 }
 
 impl WorkKind {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 18] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -67,6 +69,8 @@ impl WorkKind {
         Self::ControlOwner,
         Self::RiskOwner,
         Self::ConnectorAttention,
+        Self::RiskAcceptanceDecision,
+        Self::RiskAcceptanceReview,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -87,6 +91,8 @@ impl WorkKind {
             Self::ControlOwner => "control_owner",
             Self::RiskOwner => "risk_owner",
             Self::ConnectorAttention => "connector_attention",
+            Self::RiskAcceptanceDecision => "risk_acceptance_decision",
+            Self::RiskAcceptanceReview => "risk_acceptance_review",
         }
     }
 
@@ -110,6 +116,8 @@ pub(crate) enum WorkAction {
     ReviewPolicy,
     AssignOwner,
     OpenConnection,
+    DecideRiskAcceptance,
+    ReviewRiskAcceptance,
 }
 
 impl WorkAction {
@@ -126,6 +134,8 @@ impl WorkAction {
             Self::ReviewPolicy => "review_policy",
             Self::AssignOwner => "assign_owner",
             Self::OpenConnection => "open_connection",
+            Self::DecideRiskAcceptance => "decide_risk_acceptance",
+            Self::ReviewRiskAcceptance => "review_risk_acceptance",
         }
     }
 }

@@ -151,6 +151,27 @@ struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     exception_decision: Option<ActivityExceptionDecision>,
+    /// The risk a risk acceptance event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    risk_id: Option<String>,
+    /// The title of the risk revision the acceptance is for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    risk_title: Option<String>,
+    /// The acceptance a risk acceptance event proposed or decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    risk_acceptance: Option<ActivityRiskAcceptance>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActivityRiskAcceptance {
+    proposed_by: PersonRef,
+    reason_code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+    review_on: NaiveDate,
+    /// An approval by the proposer or the risk owner without an independent approver; false on a
+    /// proposal and a rejection.
+    single_operator: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -265,7 +286,13 @@ pub async fn list(
                 custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
-                {exception_decision}
+                {exception_decision},
+                a.risk_id::text AS risk_id,
+                (SELECT snapshot.title FROM program_risk_snapshots snapshot
+                 WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+                     = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
+                    AS risk_title,
+                {risk_acceptance}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -326,6 +353,13 @@ pub async fn list(
            ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
             = (exception_decision.workspace_id, exception_decision.check_id,
                exception_decision.exception_id)
+         LEFT JOIN program_risk_acceptances risk_acceptance
+           ON (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+            = (a.workspace_id, a.risk_id, a.risk_acceptance_id)
+         LEFT JOIN program_risk_acceptance_decisions risk_decision
+           ON a.kind = 'risk_acceptance_approved'
+          AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
+            = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -339,6 +373,13 @@ pub async fn list(
                   'proposedBy', {}, 'decidedAs', exception_decision.decided_as,
                   'singleOperator', exception_decision.single_operator) END AS exception_decision",
             person_json("$1", "exception_proposal.proposed_by_member_id")
+        ),
+        risk_acceptance = format_args!(
+            "CASE WHEN risk_acceptance.id IS NOT NULL THEN jsonb_build_object(
+                  'proposedBy', {}, 'reasonCode', risk_acceptance.reason_code,
+                  'reviewOn', risk_acceptance.review_on,
+                  'singleOperator', COALESCE(risk_decision.single_operator, false)) END AS risk_acceptance",
+            person_json("$1", "risk_acceptance.proposed_by_member_id")
         ),
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
