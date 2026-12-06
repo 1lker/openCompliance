@@ -7775,7 +7775,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7837,7 +7837,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7899,7 +7899,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7991,7 +7991,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -8093,7 +8093,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -8468,6 +8468,342 @@
           },
           "404": {
             "description": "No Okta org is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling": {
+      "get": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "readRipplingConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Rippling connection, the scopes it reads with, the check's parameters, the latest run and the people roster it read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/joiners-and-leavers": {
+      "get": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "listRipplingJoinersAndLeavers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day of the period.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day of the period, on or after the first.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people whose start or end date falls in the period, from the roster of the latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingJoinersAndLeavers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace, or no run has read a roster yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest run did not read the roster in full, so it lists nobody (roster_incomplete)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The roster could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/runs": {
+      "post": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "runRipplingCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RipplingOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/rippling/schedule": {
+      "post": {
+        "tags": [
+          "rippling::routes"
+        ],
+        "operationId": "scheduleRipplingCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RipplingScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RipplingConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Rippling company is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -29566,7 +29902,8 @@
           "azure",
           "aws",
           "entra",
-          "okta"
+          "okta",
+          "rippling"
         ]
       },
       "ConnectorResourceCheck": {
@@ -37467,6 +37804,110 @@
           "audit_engagement"
         ]
       },
+      "HrPerson": {
+        "type": "object",
+        "description": "One person of the roster. No personal email, address, birth date or pay is read.",
+        "required": [
+          "id",
+          "status",
+          "sourceStatus",
+          "startDate",
+          "endDate",
+          "workEmail",
+          "managerId",
+          "department",
+          "title"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "description": "The HR system's own ID of the person."
+          },
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The HR system's ID of the person's manager."
+          },
+          "sourceStatus": {
+            "type": "string",
+            "description": "The status exactly as the HR system named it."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HrPersonStatus"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HrPersonStatus": {
+        "type": "string",
+        "description": "Where a person stands in the HR system, as each system's own status maps to it.",
+        "enum": [
+          "active",
+          "not_started",
+          "leaver",
+          "other"
+        ]
+      },
+      "HrRoster": {
+        "type": "object",
+        "description": "Every person of one HR system as one run read them.",
+        "required": [
+          "asOf",
+          "complete",
+          "people"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether every person and every field the roster holds was read in full."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ImplementationStatus": {
         "type": "string",
         "enum": [
@@ -44836,6 +45277,444 @@
           },
           "token": {
             "$ref": "#/components/schemas/ApiTokenRow"
+          }
+        }
+      },
+      "RipplingAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "inScope",
+          "encrypted",
+          "notEncrypted",
+          "undecided",
+          "devices"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RipplingDeviceResult"
+            },
+            "description": "Every device, in scope or not, by serial number."
+          },
+          "encrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Devices in scope, and how many of them are encrypted, not encrypted or undecided.",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of the parameters that are not set."
+          },
+          "notEncrypted": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RipplingOutcome"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "scopes",
+          "parameters",
+          "latestRun",
+          "roster"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Rippling company connected in the deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen: scheduled runs are\nstopped and Run now is refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/RipplingParameters",
+            "description": "The check's operator parameters from the deployment settings; null where unset."
+          },
+          "roster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HrRoster",
+                "description": "The people roster the latest run read; null before the first run."
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is in progress; its result replaces the latest run when it ends."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RipplingScope"
+            }
+          }
+        }
+      },
+      "RipplingDeviceResult": {
+        "type": "object",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "platform",
+          "workerEmail",
+          "lastMdmSyncAt",
+          "lastCheckinAt",
+          "standing"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "lastCheckinAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastMdmSyncAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/RipplingDeviceStanding"
+          },
+          "workerEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The work email of the device's worker, from the roster."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingDeviceStanding": {
+        "type": "string",
+        "description": "What the rule established for one device.",
+        "enum": [
+          "encrypted",
+          "not_encrypted",
+          "encryption_unknown",
+          "sync_stale",
+          "management_unknown",
+          "lifecycle_unknown",
+          "platform_unknown",
+          "not_decided",
+          "out_of_scope"
+        ]
+      },
+      "RipplingJoinersAndLeavers": {
+        "type": "object",
+        "description": "The joiners and leavers of a period, for the member who asked.",
+        "required": [
+          "access",
+          "joiners",
+          "leavers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "joiners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose start date falls in the period, earliest first."
+          },
+          "leavers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrPerson"
+            },
+            "description": "People whose end date falls in the period, earliest first."
+          }
+        }
+      },
+      "RipplingOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "RipplingParameters": {
+        "type": "object",
+        "description": "The operator parameters of the check, as the deployment settings give them. `None` is a\nparameter the operator has not set: the research states no value for either.",
+        "required": [
+          "platforms",
+          "maxDaysSinceMdmSync"
+        ],
+        "properties": {
+          "maxDaysSinceMdmSync": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most whole days since a device last synced with device management before its\nencryption state is too old to decide on.",
+            "minimum": 0
+          },
+          "platforms": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RipplingPlatform"
+            },
+            "description": "The device platforms in scope."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingPlatform": {
+        "type": "string",
+        "description": "A device platform, as the Rippling device schema names it.",
+        "enum": [
+          "MACOS",
+          "WINDOWS",
+          "IOS",
+          "IPADOS"
+        ]
+      },
+      "RipplingRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/RipplingAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RipplingRunFailure",
+                "description": "Why the run read nothing; null when the token was accepted."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RipplingOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RipplingRunTrigger"
+          }
+        }
+      },
+      "RipplingRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing.",
+        "enum": [
+          "token_unreadable",
+          "token_refused"
+        ]
+      },
+      "RipplingRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "RipplingSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "RipplingScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RipplingScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's listings were allowed under the scope; null before the first\nrun, and when the latest run read nothing because its token was refused or unreadable."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
           }
         }
       },

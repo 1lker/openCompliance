@@ -89,4 +89,43 @@ mod tests {
             assert_eq!(health_url(bind).as_deref(), url, "{bind}");
         }
     }
+
+    /// The image's dependency stage copies, stubs and cleans every workspace crate, so the image
+    /// build loads the whole workspace.
+    #[test]
+    fn the_image_build_names_every_workspace_crate() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dockerfile = std::fs::read_to_string(root.join("../../Dockerfile")).unwrap();
+        let stubbed: Vec<&str> = dockerfile
+            .lines()
+            .find(|line| line.contains("for member in"))
+            .unwrap()
+            .split(|c: char| c.is_whitespace() || c == ';')
+            .collect();
+        for entry in root.join("crates").read_dir().unwrap() {
+            let crate_root = entry.unwrap().path();
+            let name = crate_root
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            let manifest = std::fs::read_to_string(crate_root.join("Cargo.toml")).unwrap();
+            let package = manifest
+                .lines()
+                .find_map(|line| line.strip_prefix("name = \""))
+                .and_then(|rest| rest.strip_suffix('"'))
+                .unwrap();
+            assert!(
+                dockerfile.contains(&format!(
+                    "COPY apps/api/crates/{name}/Cargo.toml apps/api/crates/{name}/\n"
+                )),
+                "copy crates/{name}/Cargo.toml"
+            );
+            assert!(stubbed.contains(&name.as_str()), "stub crates/{name}");
+            assert!(
+                dockerfile.contains(&format!("-p {package} ")),
+                "clean {package}"
+            );
+        }
+    }
 }
