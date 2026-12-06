@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/api-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApiTokens"];
+        put?: never;
+        post: operations["createApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/api-tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements": {
         parameters: {
             query?: never;
@@ -3364,6 +3396,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors": {
         parameters: {
             query?: never;
@@ -3697,6 +3745,13 @@ export interface components {
             actor: null | components["schemas"]["PersonRef"];
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
+            /**
+             * @description Name of the API token the event is about. A token's use is recorded under the member who
+             *     created it.
+             */
+            apiTokenName?: string | null;
+            /** @description Why a request with the API token was refused: expired, revoked or out_of_scope. */
+            apiTokenRefusal?: string | null;
             applicabilityStatementId?: string | null;
             auditEngagementId: string | null;
             /** @description Title of the audit engagement the event is about. */
@@ -3843,6 +3898,75 @@ export interface components {
         ApiError: {
             error: string;
         };
+        /**
+         * @description The expiry dates the create form offers and allows, from the deployment's settings and the
+         *     database's UTC date.
+         */
+        ApiTokenExpiryChoice: {
+            /**
+             * Format: date
+             * @description The expiry the form starts with.
+             */
+            defaultExpiresOn: string;
+            /**
+             * Format: date
+             * @description The earliest expiry a new token may have: tomorrow, UTC.
+             */
+            earliestExpiresOn: string;
+            /**
+             * Format: date
+             * @description The latest expiry a new token may have.
+             */
+            latestExpiresOn: string;
+        };
+        ApiTokenRegister: {
+            access: components["schemas"]["Member"];
+            expiry: components["schemas"]["ApiTokenExpiryChoice"];
+            nextAfter: string | null;
+            /**
+             * Format: int32
+             * @description How many requests one token may make in a minute before it is refused with 429.
+             */
+            requestsPerMinute: number;
+            /** @description Newest first, active, expired and revoked alike. */
+            tokens: components["schemas"]["ApiTokenRow"][];
+        };
+        /** @description A token as the register shows it. Its value is never part of it. */
+        ApiTokenRow: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: date-time
+             * @description When the token stops working: the start of its expiry date, UTC.
+             */
+            expiresAt: string;
+            /** @description The start of the token's value, which may be shown: `oct_` and its public part. */
+            hint: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description The latest request the token proved itself on while it was current; null before the first.
+             */
+            lastUsedAt: string | null;
+            name: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            revokedBy: null | components["schemas"]["PersonRef"];
+            /** @description What the token may do, least first. */
+            scopes: components["schemas"]["ApiTokenScope"][];
+            state: components["schemas"]["ApiTokenState"];
+        };
+        /**
+         * @description What a token may do. Each token route requires one; a token holds one or more.
+         * @enum {string}
+         */
+        ApiTokenScope: "read_status";
+        /**
+         * @description Whether a token still works, as the server's clock decides it.
+         * @enum {string}
+         */
+        ApiTokenState: "active" | "expired" | "revoked";
         /** @enum {string} */
         Applicability: "applicable" | "excluded";
         ApplicabilityEntryInput: {
@@ -4724,6 +4848,25 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
+        /** @description Counts of checks by their result, with no check named. */
+        CheckTotals: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /**
+             * Format: date-time
+             * @description When the latest check was checked; null while there is none.
+             */
+            latestCheckedAt: string | null;
+            /** Format: int64 */
+            passed: number;
+            /**
+             * Format: int64
+             * @description Every check, whatever its result, not applicable included.
+             */
+            total: number;
+        };
         /**
          * @description Whether every citation points to a source the model was given.
          * @enum {string}
@@ -5269,6 +5412,19 @@ export interface components {
             /** @description The exception's state now; coverage recorded earlier stays recorded. */
             state: components["schemas"]["ExceptionState"];
         };
+        CreateApiToken: {
+            /**
+             * Format: date
+             * @description The UTC date the token stops working, from its start: after today, and no later than the
+             *     deployment allows.
+             */
+            expiresOn: string;
+            /** @description What the token is for, as people will recognise it in Activity. */
+            name: string;
+            requestId: string;
+            /** @description At least one. */
+            scopes: components["schemas"]["ApiTokenScope"][];
+        };
         CreateApplicabilityStatement: {
             /** @description Explicit selection of one revision per control. */
             entries: components["schemas"]["ApplicabilityEntryInput"][];
@@ -5411,6 +5567,16 @@ export interface components {
             workspaceId: string;
         };
         CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"];
+        CreatedApiToken: {
+            access: components["schemas"]["Member"];
+            token: components["schemas"]["ApiTokenRow"];
+            /**
+             * @description The token's value, present once. Repeating the request ID with the same request replaces it
+             *     with a new value while the token has never been used and is not revoked; after that, it is
+             *     null and the value cannot be shown again.
+             */
+            value: string | null;
+        };
         CreatedGitHubApp: {
             /** @description The numeric App ID, as a decimal string, for `OPEN_COMPLIANCE_GITHUB_APP_ID`. */
             appId: string;
@@ -9330,6 +9496,10 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["Control"][];
         };
+        RevokedApiToken: {
+            access: components["schemas"]["Member"];
+            token: components["schemas"]["ApiTokenRow"];
+        };
         RiskException: {
             checkId: string;
             checkTitle: string;
@@ -10731,6 +10901,10 @@ export interface components {
          * @enum {string}
          */
         WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkspaceStatus: {
+            /** @description The workspace's checks by their latest recorded result. */
+            checks: components["schemas"]["CheckTotals"];
+        };
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
             requestId: string;
@@ -10750,6 +10924,220 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listApiTokens: {
+        parameters: {
+            query?: {
+                /** @description Copy nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the workspace's API tokens, newest first, without their values, and the expiry dates a new token may have */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenRegister"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API tokens are unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API tokens could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiToken"];
+            };
+        };
+        responses: {
+            /** @description Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+            /** @description Invalid name, scopes, request ID or expiry: the expiry must be after today */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API tokens are unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The expiry is later than the deployment allows */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description API token ID within the session workspace */
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token is revoked: every later request with it is refused with 401. Recorded in Activity. Revoking a revoked token changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedApiToken"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such token in the workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token could not be revoked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listAuditEngagements: {
         parameters: {
             query?: {
@@ -28895,6 +29283,71 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getWorkspaceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceStatus"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Status could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
