@@ -34,12 +34,7 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
             ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} withTime /> to <DateText value={retiredAt} withTime /></>} />
             : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
           {signingKey.createdBy
-            ? (
-              <HStack gap={1} wrap="wrap" vAlign="center">
-                <Text type="supporting">Created by</Text>
-                <Person person={signingKey.createdBy} />
-              </HStack>
-            )
+            ? <Person person={signingKey.createdBy} secondary="Created by" inline />
             : <Text type="supporting">Created by Open Compliance for the workspace's first handoff export</Text>}
         </VStack>
       )}
@@ -137,7 +132,7 @@ export function SigningKeySection({ access, onAccessChange }: {
       )}
       {keys?.nextAfter && (
         <HStack>
-          <Button label="Show older keys" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+          <Button label="Show older keys" variant="secondary" isLoading={loadingMore} onClick={() => void loadMore()} />
         </HStack>
       )}
       {keys?.configured && (
