@@ -17,7 +17,7 @@ const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const sati
 export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
   "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
   overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
-  evidence: { route: "GET /api/check-summaries", requires: "contribution:own_controls | reviewer | tester" },
+  evidence: { route: "GET /api/check-summaries", requires: "contribution:assigned_work | reviewer | tester" },
   github: { route: "GET /api/connectors/github", requires: "workspace_administration:workspace" },
   "google-workspace": { route: "GET /api/connectors/google-workspace/status", requires: "workspace_administration:workspace" },
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
@@ -78,6 +78,7 @@ export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
  */
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
@@ -95,9 +96,16 @@ export const sectionRequirements = {
   policyTemplates: { route: "GET /api/program/policies/templates", requires: "program_management:workspace" },
   checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
+  verifyRemediation: { route: "POST /api/remediations/{id}/verify", requires: "program_management:workspace" },
+  evidenceDocuments: { route: "GET /api/documents", requires: "contribution:own_controls" },
+  exportCheck: { route: "POST /api/checks/{id}/export", requires: "contribution:own_controls | reviewer | tester" },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
   decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
+  proposeRiskAcceptance: { route: "POST /api/program/risks/{id}/acceptances", requires: "program_management:workspace" },
+  decideRiskAcceptance: {
+    route: "POST /api/program/risks/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
+  },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   changeTestSettings: {
     route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",

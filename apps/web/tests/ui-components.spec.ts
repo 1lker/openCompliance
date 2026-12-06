@@ -266,7 +266,7 @@ test.describe("statuses", () => {
     test.skip(!html.includes("/src/ui/gallery/"), "The UI gallery is served by the Vite dev server only.");
     await page.goto(GALLERY_PATH);
     await expect(page.locator("main.gallery")).toBeVisible({ timeout: GALLERY_READY_MS });
-    const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time"].map((family) => `unknown-${family}`);
+    const unknown = ["result", "health", "coverage", "disposition", "lifecycle", "time", "setup-stage"].map((family) => `unknown-${family}`);
     for (const id of unknown) {
       const mark = page.getByTestId(id).locator("[data-status-form]");
       await expect(mark, id).toHaveAttribute("data-status-form", "plain");

@@ -12,6 +12,7 @@ mod missing_owners;
 mod policy_acknowledgements;
 mod policy_approvals;
 mod remediation_tasks;
+mod risk_acceptances;
 mod vendor_certificates;
 mod vendor_reviews;
 
@@ -20,6 +21,7 @@ pub const SOURCES: &[&Source] = &[
     &control_reviews::SOURCE,
     &evidence_requests::SOURCE,
     &remediation_tasks::SOURCE,
+    &remediation_tasks::VERIFICATIONS,
     &exception_decisions::SOURCE,
     &expired_exceptions::SOURCE,
     &policy_acknowledgements::SOURCE,
@@ -30,6 +32,8 @@ pub const SOURCES: &[&Source] = &[
     &check_results::FAILED,
     &check_results::INSUFFICIENT_EVIDENCE,
     &policy_approvals::SOURCE,
+    &risk_acceptances::DECISIONS,
+    &risk_acceptances::REVIEWS,
     &missing_owners::CONTROLS,
     &missing_owners::RISKS,
     &missing_owners::REQUESTS,

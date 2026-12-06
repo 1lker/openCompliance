@@ -528,6 +528,7 @@ fn the_compose_file_no_longer_passes_the_retired_user_test_variables() {
         "OPEN_COMPLIANCE_GOOGLE_BREAK_GLASS_ACCOUNTS",
         "OPEN_COMPLIANCE_GOOGLE_MIN_SUPER_ADMINS",
         "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS",
+        "OPEN_COMPLIANCE_GOOGLE_LEAVER_GRACE_DAYS",
     ] {
         assert!(
             !compose.contains(setting),

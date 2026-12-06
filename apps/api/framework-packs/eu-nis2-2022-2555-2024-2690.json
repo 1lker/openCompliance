@@ -1,0 +1,2124 @@
+{
+  "formatVersion": 2,
+  "framework": "eu-nis2",
+  "name": "NIS2 Directive and Implementing Regulation",
+  "edition": "2022-2555-2024-2690",
+  "sourceEdition": "2022-2555+2024-2690",
+  "sourceNote": "Identifiers follow Directive (EU) 2022/2555 (OJ L 333, 27.12.2022) for the obligations that fall on operating entities, and Commission Implementing Regulation (EU) 2024/2690 (18.10.2024) for its articles and for Annex sections 1 to 13 with their numbered sub-points, grouped into project-defined sections. Every item carries the date it applies from, and every item below the six top-level sections also carries the entity scope. Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) and the national law that transposes the Directive for the authentic wording.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. This pack contains identifiers and titles written for this project. The titles summarise the law in this project's own words, keeping only its defined terms and the names of its acts; only the texts published in the Official Journal are authentic.",
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(a)",
+        "CIR-1.1",
+        "CIR-1.2"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(a)",
+        "CIR-2.1",
+        "CIR-2.2",
+        "CIR-2.3"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(b)",
+        "ART-23",
+        "CIR-3.1"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(c)",
+        "CIR-4.1",
+        "CIR-4.3"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(c)",
+        "CIR-4.2"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(d)",
+        "CIR-5.1"
+      ],
+      "starterControl": "supplier-security-policy"
+    },
+    {
+      "policy": "change-management-policy",
+      "title": "Change management policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(e)",
+        "CIR-6.2",
+        "CIR-6.4",
+        "CIR-6.5"
+      ],
+      "starterControl": "change-management-policy"
+    },
+    {
+      "policy": "cryptography-and-key-management-policy",
+      "title": "Cryptography and key management policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(h)",
+        "CIR-9.1",
+        "CIR-9.2"
+      ],
+      "starterControl": "encryption"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required",
+      "requirements": [
+        "ART-21(2)(i)",
+        "CIR-11.1",
+        "CIR-11.3"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-21(2)(i)",
+        "CIR-12.2",
+        "CIR-12.3"
+      ],
+      "starterControl": "acceptable-use"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "NIS2-CH4",
+      "title": "Directive Chapter IV: managing cybersecurity risk and reporting incidents",
+      "appliesFrom": "2024-10-18"
+    },
+    {
+      "identifier": "ART-20",
+      "title": "Governance",
+      "parent": "NIS2-CH4",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-20(1)",
+      "title": "Management bodies approve and oversee the cybersecurity risk measures and answer for breaches of them",
+      "parent": "ART-20",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-20(2)",
+      "title": "Mandatory cybersecurity training for management bodies and regular training offered to employees",
+      "parent": "ART-20",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21",
+      "title": "Measures to manage cybersecurity risk",
+      "parent": "NIS2-CH4",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(1)",
+      "title": "Take technical, operational and organisational steps in proportion to the cybersecurity risk",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(a)",
+      "title": "Policies for analysing risk and securing information systems",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(b)",
+      "title": "Incident handling",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(c)",
+      "title": "Keeping the business running, with backups and disaster recovery, and handling crises",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(d)",
+      "title": "Security of the supply chain, covering the entity's own suppliers and service providers",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(e)",
+      "title": "Security when acquiring, developing and maintaining systems, with vulnerabilities handled and disclosed",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(f)",
+      "title": "Policies and procedures that check whether the risk measures work",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(g)",
+      "title": "Basic cyber hygiene and security training for staff",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(h)",
+      "title": "Rules for using cryptography, with encryption where it fits",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(i)",
+      "title": "Personnel security, rules for access, and management of assets",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(2)(j)",
+      "title": "Multi-factor or continuous authentication and secured voice, video, text and emergency communications",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(3)",
+      "title": "Supplier-specific vulnerability evaluation and consideration of Union coordinated critical supply chain risk assessments",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-21(4)",
+      "title": "Corrective measures taken without undue delay upon identifying non-compliance",
+      "parent": "ART-21",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23",
+      "title": "Reporting obligations",
+      "parent": "NIS2-CH4",
+      "section": false,
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(1)",
+      "title": "Notify the CSIRT or competent authority of each significant incident and, where appropriate, tell the recipients of the service",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(2)",
+      "title": "Tell service recipients who may be affected about a significant cyber threat and the remedies open to them",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(3)",
+      "title": "Determination of significant incidents based on severe operational disruption, financial loss or considerable damage to others",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(4)(a)",
+      "title": "Send an early warning no later than 24 hours after learning of a significant incident",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(4)(b)",
+      "title": "Incident notification within 72 hours (24 hours for trust service providers) with initial assessment and indicators of compromise",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(4)(c)",
+      "title": "Intermediate status report upon request of CSIRT or competent authority",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(4)(d)",
+      "title": "Final report within a month of the notification: description, root cause, mitigation and effects across borders",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(4)(e)",
+      "title": "For an incident still ongoing, a progress report when the month is up, then a final report within a month of handling it",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-23(7)",
+      "title": "Public disclosure of significant incidents when required by CSIRT or competent authority in the public interest",
+      "parent": "ART-23",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-24",
+      "title": "Use EU cybersecurity certification schemes where Union or national law demands it",
+      "parent": "NIS2-CH4",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "NIS2-CH5",
+      "title": "Directive (EU) 2022/2555 Chapter V - Jurisdiction, registration and domain name registration data",
+      "appliesFrom": "2024-10-18"
+    },
+    {
+      "identifier": "ART-3(4)",
+      "title": "Entity registration details submitted to competent authority and updated within two weeks of changes",
+      "parent": "NIS2-CH5",
+      "appliesFrom": "2025-04-17",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-26(3)",
+      "title": "Designation of a Union representative by non-EU digital infrastructure and ICT service providers offering services in the Union",
+      "parent": "NIS2-CH5",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "relevant_digital_entities_non_eu"
+    },
+    {
+      "identifier": "ART-27",
+      "title": "Registry of cross-border digital infrastructure and ICT service providers",
+      "parent": "NIS2-CH5",
+      "appliesFrom": "2025-01-17",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "ART-27(2)",
+      "title": "Submit entity name, sector, establishments, contacts, Member States of service and IP ranges by 17 January 2025",
+      "parent": "ART-27",
+      "appliesFrom": "2025-01-17",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "ART-27(3)",
+      "title": "Notify competent authority of changes to registry information without delay and within three months",
+      "parent": "ART-27",
+      "appliesFrom": "2025-01-17",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "ART-28",
+      "title": "Database of registration data for domain names",
+      "parent": "NIS2-CH5",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "ART-28(1)-(2)",
+      "title": "Collect and keep accurate, complete registration data for domain names, with registrant and administrative contacts",
+      "parent": "ART-28",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "ART-28(3)",
+      "title": "Maintain verification policies and procedures to ensure domain name registration database accuracy",
+      "parent": "ART-28",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "ART-28(4)",
+      "title": "Publish the registration data that is not personal promptly once a domain name is registered",
+      "parent": "ART-28",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "ART-28(5)",
+      "title": "Provide legitimate access seekers access to specific registration data within 72 hours and publish disclosure policies",
+      "parent": "ART-28",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "ART-28(6)",
+      "title": "Cooperate between TLD registries and domain name registration providers to avoid duplicate data collection",
+      "parent": "ART-28",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "tld_and_domain_registration"
+    },
+    {
+      "identifier": "NIS2-CH6",
+      "title": "Directive (EU) 2022/2555 Chapter VI - Information sharing and voluntary notification",
+      "appliesFrom": "2024-10-18"
+    },
+    {
+      "identifier": "ART-29(4)",
+      "title": "Notify competent authority upon entering or withdrawing from cybersecurity information-sharing arrangements",
+      "parent": "NIS2-CH6",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "ART-30",
+      "title": "Optional reporting of near misses, cyber threats and incidents to the CSIRT or competent authority",
+      "parent": "NIS2-CH6",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential_and_important"
+    },
+    {
+      "identifier": "NIS2-CH7",
+      "title": "Directive Chapter VII: cooperating with supervision and enforcement",
+      "appliesFrom": "2024-10-18"
+    },
+    {
+      "identifier": "ART-32",
+      "title": "Cooperation with ex-ante supervisory and enforcement measures for essential entities",
+      "parent": "NIS2-CH7",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "essential"
+    },
+    {
+      "identifier": "ART-33",
+      "title": "Cooperation with ex-post supervisory and enforcement measures for important entities",
+      "parent": "NIS2-CH7",
+      "appliesFrom": "2024-10-18",
+      "entityScope": "important"
+    },
+    {
+      "identifier": "CIR-2024-2690-ART",
+      "title": "Implementing Regulation (EU) 2024/2690, Articles 2 to 14: documenting proportionality and when an incident is significant",
+      "appliesFrom": "2024-11-07"
+    },
+    {
+      "identifier": "CIR-ART-2(2)",
+      "title": "Document comprehensible reasoning when conditional Annex requirements ('where appropriate/applicable/feasible') are not applied",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-ART-3",
+      "title": "General significant-incident criteria for all covered providers",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-ART-4",
+      "title": "Recurring incidents threshold (at least twice in 6 months, same apparent root cause, collectively meeting financial loss threshold)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-ART-5",
+      "title": "Significant incident thresholds for DNS service providers (>30 min complete outage, >10s avg response over 1h, authoritative data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "dns_service_providers"
+    },
+    {
+      "identifier": "CIR-ART-6",
+      "title": "Significant incident thresholds for TLD name registries (any complete authoritative outage, >10s avg response over 1h, TLD operational data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "tld_name_registries"
+    },
+    {
+      "identifier": "CIR-ART-7",
+      "title": "Significant incident thresholds for cloud computing service providers (>30 min outage, >5% or >1M EU users limited >1h, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "cloud_computing_providers"
+    },
+    {
+      "identifier": "CIR-ART-8",
+      "title": "Significant-incident thresholds for data centre providers",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "data_centre_providers"
+    },
+    {
+      "identifier": "CIR-ART-9",
+      "title": "Significant incident thresholds for CDN providers (>30 min outage, >5% or >1M EU users limited >1h, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "cdn_providers"
+    },
+    {
+      "identifier": "CIR-ART-10",
+      "title": "Significant incident thresholds for MSPs and MSSPs (>30 min outage, >5% or >1M EU users limited >1h, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "msp_mssp"
+    },
+    {
+      "identifier": "CIR-ART-11",
+      "title": "Significant incident thresholds for online marketplace providers (>5% or >1M EU users unavailable/limited, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "online_marketplaces"
+    },
+    {
+      "identifier": "CIR-ART-12",
+      "title": "Significant incident thresholds for online search engine providers (>5% or >1M EU users unavailable/limited, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "online_search_engines"
+    },
+    {
+      "identifier": "CIR-ART-13",
+      "title": "Significant incident thresholds for social networking platform providers (>5% or >1M EU users unavailable/limited, malicious or >5%/1M data compromise)",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "social_networking_platforms"
+    },
+    {
+      "identifier": "CIR-ART-14",
+      "title": "Significant-incident thresholds for trust service providers",
+      "parent": "CIR-2024-2690-ART",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "trust_service_providers"
+    },
+    {
+      "identifier": "CIR-2024-2690-ANNEX",
+      "title": "Implementing Regulation (EU) 2024/2690, Annex sections 1 to 13: the technical and methodological risk measures",
+      "appliesFrom": "2024-11-07"
+    },
+    {
+      "identifier": "CIR-1",
+      "title": "1. Security policy for systems and networks",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.1",
+      "title": "Security policy for systems and networks",
+      "parent": "CIR-1",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.1.1",
+      "title": "Security policy content and management approval",
+      "parent": "CIR-1.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.1.2",
+      "title": "Management bodies review the security policy at least yearly and after any significant incident or change, and record the outcome",
+      "parent": "CIR-1.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2",
+      "title": "Security roles, duties and authority",
+      "parent": "CIR-1",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.1",
+      "title": "Define, assign and allocate network and information security responsibilities and authorities to roles and communicate them to management bodies",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.2",
+      "title": "Every staff member and third party follows the security policies and procedures",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.3",
+      "title": "At least one person reports security matters straight to the management bodies",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.4",
+      "title": "Cover network and information security through dedicated roles or assigned duties proportionate to entity size",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.5",
+      "title": "Keep conflicting duties and areas of responsibility apart where this applies",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-1.2.6",
+      "title": "Management bodies review security roles and authority on a set schedule and after any significant incident or change",
+      "parent": "CIR-1.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2",
+      "title": "2. Policy for managing risk",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.1",
+      "title": "Framework for managing risk",
+      "parent": "CIR-2",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.1.1",
+      "title": "Set up a risk framework, assess and record risks, carry out a treatment plan and have management accept the residual risk",
+      "parent": "CIR-2.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.1.2",
+      "title": "Documented risk management procedures and method",
+      "parent": "CIR-2.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.1.3",
+      "title": "Prioritise risk treatment measures using risk assessment results, effectiveness assessments, cost-benefit, asset classification and business impact analysis",
+      "parent": "CIR-2.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.1.4",
+      "title": "Review and update risk assessment results and risk treatment plan at least annually and after significant changes or incidents",
+      "parent": "CIR-2.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.2",
+      "title": "Compliance monitoring",
+      "parent": "CIR-2",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.2.1",
+      "title": "Check regularly that security policies, topic rules and standards are followed, and report the status to management bodies",
+      "parent": "CIR-2.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.2.2",
+      "title": "Keep compliance reporting that shows management bodies where risk management stands",
+      "parent": "CIR-2.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.2.3",
+      "title": "Monitor compliance on a set schedule and after any significant incident or change in operations or risk",
+      "parent": "CIR-2.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.3",
+      "title": "Independent review of security",
+      "parent": "CIR-2",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.3.1",
+      "title": "Review security management independently, covering people, processes and technology",
+      "parent": "CIR-2.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.3.2",
+      "title": "Maintain independent review processes performed by competent individuals outside the line of authority or with alternative impartiality safeguards",
+      "parent": "CIR-2.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.3.3",
+      "title": "Report independent review, compliance monitoring and effectiveness measurement results to management bodies and take corrective actions or accept residual risk",
+      "parent": "CIR-2.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-2.3.4",
+      "title": "Run independent reviews on a set schedule and after any significant incident or change in operations or risk",
+      "parent": "CIR-2.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3",
+      "title": "3. Handling incidents",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.1",
+      "title": "Policy for handling incidents",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.1.1",
+      "title": "Incident handling policy with roles and procedures",
+      "parent": "CIR-3.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.1.2",
+      "title": "Incident handling policy aligned with continuity planning",
+      "parent": "CIR-3.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.1.3",
+      "title": "Test and revise incident roles, duties and procedures on a set schedule and after any significant incident or change",
+      "parent": "CIR-3.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2",
+      "title": "Monitoring and log keeping",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.1",
+      "title": "Procedures and tools that monitor and log system activity to spot possible incidents and limit their effect",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.2",
+      "title": "Automate monitoring, continuous or periodic, where feasible, keeping false alarms and missed detections low",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.3",
+      "title": "Risk-based logging of the system events that matter",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.4",
+      "title": "Regularly review logs for unusual trends, set alarm thresholds with automated alerting where appropriate and initiate timely qualified response",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.5",
+      "title": "Keep logs, with backups, for a set period and guard them against unauthorised access or change",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.6",
+      "title": "Synchronise system time sources, keep a logged-asset inventory, ensure monitoring/logging redundancy and independently monitor logging availability",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.2.7",
+      "title": "Review and update monitoring/logging procedures and logged-asset lists regularly and after significant incidents",
+      "parent": "CIR-3.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.3",
+      "title": "Event reporting",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.3.1",
+      "title": "An easy way for staff, suppliers and customers alike to flag events that look suspicious",
+      "parent": "CIR-3.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.3.2",
+      "title": "Tell suppliers and customers how to report events where appropriate, and train staff on it regularly",
+      "parent": "CIR-3.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.4",
+      "title": "Assessing and classifying events",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.4.1",
+      "title": "Assess suspicious events to decide whether they are incidents, what kind and how serious",
+      "parent": "CIR-3.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.4.2",
+      "title": "Event assessment criteria, triage and reassessment",
+      "parent": "CIR-3.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5",
+      "title": "Incident response",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5.1",
+      "title": "Respond to incidents without delay, following the documented procedures",
+      "parent": "CIR-3.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5.2",
+      "title": "Execute incident response stages covering containment, eradication and recovery",
+      "parent": "CIR-3.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5.3",
+      "title": "Maintain communication plans for incident notifications to CSIRTs or competent authorities and for internal staff and external stakeholders",
+      "parent": "CIR-3.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5.4",
+      "title": "Log incident response activities and record evidence",
+      "parent": "CIR-3.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.5.5",
+      "title": "Test incident response procedures at planned intervals",
+      "parent": "CIR-3.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.6",
+      "title": "Reviews after an incident",
+      "parent": "CIR-3",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.6.1",
+      "title": "Once recovered, review the incident where appropriate to find root causes and record what was learnt",
+      "parent": "CIR-3.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.6.2",
+      "title": "Use post-incident review findings to improve security approach, risk treatment measures and incident handling procedures",
+      "parent": "CIR-3.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-3.6.3",
+      "title": "Check on a set schedule whether incidents were followed by a review",
+      "parent": "CIR-3.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4",
+      "title": "4. Continuity of business and managing crises",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.1",
+      "title": "Plan for continuity and disaster recovery",
+      "parent": "CIR-4",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.1.1",
+      "title": "Keep a plan for continuity and disaster recovery to use in incidents",
+      "parent": "CIR-4.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.1.2",
+      "title": "Recovery plan content and activation",
+      "parent": "CIR-4.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.1.3",
+      "title": "Analyse the business impact of severe disruptions and derive continuity requirements for systems",
+      "parent": "CIR-4.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.1.4",
+      "title": "Testing and updating continuity and recovery plans",
+      "parent": "CIR-4.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2",
+      "title": "Managing backups and redundancy",
+      "parent": "CIR-4",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.1",
+      "title": "Maintain data backup copies and sufficient available facilities, systems and staff for appropriate redundancy",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.2",
+      "title": "Risk-based backup plans and restore procedures",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.3",
+      "title": "Check the integrity of backup copies regularly",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.4",
+      "title": "Redundancy, at least in part, for systems, facilities, equipment, supplies, skilled staff and communication channels",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.5",
+      "title": "Monitor resources against backup and redundancy needs and adjust them where appropriate",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.2.6",
+      "title": "Regularly test recovery of backups and redundancies, document test results and take corrective action where needed",
+      "parent": "CIR-4.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.3",
+      "title": "Crisis management",
+      "parent": "CIR-4",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.3.1",
+      "title": "Establish a crisis management process",
+      "parent": "CIR-4.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.3.2",
+      "title": "Address crisis roles and steps for personnel and suppliers, obligatory and non-obligatory authority communications, and maintaining security during crises",
+      "parent": "CIR-4.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.3.3",
+      "title": "Maintain a process to manage and act on incident, vulnerability, threat and mitigation information received from CSIRTs or competent authorities",
+      "parent": "CIR-4.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-4.3.4",
+      "title": "Test and revise the crisis plan regularly or after any significant incident or change",
+      "parent": "CIR-4.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5",
+      "title": "5. Security of the supply chain",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1",
+      "title": "Policy for supply chain security",
+      "parent": "CIR-5",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.1",
+      "title": "Apply a supply chain policy to relationships with direct suppliers and tell them the entity's role in the chain",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.2",
+      "title": "Supplier selection and contracting criteria",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.3",
+      "title": "Take into account Union coordinated critical supply chain risk assessments under NIS2 Article 22(1) where applicable",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.4",
+      "title": "Security terms in supplier contracts and service levels",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.5",
+      "title": "Apply supplier security selection criteria and coordinated risk assessment outcomes in new supplier selection and ICT procurement",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.6",
+      "title": "Periodic review of the supply chain policy and suppliers",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.1.7",
+      "title": "Monitoring supplier service levels, incidents and changes",
+      "parent": "CIR-5.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-5.2",
+      "title": "Register of the entity's direct suppliers and providers",
+      "parent": "CIR-5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6",
+      "title": "6. Security when acquiring, developing and maintaining systems",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.1",
+      "title": "Security when buying ICT services or products",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.1.1",
+      "title": "Implement lifecycle risk-management processes for acquiring critical ICT services or products based on risk assessment",
+      "parent": "CIR-6.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.1.2",
+      "title": "Security terms in ICT acquisition",
+      "parent": "CIR-6.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.1.3",
+      "title": "Revise the security processes for buying ICT on a set schedule and after any significant incident",
+      "parent": "CIR-6.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.2",
+      "title": "Secure development lifecycle",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.2.1",
+      "title": "Rules for secure development from specification and design to building, implementation and testing, in-house or outsourced",
+      "parent": "CIR-6.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.2.2",
+      "title": "Security requirements and testing across development",
+      "parent": "CIR-6.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.2.3",
+      "title": "Apply supply chain security (Section 5) and ICT acquisition (Section 6.1) rules to outsourced system development",
+      "parent": "CIR-6.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.2.4",
+      "title": "Revise the secure development rules on a set schedule",
+      "parent": "CIR-6.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.3",
+      "title": "Configuration management",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.3.1",
+      "title": "Set, document, apply and monitor secure configurations for networks, services, software and hardware",
+      "parent": "CIR-6.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.3.2",
+      "title": "Define secure baseline configurations and operate processes/tools to enforce them for newly installed and operational systems throughout their lifecycle",
+      "parent": "CIR-6.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.3.3",
+      "title": "Revise system configurations on a set schedule or after any significant incident or change",
+      "parent": "CIR-6.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.4",
+      "title": "Change, repair and maintenance management",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.4.1",
+      "title": "Control changes to systems through documented change procedures",
+      "parent": "CIR-6.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.4.2",
+      "title": "Change handling for releases and emergency changes",
+      "parent": "CIR-6.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.4.3",
+      "title": "Document outcomes and justification whenever emergency circumstances prevented following standard change procedures",
+      "parent": "CIR-6.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.4.4",
+      "title": "Revise the change procedures on a set schedule and after any significant incident or change",
+      "parent": "CIR-6.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.5",
+      "title": "Security testing",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.5.1",
+      "title": "Set up and apply a security testing policy with its procedures",
+      "parent": "CIR-6.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.5.2",
+      "title": "Risk-based security test scope and follow-up",
+      "parent": "CIR-6.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.5.3",
+      "title": "Revise the security testing policy on a set schedule",
+      "parent": "CIR-6.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.6",
+      "title": "Managing security patches",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.6.1",
+      "title": "Patch management procedures and compensating measures",
+      "parent": "CIR-6.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.6.2",
+      "title": "Document and substantiate any decision not to apply a security patch where disadvantages outweigh cybersecurity benefits",
+      "parent": "CIR-6.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.7",
+      "title": "Network security",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.7.1",
+      "title": "Protect systems against cyber threats with suitable measures",
+      "parent": "CIR-6.7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.7.2",
+      "title": "Network architecture and access restrictions",
+      "parent": "CIR-6.7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.7.3",
+      "title": "Revise network security measures on a set schedule and after any significant incident or change",
+      "parent": "CIR-6.7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.8",
+      "title": "Network segmentation",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.8.1",
+      "title": "Segment systems into risk-based networks or zones and segregate entity networks from third-party networks",
+      "parent": "CIR-6.8",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.8.2",
+      "title": "Zone design and traffic restrictions between zones",
+      "parent": "CIR-6.8",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.8.3",
+      "title": "Revise network segmentation on a set schedule and after any significant incident or change",
+      "parent": "CIR-6.8",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.9",
+      "title": "Protection from malware and unapproved software",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.9.1",
+      "title": "Guard systems against malware and software that is not approved",
+      "parent": "CIR-6.9",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.9.2",
+      "title": "Deploy detection and prevention controls including regularly updated detection and response software where appropriate",
+      "parent": "CIR-6.9",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.10",
+      "title": "Handling and disclosing vulnerabilities",
+      "parent": "CIR-6",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.10.1",
+      "title": "Obtain technical vulnerability information, evaluate exposure and take appropriate vulnerability management measures",
+      "parent": "CIR-6.10",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.10.2",
+      "title": "Advisory monitoring, vulnerability scans and disclosure",
+      "parent": "CIR-6.10",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.10.3",
+      "title": "Implement mitigation plans for impactful vulnerabilities or document and substantiate reasons why remediation is not required",
+      "parent": "CIR-6.10",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-6.10.4",
+      "title": "Review and update vulnerability monitoring channels at planned intervals",
+      "parent": "CIR-6.10",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-7",
+      "title": "7. Assessing whether the risk measures work",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-7.1",
+      "title": "Policy and procedures that check the risk measures are in place and remain effective",
+      "parent": "CIR-7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-7.2",
+      "title": "Basis, methods and schedule for effectiveness assessment",
+      "parent": "CIR-7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-7.3",
+      "title": "Revise the effectiveness assessment policy on a set schedule and after any significant incident or change",
+      "parent": "CIR-7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8",
+      "title": "8. Basic cyber hygiene and security training",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.1",
+      "title": "Awareness and basic cyber hygiene",
+      "parent": "CIR-8",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.1.1",
+      "title": "Ensure employees, management body members and direct suppliers are aware of risks, cybersecurity importance and cyber hygiene practices",
+      "parent": "CIR-8.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.1.2",
+      "title": "Recurring security awareness programme",
+      "parent": "CIR-8.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.1.3",
+      "title": "Test awareness programme effectiveness where appropriate and update/deliver it at planned intervals reflecting current threats and practices",
+      "parent": "CIR-8.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2",
+      "title": "Security training",
+      "parent": "CIR-8",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2.1",
+      "title": "Find staff whose roles need security skills and train them regularly",
+      "parent": "CIR-8.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2.2",
+      "title": "Establish and apply a role-based security training programme aligned with security policies",
+      "parent": "CIR-8.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2.3",
+      "title": "Job-relevant training and how its effect is checked",
+      "parent": "CIR-8.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2.4",
+      "title": "Provide security training to staff transferring into roles requiring security-relevant skills and expertise",
+      "parent": "CIR-8.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-8.2.5",
+      "title": "Update and run the security training programme periodically reflecting policies, roles, threats and technological developments",
+      "parent": "CIR-8.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-9",
+      "title": "9. Cryptography",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-9.1",
+      "title": "Cryptography policy and procedures",
+      "parent": "CIR-9",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-9.2",
+      "title": "Cryptographic strength, protocols and key lifecycle",
+      "parent": "CIR-9",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-9.3",
+      "title": "Revise the cryptography policy on a set schedule, in line with current cryptographic practice",
+      "parent": "CIR-9",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10",
+      "title": "10. Personnel security",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.1",
+      "title": "Personnel security",
+      "parent": "CIR-10",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.1.1",
+      "title": "Staff and relevant direct suppliers understand their security duties and agree to meet them",
+      "parent": "CIR-10.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.1.2",
+      "title": "Operate mechanisms ensuring cyber hygiene adherence, privileged-user role compliance, management body role understanding and qualified hiring checks",
+      "parent": "CIR-10.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.1.3",
+      "title": "Review personnel role assignments and human resource commitments at least annually and update where necessary",
+      "parent": "CIR-10.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.2",
+      "title": "Background checks",
+      "parent": "CIR-10",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.2.1",
+      "title": "Ensure background verification to the extent feasible for employees and applicable direct suppliers where required by role and authorisations",
+      "parent": "CIR-10.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.2.2",
+      "title": "Define role criteria requiring background checks and complete proportionate, lawful verification before starting those roles",
+      "parent": "CIR-10.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.2.3",
+      "title": "Revise the background check policy on a set schedule and when needed",
+      "parent": "CIR-10.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.3",
+      "title": "Leaving or changing jobs",
+      "parent": "CIR-10",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.3.1",
+      "title": "Set security duties in contracts that still apply after someone leaves or changes job, and enforce them",
+      "parent": "CIR-10.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.3.2",
+      "title": "Include post-termination security and confidentiality duties in employment terms, contracts or agreements",
+      "parent": "CIR-10.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.4",
+      "title": "Disciplinary process",
+      "parent": "CIR-10",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.4.1",
+      "title": "Keep and communicate a disciplinary process for breaches of security policy, taking legal, contractual and business needs into account",
+      "parent": "CIR-10.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-10.4.2",
+      "title": "Revise the disciplinary process on a set schedule and after legal changes or major changes in operations or risk",
+      "parent": "CIR-10.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11",
+      "title": "11. Controlling access",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.1",
+      "title": "Policy for controlling access",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.1.1",
+      "title": "Set, document and apply logical and physical access rules based on business and security needs",
+      "parent": "CIR-11.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.1.2",
+      "title": "Cover person access (staff, visitors, third parties), system-to-system access, and restriction of access to adequately authenticated users",
+      "parent": "CIR-11.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.1.3",
+      "title": "Revise the access rules on a set schedule and after any significant incident or change",
+      "parent": "CIR-11.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.2",
+      "title": "Managing access rights",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.2.1",
+      "title": "Grant, change, remove and record access rights as the access policy says",
+      "parent": "CIR-11.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.2.2",
+      "title": "Least privilege and need to know, with a register of access",
+      "parent": "CIR-11.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.2.3",
+      "title": "Review access rights on a set schedule, adjust them when the organisation changes and record the review",
+      "parent": "CIR-11.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.3",
+      "title": "Privileged and administrator accounts",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.3.1",
+      "title": "Maintain policies for managing privileged and system administration accounts within the access control policy",
+      "parent": "CIR-11.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.3.2",
+      "title": "Strong authentication and dedicated admin accounts",
+      "parent": "CIR-11.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.3.3",
+      "title": "Review privileged and admin account rights on a set schedule, adjust them on organisational change and record the review",
+      "parent": "CIR-11.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.4",
+      "title": "Administration systems",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.4.1",
+      "title": "Restrict and supervise use of administration systems under the access policy",
+      "parent": "CIR-11.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.4.2",
+      "title": "Dedicated and separated administration systems",
+      "parent": "CIR-11.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.5",
+      "title": "Identification",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.5.1",
+      "title": "Manage identities for systems and their users across their whole lifecycle",
+      "parent": "CIR-11.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.5.2",
+      "title": "Assign unique system/user identities, link user identities to single persons, oversee system identities and log identity management",
+      "parent": "CIR-11.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.5.3",
+      "title": "Allow shared identities only where operationally necessary with explicit approval, documentation and risk-framework coverage",
+      "parent": "CIR-11.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.5.4",
+      "title": "Regularly review system and user identities and deactivate unneeded identities without delay",
+      "parent": "CIR-11.5",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.6",
+      "title": "Authentication",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.6.1",
+      "title": "Secure authentication procedures and technology that fit the access restrictions and policy",
+      "parent": "CIR-11.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.6.2",
+      "title": "Authentication strength, credential handling and lockout",
+      "parent": "CIR-11.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.6.3",
+      "title": "Use current authentication methods and unique credentials as far as feasible, by risk and asset classification",
+      "parent": "CIR-11.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.6.4",
+      "title": "Review authentication procedures and technology on a set schedule",
+      "parent": "CIR-11.6",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.7",
+      "title": "Authentication with more than one factor",
+      "parent": "CIR-11",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.7.1",
+      "title": "Authenticate users using multi-factor or continuous authentication where appropriate according to asset classification",
+      "parent": "CIR-11.7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-11.7.2",
+      "title": "Match authentication strength to how the accessed asset is classified",
+      "parent": "CIR-11.7",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12",
+      "title": "12. Managing assets",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.1",
+      "title": "Asset classification",
+      "parent": "CIR-12",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.1.1",
+      "title": "Define classification levels for every asset in scope, information included",
+      "parent": "CIR-12.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.1.2",
+      "title": "Classification scheme and availability alignment",
+      "parent": "CIR-12.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.1.3",
+      "title": "Periodically review and update asset classification levels",
+      "parent": "CIR-12.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.2",
+      "title": "Asset handling",
+      "parent": "CIR-12",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.2.1",
+      "title": "Set, apply and communicate a policy on how assets, information included, are handled",
+      "parent": "CIR-12.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.2.2",
+      "title": "Asset handling across its lifecycle",
+      "parent": "CIR-12.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.2.3",
+      "title": "Revise the asset handling policy on a set schedule and after any significant incident or change",
+      "parent": "CIR-12.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.3",
+      "title": "Policy on removable media",
+      "parent": "CIR-12",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.3.1",
+      "title": "Establish, apply and communicate a removable storage media management policy to employees and third parties",
+      "parent": "CIR-12.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.3.2",
+      "title": "Technical limits on removable media",
+      "parent": "CIR-12.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.3.3",
+      "title": "Revise the policy on removable media on a set schedule and after any significant incident or change",
+      "parent": "CIR-12.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.4",
+      "title": "Asset inventory",
+      "parent": "CIR-12",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.4.1",
+      "title": "Keep an asset inventory that is complete, accurate, current and consistent, and whose changes can be traced",
+      "parent": "CIR-12.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.4.2",
+      "title": "Describe operations and services and the systems and assets behind them at a suitable level of detail",
+      "parent": "CIR-12.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.4.3",
+      "title": "Keep the asset inventory current through regular reviews and record each change",
+      "parent": "CIR-12.4",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-12.5",
+      "title": "Return, hand in or delete assets when employment ends, or remove system access",
+      "parent": "CIR-12",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13",
+      "title": "13. Physical and environmental protection",
+      "parent": "CIR-2024-2690-ANNEX",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.1",
+      "title": "Supporting utilities",
+      "parent": "CIR-13",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.1.1",
+      "title": "Prevent loss, damage, compromise or operational interruption from failure or disruption of supporting utilities",
+      "parent": "CIR-13.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.1.2",
+      "title": "Utility failure protection and emergency supply",
+      "parent": "CIR-13.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.1.3",
+      "title": "Test, review and update supporting utility protections regularly or after significant incidents or changes",
+      "parent": "CIR-13.1",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.2",
+      "title": "Guarding against physical and environmental hazards",
+      "parent": "CIR-13",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.2.1",
+      "title": "Prevent or limit harm from natural disasters and other physical or environmental threats, based on assessed risk",
+      "parent": "CIR-13.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.2.2",
+      "title": "Implement physical/environmental protections, set min/max environmental control thresholds and monitor/report threshold breaches",
+      "parent": "CIR-13.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.2.3",
+      "title": "Test, review and update physical and environmental protections regularly or after significant incidents or changes",
+      "parent": "CIR-13.2",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.3",
+      "title": "Site perimeter and physical entry control",
+      "parent": "CIR-13",
+      "section": false,
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.3.1",
+      "title": "Stop and watch for unauthorised physical access to systems, and for damage to them or interference with them",
+      "parent": "CIR-13.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.3.2",
+      "title": "Security perimeters, entry control and monitoring",
+      "parent": "CIR-13.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    },
+    {
+      "identifier": "CIR-13.3.3",
+      "title": "Test, review and update physical access controls regularly or after significant incidents or changes",
+      "parent": "CIR-13.3",
+      "appliesFrom": "2024-11-07",
+      "entityScope": "relevant_digital_entities"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { Fragment } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { riskAcceptanceReasons } from "../risk-register/acceptance";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { WrittenText } from "../ui/WrittenText";
@@ -24,6 +25,7 @@ import {
   policyEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
+  riskAcceptanceEventLabels,
   statementExported,
   type ActivityEvent,
   type ApiTokenRefusal,
@@ -39,6 +41,7 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
+  ...riskAcceptanceEventLabels,
   ...policyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
@@ -185,6 +188,10 @@ function namedTargets(event: ActivityEvent) {
   // A pushed result's check carries its rule's title, so the rule names it once.
   if (event.checkTitle !== null && event.customRuleTitle === null) named.push({ label: "Check", value: event.checkTitle });
   if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
+  if (event.riskTitle !== null) named.push({ label: "Risk", value: event.riskTitle });
+  if (event.riskAcceptance !== null && event.kind === "risk_acceptance_proposed") {
+    named.push({ label: "Reason", value: riskAcceptanceReasons[event.riskAcceptance.reasonCode].label });
+  }
   if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
     named.push({ label: "Control", value: withNumber(event.controlTitle, "revision", event.controlRevision) });
@@ -225,7 +232,11 @@ function targetLines(named: ReturnType<typeof namedTargets>) {
   const lines: Array<typeof named> = [];
   for (const target of named) {
     const last = lines.at(-1);
-    if (last !== undefined && scriptLabels.has(target.label) && scriptLabels.has(last[0]!.label)) last.push(target);
+    const lastLabel = last?.[0]?.label ?? "";
+    const script = scriptLabels.has(target.label) && scriptLabels.has(lastLabel);
+    // A risk acceptance proposal's reason reads on the risk's line.
+    const proposal = target.label === "Reason" && lastLabel === "Risk";
+    if (last !== undefined && (script || proposal)) last.push(target);
     else lines.push([target]);
   }
   return lines;
@@ -260,6 +271,7 @@ function idTargets(event: ActivityEvent) {
     if (field === "auditItemId" && vendorReadEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && event.kind === rosterDecision) return [];
     if (field === "auditItemId" && checkExceptionEventLabels.has(event.kind)) return [];
+    if (field === "auditItemId" && riskAcceptanceEventLabels.has(event.kind)) return [];
     if (field === "auditItemId" && REVISION_FINGERPRINT.test(String(value))) return [];
     return [{ field, label, value: String(value) }];
   });
@@ -269,6 +281,11 @@ function idTargets(event: ActivityEvent) {
 function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
   if (singleOperator) return NO_INDEPENDENT_APPROVER;
   return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
+}
+
+/** The rule an approver's decision on a risk acceptance was made under. */
+function riskDecisionRule(kind: string, singleOperator: boolean): string {
+  return kind === "risk_acceptance_approved" && singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver";
 }
 
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
@@ -335,6 +352,20 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               <Text type="supporting" hasTabularNumbers>
                 <CheckTimestamp value={event.recordedAt} /> · Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi>
                 {" · "}{exceptionDecisionRule(event.exceptionDecision)}
+              </Text>
+            ) : event.riskAcceptance !== null ? (
+              <Text type="supporting" hasTabularNumbers>
+                <CheckTimestamp value={event.recordedAt} />
+                {event.kind !== "risk_acceptance_proposed" && (
+                  <> · Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi>
+                    {" · "}{riskDecisionRule(event.kind, event.riskAcceptance.singleOperator)}</>
+                )}
+                {event.kind === "risk_acceptance_proposed" && (
+                  <> · Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>
+                )}
+                {event.kind === "risk_acceptance_approved" && (
+                  <> · Review on <DateText value={event.riskAcceptance.reviewOn} /></>
+                )}
               </Text>
             ) : <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>}
             {event.actorMemberId !== null && (

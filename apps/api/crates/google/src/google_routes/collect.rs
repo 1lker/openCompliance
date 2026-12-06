@@ -20,7 +20,7 @@ use crate::{
         health::{self, HealthChange},
         store,
     },
-    test_settings,
+    hr_roster, test_settings,
 };
 
 pub(crate) const COLLECTED: &str = "google_workspace_collected";
@@ -214,7 +214,8 @@ pub async fn record(
 
 /// Records the checks that judge the full user list, policies, Chrome policies, managed devices,
 /// and Chrome reports of one collection, in the caller's transaction and beside the administrator
-/// check. The connection's health stays with the administrator collection.
+/// check: the leaver check joins the list with the latest people roster an HR connector recorded
+/// for the workspace. The connection's health stays with the administrator collection.
 pub(crate) async fn record_tests(
     connection: &mut PgConnection,
     workspace: &str,
@@ -224,6 +225,7 @@ pub(crate) async fn record_tests(
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
+    let roster = hr_roster::latest(connection, workspace).await?;
     let run = google_directory::Run {
         workspace,
         customer,
@@ -239,7 +241,16 @@ pub(crate) async fn record_tests(
         super_admins: test_settings::resolve(&mut *connection, workspace, &super_admins).await?,
         enforcement: test_settings::resolve(&mut *connection, workspace, &enforcement).await?,
     };
-    for result in &google_directory::user_list_results(&run, reading, &settings) {
+    let leavers = test_settings::resolve(
+        &mut *connection,
+        workspace,
+        &google_directory::LEAVERS_PARAMETERS,
+    )
+    .await?;
+    let [enrollment, super_admins, enforcement] =
+        google_directory::user_list_results(&run, reading, &settings);
+    let leavers = google_directory::leavers_result(&run, reading, roster.as_ref(), &leavers);
+    for result in [&enrollment, &super_admins, &enforcement, &leavers] {
         store::record(connection, workspace, result)
             .await
             .map_err(|_| RecordError::Check)?;

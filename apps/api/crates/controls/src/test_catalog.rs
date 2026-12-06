@@ -73,6 +73,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     google_directory::ALL_USERS_2SV_CATALOG,
     google_directory::SUPER_ADMIN_COUNT_CATALOG,
     google_directory::ENFORCEMENT_POLICY_CATALOG,
+    google_directory::LEAVERS_SUSPENDED_CATALOG,
     google_directory::essential_eight::CATALOG[0],
     google_directory::essential_eight::CATALOG[1],
     google_directory::essential_eight::CATALOG[2],
@@ -321,6 +322,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::ESSENTIAL_EIGHT_CATALOG[3],
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
+    rippling::leavers::END_DATE_CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -335,6 +337,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::SUPER_ADMIN_COUNT_V1,
         google_directory::ENFORCEMENT_POLICY,
         google_directory::ENFORCEMENT_POLICY_V1,
+        google_directory::LEAVERS_SUSPENDED,
     ]
     .into_iter()
     .chain(google_directory::essential_eight::RULES)
@@ -344,6 +347,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(crate::entra::rules::RULES)
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])
+    .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -353,6 +357,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
 pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
     google_directory::PARAMETERS
         .into_iter()
+        .chain([google_directory::LEAVERS_PARAMETERS])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
@@ -367,6 +372,7 @@ pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
 pub fn replay_judges() -> Vec<Judge> {
     google_directory::JUDGES
         .into_iter()
+        .chain([google_directory::LEAVERS_JUDGE])
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)

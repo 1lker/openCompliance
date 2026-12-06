@@ -4,10 +4,14 @@
 //! it from [`compute`], so the framework list, the framework page, Home and an audit engagement
 //! show the same number.
 //!
-//! The rule, judged on the server's UTC date:
+//! The rule, judged on the server's UTC date, or as of the last day of a closed audit period of
+//! the framework (an engagement judged against it whose period has ended). As of a day, only the
+//! records made by the end of that day count: mappings, control revisions, evidence, check
+//! results, evidence documents, policy links and policy states recorded later do not change it.
 //! - A requirement is **met** when it has at least one applicable mapped control, every
-//!   applicable mapped control has current evidence, no check pinned to those controls' current
-//!   revisions failed or lacked evidence, and every policy it needs is in force.
+//!   applicable mapped control has current evidence, every check pinned to those controls'
+//!   current revisions passed (a passed check whose custom rule is not reported does not), and
+//!   every policy it needs is in force.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -18,7 +22,8 @@
 //!   soon. It counts as met and is also counted on its own.
 //! - It is **not met** otherwise: no control is mapped, a control has never had evidence or only
 //!   stale evidence, a required document is missing or stale, a pinned check failed or lacked
-//!   evidence, or a policy it needs is not in force.
+//!   evidence, a pinned check's custom rule is not reported (no result within its cadence), or a
+//!   policy it needs is not in force.
 //! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
 //!   Applicability records it. It leaves the denominator.
 //!
@@ -29,10 +34,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use axum::{
     Extension, Json,
-    extract::{Path, State, rejection::PathRejection},
-    http::HeaderMap,
+    extract::{
+        Path, Query, State,
+        rejection::{PathRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -45,18 +53,23 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    api_error,
     checks::{CheckStatus, SelfReportedSource, self_reported_json},
     config::DueSoonWindow,
     control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
+        ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, item_state,
         },
-        evidence_schedule::{Freshness, FreshnessState, freshness_join},
-        not_found,
+        evidence_schedule::{
+            Freshness, FreshnessState, OnDay, freshness_join_on, period_answer_on,
+        },
+        invalid, not_found,
         policies::links::{self as policy_links, PolicyStanding},
     },
+    custom_rules::check_not_reported,
     people::{PersonRef, person_json},
+    valid_id,
 };
 
 /// Where a requirement stands under the readiness rule.
@@ -69,7 +82,8 @@ pub enum RequirementReadiness {
     /// Met, with evidence or a required document due soon. Counted as met.
     DueSoon,
     /// No control, evidence never provided or stale, a required document missing or stale, a
-    /// pinned check failed or lacked evidence, or a policy it needs is not in force.
+    /// pinned check failed or lacked evidence, a pinned check's custom rule is not reported, or a
+    /// policy it needs is not in force.
     NotMet,
     /// Every mapped control is excluded. Left out of the figure.
     NotApplicable,
@@ -111,6 +125,9 @@ pub(crate) struct CheckCounts {
     passed: i64,
     failed: i64,
     insufficient_evidence: i64,
+    /// Passed, but the custom rule behind it has no result within its cadence: not counted as
+    /// passed.
+    not_reported: i64,
 }
 
 /// A pinned check on one control revision, by its worst saved outcome (failed, then
@@ -125,6 +142,22 @@ struct PinnedCheck {
     checked_at: DateTime<Utc>,
     /// The custom rule and token behind a check a script reported; absent for a connector's.
     self_reported: Option<SelfReportedSource>,
+    /// The custom rule behind it had no result within its cadence on the judged day.
+    #[serde(default)]
+    not_reported: bool,
+}
+
+impl PinnedCheck {
+    /// Whether it keeps its control's requirements from being met: it failed or lacked
+    /// evidence, or it passed for a custom rule that is not reported. A check that was not
+    /// applicable never does.
+    fn holds_back(&self) -> bool {
+        match self.result {
+            CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
+            CheckStatus::Passed => self.not_reported,
+            CheckStatus::NotApplicable => false,
+        }
+    }
 }
 
 #[derive(FromRow)]
@@ -186,7 +219,8 @@ pub(crate) struct ControlGap {
     requirements: Vec<String>,
 }
 
-/// A check pinned to an applicable control that failed or lacked evidence.
+/// A check pinned to an applicable control that failed or lacked evidence, or that passed while
+/// its custom rule is not reported (`notReported`).
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckGap {
@@ -201,6 +235,9 @@ pub(crate) struct CheckGap {
     /// result is self-reported.
     #[serde(skip_serializing_if = "Option::is_none")]
     self_reported: Option<SelfReportedSource>,
+    /// The custom rule behind the check had no result within its cadence on the judged day, so
+    /// even a passed result does not count.
+    not_reported: bool,
 }
 
 /// Why a policy the readiness counts is not in force.
@@ -276,7 +313,7 @@ pub(crate) struct ControlPart {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckPart {
-    /// Pinned checks that passed.
+    /// Pinned checks that passed, without those whose custom rule is not reported.
     met: i64,
     /// Checks pinned to applicable mapped controls' current revisions, each once per control,
     /// without those that were not applicable.
@@ -309,8 +346,11 @@ pub(crate) struct DocumentPart {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FrameworkReadiness {
-    /// When the server judged it; freshness is judged on this date in UTC.
+    /// When the server read it.
     as_of: DateTime<Utc>,
+    /// The UTC day the rule is applied on: today, or the last day of the closed audit period
+    /// asked for. As of a past day, only the records made by its end count.
+    judged_on: NaiveDate,
     figure: ReadinessFigure,
     controls: ControlPart,
     checks: CheckPart,
@@ -326,10 +366,26 @@ impl FrameworkReadiness {
         &self.figure
     }
 
-    /// When the figure was judged. Evidence freshness is judged on this date in UTC, so a
-    /// surface that shows the figure states it beside the figure.
+    /// When the figure was read.
     pub fn as_of(&self) -> DateTime<Utc> {
         self.as_of
+    }
+
+    /// The UTC day the figure is judged on, so a surface that shows the figure states it beside
+    /// the figure: today, or the last day of a closed audit period.
+    pub fn judged_on(&self) -> NaiveDate {
+        self.judged_on
+    }
+
+    /// The policies part as a count: policies in force out of those it counts.
+    pub fn policies_in_force(&self) -> (i64, i64) {
+        (self.policies.met, self.policies.total)
+    }
+
+    /// The evidence documents part as a count: required evidence items with a current document
+    /// out of the required items of applicable mapped controls.
+    pub fn documents_collected(&self) -> (i64, i64) {
+        (self.evidence_documents.met, self.evidence_documents.total)
     }
 }
 
@@ -341,23 +397,55 @@ pub(crate) struct Judged {
     pub(crate) requirements: HashMap<i64, RequirementReadiness>,
     /// By control ID: owner and evidence of every mapped control.
     pub(crate) controls: HashMap<i64, (Option<PersonRef>, ControlEvidence)>,
+    /// The applicable mapped controls, by title.
+    applicable: Vec<ControlName>,
 }
 
-/// Judges the readiness of pack `pack` (its row ID, at `path`) in the member's workspace.
-/// `window` is the deployment's due-soon window for evidence documents.
+/// The moment records must have been made before to count as of `day`: the start of the next UTC
+/// day. `None` when the day is the last one a date can hold.
+fn recorded_before(day: NaiveDate) -> Option<DateTime<Utc>> {
+    day.checked_add_days(Days::new(1))
+        .map(|next| next.and_time(NaiveTime::MIN).and_utc())
+}
+
+/// SQL: the newest revision of control `c` recorded before `before` (a `timestamptz` expression;
+/// every revision when it is null), as `latest`.
+fn control_revision_then(before: &str) -> String {
+    format!(
+        "LEFT JOIN LATERAL (
+             SELECT r.definition, r.revision FROM program_control_revisions r
+             WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+               AND ({before} IS NULL OR r.revised_at < {before})
+             ORDER BY r.revision DESC LIMIT 1
+         ) latest ON TRUE"
+    )
+}
+
+/// Judges the readiness of pack `pack` (its row ID, at `path`) in the member's workspace, today,
+/// or as of the end of `on` from the records made by then. `window` is the deployment's due-soon
+/// window for evidence documents.
 pub(crate) async fn compute(
     connection: &mut PgConnection,
     member: &Member,
     pack: i64,
     path: &PackPath,
     window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
 ) -> Result<Judged, ApiFailure> {
     let workspace = &member.workspace_id;
-    let (as_of, today): (DateTime<Utc>, NaiveDate) =
-        sqlx::query_as(&format!("SELECT statement_timestamp(), {TODAY_UTC}"))
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(access::unavailable)?;
+    // As of a day, records made from the start of the next one are left out. The cut-off is null
+    // for today, which keeps every record.
+    let before = match on {
+        Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
+        None => None,
+    };
+    let (as_of, today): (DateTime<Utc>, NaiveDate) = sqlx::query_as(&format!(
+        "SELECT statement_timestamp(), COALESCE($1::date, {TODAY_UTC})"
+    ))
+    .bind(on)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
     let requirements = sqlx::query_as::<_, (i64, String, String, bool)>(&format!(
         "SELECT r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
          FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
@@ -371,10 +459,13 @@ pub(crate) async fn compute(
     let mappings = sqlx::query_as::<_, (i64, i64)>(
         "SELECT m.requirement_id, m.control_id FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         WHERE m.workspace_id = $1 AND r.pack_id = $2 ORDER BY m.id",
+         WHERE m.workspace_id = $1 AND r.pack_id = $2
+           AND ($3::timestamptz IS NULL OR m.mapped_at < $3)
+         ORDER BY m.id",
     )
     .bind(workspace)
     .bind(pack)
+    .bind(before)
     .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?;
@@ -384,6 +475,11 @@ pub(crate) async fn compute(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    let day = format!("COALESCE($3::date, {TODAY_UTC})");
+    let on_day = OnDay {
+        day: &day,
+        recorded_before: Some("$4::timestamptz"),
+    };
     let controls = if mapped.is_empty() {
         Vec::new()
     } else {
@@ -395,15 +491,18 @@ pub(crate) async fn compute(
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('checkId', pinned.check_id, 'title', pinned.check_title,
                                                             'result', pinned.result, 'checkedAt', pinned.checked_at,
-                                                            'selfReported', pinned.self_reported)
+                                                            'selfReported', pinned.self_reported,
+                                                            'notReported', pinned.not_reported)
                                          ORDER BY pinned.check_id)
                         FROM (
                             SELECT DISTINCT ON (link.check_id)
                                    link.check_id, link.check_title, link.result::text AS result, link.checked_at,
-                                   {self_reported} AS self_reported
+                                   {self_reported} AS self_reported,
+                                   {not_reported} AS not_reported
                             FROM control_evidence_links link
                             WHERE (link.workspace_id, link.control_id, link.control_revision)
                                 = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
+                              AND ($4::timestamptz IS NULL OR link.linked_at < $4)
                             ORDER BY link.check_id,
                                      CASE link.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
                                                       WHEN 'passed' THEN 2 ELSE 3 END,
@@ -411,23 +510,34 @@ pub(crate) async fn compute(
                         ) pinned
                     ), '[]'::jsonb) AS checks
              FROM program_controls c
-             {LATEST_CONTROL_REVISION}
+             {revision}
              {freshness}
-             WHERE c.workspace_id = $1 AND c.id = ANY($2)",
+             WHERE c.workspace_id = $1 AND c.id = ANY($2)
+               AND ($4::timestamptz IS NULL OR c.created_at < $4)",
+            revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
                 "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)"
             ),
-            freshness = freshness_join(
+            freshness = freshness_join_on(
                 "c.workspace_id",
                 "c.id",
                 "COALESCE(latest.revision, 1)",
                 &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
+                on_day,
             ),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
+            not_reported = check_not_reported(
+                "link.workspace_id",
+                "link.check_id",
+                "COALESCE($4::timestamptz, statement_timestamp())",
+                Some("$4::timestamptz"),
+            ),
         ))
         .bind(workspace)
         .bind(&mapped)
+        .bind(on)
+        .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(access::unavailable)?
@@ -453,13 +563,18 @@ pub(crate) async fn compute(
             "SELECT entry.library_entry_id, c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded
              FROM control_adoption_entries entry
+             JOIN control_adoptions adoption
+               ON (adoption.workspace_id, adoption.id) = (entry.workspace_id, entry.adoption_id)
              JOIN program_controls c ON (c.workspace_id, c.id) = (entry.workspace_id, entry.control_id)
-             {LATEST_CONTROL_REVISION}
+             {revision}
              WHERE entry.workspace_id = $1 AND entry.library_entry_id = ANY($2)
-             ORDER BY c.id"
+               AND ($3::timestamptz IS NULL OR (adoption.recorded_at < $3 AND c.created_at < $3))
+             ORDER BY c.id",
+            revision = control_revision_then("$3::timestamptz"),
         ))
         .bind(workspace)
         .bind(&entries)
+        .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(access::unavailable)?
@@ -483,7 +598,12 @@ pub(crate) async fn compute(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let policies = policy_links::for_controls(connection, member, &linked).await?;
+    let policies = match (on, before) {
+        (Some(day), Some(before)) => {
+            policy_links::for_controls_on(connection, member, &linked, day, before).await?
+        }
+        _ => policy_links::for_controls(connection, member, &linked).await?,
+    };
     let items = if applicable.is_empty() {
         Vec::new()
     } else {
@@ -491,19 +611,23 @@ pub(crate) async fn compute(
             "SELECT i.control_id, i.id::text AS id, latest.definition,
                     (SELECT max(p.evidence_on) FROM control_evidence_item_documents l
                      JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-                     WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)) AS latest_on
+                     WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+                       AND ($3::timestamptz IS NULL OR (l.linked_at < $3 AND p.pinned_at < $3))) AS latest_on
              FROM control_evidence_items i
              CROSS JOIN LATERAL (
                  SELECT r.definition, r.status FROM control_evidence_item_revisions r
                  WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+                   AND ($3::timestamptz IS NULL OR r.revised_at < $3)
                  ORDER BY r.revision DESC LIMIT 1
              ) latest
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
+               AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
              ORDER BY i.control_id, i.id",
         )
         .bind(workspace)
         .bind(&applicable)
+        .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(access::unavailable)?
@@ -629,14 +753,7 @@ fn judge(reads: Reads) -> Judged {
             FreshnessState::Current => Standing::Current,
         }
     };
-    let checks_hold = |control: &ControlRow| {
-        control.checks.0.iter().any(|check| {
-            matches!(
-                check.result,
-                CheckStatus::Failed | CheckStatus::InsufficientEvidence
-            )
-        })
-    };
+    let checks_hold = |control: &ControlRow| control.checks.0.iter().any(PinnedCheck::holds_back);
 
     // The framework's required policies, each judged by the policies linked to its carrier.
     let mut carried: HashSet<i64> = HashSet::new();
@@ -804,23 +921,25 @@ fn judge(reads: Reads) -> Judged {
             control_part.met += 1;
         }
         for check in &control.checks.0 {
-            match check.result {
-                CheckStatus::NotApplicable => continue,
-                CheckStatus::Passed => check_part.met += 1,
-                CheckStatus::Failed | CheckStatus::InsufficientEvidence => {
-                    check_part.missing.push(CheckGap {
-                        control_id: control.id.to_string(),
-                        control_title: control.title.clone(),
-                        check_id: check.check_id.clone(),
-                        title: check.title.clone(),
-                        result: check.result,
-                        checked_at: check.checked_at,
-                        requirements: cites(control.id),
-                        self_reported: check.self_reported.clone(),
-                    });
-                }
+            if check.result == CheckStatus::NotApplicable {
+                continue;
             }
             check_part.total += 1;
+            if !check.holds_back() {
+                check_part.met += 1;
+                continue;
+            }
+            check_part.missing.push(CheckGap {
+                control_id: control.id.to_string(),
+                control_title: control.title.clone(),
+                check_id: check.check_id.clone(),
+                title: check.title.clone(),
+                result: check.result,
+                checked_at: check.checked_at,
+                requirements: cites(control.id),
+                self_reported: check.self_reported.clone(),
+                not_reported: check.not_reported,
+            });
         }
     }
 
@@ -917,6 +1036,7 @@ fn judge(reads: Reads) -> Judged {
             let mut counts = CheckCounts::default();
             for check in &control.checks.0 {
                 match check.result {
+                    CheckStatus::Passed if check.not_reported => counts.not_reported += 1,
                     CheckStatus::Passed => counts.passed += 1,
                     CheckStatus::Failed => counts.failed += 1,
                     CheckStatus::InsufficientEvidence => counts.insufficient_evidence += 1,
@@ -936,9 +1056,18 @@ fn judge(reads: Reads) -> Judged {
             )
         })
         .collect();
+    let applicable = applicable
+        .iter()
+        .map(|control| ControlName {
+            control_id: control.id.to_string(),
+            title: control.title.clone(),
+        })
+        .collect();
     Judged {
+        applicable,
         report: FrameworkReadiness {
             as_of,
+            judged_on: today,
             figure,
             controls: control_part,
             checks: check_part,
@@ -951,10 +1080,11 @@ fn judge(reads: Reads) -> Judged {
     }
 }
 
-/// Today's readiness of an active framework in the member's workspace, the figure every surface
-/// shows, with the date it was judged on ([`FrameworkReadiness::as_of`]). `None` when the
-/// workspace has not recorded the pack or it is not active. `window` is the deployment's
-/// due-soon window, as the route handlers receive it. An audit engagement reads its
+/// The readiness of an active framework in the member's workspace, the figure every surface
+/// shows, with the day it was judged on ([`FrameworkReadiness::judged_on`]): today, or as of the
+/// end of `on`, such as a closed audit period's last day, from the records made by then. `None`
+/// when the workspace has not recorded the pack or it is not active. `window` is the
+/// deployment's due-soon window, as the route handlers receive it. An audit engagement reads its
 /// framework's figure through this.
 pub async fn of_pack(
     connection: &mut PgConnection,
@@ -963,6 +1093,7 @@ pub async fn of_pack(
     framework: &str,
     edition: &str,
     window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
 ) -> Result<Option<FrameworkReadiness>, ApiFailure> {
     let path = PackPath {
         origin,
@@ -971,12 +1102,154 @@ pub async fn of_pack(
     };
     match super::recorded_pack(connection, member, &path, false).await? {
         Some(pack) if pack.active => Ok(Some(
-            compute(connection, member, pack.id, &path, window)
+            compute(connection, member, pack.id, &path, window, on)
                 .await?
                 .report,
         )),
         _ => Ok(None),
     }
+}
+
+/// A closed audit period of the framework: an engagement judged against its pack, not revoked,
+/// whose period ended before today. The figure can be read as of its last day.
+#[derive(Clone, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditPeriod {
+    /// The engagement's ID; send it as `period` to read the figure as of `lastDay`.
+    engagement_id: String,
+    title: String,
+    /// The first day of an operating period (a Type 2 examination); absent for a point-in-time
+    /// engagement, judged at `lastDay` only.
+    #[schema(required = true)]
+    starts_on: Option<NaiveDate>,
+    /// The period's last day (UTC), or a point-in-time engagement's as-of date.
+    last_day: NaiveDate,
+}
+
+/// The framework's closed audit periods, latest first ([`AuditPeriod`]).
+async fn closed_periods(
+    connection: &mut PgConnection,
+    member: &Member,
+    pack: i64,
+) -> Result<Vec<AuditPeriod>, ApiFailure> {
+    sqlx::query_as(&format!(
+        "SELECT e.id AS engagement_id, e.title,
+                CASE WHEN e.as_of_on IS NULL THEN e.period_from END AS starts_on,
+                e.period_until - 1 AS last_day
+         FROM audit_engagements e
+         WHERE e.workspace_id = $1 AND e.framework_pack_id = $2 AND e.revoked_at IS NULL
+           AND e.period_until <= {TODAY_UTC}
+         ORDER BY e.period_until DESC, e.period_from DESC, e.id"
+    ))
+    .bind(&member.workspace_id)
+    .bind(pack)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// Whether a schedule period of a control had evidence, judged as of an audit period's last day.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PeriodEvidence {
+    /// Evidence recorded by the audit period's last day counts for it.
+    Covered,
+    /// It ended by the audit period's last day with no evidence that counts for it.
+    Gap,
+    /// It was still under way on the audit period's last day, with no evidence yet.
+    Open,
+    /// The control revision it is judged by asked for no recurring evidence.
+    NotRequired,
+}
+
+/// One calendar period of a control's evidence schedule inside an audit period.
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SchedulePeriod {
+    start: NaiveDate,
+    /// Its last day.
+    end: NaiveDate,
+    state: PeriodEvidence,
+}
+
+/// An applicable mapped control with recurring evidence, and its schedule periods that overlap
+/// the audit period.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlPeriods {
+    control_id: String,
+    title: String,
+    periods: Vec<SchedulePeriod>,
+}
+
+/// For an operating period (a Type 2 examination), each applicable mapped control's schedule
+/// periods from `starts_on` to `last_day`, with whether each had evidence, judged as of
+/// `last_day` from the records made by its end, by the one period rule the control's own period
+/// list follows. Its periods come from the control definitions recorded by then, so a schedule
+/// set later adds none. Controls without recurring evidence in the period are left out.
+async fn evidence_periods(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[ControlName],
+    starts_on: NaiveDate,
+    last_day: NaiveDate,
+) -> Result<Vec<ControlPeriods>, ApiFailure> {
+    let before = recorded_before(last_day).ok_or_else(invalid)?;
+    let ids: Vec<i64> = controls
+        .iter()
+        .filter_map(|control| control.control_id.parse().ok())
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let on = OnDay {
+        day: "$3::date",
+        recorded_before: Some("$5::timestamptz"),
+    };
+    let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
+    let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");
+    let rows = sqlx::query_as::<_, (i64, DbJson<Vec<SchedulePeriod>>)>(&format!(
+        "SELECT c.id, jsonb_agg(jsonb_build_object(
+                    'start', lower(listed), 'end', upper(listed) - 1,
+                    'state', CASE WHEN answer.value <> 'uncovered' THEN answer.value
+                                  WHEN upper(listed) <= $3::date + 1 THEN 'gap' ELSE 'open' END
+                ) ORDER BY lower(listed))
+         FROM program_controls c
+         CROSS JOIN LATERAL {periods} listed
+         CROSS JOIN LATERAL (SELECT {answer} AS value) answer
+         WHERE c.workspace_id = $1 AND c.id = ANY($2) AND upper(listed) > $4::date
+         GROUP BY c.id"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .bind(last_day)
+    .bind(starts_on)
+    .bind(before)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let mut by_control: HashMap<i64, Vec<SchedulePeriod>> = rows
+        .into_iter()
+        .map(|(id, DbJson(periods))| (id, periods))
+        .collect();
+    Ok(controls
+        .iter()
+        .filter_map(|control| {
+            let periods = by_control.remove(&control.control_id.parse().ok()?)?;
+            Some(ControlPeriods {
+                control_id: control.control_id.clone(),
+                title: control.title.clone(),
+                periods,
+            })
+        })
+        .collect())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadinessQuery {
+    /// A closed audit period's engagement ID: judge the figure as of its last day.
+    period: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -985,6 +1258,15 @@ pub struct ReadinessView {
     access: Member,
     pack: packs::PackSummary,
     readiness: FrameworkReadiness,
+    /// The closed audit period the figure is judged as of; absent for today's figure.
+    #[schema(required = true)]
+    period: Option<AuditPeriod>,
+    /// Every closed audit period of the framework, latest first, to read the figure as of.
+    periods: Vec<AuditPeriod>,
+    /// For an operating period, each applicable mapped control with recurring evidence and its
+    /// schedule periods inside it, with whether each had evidence by the period's last day.
+    /// Empty for today's figure and for a point-in-time engagement.
+    evidence_periods: Vec<ControlPeriods>,
 }
 
 #[utoipa::path(
@@ -993,12 +1275,14 @@ pub struct ReadinessView {
     params(
         ("origin" = Origin, Path, description = "shipped or custom"),
         ("framework" = String, Path, description = "Pack framework identifier"),
-        ("edition" = String, Path, description = "Pack edition")
+        ("edition" = String, Path, description = "Pack edition"),
+        ("period" = Option<String>, Query, description = "A closed audit period's engagement ID, from `periods`: the figure as of that period's last day, from the records made by its end. Today's figure without it")
     ),
     responses(
-        (status = 200, description = "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing", body = ReadinessView),
+        (status = 200, description = "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing, judged today or as of a closed audit period's last day, and the framework's closed audit periods", body = ReadinessView),
+        (status = 400, description = "Invalid query", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Pack unavailable in this scope", body = ApiError),
+        (status = 404, description = "Pack unavailable in this scope, or `audit_period_unavailable`: the period is not a closed audit period of this framework", body = ApiError),
         (status = 409, description = "The pack is not active in this workspace", body = ApiError),
         (status = 500, description = "Readiness could not be read", body = ApiError)
     )
@@ -1008,24 +1292,67 @@ pub async fn read(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
+    query: Result<Query<ReadinessQuery>, QueryRejection>,
 ) -> Result<Json<ReadinessView>, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    if query
+        .period
+        .as_deref()
+        .is_some_and(|period| !valid_id(period))
+    {
+        return Err(invalid());
+    }
     let pack = active_pack(&mut tx, &member, &path, false).await?;
+    let periods = closed_periods(&mut tx, &member, pack.id).await?;
+    let period = match &query.period {
+        Some(id) => Some(
+            periods
+                .iter()
+                .find(|period| &period.engagement_id == id)
+                .cloned()
+                .ok_or_else(|| api_error(StatusCode::NOT_FOUND, AUDIT_PERIOD_UNAVAILABLE))?,
+        ),
+        None => None,
+    };
     let window = window.map(|Extension(window)| window);
-    let readiness = compute(&mut tx, &member, pack.id, &path, window)
-        .await?
-        .report;
-    let pack = packs::bare_summary(&mut tx, &member, &path)
-        .await?
-        .with_readiness(Some(readiness.figure().clone()));
+    let on = period.as_ref().map(|period| period.last_day);
+    let judged = compute(&mut tx, &member, pack.id, &path, window, on).await?;
+    let evidence_periods = match &period {
+        Some(AuditPeriod {
+            starts_on: Some(starts_on),
+            last_day,
+            ..
+        }) => evidence_periods(&mut tx, &member, &judged.applicable, *starts_on, *last_day).await?,
+        _ => Vec::new(),
+    };
+    let readiness = judged.report;
+    let summary = packs::bare_summary(&mut tx, &member, &path).await?;
+    // The list's figure is today's; as of a period, it is read on its own.
+    let today = match on {
+        None => readiness.figure().clone(),
+        Some(_) => compute(&mut tx, &member, pack.id, &path, window, None)
+            .await?
+            .report
+            .figure()
+            .clone(),
+    };
+    let pack = summary.with_readiness(Some(today));
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ReadinessView {
         access: member,
         pack,
         readiness,
+        period,
+        periods,
+        evidence_periods,
     }))
 }
+
+/// The refusal for a `period` that is not a closed audit period of the framework: another
+/// workspace's, another framework's, revoked, still running, or no engagement at all.
+pub const AUDIT_PERIOD_UNAVAILABLE: &str = "audit_period_unavailable";
 
 #[cfg(test)]
 mod tests {
@@ -1065,6 +1392,7 @@ mod tests {
                         result: *result,
                         checked_at: epoch(),
                         self_reported: None,
+                        not_reported: false,
                     })
                     .collect(),
             ),
@@ -1485,5 +1813,45 @@ mod tests {
         ));
         assert_eq!(judged.report.figure.percent, None);
         assert_eq!(judged.report.figure.not_applicable, 1);
+    }
+
+    #[test]
+    fn a_passed_check_whose_custom_rule_is_not_reported_holds_its_requirement_back() {
+        let mut stale = control(20, FreshnessState::Current, false, &[CheckStatus::Passed]);
+        stale.checks.0[0].not_reported = true;
+        let mut not_applicable = control(
+            30,
+            FreshnessState::Current,
+            false,
+            &[CheckStatus::NotApplicable],
+        );
+        not_applicable.checks.0[0].not_reported = true;
+        let judged = judge(reads(
+            (1..=3).map(requirement).collect(),
+            vec![(1, 10), (2, 20), (3, 30)],
+            vec![
+                control(10, FreshnessState::Current, false, &[CheckStatus::Passed]),
+                stale,
+                not_applicable,
+            ],
+        ));
+        assert_eq!(judged.requirements[&1], RequirementReadiness::Met);
+        assert_eq!(judged.requirements[&2], RequirementReadiness::NotMet);
+        // A result that was not applicable never counts, reported or not.
+        assert_eq!(judged.requirements[&3], RequirementReadiness::Met);
+        let report = &judged.report;
+        assert_eq!((report.checks.met, report.checks.total), (1, 2));
+        let gap = &report.checks.missing[0];
+        assert_eq!(
+            (
+                gap.control_id.as_str(),
+                gap.result,
+                gap.not_reported,
+                gap.requirements.as_slice()
+            ),
+            ("20", CheckStatus::Passed, true, &["R2".to_owned()][..])
+        );
+        let counts = judged.controls[&20].1.checks;
+        assert_eq!((counts.passed, counts.not_reported), (0, 1));
     }
 }

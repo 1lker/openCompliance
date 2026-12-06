@@ -106,6 +106,48 @@ async fn lists_every_page_and_retries_a_rate_limited_one() {
     assert!(users[0].last_login_time.is_some());
 }
 
+/// The listing asks Google for both alias lists of each user and reads them onto the user, so a
+/// person who left is matched through an alias too. Google's partial response leaves out every
+/// field the request does not name.
+#[tokio::test]
+async fn the_listing_asks_for_the_aliases_of_each_user_and_reads_them() {
+    let asked = Arc::new(std::sync::Mutex::new(None::<String>));
+    let seen = asked.clone();
+    let app = Router::new().route(
+        LIST_PATH,
+        get(async move |Query(query): Query<HashMap<String, String>>| {
+            *seen.lock().unwrap() = query.get("fields").cloned();
+            let mut aliased = user_json("20", true, true);
+            aliased["aliases"] = json!(["dana@northwind.example"]);
+            aliased["nonEditableAliases"] = json!(["dana@northwind-alias.example"]);
+            Json(json!({"users": [aliased, user_json("21", true, true)]})).into_response()
+        }),
+    );
+    let directory = directory_serving(app).await;
+    let users = directory
+        .read("Cfixture", &all_scopes(), "fixture-access")
+        .await
+        .users
+        .unwrap();
+    let fields = asked.lock().unwrap().clone().unwrap();
+    let requested: Vec<&str> = fields
+        .strip_prefix("users(")
+        .and_then(|rest| rest.split_once(')'))
+        .map(|(inner, _)| inner.split(',').collect())
+        .unwrap_or_default();
+    for field in ["primaryEmail", "aliases", "nonEditableAliases"] {
+        assert!(
+            requested.contains(&field),
+            "{field} not asked for: {fields}"
+        );
+    }
+    let dana = users.iter().find(|user| user.user_id == "20").unwrap();
+    assert_eq!(dana.aliases, ["dana@northwind.example"]);
+    assert_eq!(dana.non_editable_aliases, ["dana@northwind-alias.example"]);
+    let other = users.iter().find(|user| user.user_id == "21").unwrap();
+    assert!(other.aliases.is_empty() && other.non_editable_aliases.is_empty());
+}
+
 #[tokio::test]
 async fn a_listing_that_did_not_finish_gives_no_users_at_all() {
     for (status, error) in [

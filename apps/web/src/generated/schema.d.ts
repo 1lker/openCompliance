@@ -3140,6 +3140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["proposeRiskAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/acceptances/{acceptance_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideRiskAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -3422,6 +3454,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["recordRemediationFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remediations/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyRemediationFix"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3924,6 +3972,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/setup-checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSetupChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4058,6 +4122,11 @@ export interface components {
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
             reviewer: null | components["schemas"]["PersonRef"];
+            riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
+            /** @description The risk a risk acceptance event is about. */
+            riskId?: string | null;
+            /** @description The title of the risk revision the acceptance is for. */
+            riskTitle?: string | null;
             role?: null | components["schemas"]["Role"];
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -4086,6 +4155,17 @@ export interface components {
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
         };
+        ActivityRiskAcceptance: {
+            proposedBy: components["schemas"]["PersonRef"];
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            /** Format: date */
+            reviewOn: string;
+            /**
+             * @description An approval by the proposer or the risk owner without an independent approver; false on a
+             *     proposal and a rejection.
+             */
+            singleOperator: boolean;
+        };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
             name: string;
@@ -4100,6 +4180,11 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
             policyIds?: string[];
+            /**
+             * @description Risks of the register, each pinned at its current revision; the audit team reads them with
+             *     their acceptance.
+             */
+            riskIds?: string[];
         };
         AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
@@ -4618,6 +4703,8 @@ export interface components {
             reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
+            /** @description Risks at the revision pinned when each was added, with their acceptance, by risk ID. */
+            risks?: components["schemas"]["SelectedRisk"][];
             selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
         };
@@ -4677,6 +4764,26 @@ export interface components {
         AuditManualEvidence: {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ManualEvidence"];
+        };
+        /**
+         * @description A closed audit period of the framework: an engagement judged against its pack, not revoked,
+         *     whose period ended before today. The figure can be read as of its last day.
+         */
+        AuditPeriod: {
+            /** @description The engagement's ID; send it as `period` to read the figure as of `lastDay`. */
+            engagementId: string;
+            /**
+             * Format: date
+             * @description The period's last day (UTC), or a point-in-time engagement's as-of date.
+             */
+            lastDay: string;
+            /**
+             * Format: date
+             * @description The first day of an operating period (a Type 2 examination); absent for a point-in-time
+             *     engagement, judged at `lastDay` only.
+             */
+            startsOn: string | null;
+            title: string;
         };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
@@ -5076,6 +5183,12 @@ export interface components {
             failed: number;
             /** Format: int64 */
             insufficientEvidence: number;
+            /**
+             * Format: int64
+             * @description Passed, but the custom rule behind it has no result within its cadence: not counted as
+             *     passed.
+             */
+            notReported: number;
             /** Format: int64 */
             passed: number;
         };
@@ -5142,13 +5255,21 @@ export interface components {
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
         };
-        /** @description A check pinned to an applicable control that failed or lacked evidence. */
+        /**
+         * @description A check pinned to an applicable control that failed or lacked evidence, or that passed while
+         *     its custom rule is not reported (`notReported`).
+         */
         CheckGap: {
             checkId: string;
             /** Format: date-time */
             checkedAt: string;
             controlId: string;
             controlTitle: string;
+            /**
+             * @description The custom rule behind the check had no result within its cadence on the judged day, so
+             *     even a passed result does not count.
+             */
+            notReported: boolean;
             requirements: string[];
             result: components["schemas"]["CheckStatus"];
             selfReported?: null | components["schemas"]["SelfReportedSource"];
@@ -5157,7 +5278,7 @@ export interface components {
         CheckPart: {
             /**
              * Format: int64
-             * @description Pinned checks that passed.
+             * @description Pinned checks that passed, without those whose custom rule is not reported.
              */
             met: number;
             missing: components["schemas"]["CheckGap"][];
@@ -5609,6 +5730,15 @@ export interface components {
              * @description Applicable controls mapped to the framework's requirements.
              */
             total: number;
+        };
+        /**
+         * @description An applicable mapped control with recurring evidence, and its schedule periods that overlap
+         *     the audit period.
+         */
+        ControlPeriods: {
+            controlId: string;
+            periods: components["schemas"]["SchedulePeriod"][];
+            title: string;
         };
         ControlRequirement: {
             /** Format: int32 */
@@ -6179,6 +6309,19 @@ export interface components {
             /**
              * @description Approve as the exception's proposer or owner, or as the owner of a control the check is
              *     evidence for, without an independent approver. The decision keeps this mark.
+             */
+            singleOperator?: boolean;
+            workspaceId: string;
+        };
+        DecideRiskAcceptance: {
+            decision: components["schemas"]["RiskAcceptanceDecisionKind"];
+            memberId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            requestId: string;
+            /**
+             * @description Approve as the acceptance's proposer or the risk's owner, without an independent approver.
+             *     The decision keeps this mark.
              */
             singleOperator?: boolean;
             workspaceId: string;
@@ -7379,13 +7522,19 @@ export interface components {
         FrameworkReadiness: {
             /**
              * Format: date-time
-             * @description When the server judged it; freshness is judged on this date in UTC.
+             * @description When the server read it.
              */
             asOf: string;
             checks: components["schemas"]["CheckPart"];
             controls: components["schemas"]["ControlPart"];
             evidenceDocuments: components["schemas"]["DocumentPart"];
             figure: components["schemas"]["ReadinessFigure"];
+            /**
+             * Format: date
+             * @description The UTC day the rule is applied on: today, or the last day of the closed audit period
+             *     asked for. As of a past day, only the records made by its end count.
+             */
+            judgedOn: string;
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
@@ -7423,7 +7572,8 @@ export interface components {
         FreshnessCounts: {
             /**
              * Format: int64
-             * @description Fresh controls held back from evidenced by a failed or incomplete pinned check.
+             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
+             *     check.
              */
             checkNotPassing: number;
             /** Format: int64 */
@@ -7432,7 +7582,8 @@ export interface components {
             dueSoon: number;
             /**
              * Format: int64
-             * @description Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+             * @description Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
+             *     check.
              */
             evidenced: number;
             /** Format: int64 */
@@ -8034,6 +8185,12 @@ export interface components {
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
+            /**
+             * @description Selected risks at their pinned revisions with their acceptance: proposer, reason code,
+             *     rationale and review date, and once decided the approver and whether they approved it
+             *     without an independent approver. People are named without their membership status.
+             */
+            risks?: components["schemas"]["SelectedRisk"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
@@ -8085,7 +8242,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "verified";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -8972,6 +9129,11 @@ export interface components {
         PackSummary: {
             activation: null | components["schemas"]["Activation"];
             active: boolean;
+            /**
+             * @description `true` for a shipped pack whose identifiers this project assigned, because its source does
+             *     not number its requirements; left out when the identifiers are the source's own.
+             */
+            assignedIdentifiers?: boolean;
             edition: string;
             framework: string;
             licenceNote: string;
@@ -8990,6 +9152,11 @@ export interface components {
             sourceEdition?: string | null;
             sourceNote: string;
         };
+        /**
+         * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
+         * @enum {string}
+         */
+        PeriodEvidence: "covered" | "gap" | "open" | "not_required";
         PeriodPreview: {
             access: components["schemas"]["Member"];
             /** @description One answer per requested record, in request order. Check records requested without a digest return the current one. */
@@ -9476,6 +9643,7 @@ export interface components {
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
         ProgramRisk: {
+            acceptance: null | components["schemas"]["RiskAcceptance"];
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
@@ -9527,6 +9695,24 @@ export interface components {
             requestId: string;
             /** @description Risk the exception accepts. */
             riskId?: string | null;
+            workspaceId: string;
+        };
+        ProposeRiskAcceptance: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept".
+             */
+            expectedRevision: number;
+            memberId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            requestId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the acceptance is reviewed.
+             */
+            reviewOn: string;
             workspaceId: string;
         };
         ProwlerEvidence: {
@@ -9676,7 +9862,16 @@ export interface components {
         };
         ReadinessView: {
             access: components["schemas"]["Member"];
+            /**
+             * @description For an operating period, each applicable mapped control with recurring evidence and its
+             *     schedule periods inside it, with whether each had evidence by the period's last day.
+             *     Empty for today's figure and for a point-in-time engagement.
+             */
+            evidencePeriods: components["schemas"]["ControlPeriods"][];
             pack: components["schemas"]["PackSummary"];
+            period: null | components["schemas"]["AuditPeriod"];
+            /** @description Every closed audit period of the framework, latest first, to read the figure as of. */
+            periods: components["schemas"]["AuditPeriod"][];
             readiness: components["schemas"]["FrameworkReadiness"];
         };
         ReassignEvidenceRequest: {
@@ -9960,6 +10155,17 @@ export interface components {
             /** Format: date-time */
             failedAt: string;
             fixDocument?: null | components["schemas"]["FixDocument"];
+            /**
+             * Format: date-time
+             * @description When the assignee recorded the fix with its document; absent until then.
+             */
+            fixedAt?: string | null;
+            fixedBy?: null | components["schemas"]["RemediationPerson"];
+            /**
+             * @description Whether the member who recorded the fix may verify it, because no other member holds
+             *     program management; false before a fix is recorded.
+             */
+            fixerMayVerify: boolean;
             /** @description Assignments, owner changes and recorded closures, oldest first. */
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
@@ -9970,13 +10176,20 @@ export interface components {
             proofCheckedAt?: string | null;
             /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
             provider?: string | null;
+            /**
+             * @description Whether the member who recorded the fix also verified it: allowed only while no other
+             *     member held program management. A fix closed in one step before fixes were verified
+             *     separately reads the same way.
+             */
+            selfVerified: boolean;
             severity?: null | components["schemas"]["Severity"];
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
             /**
-             * @description Verified once a later complete passing run of the subject exists (automated sources)
-             *     or an operator recorded the fix with evidence (other sources).
+             * @description Verified once a later complete passing run of the subject exists (automated sources), once
+             *     program management verified the fix its assignee recorded with evidence (findings and noted
+             *     exceptions; `fixed` in between), or once program management closed it by decision.
              */
             status: components["schemas"]["RemediationTaskStatus"];
             targetName?: string | null;
@@ -9994,7 +10207,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -10577,6 +10790,53 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        /** @description The newest acceptance of a risk: the proposal and, once an approver decided it, the decision. */
+        RiskAcceptance: {
+            decision: null | components["schemas"]["RiskAcceptanceDecision"];
+            id: string;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedBy: components["schemas"]["PersonRef"];
+            proposedByMemberId: string;
+            /** @description Up to 2,000 characters. */
+            reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
+            /**
+             * Format: date
+             * @description UTC date on which the acceptance is reviewed; past it, the risk returns to the queue.
+             */
+            reviewOn: string;
+            /**
+             * Format: int32
+             * @description The risk revision it accepts.
+             */
+            riskRevision: number;
+            state: components["schemas"]["RiskAcceptanceState"];
+        };
+        RiskAcceptanceDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decidedByMemberId: string;
+            decision: components["schemas"]["RiskAcceptanceDecisionKind"];
+            /** @description Up to 2,000 characters. */
+            reason: string;
+            /** @description The proposer or the risk owner approved it without an independent approver. */
+            singleOperator: boolean;
+        };
+        /** @enum {string} */
+        RiskAcceptanceDecisionKind: "approved" | "rejected";
+        /**
+         * @description Why a risk is accepted: the risk acceptance reason codes of the exception and risk acceptance
+         *     playbook, as written there.
+         * @enum {string}
+         */
+        RiskAcceptanceReason: "RESIDUAL_RISK_WITHIN_APPETITE" | "PROPORTIONALITY_COST_VS_IMPACT" | "SHARED_CLOUD_PLATFORM_LIMITATION" | "INSURED_OR_CONTRACTUALLY_CAPPED";
+        /**
+         * @description Where an acceptance stands, judged now against the risk revision of the record that lists it.
+         * @enum {string}
+         */
+        RiskAcceptanceState: "pending" | "approved" | "review_due" | "rejected" | "lapsed" | "superseded";
         RiskException: {
             checkId: string;
             checkTitle: string;
@@ -10627,6 +10887,17 @@ export interface components {
         RunGitHubSettingsTestsRequest: {
             memberId: string;
             workspaceId: string;
+        };
+        /** @description One calendar period of a control's evidence schedule inside an audit period. */
+        SchedulePeriod: {
+            /**
+             * Format: date
+             * @description Its last day.
+             */
+            end: string;
+            /** Format: date */
+            start: string;
+            state: components["schemas"]["PeriodEvidence"];
         };
         ScheduleRequest: {
             enabled: boolean;
@@ -10707,6 +10978,13 @@ export interface components {
              * @description Pinned checks that were not applicable: listed, but never evidence and never a failure.
              */
             notApplicable: number;
+            /**
+             * Format: int64
+             * @description Pinned checks that passed, but whose custom rule is not reported within its cadence: not
+             *     counted as passed, and they hold their control back from evidenced, as in a framework's
+             *     readiness.
+             */
+            notReported: number;
             /** Format: int64 */
             passed: number;
         };
@@ -10779,7 +11057,10 @@ export interface components {
             /** @description Recorded outcomes of check receipts pinned to this exact control revision. */
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
-            /** @description Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence. */
+            /**
+             * @description Fresh (current or due soon) and no pinned check on the current revision failed, lacked
+             *     evidence or passed for a custom rule that is not reported.
+             */
             evidenced: boolean;
             /** @description How recent the evidence on the current revision is under the control's schedule. */
             freshness: components["schemas"]["Freshness"];
@@ -10951,6 +11232,26 @@ export interface components {
             evidence: components["schemas"]["ProwlerEvidence"];
         };
         /**
+         * @description A selected risk at its pinned revision, with the newest acceptance of that revision or an
+         *     earlier one.
+         */
+        SelectedRisk: {
+            acceptance: null | components["schemas"]["RiskAcceptance"];
+            id: string;
+            impact: null | components["schemas"]["RiskLevel"];
+            likelihood: null | components["schemas"]["RiskLevel"];
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk revision the engagement pins.
+             */
+            revision: number;
+            riskStatement: string;
+            title: string;
+            treatment: null | components["schemas"]["RiskTreatment"];
+        };
+        /**
          * @description The custom rule and the API token behind a self-reported check, and the coverage the script
          *     stated.
          */
@@ -11000,6 +11301,60 @@ export interface components {
             /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
             ready: boolean;
         };
+        SetupChecklist: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: date-time
+             * @description When the server counted the records.
+             */
+            asOf: string;
+            /** @description Every step that is available is done. */
+            complete: boolean;
+            stages: components["schemas"]["SetupChecklistStage"][];
+        };
+        /** @description One count of a step: `done` out of `total`, for the workspace or for one active framework. */
+        SetupChecklistCount: {
+            /** Format: int64 */
+            done: number;
+            framework?: null | components["schemas"]["SetupChecklistFramework"];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description An active framework a count belongs to. */
+        SetupChecklistFramework: {
+            edition: string;
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+        };
+        SetupChecklistStage: {
+            key: components["schemas"]["SetupChecklistStageKey"];
+            steps: components["schemas"]["SetupChecklistStep"][];
+        };
+        /**
+         * @description The stages of the checklist, in the order a first audit takes them.
+         * @enum {string}
+         */
+        SetupChecklistStageKey: "frameworks_and_scope" | "controls_and_owners" | "policies" | "evidence" | "people" | "systems" | "vendors" | "risks" | "audit";
+        SetupChecklistStep: {
+            /**
+             * @description One count for a step over the workspace, one per active framework for a step a framework
+             *     judges (none while no framework is active), and none for a step that is not available.
+             */
+            counts: components["schemas"]["SetupChecklistCount"][];
+            key: components["schemas"]["SetupChecklistStepKey"];
+            state: components["schemas"]["SetupChecklistStepState"];
+        };
+        /**
+         * @description One step of a stage.
+         * @enum {string}
+         */
+        SetupChecklistStepKey: "frameworks_active" | "scope_recorded" | "applicability_recorded" | "requirements_mapped" | "owners_assigned" | "reviews_scheduled" | "policies_in_force" | "evidence_collected" | "policies_acknowledged" | "training_completed" | "connectors_working" | "vendors_tiered" | "risks_assessed" | "risks_approved" | "auditor_invited" | "auditor_request_list_ready";
+        /**
+         * @description Where a step stands. It comes from the records, never from a tick.
+         * @enum {string}
+         */
+        SetupChecklistStepState: "done" | "to_do" | "not_available";
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -11991,6 +12346,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        VerifyRemediationFix: {
+            memberId: string;
+            workspaceId: string;
+        };
         VerifyRequest: {
             memberId: string;
             proofCheckId: string;
@@ -12039,7 +12398,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -12108,7 +12467,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -25054,7 +25413,10 @@ export interface operations {
     };
     readFrameworkReadiness: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A closed audit period's engagement ID, from `periods`: the figure as of that period's last day, from the records made by its end. Today's figure without it */
+                period?: string;
+            };
             header?: never;
             path: {
                 /** @description shipped or custom */
@@ -25068,13 +25430,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing */
+            /** @description Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing, judged today or as of a closed audit period's last day, and the framework's closed audit periods */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessView"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -25095,7 +25466,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Pack unavailable in this scope */
+            /** @description Pack unavailable in this scope, or `audit_period_unavailable`: the period is not a closed audit period of this framework */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28632,6 +29003,179 @@ export interface operations {
             };
         };
     };
+    proposeRiskAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeRiskAcceptance"];
+            };
+        };
+        responses: {
+            /** @description The original proposal for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Acceptance of the risk's current revision proposed; an approver decides it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid fields, reason (invalid_reason) or review date (invalid_review_date: not an ISO 4-digit year after today in UTC) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, or a member who does not manage the program; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description revision_changed, treatment_not_accept, acceptance_pending, acceptance_in_force or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The proposal could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideRiskAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Acceptance ID */
+                acceptance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRiskAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Recorded decision on the acceptance, by an internal approver */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid decision, reason (invalid_reason), or a single-operator mark on a rejection or from an independent approver */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, a member without approval (the external auditor included), or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer or approver_is_risk_owner; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or acceptance unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description acceptance_already_decided, acceptance_lapsed (its review date has passed), revision_changed (the risk was reassessed after the proposal) or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramRiskRevisions: {
         parameters: {
             query?: {
@@ -29860,7 +30404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, severity or due date fixed, or request reused */
+            /** @description Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30421,7 +30965,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload */
+            /** @description The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30484,7 +31028,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed with the evidence document of the fix */
+            /** @description Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30529,7 +31073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, or the task closed with other evidence */
+            /** @description The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30539,6 +31083,87 @@ export interface operations {
                 };
             };
             /** @description Fix could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyRemediationFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRemediationFix"];
+            };
+        };
+        responses: {
+            /** @description The recorded fix verified, which closes the task, or the task already verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No fix is recorded yet, the source closes by a passing run or a decision, or the member recorded the fix while another member holds program management */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Verification could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -33244,6 +33869,62 @@ export interface operations {
                 };
             };
             /** @description The session could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readSetupChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupChecklist"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The checklist could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

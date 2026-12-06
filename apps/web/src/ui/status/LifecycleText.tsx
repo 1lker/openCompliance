@@ -91,6 +91,7 @@ export const LIFECYCLES = {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),
     open: progress("Open"),
+    fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
   },
@@ -101,6 +102,14 @@ export const LIFECYCLES = {
     expired: attention("Expired"),
     lapsed: plain("Not decided in time"),
     undecidable: plain("Can no longer be decided"),
+  },
+  risk_acceptance: {
+    pending: progress("Awaiting approval"),
+    approved: done("Accepted"),
+    review_due: attention("Review due"),
+    rejected: plain("Not accepted"),
+    lapsed: plain("Not decided in time"),
+    superseded: plain("Earlier revision"),
   },
   follow_up: {
     open: progress("Open"),

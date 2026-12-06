@@ -33,6 +33,9 @@ const workActions: readonly WorkAction[] = [
   "review_policy",
   "assign_owner",
   "open_connection",
+  "verify_fix",
+  "decide_risk_acceptance",
+  "review_risk_acceptance",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -67,6 +70,8 @@ const workKinds: readonly WorkKind[] = [
   "control_owner",
   "risk_owner",
   "connector_attention",
+  "risk_acceptance_decision",
+  "risk_acceptance_review",
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
@@ -269,6 +274,8 @@ export function workItemHref(item: WorkItem): string {
     case "control_owner":
       return scopedControlHref(item.id, item.revision ?? 1);
     case "risk_owner":
+    case "risk_acceptance_decision":
+    case "risk_acceptance_review":
       return views["risk-register"].href;
     case "connector_attention": {
       const view = connectionViews[item.id as keyof typeof connectionViews];
