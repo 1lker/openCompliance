@@ -518,8 +518,7 @@ fn the_setup_guide_lists_every_requested_scope_with_the_reason_it_is_needed() {
 }
 
 #[test]
-fn the_setup_guide_and_the_compose_file_name_every_setting_of_the_user_tests() {
-    let section = setup_section();
+fn the_compose_file_no_longer_passes_the_retired_user_test_variables() {
     let compose = repository_file("compose.yaml");
     for setting in [
         "OPEN_COMPLIANCE_GOOGLE_EXCLUDED_ACCOUNTS",
@@ -528,12 +527,8 @@ fn the_setup_guide_and_the_compose_file_name_every_setting_of_the_user_tests() {
         "OPEN_COMPLIANCE_GOOGLE_MAX_SUPER_ADMINS",
     ] {
         assert!(
-            section.contains(&format!("`{setting}`")),
-            "the setup guide does not describe {setting}"
-        );
-        assert!(
-            compose.contains(&format!("{setting}:")),
-            "compose.yaml does not pass {setting} to the app"
+            !compose.contains(setting),
+            "compose.yaml still passes {setting}, which the test settings replace"
         );
     }
 }

@@ -5,14 +5,16 @@ import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-regist
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
+import { decodeState, type SettingState } from "../test-catalog/settings";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
+type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityEvent = Omit<
   components["schemas"]["ActivityEvent"],
-  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | RecordTitle | DueDateChange
+  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | RecordTitle | TestSettingDetail | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -49,6 +51,12 @@ export type ActivityEvent = Omit<
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The test whose setting changed, by title, and the setting by its label. */
+  testTitle: string | null;
+  testSettingLabel: string | null;
+  /** The setting's state before and after the change. */
+  testSettingBefore: SettingState | null;
+  testSettingAfter: SettingState | null;
   /** The custom rule the event is about, by title. */
   customRuleTitle: string | null;
   /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
@@ -301,10 +309,25 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
+    ...decodeTestSetting(value),
     ...decodeDueDateChange(value),
     exceptionDecision,
     ...risk,
   };
+}
+
+/** The test, the setting and its states before and after that the server adds to a test setting event. */
+function decodeTestSetting({ testTitle, testSettingLabel, testSettingBefore, testSettingAfter }: Record<string, unknown>) {
+  try {
+    return {
+      testTitle: optionalText(testTitle),
+      testSettingLabel: optionalText(testSettingLabel),
+      testSettingBefore: testSettingBefore === undefined || testSettingBefore === null ? null : decodeState(testSettingBefore),
+      testSettingAfter: testSettingAfter === undefined || testSettingAfter === null ? null : decodeState(testSettingAfter),
+    };
+  } catch {
+    throw new Error("Invalid activity detail");
+  }
 }
 
 /** The request, the two due dates and the reason the server adds to a due date change. */

@@ -100,8 +100,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
     'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured',
     'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',
-    'custom_rule_created', 'api_token_result_pushed', 'risk_acceptance_proposed',
-    'risk_acceptance_approved', 'risk_acceptance_rejected'));
+    'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
+    'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected'));
 
 ALTER TABLE access_events ADD CONSTRAINT access_events_risk_acceptance_target_check CHECK (
     (kind IN ('risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected'))
