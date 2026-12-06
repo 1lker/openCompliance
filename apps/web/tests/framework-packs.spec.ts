@@ -2061,11 +2061,11 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
   await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeDisabled();
   await expect(drawer.getByRole("status").filter({ hasText: /retry|choose/i })).toBeVisible();
 
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeChecked();
   await expect(alert).toHaveCount(0);
   expect(cursors).toEqual([null, control.id, control.id]);
   await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeVisible();
-  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeChecked();
   await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText(inventory.title);
   await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
   await drawer.getByRole("button", { name: "Map control", exact: true }).click();
@@ -2081,10 +2081,10 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
   await expect(alert).toBeVisible();
   await expect(drawer).not.toContainText(/All controls are already mapped/i);
   await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeDisabled();
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
   await expect(alert).toHaveCount(0);
   expect(cursors).toEqual([null, control.id, control.id]);
-  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
   await drawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
   await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
 });
