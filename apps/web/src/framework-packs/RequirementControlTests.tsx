@@ -63,8 +63,8 @@ export default function RequirementControlTests({
     else if (frameworkChanged) onFrameworkChanged();
   }, [failure, frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged, sessionEnded]);
   if (controlIds.length === 0 || outOfScope || scopeChanged || sessionEnded || frameworkChanged) return null;
-  const tests = query.data;
-  if (tests?.length === 0 || (!tests && !failure)) return null;
+  const tests = query.data?.length ? query.data : undefined;
+  if (!tests && !failure) return null;
   const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-control-tests-heading">

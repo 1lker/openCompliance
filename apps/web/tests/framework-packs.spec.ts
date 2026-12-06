@@ -356,6 +356,31 @@ test("tests of mapped controls that cannot be read say so with Retry, and a fail
   await expect(listed).toBeVisible();
 });
 
+test("a failed read after an answer with no tests of mapped controls says so with Retry", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  const answers: (ControlTest[] | number)[] = [[], 500, [codeScanning]];
+  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
+  const firstAnswer = page.waitForResponse(/\/requirements\/A\.5\.15\/control-tests$/);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  await firstAnswer;
+  const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
+  await expect(ofControls).toHaveCount(0);
+
+  // Opening another requirement and coming back reads the tests again; that read fails.
+  await page.getByRole("treeitem", { name: /A\.5\.9/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.9/);
+  await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
+  await expect(ofControls.getByRole("alert")).toBeVisible();
+  await expect(ofControls.getByRole("listitem")).toHaveCount(0);
+  expect(reads.filter((identifier) => identifier === "A.5.15")).toHaveLength(2);
+
+  await ofControls.getByRole("button", { name: "Retry" }).click();
+  await expect(ofControls.getByRole("listitem").filter({ hasText: codeScanning.title })).toBeVisible();
+  await expect(ofControls.getByRole("alert")).toHaveCount(0);
+});
+
 test("tests of mapped controls answered for another workspace are withdrawn, and the workspace reads its session again", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
