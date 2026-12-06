@@ -299,6 +299,10 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     if (reason) await expect(details.getByText(reason)).toBeVisible();
     await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Independent review", exact: true })).toBeVisible();
+    const row = page.getByRole("table", { name: "Checks", exact: true })
+      .getByRole("button", { name: `${evidence.title} ${evidence.repository}`, exact: true });
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toContainText("Self-reported");
     expect(remediationReads).toEqual([]);
   });
 }

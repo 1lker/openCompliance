@@ -143,7 +143,10 @@ export default function CustomRules({ access, catalog, narrow, onAccessChange }:
         <ReportStateText entry={entry} />
         <Text type="supporting" color="secondary">· <LastReported entry={entry} /></Text>
       </HStack>
-      <ResultCounts results={entry.results} />
+      <HStack gap={1} vAlign="center" wrap="wrap">
+        <ResultCounts results={entry.results} />
+        <Text type="supporting" color="secondary">· Self-reported</Text>
+      </HStack>
     </VStack>
   ) : (
     <VStack gap={1}>

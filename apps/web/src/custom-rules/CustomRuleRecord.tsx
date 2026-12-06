@@ -175,7 +175,7 @@ export default function CustomRuleRecord({ access, ruleId }: { access: Workspace
       </Region>
       <Region title="Definition" level={3}>
         <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
-          <MetadataListItem label="Identifier"><Identifier value={rule.id} label="rule identifier" /></MetadataListItem>
+          <MetadataListItem label="Identifier"><Identifier value={rule.id} label="rule identifier" isWhole /></MetadataListItem>
           <MetadataListItem label="Passes when">{rule.passesWhen}</MetadataListItem>
           <MetadataListItem label="Fails when">{rule.failsWhen}</MetadataListItem>
           <MetadataListItem label="Without complete coverage">

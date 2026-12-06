@@ -187,6 +187,7 @@ function summarize(check: Check): CheckSummary {
     checkedAt: check.checkedAt,
     status: check.status,
     ...(check.source ? { provider: check.source.provider } : {}),
+    ...(check.selfReported ? { selfReported: check.selfReported } : {}),
   };
 }
 
