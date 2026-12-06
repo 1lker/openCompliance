@@ -927,8 +927,13 @@ pub async fn commit(
     let source_name = text(&input.source_name, SOURCE_NAME_MAX)?;
     let csv_digest = hex(&Sha256::digest(input.csv_text.as_bytes()));
 
-    if let Some(saved) =
-        read_saved_batch(&mut tx, &member.workspace_id, &member.member_id, &request_id).await?
+    if let Some(saved) = read_saved_batch(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        &request_id,
+    )
+    .await?
     {
         let response = replay_batch_response(member, saved, &source_name, &csv_digest)?;
         tx.commit().await.map_err(access::unavailable)?;

@@ -2689,7 +2689,10 @@ async fn rejected_implemented_emergency_change_sets_rejected_approval_status_and
     )
     .await;
     assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
-    assert_eq!(implemented.body["change"]["emergencyApprovalStatus"], "overdue");
+    assert_eq!(
+        implemented.body["change"]["emergencyApprovalStatus"],
+        "overdue"
+    );
 
     // Requester cannot self-reject their own implemented emergency change.
     let self_reject = send(
@@ -2953,7 +2956,12 @@ async fn csv_import_commit_conflict_safe_and_system_lookup_active_deterministic(
         Some(json!({ "sourceName": "Jira", "csvText": retired_csv })),
     )
     .await;
-    assert_eq!(retired_preview.status, StatusCode::OK, "{}", retired_preview.text);
+    assert_eq!(
+        retired_preview.status,
+        StatusCode::OK,
+        "{}",
+        retired_preview.text
+    );
     assert_eq!(
         retired_preview.body["summary"]["invalidCount"], 2,
         "retired systems must not resolve in CSV import: {}",
@@ -2970,28 +2978,36 @@ async fn csv_import_commit_conflict_safe_and_system_lookup_active_deterministic(
             Method::POST,
             &imports_path,
             Auth::Session(&alice),
-            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+            Some(
+                json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })
+            ),
         ),
         send(
             &app,
             Method::POST,
             &imports_path,
             Auth::Session(&alice),
-            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+            Some(
+                json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })
+            ),
         ),
         send(
             &app,
             Method::POST,
             &imports_path,
             Auth::Session(&alice),
-            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+            Some(
+                json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })
+            ),
         ),
         send(
             &app,
             Method::POST,
             &imports_path,
             Auth::Session(&alice),
-            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+            Some(
+                json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })
+            ),
         ),
     );
     let mut import_ids = Vec::new();
@@ -3075,7 +3091,10 @@ async fn csv_import_accepts_more_than_500_rows_within_body_limit() {
     assert_eq!(commit.body["totalRows"], 550);
     assert_eq!(commit.body["createdCount"], 550);
     assert_eq!(commit.body["duplicateCount"], 0);
-    assert_eq!(commit.body["createdChangeIds"].as_array().unwrap().len(), 550);
+    assert_eq!(
+        commit.body["createdChangeIds"].as_array().unwrap().len(),
+        550
+    );
 
     // Payloads exceeding the shared control import body limit (default 2 MiB) are refused with 413.
     let oversized = send(

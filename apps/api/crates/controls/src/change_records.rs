@@ -41,13 +41,19 @@ mod tests {
         let due_24h = emergency_due_at(implemented, 24)
             .ok()
             .expect("24-hour emergency window should compute deadline");
-        assert_eq!(due_24h, Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, 0).unwrap());
+        assert_eq!(
+            due_24h,
+            Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, 0).unwrap()
+        );
 
         // Windows above 720 hours (e.g. 840 hours = 35 days) have no arbitrary upper cap.
         let due_840h = emergency_due_at(implemented, 840)
             .ok()
             .expect("840-hour emergency window should compute deadline");
-        assert_eq!(due_840h, Utc.with_ymd_and_hms(2027, 1, 10, 10, 0, 0).unwrap());
+        assert_eq!(
+            due_840h,
+            Utc.with_ymd_and_hms(2027, 1, 10, 10, 0, 0).unwrap()
+        );
 
         assert!(emergency_due_at(implemented, 0).is_err());
         assert!(emergency_due_at(implemented, -1).is_err());

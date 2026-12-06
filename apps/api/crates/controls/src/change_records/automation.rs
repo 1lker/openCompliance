@@ -196,7 +196,13 @@ pub async fn record(
                             }
                             None => (None, None),
                         };
-                    (ChangeState::Implemented, false, window, due, Some(eff_actual))
+                    (
+                        ChangeState::Implemented,
+                        false,
+                        window,
+                        due,
+                        Some(eff_actual),
+                    )
                 }
             }
         } else if input.submit {

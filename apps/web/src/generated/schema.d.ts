@@ -5594,8 +5594,7 @@ export interface components {
         };
         ChangeSettings: {
             /** Format: int32 */
-            emergencyApprovalWindowHours: number;
-            isDefault: boolean;
+            emergencyApprovalWindowHours: number | null;
             /** Format: date-time */
             updatedAt: string | null;
             updatedBy: null | components["schemas"]["PersonRef"];
@@ -7227,7 +7226,7 @@ export interface components {
             schedule?: null | components["schemas"]["EmailDomainSchedule"];
         };
         /** @enum {string} */
-        EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved_on_time" | "approved_late";
+        EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -16072,7 +16071,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsvImportCommitResponse"];
                 };
             };
-            /** @description Invalid CSV, empty_csv, too_many_rows, missing_required_columns or csv_has_invalid_rows */
+            /** @description Invalid CSV, empty_csv, missing_required_columns or csv_has_invalid_rows */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16117,6 +16116,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description CSV import failed */
             500: {
                 headers: {
@@ -16150,7 +16158,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsvImportPreviewResponse"];
                 };
             };
-            /** @description Invalid CSV, empty_csv, too_many_rows or missing_required_columns */
+            /** @description Invalid CSV, empty_csv or missing_required_columns */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16179,6 +16187,15 @@ export interface operations {
             };
             /** @description Unavailable in the public demo */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB) */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16275,7 +16292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChangeSettingsResponse"];
                 };
             };
-            /** @description Window must be between 1 and 720 hours */
+            /** @description Window must be a positive whole number of hours */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16846,7 +16863,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or role refused; or the route does not admit the member's role */
+            /** @description Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

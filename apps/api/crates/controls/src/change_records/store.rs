@@ -404,19 +404,21 @@ pub async fn fetch_evidence_documents(
         .fetch_all(connection)
         .await
         .map_err(access::unavailable)?,
-        ViewerScope::Reviewer(reviewer_id) => sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
-            "{EVIDENCE_DOCUMENT_SELECT}
+        ViewerScope::Reviewer(reviewer_id) => {
+            sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
+                "{EVIDENCE_DOCUMENT_SELECT}
              WHERE l.workspace_id = $1 AND l.change_id = $2
                AND {}
              ORDER BY l.document_id ASC",
-            reviewer_document_visible_sql("l", "$3")
-        ))
-        .bind(&member.workspace_id)
-        .bind(change_id)
-        .bind(reviewer_id)
-        .fetch_all(connection)
-        .await
-        .map_err(access::unavailable)?,
+                reviewer_document_visible_sql("l", "$3")
+            ))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(reviewer_id)
+            .fetch_all(connection)
+            .await
+            .map_err(access::unavailable)?
+        }
     };
     people::as_seen_by(member.role, &mut docs);
     Ok(docs)

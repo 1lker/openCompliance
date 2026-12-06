@@ -3491,7 +3491,7 @@
             }
           },
           "400": {
-            "description": "Invalid CSV, empty_csv, too_many_rows, missing_required_columns or csv_has_invalid_rows",
+            "description": "Invalid CSV, empty_csv, missing_required_columns or csv_has_invalid_rows",
             "content": {
               "application/json": {
                 "schema": {
@@ -3532,6 +3532,16 @@
           },
           "409": {
             "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3582,7 +3592,7 @@
             }
           },
           "400": {
-            "description": "Invalid CSV, empty_csv, too_many_rows or missing_required_columns",
+            "description": "Invalid CSV, empty_csv or missing_required_columns",
             "content": {
               "application/json": {
                 "schema": {
@@ -3613,6 +3623,16 @@
           },
           "404": {
             "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3722,7 +3742,7 @@
             }
           },
           "400": {
-            "description": "Window must be between 1 and 720 hours",
+            "description": "Window must be a positive whole number of hours",
             "content": {
               "application/json": {
                 "schema": {
@@ -4433,7 +4453,7 @@
             }
           },
           "403": {
-            "description": "Origin or role refused; or the route does not admit the member's role",
+            "description": "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -34061,17 +34081,16 @@
         "type": "object",
         "required": [
           "emergencyApprovalWindowHours",
-          "isDefault",
           "updatedAt",
           "updatedBy"
         ],
         "properties": {
           "emergencyApprovalWindowHours": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
-          },
-          "isDefault": {
-            "type": "boolean"
           },
           "updatedAt": {
             "type": [
@@ -39265,8 +39284,10 @@
           "not_applicable",
           "pending",
           "overdue",
+          "approved",
           "approved_on_time",
-          "approved_late"
+          "approved_late",
+          "rejected"
         ]
       },
       "EngagementActor": {
