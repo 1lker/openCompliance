@@ -46,6 +46,8 @@ const labels = new Map([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["api_token_result_pushed", "Self-reported result pushed with an API token"],
+  ["custom_rule_created", "Custom rule defined"],
   ["aws_schedule_configured", "AWS schedule updated"],
   ["azure_schedule_configured", "Azure schedule updated"],
   ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
@@ -177,7 +179,8 @@ function namedTargets(event: ActivityEvent) {
   if (event.kind === rosterDecision && event.googleRosterReason !== null) {
     named.push({ label: "Reason", value: event.googleRosterReason });
   }
-  if (event.checkTitle !== null) named.push({ label: "Check", value: event.checkTitle });
+  // A pushed result's check carries its rule's title, so the rule names it once.
+  if (event.checkTitle !== null && event.customRuleTitle === null) named.push({ label: "Check", value: event.checkTitle });
   if (event.externalFindingTitle !== null) named.push({ label: "External finding", value: event.externalFindingTitle });
   if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
@@ -190,9 +193,23 @@ function namedTargets(event: ActivityEvent) {
     named.push({ label: "Document", value: withNumber(event.documentTitle, "version", event.documentVersion) });
   }
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
+  if (event.customRuleTitle !== null) named.push({ label: "Custom rule", value: event.customRuleTitle });
   if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
   if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
   return named;
+}
+
+/** The custom rule and the API token of one pushed result read as a single supporting line. */
+const scriptLabels: ReadonlySet<string> = new Set(["Custom rule", "API token"]);
+
+function targetLines(named: ReturnType<typeof namedTargets>) {
+  const lines: Array<typeof named> = [];
+  for (const target of named) {
+    const last = lines.at(-1);
+    if (last !== undefined && scriptLabels.has(target.label) && scriptLabels.has(last[0]!.label)) last.push(target);
+    else lines.push([target]);
+  }
+  return lines;
 }
 
 /** "Access control policy, revision 3" */
@@ -317,7 +334,15 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
           </HStack>
-          {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
+          {targetLines(namedTargets(event)).map((line) => line.length === 1
+            ? <ActivityText key={line[0]!.label} label={line[0]!.label} value={line[0]!.value} />
+            : (
+              <Text type="supporting" key={line.map(({ label }) => label).join()}>
+                {line.map(({ label, value }, index) => (
+                  <span key={label}>{index > 0 && " · "}{label}: <bdi>{value}</bdi></span>
+                ))}
+              </Text>
+            ))}
           {event.githubRepositoryName !== null && (
             <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
           )}

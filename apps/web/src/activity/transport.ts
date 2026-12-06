@@ -47,6 +47,8 @@ export type ActivityEvent = Omit<
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** The custom rule the event is about, by title. */
+  customRuleTitle: string | null;
   /** A due date change: the request by its prompt, its earlier and new due dates, and the reason given. */
   evidenceRequestPrompt: string | null;
   previousDueOn: string | null;
@@ -292,10 +294,14 @@ function decodeDueDateChange({ evidenceRequestPrompt, previousDueOn, dueOn, dueC
 }
 
 /** The token name and the refusal reason the server adds to an API token event. */
-function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknown>) {
+function decodeApiToken({ apiTokenName, apiTokenRefusal, customRuleTitle }: Record<string, unknown>) {
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
-  return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
+  return {
+    apiTokenName: optionalText(apiTokenName),
+    apiTokenRefusal: refusal as ApiTokenRefusal | null,
+    customRuleTitle: optionalText(customRuleTitle),
+  };
 }
 
 /** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */

@@ -11,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
+import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { formatDate } from "../ui/format";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DateText } from "../ui/DateText";
@@ -164,7 +165,7 @@ export function CreateEngagementSelectionPicker({
     key: check.id,
     title: check.title,
     kind: "Check",
-    reference: [check.repository, truncateMiddle(check.id)].filter(Boolean).join(" · "),
+    reference: [checkSubjectText(check), truncateMiddle(check.id)].filter(Boolean).join(" · "),
     result: <CheckResultBadge result={check.status} />,
     date: preview.periodValid
       ? <PeriodAnswerText answer={answerFor({ kind: "check", checkId: check.id })} failed={preview.failed} />

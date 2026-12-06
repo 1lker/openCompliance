@@ -308,6 +308,43 @@ test("names each scoped control's owner and says why they can no longer own it",
   await expect(panel(page)).not.toContainText("marco-alvarez");
 });
 
+test("a scoped control whose only pinned check was not applicable is listed with the pin counted, and the scope stays shown", async ({ page }) => {
+  await mockOverviewShell(page);
+  const outcomes = { passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 1 };
+  const notApplicableOnly: ScopeEvidenceControl = {
+    ...controlMissing,
+    owner: person(actor.memberId, "Priya Shah"),
+    currentCheckOutcomes: outcomes,
+    freshness: { state: "never_provided", date: null },
+    evidenced: false,
+  };
+  await page.route(scopeCatalogPath, (route) =>
+    route.fulfill({ json: { access: actor, entries: [primaryScope], nextBefore: null } }),
+  );
+  await page.route(readinessPath, (route) =>
+    route.fulfill({
+      json: readinessPayload(
+        primaryScope,
+        {
+          currentEvidence: 0, staleEvidence: 0, earlierEvidenceOnly: 0, noEvidence: 1, earlierScopeOnly: 0,
+          currentCheckOutcomes: outcomes,
+          freshness: { current: 0, dueSoon: 0, stale: 0, neverProvided: 1, evidenced: 0, checkNotPassing: 0 },
+        },
+        [notApplicableOnly],
+      ),
+    }),
+  );
+
+  await page.goto("/");
+  const section = panel(page);
+  const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().getByRole("link", { name: controlMissing.title, exact: true })).toBeVisible();
+  await expect(rows.first()).toContainText("1 not applicable");
+  await expect(section.getByText("Evidenced 0 of 1", { exact: false })).toBeVisible();
+  await expect(section.getByRole("alert")).toHaveCount(0);
+});
+
 test("opens authorized control detail by keyboard, flags a changed revision, and preserves the evidence-request route", async ({ page }) => {
   await mockOverviewShell(page);
   let genericCatalogueReads = 0;

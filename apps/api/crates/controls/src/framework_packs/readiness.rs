@@ -45,7 +45,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, SelfReportedSource, self_reported_json},
     config::DueSoonWindow,
     control_register::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
@@ -123,6 +123,8 @@ struct PinnedCheck {
     title: String,
     result: CheckStatus,
     checked_at: DateTime<Utc>,
+    /// The custom rule and token behind a check a script reported; absent for a connector's.
+    self_reported: Option<SelfReportedSource>,
 }
 
 #[derive(FromRow)]
@@ -195,6 +197,10 @@ pub(crate) struct CheckGap {
     result: CheckStatus,
     checked_at: DateTime<Utc>,
     requirements: Vec<String>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    self_reported: Option<SelfReportedSource>,
 }
 
 /// Why a policy the readiness counts is not in force.
@@ -388,11 +394,13 @@ pub(crate) async fn compute(
                     jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on) AS freshness,
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('checkId', pinned.check_id, 'title', pinned.check_title,
-                                                            'result', pinned.result, 'checkedAt', pinned.checked_at)
+                                                            'result', pinned.result, 'checkedAt', pinned.checked_at,
+                                                            'selfReported', pinned.self_reported)
                                          ORDER BY pinned.check_id)
                         FROM (
                             SELECT DISTINCT ON (link.check_id)
-                                   link.check_id, link.check_title, link.result::text AS result, link.checked_at
+                                   link.check_id, link.check_title, link.result::text AS result, link.checked_at,
+                                   {self_reported} AS self_reported
                             FROM control_evidence_links link
                             WHERE (link.workspace_id, link.control_id, link.control_revision)
                                 = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
@@ -416,6 +424,7 @@ pub(crate) async fn compute(
                 "COALESCE(latest.revision, 1)",
                 &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
             ),
+            self_reported = self_reported_json("link.workspace_id", "link.check_id"),
         ))
         .bind(workspace)
         .bind(&mapped)
@@ -807,6 +816,7 @@ fn judge(reads: Reads) -> Judged {
                         result: check.result,
                         checked_at: check.checked_at,
                         requirements: cites(control.id),
+                        self_reported: check.self_reported.clone(),
                     });
                 }
             }
@@ -1054,6 +1064,7 @@ mod tests {
                         title: format!("Check {index}"),
                         result: *result,
                         checked_at: epoch(),
+                        self_reported: None,
                     })
                     .collect(),
             ),

@@ -16,6 +16,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { DispositionRevision, SnapshotState } from "./types";
 
@@ -71,9 +72,13 @@ export function HistoricalSnapshotPanel({
               <MetadataListItem label="Recorded outcome">
                 <CheckResultBadge result={snapshot.receipt.evidence.status} />
               </MetadataListItem>
-              <MetadataListItem label="Repository">
-                <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
-              </MetadataListItem>
+              {snapshot.receipt.evidence.selfReported ? (
+                <SelfReportedSubject subject={snapshot.receipt.evidence.repository} source={snapshot.receipt.evidence.selfReported} />
+              ) : (
+                <MetadataListItem label="Repository">
+                  <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
+                </MetadataListItem>
+              )}
               <MetadataListItem label="Checked">
                 <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
               </MetadataListItem>

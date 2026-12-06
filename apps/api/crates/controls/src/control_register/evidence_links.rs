@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use super::{
@@ -21,9 +21,20 @@ use crate::{
     api_error,
     check_review::{self, ReviewFailure},
     check_review_store as reviews,
-    checks::CheckStatus,
+    checks::{CheckStatus, SelfReportedSource},
     people::{PersonRef, person_sql},
 };
+
+/// The self-reported source the linked check revision's receipt names, or NULL for a check no
+/// script reported.
+macro_rules! pinned_self_reported {
+    () => {
+        "(SELECT receipt.evidence->'selfReported' FROM review_evidence_receipts receipt
+          WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+              = (control_evidence_links.workspace_id, control_evidence_links.check_id,
+                 control_evidence_links.evidence_revision_digest))"
+    };
+}
 
 const LINK_SELECT: &str = concat!(
     "SELECT id::text AS id, control_revision, check_id, check_title,
@@ -32,7 +43,9 @@ const LINK_SELECT: &str = concat!(
         "control_evidence_links.workspace_id",
         "control_evidence_links.linked_by_member_id"
     ),
-    " AS linked_by
+    " AS linked_by, ",
+    pinned_self_reported!(),
+    " AS self_reported
      FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2"
 );
 
@@ -81,6 +94,11 @@ struct EvidenceLink {
     linked_by_member_id: String,
     #[sqlx(json)]
     linked_by: PersonRef,
+    /// Present when a script reported the linked check for a custom rule through an API token:
+    /// the result is self-reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<SelfReportedSource>)]
+    self_reported: Option<SqlJson<SelfReportedSource>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -312,7 +330,9 @@ pub async fn attach(
             "control_evidence_links.workspace_id",
             "control_evidence_links.linked_by_member_id"
         ),
-        " AS linked_by"
+        " AS linked_by, ",
+        pinned_self_reported!(),
+        " AS self_reported"
     ))
     .bind(&member.workspace_id)
     .bind(id)

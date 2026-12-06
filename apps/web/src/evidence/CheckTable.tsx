@@ -7,6 +7,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import type { CheckSummary } from "../api";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
 
 export function CheckTable({
   checks,
@@ -44,7 +45,7 @@ export function CheckTable({
               <Button
                 aria-current={check.id === selectedId || undefined}
                 aria-controls="check-detail"
-                label={`${check.title} ${check.repository}`}
+                label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
                 variant={check.id === selectedId ? "secondary" : "ghost"}
                 width="100%"
                 className="check-trigger"
@@ -63,9 +64,9 @@ export function CheckTable({
                   type="supporting"
                   color={check.id === selectedId ? "primary" : "secondary"}
                   display="block"
-                  className={!check.provider || check.provider === "github" ? "check-trigger-repo" : undefined}
+                  className={!check.selfReported && (!check.provider || check.provider === "github") ? "check-trigger-repo" : undefined}
                 >
-                  {check.repository}
+                  {checkSubjectText(check)}
                 </Text>
               </Button>
             ),

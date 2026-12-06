@@ -12,8 +12,12 @@ const detailRoute = /\/api\/checks\/[^/?]+$/;
 const mockedPages = new WeakSet<Page>();
 
 function toSummary(check: MockCheck) {
-  const { id, title, repository, checkedAt, status, source } = check;
-  return { id, title, repository, checkedAt, status, ...(source?.provider ? { provider: source.provider } : {}) };
+  const { id, title, repository, checkedAt, status, source, selfReported } = check;
+  return {
+    id, title, repository, checkedAt, status,
+    ...(source?.provider ? { provider: source.provider } : {}),
+    ...(selfReported ? { selfReported } : {}),
+  };
 }
 
 /** The page of `body.checks` the request asks for, shaped like `/api/check-summaries`. */
