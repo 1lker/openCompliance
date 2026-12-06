@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { AwsConnection, AwsTest, AwsVerification } from "../src/aws-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { disconnected } from "./support/connectorInventory";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
@@ -56,6 +57,14 @@ function connection(overrides: Partial<AwsConnection> = {}): AwsConnection {
   } as AwsConnection;
 }
 
+function pageHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+}
+
+function fact(page: Page, label: string) {
+  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
@@ -75,7 +84,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
-test("shows the account, each test's latest result and the Regions a run could not read", { tag: "@matrix" }, async ({ page }) => {
+test("shows AWS with health in the header, facts strip, Tests table, Access section and unread Regions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -83,15 +92,21 @@ test("shows the account, each test's latest result and the Regions a run could n
     return route.fulfill({ json: connection() });
   });
   await page.goto("/aws");
-  await expect(page.getByRole("heading", { name: "AWS account", level: 1 })).toBeVisible();
-  const connectionRegion = page.getByRole("region", { name: "Connection" });
-  await expect(connectionRegion).toContainText("111122223333");
-  await expect(connectionRegion).toContainText("OpenComplianceReadOnly");
-  await expect(connectionRegion).toContainText("eu-west-1, us-east-1");
+  const header = pageHeader(page);
+  await expect(header.getByRole("heading", { name: "AWS", exact: true, level: 1 })).toBeVisible();
+  await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
 
-  const tests = page.getByRole("list", { name: "AWS tests" });
-  await expect(tests.getByRole("listitem")).toHaveCount(4);
-  const row = (title: string) => tests.getByRole("listitem").filter({ hasText: title });
+  await expect(fact(page, "Account")).toHaveText("111122223333");
+  await expect(fact(page, "Schedule")).toHaveText("Off");
+  await expect(fact(page, "Regions")).toHaveText("eu-west-1, us-east-1");
+  await expect(page.getByRole("region", { name: "Access", exact: true })).toContainText("OpenComplianceReadOnly");
+
+  const tests = page.getByRole("table", { name: "AWS tests" });
+  await expect(tests.getByRole("row")).toHaveCount(5);
+  const row = (title: string) => tests.getByRole("row").filter({ hasText: title });
+  await expect(row("The root user has MFA").getByRole("link", { name: "The root user has MFA" }))
+    .toHaveAttribute("href", /\/tests\?rule=aws-root-mfa/);
   await expect(row("The root user has MFA")).toContainText("Passed");
   await expect(row("The IAM password policy is strong enough")).toContainText("Failed");
   await expect(row("CloudTrail records every Region")).toContainText("Insufficient evidence");
@@ -99,13 +114,13 @@ test("shows the account, each test's latest result and the Regions a run could n
   await expect(row("GuardDuty is on in every Region").getByRole("link", { name: "Open check" })).toHaveCount(0);
   await expect(row("The root user has MFA").getByRole("link", { name: "Open check" }))
     .toHaveAttribute("href", /check-aws-root-mfa/);
-  await expect(page.getByRole("region", { name: "Tests" })).toContainText("Not read in the last run: us-east-1");
+  await expect(page.getByRole("status").filter({ hasText: "Not read in the last run: us-east-1" })).toBeVisible();
   expect(reads).toBe(1);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
 
-test("Run now starts a run, shows it in progress and shows its results when it ends", { tag: "@matrix" }, async ({ page }) => {
+test("Run now starts a first run, shows it in progress and switches to Run again when results arrive", { tag: "@matrix" }, async ({ page }) => {
   // The interval every connector screen revalidates at (REVALIDATE_INTERVAL_MS).
   const interval = 15_000;
   await page.clock.install();
@@ -123,13 +138,13 @@ test("Run now starts a run, shows it in progress and shows its results when it e
     return route.fulfill({ status: 202, json: current });
   });
   await page.goto("/aws");
-  const row = page.getByRole("list", { name: "AWS tests" }).getByRole("listitem");
+  const row = page.getByRole("table", { name: "AWS tests" }).getByRole("row").nth(1);
   await expect(row).toContainText("Not run");
-  await page.getByRole("button", { name: "Run now" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run now", exact: true }).click();
   const tests = page.getByRole("region", { name: "Tests" });
   await expect(tests).toContainText("Run in progress");
   await expect(tests).toContainText("A run is in progress. Results update here when it ends.");
-  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
+  await expect(pageHeader(page).getByRole("button", { name: "Run now", exact: true })).toBeDisabled();
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 
   current = connection({ tests: [awsTest("aws-root-mfa", "The root user has MFA", "passed")] });
@@ -140,11 +155,11 @@ test("Run now starts a run, shows it in progress and shows its results when it e
   await expect.poll(() => reads).toBe(before + 1);
   await expect(row).toContainText("Passed");
   await expect(tests).not.toContainText("Run in progress");
-  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await expect(pageHeader(page).getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
   await expectNoHorizontalOverflow(page);
 });
 
-test("Run now while another run holds the account says so and reads the connection again", async ({ page }) => {
+test("Run again while another run holds the account says so and reads the connection again", async ({ page }) => {
   await mockSession(page, operator);
   let reads = 0;
   await page.route(path, (route) => {
@@ -154,14 +169,14 @@ test("Run now while another run holds the account says so and reads the connecti
   await page.route(`${path}/runs`, (route) =>
     route.fulfill({ status: 409, json: { error: "aws_run_in_progress" } }));
   await page.goto("/aws");
-  await expect(page.getByRole("list", { name: "AWS tests" })).toBeVisible();
-  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByRole("table", { name: "AWS tests" })).toBeVisible();
+  await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(notifications(page).getByText("A run is already in progress")).toBeVisible();
   await expect.poll(() => reads).toBe(2);
   await expect(page.getByText("aws_run_in_progress")).toHaveCount(0);
 });
 
-test("Run now answered 401 goes to the sign-in instead of a failed run", async ({ page }) => {
+test("Run again answered 401 goes to the sign-in instead of a failed run", async ({ page }) => {
   let signedIn = true;
   await page.route("**/api/session", (route) => signedIn
     ? route.fulfill({ json: operator })
@@ -173,14 +188,14 @@ test("Run now answered 401 goes to the sign-in instead of a failed run", async (
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.goto("/aws");
-  await page.getByRole("button", { name: "Run now" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe("/aws");
 });
 
-test("verify names the permissions the role is missing", async ({ page }) => {
+test("verify names the permissions the role is missing and lists verified permissions in Access", async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   const verification: AwsVerification = {
@@ -196,9 +211,12 @@ test("verify names the permissions the role is missing", async ({ page }) => {
   } as AwsVerification;
   await page.route(`${path}/verify`, (route) => route.fulfill({ json: verification }));
   await page.goto("/aws");
-  await page.getByRole("button", { name: "Verify connection" }).click();
+  await page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" }).click();
   const warning = page.getByRole("status").filter({ hasText: "1 permission is missing" });
   await expect(warning).toContainText("guardduty:ListDetectors");
+  const permissions = page.getByRole("list", { name: "AWS permissions" });
+  await expect(permissions.getByRole("listitem")).toHaveCount(2);
+  await expect(permissions).toContainText("iam:GetAccountSummary");
 });
 
 test("a role that cannot be assumed is named, without the API's error code", async ({ page }) => {
@@ -229,7 +247,7 @@ test("verify names a role in another account, without the API's error code", { t
   await expectAccessible(page);
 });
 
-test("enables and turns off the schedule", async ({ page }) => {
+test("enables and turns off the schedule through the header actions and menu", async ({ page }) => {
   await mockSession(page, operator);
   let schedule: AwsConnection["schedule"] = null;
   const updates: Array<{ intervalHours: number; enabled: boolean }> = [];
@@ -243,9 +261,10 @@ test("enables and turns off the schedule", async ({ page }) => {
     return route.fulfill({ json: connection({ schedule }) });
   });
   await page.goto("/aws");
-  const region = page.getByRole("region", { name: "Schedule" });
-  await expect(region).toContainText("Not scheduled");
-  await region.getByRole("button", { name: "Enable schedule" }).click();
+  const header = pageHeader(page);
+  await expect(fact(page, "Schedule")).toHaveText("Off");
+  await expect(fact(page, "Next run")).toHaveText("Not scheduled");
+  await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const enable = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(enable.getByLabel("Interval (hours)")).toHaveValue("24");
   await enable.getByLabel("Interval (hours)").fill("169");
@@ -253,21 +272,54 @@ test("enables and turns off the schedule", async ({ page }) => {
   await enable.getByLabel("Interval (hours)").fill("12");
   await enable.getByRole("button", { name: "Enable schedule" }).click();
   await expect(enable).toBeHidden();
-  await expect(region).toContainText("Every 12 hours.");
-  await expect(region.locator(`time[datetime="${nextRun}"]`)).toBeVisible();
-  await region.getByRole("button", { name: "Turn off" }).click();
-  await expect(region).toContainText("Not scheduled");
+  await expect(header.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await expect(fact(page, "Schedule")).toHaveText("Every 12 hours");
+  await expect(fact(page, "Next run").locator(`time[datetime="${nextRun}"]`)).toBeVisible();
+
+  await header.getByRole("button", { name: "AWS connection actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(fact(page, "Schedule")).toHaveText("Off");
+  await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
   expect(updates).toEqual([{ intervalHours: 12, enabled: true }, { intervalHours: 12, enabled: false }]);
 });
 
-test("an operator whose server has no AWS account sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {
+test("disconnects AWS from the header menu only after confirming", async ({ page }) => {
+  await mockSession(page, operator);
+  let disconnects = 0;
+  await page.route(path, (route) => route.fulfill({ json: connection() }));
+  await page.route("**/api/connectors/inventory/aws/disconnect", (route) => {
+    disconnects += 1;
+    return route.fulfill({ json: { connector: disconnected("aws") } });
+  });
+  await page.goto("/aws");
+  const header = pageHeader(page);
+  await header.getByRole("button", { name: "AWS connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect AWS?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(disconnects).toBe(0);
+
+  await header.getByRole("button", { name: "AWS connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await page.getByRole("alertdialog", { name: "Disconnect AWS?" }).getByRole("button", { name: "Disconnect" }).click();
+  await expect.poll(() => disconnects).toBe(1);
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "AWS is disconnected" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Run again" })).toBeDisabled();
+});
+
+test("an operator whose server has no AWS account sees Not set up without repeating the page title", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({
     json: connection({ configured: false, accountId: null, roleName: null, regions: [], health: "not_configured", latestRun: null }),
   }));
   await page.goto("/aws");
-  await expectNotSetUp(page.getByRole("group", { name: "AWS account" }), { isOperator: true });
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  const group = page.getByRole("group", { name: "AWS", exact: true });
+  await expectNotSetUp(group, { isOperator: true });
+  await expect(group.getByRole("heading")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   await expectAccessible(page);
 });
 
@@ -279,7 +331,7 @@ test("reviewers have no AWS view and read nothing", async ({ page }) => {
     return route.fulfill({ status: 403, json: { error: "forbidden" } });
   });
   await page.goto("/aws");
-  await expect(page.getByRole("link", { name: "AWS account", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "AWS", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   expect(reads).toBe(0);
 });

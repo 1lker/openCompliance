@@ -82,31 +82,58 @@ async function open(page: Page, initial: State, writes?: Array<{ method: string;
   await expect(page.getByRole("heading", { name: "Email domains", level: 1 })).toBeVisible();
 }
 
+function pageHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+}
+
+function fact(page: Page, label: string) {
+  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
-test("shows each test's result per domain, with the record as read", { tag: "@matrix" }, async ({ page }) => {
+test("shows the facts strip, tests table, domains table with Add domain, and Run again in the header", { tag: "@matrix" }, async ({ page }) => {
   await open(page, listed);
-  const region = page.getByRole("region", { name: "northwind.example" });
-  const fact = (label: string) => region.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
-  await expect(fact("Mail")).toHaveText("Sends mail");
-  await expect(fact("DKIM selectors")).toHaveText("google, selector1");
-  await expect(fact("DNSSEC")).toHaveText("Not signed");
-  const rows = page.getByRole("list", { name: "Results for northwind.example" }).getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("Passed");
-  await expect(rows.nth(0)).toContainText("v=spf1 include:_spf.google.com ~all");
-  await expect(rows.nth(1)).toContainText("Failed");
-  await expect(rows.nth(2)).toContainText("Insufficient evidence");
+  const header = pageHeader(page);
+  await expect(header.getByText("Needs attention", { exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Add domain" })).toHaveCount(0);
+
+  await expect(fact(page, "Domains")).toHaveText("1 domain");
+  await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
+  await expect(fact(page, "Latest run").locator(`time[datetime="${checkedAt}"]`)).toBeVisible();
+  await expect(fact(page, "Next run").locator('time[datetime="2026-12-05T10:00:00Z"]')).toBeVisible();
+  await expect(fact(page, "Resolver")).toHaveText("the system resolver");
+
+  const testsTable = page.getByRole("table", { name: "Email domain tests" });
+  const testRows = testsTable.getByRole("row");
+  await expect(testRows).toHaveCount(4);
+  await expect(testRows.nth(1).getByRole("link", { name: "SPF record published" }))
+    .toHaveAttribute("href", /\/tests\?rule=email-domain-spf-record-published/);
+  await expect(testRows.nth(1)).toContainText("Passed");
+  await expect(testRows.nth(1)).toContainText("v=spf1 include:_spf.google.com ~all");
+  await expect(testRows.nth(2)).toContainText("Failed");
+  await expect(testRows.nth(3)).toContainText("Insufficient evidence");
+
+  const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
+  await expect(domainsRegion.getByRole("button", { name: "Add domain", exact: true })).toBeVisible();
+  const domainsTable = domainsRegion.getByRole("table", { name: "Email domains" });
+  await expect(domainsTable.getByRole("row")).toHaveCount(2);
+  await expect(domainsTable).toContainText("northwind.example");
+  await expect(domainsTable).toContainText("Sends mail");
+  await expect(domainsTable).toContainText("google, selector1");
+  await expect(domainsTable).toContainText("Not signed");
+
   await expect(page.getByText("Some lookups of the last run failed or timed out.")).toBeVisible();
   await expectAccessible(page);
 });
 
 test("opens a result to show where its records were read and how to fix it", { tag: "@matrix" }, async ({ page }) => {
   await open(page, listed);
-  await page.getByRole("button", { name: "DKIM key published" }).click();
+  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
   const drawer = page.getByRole("dialog", { name: "DKIM key published" });
   await expect(drawer.getByText("This is not a pass")).toBeVisible();
   await expect(drawer.getByText("DNS TXT northwind.example through the system resolver", { exact: false })).toBeVisible();
@@ -114,13 +141,15 @@ test("opens a result to show where its records were read and how to fix it", { t
   await expectAccessible(page);
 });
 
-test("an empty list offers one action, Add domain, and lists the domain as entered", { tag: "@matrix" }, async ({ page }) => {
+test("an empty list places Add domain in the Domains section and lists the domain as entered", { tag: "@matrix" }, async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
-  await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Add domain" })).toHaveCount(0);
+  const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
+  await expect(domainsRegion.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expectAccessible(page);
-  await page.getByRole("button", { name: "Add domain" }).click();
+  await domainsRegion.getByRole("button", { name: "Add domain" }).click();
   const drawer = page.getByRole("dialog", { name: "Add domain" });
   await drawer.getByRole("textbox", { name: "Domain" }).fill("not a domain");
   await expect(drawer.getByRole("button", { name: "Add domain" })).toBeDisabled();
@@ -128,19 +157,21 @@ test("an empty list offers one action, Add domain, and lists the domain as enter
   await drawer.getByRole("textbox", { name: "Domain" }).fill("Northwind.example.");
   await drawer.getByLabel("DKIM selectors").fill("google, selector1\nselector2");
   await drawer.getByRole("button", { name: "Add domain" }).click();
-  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
   expect(writes).toEqual([{
     method: "POST", path: "/api/email-domains",
     body: { name: "northwind.example", sendsMail: true, selectors: ["google", "selector1", "selector2"] },
   }]);
 });
 
-test("runs now, edits the schedule and removes a domain", async ({ page }) => {
+test("runs again, edits the schedule from the header menu and removes a domain", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
-  await page.getByRole("button", { name: "Run now" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit schedule" });
   await dialog.getByLabel("Interval (hours)").fill("0");
@@ -148,7 +179,7 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   await dialog.getByLabel("Interval (hours)").fill("12");
   await dialog.getByRole("button", { name: "Save schedule" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("12 hours");
+  await expect(fact(page, "Schedule")).toHaveText("Every 12 hours");
   await page.getByRole("button", { name: "Actions for northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
@@ -163,7 +194,7 @@ test("opens Edit schedule with the saved interval, and Cancel saves nothing and 
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
   const edit = async () => {
-    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
     await page.getByRole("menuitem", { name: "Edit schedule" }).click();
     return page.getByRole("dialog", { name: "Edit schedule" });
   };
@@ -177,32 +208,41 @@ test("opens Edit schedule with the saved interval, and Cancel saves nothing and 
   await expect((await edit()).getByLabel("Interval (hours)")).toHaveValue("24");
 });
 
-test("starts no schedule until the operator enables it, and offers 24 hours", async ({ page }) => {
+test("starts no schedule until the operator enables it from the header, and shows Run now before the first run", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, { ...listed, schedule: null, lastRun: null }, writes);
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Enable schedule" }).click();
+  const header = pageHeader(page);
+  await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
+  await header.getByRole("button", { name: "Email domains actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Enable schedule" });
   await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
 });
 
-test("turns the schedule off, keeps the domains for Run now, and turns it on again", async ({ page }) => {
+test("turns the schedule off, keeps the domains for Run again, and turns it on again", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, listed, writes);
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  const header = pageHeader(page);
+  await header.getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
+  await expect(fact(page, "Schedule")).toHaveText("Off");
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
+  await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeEnabled();
   expect(writes).toEqual([{ method: "DELETE", path: "/api/email-domains/schedule", body: null }]);
-  await page.getByRole("button", { name: "Enable schedule" }).click();
+  await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
   await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "DELETE /api/email-domains/schedule", "PUT /api/email-domains/schedule",
   ]);
@@ -218,15 +258,15 @@ test("cannot edit the schedule while it is being turned off", async ({ page }) =
     return route.fallback();
   });
   try {
-    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
     await page.getByRole("menuitem", { name: "Disable schedule" }).click();
-    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeDisabled();
     await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toBeDisabled();
   } finally {
     release();
   }
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
 });
 
 test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
@@ -240,16 +280,14 @@ test("keeps the schedule on when turning it off fails, and turns it off on Retry
     if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fallback();
   });
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   failing = false;
   await retry.click();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
   expect(deletes).toEqual([500, 200]);
 });
 
@@ -260,14 +298,14 @@ test("a turn-off that fails and is then done from the menu leaves no failure toa
     if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fallback();
   });
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   const retry = page.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
   failing = false;
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
-  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeVisible();
   await expect(retry).toHaveCount(0);
 });
 
@@ -277,10 +315,10 @@ test("opening Edit schedule after a failed turn-off clears the failure toast", a
     if (route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
     return route.fallback();
   });
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Disable schedule" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await pageHeader(page).getByRole("button", { name: "Email domains actions" }).click();
   await page.getByRole("menuitem", { name: "Edit schedule" }).click();
   await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
   // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.
@@ -300,7 +338,7 @@ test("lists a parked domain whatever the hidden DKIM selectors field holds", asy
   await expect(drawer.getByLabel("DKIM selectors")).toHaveCount(0);
   await expect(add).toBeEnabled();
   await add.click();
-  await expect(page.getByRole("region", { name: "parked.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("parked.example");
   expect(writes).toEqual([{
     method: "POST", path: "/api/email-domains",
     body: { name: "parked.example", sendsMail: false, selectors: [] },
@@ -340,7 +378,7 @@ test("lists every record a result read, also two that read alike", async ({ page
     ],
   };
   await open(page, { ...listed, domains: [{ ...domain, results: [twice] }] });
-  await page.getByRole("button", { name: "DKIM key published" }).click();
+  await page.getByRole("button", { name: "Records for DKIM key published on northwind.example" }).click();
   const records = page.getByRole("dialog", { name: "DKIM key published" }).getByRole("region", { name: "Records as read" });
   await expect(records.getByText("The name has no TXT record.")).toHaveCount(2);
   await expect(records.getByText("google._domainkey.northwind.example", { exact: false })).toBeVisible();
@@ -356,7 +394,7 @@ test("reads a run in progress again at the connector screens' interval", async (
     if (request.method() === "GET" && path.test(new URL(request.url()).pathname)) reads.push(request.url());
   });
   await open(page, listed);
-  await page.getByRole("button", { name: "Run now" }).click();
+  await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
   const before = reads.length;
   await page.clock.runFor(interval - 1_000);
@@ -370,7 +408,7 @@ test("reads in the dark appearance", { tag: "@matrix" }, async ({ page }) => {
     window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "monochrome" }));
   });
   await open(page, listed);
-  await expect(page.getByRole("list", { name: "Results for northwind.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domain tests" })).toBeVisible();
   await expectAccessible(page);
 });
 
@@ -426,13 +464,13 @@ test("initial load and refresh failure banners carry level-2 headings and recove
   const initialAlert = page.getByRole("alert");
   await expect(initialAlert.getByRole("heading", { level: 2, name: /email domains could not be loaded/i })).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
 
   await page.clock.runFor(interval);
   const refreshAlert = page.getByRole("alert");
   await expect(refreshAlert.getByRole("heading", { level: 2, name: /latest results could not be loaded/i })).toBeVisible();
-  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Email domains" })).toContainText("northwind.example");
 });
