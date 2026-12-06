@@ -198,7 +198,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
   };
 }
 
-const selfReportedCoverage: ReadonlySet<string> = new Set(["complete", "incomplete", "not_stated"]);
+const selfReportedCoverage: ReadonlySet<string> = new Set<SelfReportedSource["coverage"]>(["complete", "incomplete", "not_stated"]);
 
 /** The custom rule and API token behind a self-reported check, which a script pushed. */
 export function decodeSelfReported(value: unknown): SelfReportedSource {
@@ -217,7 +217,7 @@ export function decodeSelfReported(value: unknown): SelfReportedSource {
     ruleId: value.ruleId,
     ruleTitle: value.ruleTitle,
     tokenName: value.tokenName,
-    coverage: value.coverage,
+    coverage: value.coverage as SelfReportedSource["coverage"],
     coverageReason: value.coverageReason,
   };
 }
