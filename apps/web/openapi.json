@@ -25041,6 +25041,15 @@
             "schema": {
               "$ref": "#/components/schemas/VendorView"
             }
+          },
+          {
+            "name": "catalogVendorId",
+            "in": "query",
+            "description": "Starter catalog vendor ID to match exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25055,7 +25064,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor or view",
+            "description": "Invalid page cursor, view or catalog vendor ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -34484,6 +34493,18 @@
           },
           {
             "$ref": "#/components/schemas/VendorFields"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "catalogVendorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The starter catalog vendor ID this record was created from, if any."
+              }
+            }
           }
         ]
       },
@@ -54457,8 +54478,10 @@
           "legalEntity",
           "website",
           "trustPageUrl",
+          "securityPageUrl",
           "dpaUrl",
           "subprocessorsUrl",
+          "catalogVendorId",
           "certificateName",
           "certificateExpiresOn",
           "certificateState",
@@ -54498,6 +54521,13 @@
               "null"
             ],
             "format": "date"
+          },
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The starter catalog vendor ID this record was created from, if any."
           },
           "certificateExpiresOn": {
             "type": [
@@ -54650,6 +54680,12 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "service": {
             "type": "string"
@@ -54907,6 +54943,12 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "service": {
             "type": "string",

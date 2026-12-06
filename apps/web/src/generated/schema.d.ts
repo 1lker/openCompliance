@@ -6246,7 +6246,10 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"];
+        CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"] & {
+            /** @description The starter catalog vendor ID this record was created from, if any. */
+            catalogVendorId?: string | null;
+        };
         CreatedApiToken: {
             access: components["schemas"]["Member"];
             token: components["schemas"]["ApiTokenRow"];
@@ -12261,6 +12264,8 @@ export interface components {
             approvedByMemberId: string | null;
             /** Format: date */
             approvedOn: string | null;
+            /** @description The starter catalog vendor ID this record was created from, if any. */
+            catalogVendorId: string | null;
             /** Format: date */
             certificateExpiresOn: string | null;
             /** @description Certificate from the latest review that recorded one. */
@@ -12307,6 +12312,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
+            securityPageUrl: string | null;
             service: string;
             status: components["schemas"]["VendorStatus"];
             subprocessorsUrl: string | null;
@@ -12372,6 +12378,7 @@ export interface components {
             name: string;
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
+            securityPageUrl?: string | null;
             /** @description The service provided, up to 2,000 characters after trimming. */
             service: string;
             subprocessorsUrl?: string | null;
@@ -32786,6 +32793,8 @@ export interface operations {
                 search?: string;
                 /** @description all, or subprocessors: vendors marked as subprocessors that are in use */
                 view?: components["schemas"]["VendorView"];
+                /** @description Starter catalog vendor ID to match exactly */
+                catalogVendorId?: string;
             };
             header?: never;
             path?: never;
@@ -32802,7 +32811,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPage"];
                 };
             };
-            /** @description Invalid page cursor or view */
+            /** @description Invalid page cursor, view or catalog vendor ID */
             400: {
                 headers: {
                     [name: string]: unknown;

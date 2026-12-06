@@ -434,6 +434,7 @@ function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
   const links = [
     ["Website", vendor.website],
     ["Trust page", vendor.trustPageUrl],
+    ["Security page", vendor.securityPageUrl],
     ["Data processing agreement", vendor.dpaUrl],
     ["Subprocessor list", vendor.subprocessorsUrl],
   ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));
