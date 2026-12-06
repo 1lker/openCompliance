@@ -152,3 +152,21 @@ fn a_company_with_many_leavers_records_a_result_that_still_exports() {
     assert_eq!(label(&result, "worker-w-1400"), Some("No end date"));
     assert_eq!(label(&result, "workers-not-listed"), Some("Not listed"));
 }
+
+/// A blank work email names nobody: the worker reads exactly as one with no work email.
+#[test]
+fn a_blank_work_email_reads_as_none() {
+    let detail = |email: Option<&str>| {
+        let mut ended = worker("w-blank", "TERMINATED", None);
+        ended.work_email = email.map(str::to_owned);
+        check(&read(vec![ended]))
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "worker-w-blank")
+            .map(|fact| fact.detail.clone())
+            .unwrap()
+    };
+    for blank in ["", "   "] {
+        assert_eq!(detail(Some(blank)), detail(None), "{blank:?}");
+    }
+}

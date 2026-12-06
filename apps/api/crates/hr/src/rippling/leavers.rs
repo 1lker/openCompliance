@@ -49,6 +49,8 @@ fn worker_observation(worker: &Worker, observed_at: DateTime<Utc>) -> Observatio
     let name = worker
         .work_email
         .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
         .unwrap_or("A worker with no work email");
     let (label, detail) = match worker.end_date {
         Some(end) => (
