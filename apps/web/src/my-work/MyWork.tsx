@@ -14,6 +14,7 @@ import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -196,14 +197,15 @@ function ItemTitle({ item, access, onOpen, asLink }: {
   asLink: boolean;
 }) {
   const title = rowTitle(item);
+  const label = asLink ? (
+    <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
+      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+  ) : (
+    <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
+  );
   return (
     <VStack gap={0.5} className="my-work-item">
-      {asLink ? (
-        <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
-          onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
-      ) : (
-        <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
-      )}
+      {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
       {item.detail && !isGroupedRow(item) && (
         <Text type="supporting" color="secondary" maxLines={2}>
