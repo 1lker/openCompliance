@@ -79,7 +79,7 @@ function ReportHistoryRow({
       description={(
         <VStack gap={1.5}>
           <HStack gap={1.5} wrap="wrap" vAlign="center">
-            {people(report.recordedBy ?? report.recordedByMemberId)}
+            {people(report.recordedBy ?? report.recordedByMemberId, "Recorded by")}
             <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               Assessed <DateText value={report.assessedOn} />

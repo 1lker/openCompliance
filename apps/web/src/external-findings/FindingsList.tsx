@@ -25,6 +25,8 @@ import type { Finding } from "./transport";
 
 /** Below 640 px a register row stacks and row titles link straight to the finding record page (DESIGN.md 1.2, 4.3). */
 const NARROW_QUERY = "(width < 40rem)";
+/** Below 1024 px drop the lowest-priority Created column so 4 core columns fit at 768 px without clipping (DESIGN.md 4.8). */
+const COMPACT_QUERY = "(width < 64rem)";
 
 export interface FindingsListProps {
   findings: Finding[];
@@ -59,6 +61,7 @@ export function FindingsList({
   onClearFilters,
 }: FindingsListProps) {
   const narrow = useMediaQuery(NARROW_QUERY);
+  const compact = useMediaQuery(COMPACT_QUERY);
   const people = useMemberPeople(viewer);
   const narrowed = route.q.trim().length > 0 || route.status.length > 0;
   const visible = filterFindings(findings, route.q, route.status);
@@ -124,41 +127,63 @@ export function FindingsList({
           width: proportional(2),
           renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
         },
-        {
-          key: "createdAt",
-          header: "Created",
-          width: proportional(1.5),
-          renderCell: (finding) => <DateText value={finding.createdAt} />,
-        },
+        ...(compact
+          ? []
+          : [
+              {
+                key: "createdAt",
+                header: "Created",
+                width: proportional(1.5),
+                renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
+              },
+            ]),
       ];
+
+  const filterControls = (
+    <>
+      <TextInput
+        label="Search findings"
+        isLabelHidden
+        placeholder="Search findings"
+        type="search"
+        value={route.q}
+        onChange={onSearchChange}
+        width={narrow ? "100%" : "16rem"}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Any status"
+        hasClear
+        width={narrow ? "100%" : undefined}
+        value={route.status}
+        options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+        onChange={(values) => onStatusChange(values as FindingStatus[])}
+      />
+    </>
+  );
+
+  const count = (
+    <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
+      {findingCountText(visible.length, findings.length, narrowed)}
+    </Text>
+  );
 
   return (
     <VStack gap={4}>
-      <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <TextInput
-            label="Search findings"
-            isLabelHidden
-            placeholder="Search findings"
-            type="search"
-            value={route.q}
-            onChange={onSearchChange}
-            width="min(100%, 20rem)"
-          />
-          <MultiSelector
-            label="Status"
-            isLabelHidden
-            placeholder="Any status"
-            hasClear
-            value={route.status}
-            options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-            onChange={(values) => onStatusChange(values as FindingStatus[])}
-          />
+      {narrow ? (
+        <VStack gap={2}>
+          {filterControls}
+          {count}
+        </VStack>
+      ) : (
+        <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            {filterControls}
+          </HStack>
+          {count}
         </HStack>
-        <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
-          {findingCountText(visible.length, findings.length, narrowed)}
-        </Text>
-      </HStack>
+      )}
 
       {visible.length === 0 ? (
         route.after !== null && findings.length === 0 ? (
