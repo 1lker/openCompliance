@@ -2,11 +2,12 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
 import { workspaceHref } from "../routes/paths";
+import type { TestStatusFilter } from "./route";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -111,4 +112,41 @@ export function lastCompleteRun(scopes: TestScopeState[]) {
     .filter((value): value is string => typeof value === "string")
     .sort()
     .at(-1);
+}
+
+/** The first sentence of a rule's description, for the one-line record header (DESIGN.md 4.7). */
+export function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const boundary = /\.\s+(?=[A-Z])/.exec(trimmed);
+  return boundary ? trimmed.slice(0, boundary.index + 1) : trimmed;
+}
+
+/** Worst-first outcome priority for classifying a test with multiple scopes. */
+const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
+
+/** The single status facet value a catalog entry belongs to. */
+export function testEntryStatus(entry: TestCatalogEntry): TestStatusFilter {
+  if (entry.state === "disabled") return "disabled";
+  if (entry.state === "never_run" || entry.scopes.length === 0) return "not_run";
+  for (const candidate of RESULT_PRIORITY) {
+    if (entry.scopes.some((scope) => scope.result === candidate)) return candidate;
+  }
+  return "not_run";
+}
+
+export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
+  { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
+  { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
+  { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
+  { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
+  { value: "not_run", label: CHECK_RESULT_FORMS.not_run.label },
+  { value: "disabled", label: LIFECYCLES.test.disabled.label },
+];
+
+/** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
+export function NarrowEntryState({ entry }: { entry: TestCatalogEntry }) {
+  const status = testEntryStatus(entry);
+  if (status === "disabled") return <LifecycleText kind="test" state="disabled" />;
+  return <CheckResultBadge result={status} />;
 }

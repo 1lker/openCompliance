@@ -1008,22 +1008,23 @@ test("shows check exception activity alongside the original recorded review even
     { ...fields, id: "11", kind: "review_disposition_recorded", memberId: reviewer.memberId },
   ] } }));
   await page.goto("/?view=activity");
-  const list = page.getByRole("list", { name: "Activity events" });
-  const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" }).filter({ hasNotText: "Priya Shah" });
+  const table = page.getByRole("table", { name: "Activity events" });
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
+  const approved = rows.filter({ hasText: "Check exception approved" }).filter({ hasNotText: "Priya Shah" });
   await expect(approved).toContainText(`Check: ${check.title}`);
   await expect(approved).not.toContainText(check.id);
   await expect(approved).toContainText("Unknown member");
   await expect(approved).not.toContainText(reviewer.memberId);
-  await expect(list).toContainText("Check exception proposed");
-  await expect(list).toContainText("Review disposition recorded");
-  await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText(`Check: ${check.title}`);
+  await expect(table).toContainText("Check exception proposed");
+  await expect(table).toContainText("Review disposition recorded");
+  await expect(rows.filter({ hasText: "Verified exception retest linked" })).toContainText(`Check: ${check.title}`);
   // Decisions recorded since internal approval name the proposer and the rule that allowed them; the exception ID is not shown.
-  const proposedByPriya = list.getByRole("listitem").filter({ hasText: "Priya Shah" });
+  const proposedByPriya = rows.filter({ hasText: "Priya Shah" });
   await expect(proposedByPriya).toHaveCount(2);
   await expect(proposedByPriya.filter({ hasText: /No independent approver/ })).toHaveCount(1);
   await expect(proposedByPriya.filter({ hasText: /Independent approver/ })).toHaveCount(1);
   await expect(approved).toHaveCount(1);
-  await expect(list).not.toContainText(`Audit item`);
+  await expect(table).not.toContainText(`Audit item`);
 });
 
 test("an operator renews an expired exception from the Needs attention link, naming the accepted risk", { tag: "@matrix" }, async ({ page }) => {
