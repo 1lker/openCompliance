@@ -158,6 +158,11 @@ pub(crate) struct ExaminedDocument {
     version: i32,
     title: String,
     file_name: String,
+    /// The name of the API token the examined version was uploaded through; absent when a member
+    /// uploaded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    uploaded_through: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -258,7 +263,11 @@ fn shown(prefix: &str, operator: &str, reader: &str) -> String {
 /// there is none or it is not shown to the reader.
 fn examined(prefix: &str, operator: &str, reader: &str) -> String {
     format!(
-        "(SELECT jsonb_build_object('documentId',d.id::text,'version',dv.version,'title',d.title,'fileName',dv.file_name)
+        "(SELECT jsonb_strip_nulls(jsonb_build_object(
+              'documentId',d.id::text,'version',dv.version,'title',d.title,'fileName',dv.file_name,
+              'uploadedThrough',(SELECT token.name FROM api_tokens token
+                                 WHERE (token.workspace_id,token.id)=(dv.workspace_id,dv.api_token_id))
+          ))
           FROM evidence_documents d
           JOIN evidence_document_versions dv ON (dv.workspace_id,dv.document_id)=(d.workspace_id,d.id)
           WHERE (d.workspace_id,d.id,dv.version)=(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version)

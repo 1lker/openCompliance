@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -22,7 +23,7 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   return (
     <VStack gap={1}>
       <Text type="supporting">Version {item.version} · {item.fileName}</Text>
-      <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /> · Uploaded <DateText value={item.uploadedAt} withTime /></Text>
+      <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /> · Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
         <Identifier value={item.digest} label="SHA-256 hash" />
