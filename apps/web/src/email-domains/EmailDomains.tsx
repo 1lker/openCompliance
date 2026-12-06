@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ActionRegion } from "../ui/ActionRegion";
@@ -22,7 +23,7 @@ import AddDomainDrawer from "./AddDomainDrawer";
 import EmailDomainsScheduleDialog from "./EmailDomainsScheduleDialog";
 import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
-import { hoursText } from "./text";
+import { dnssecText, hoursText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
@@ -41,29 +42,15 @@ function DomainResults({ domain, narrow, onOpen }: { domain: EmailDomain; narrow
         return (
           <li key={result.ruleId}>
             <VStack gap={1}>
-              {narrow ? (
-                <>
-                  <HStack>
-                    <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
-                  </HStack>
-                  <VStack gap={1} paddingInlineStart={3} hAlign="start">
-                    {badge}
-                    <Text type="supporting" color="secondary">{result.description}</Text>
-                    {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
-                  </VStack>
-                </>
-              ) : (
-                <>
-                  <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
-                    <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
-                    {badge}
-                  </HStack>
-                  <VStack gap={1} paddingInlineStart={3}>
-                    <Text type="supporting" color="secondary">{result.description}</Text>
-                    {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
-                  </VStack>
-                </>
-              )}
+              <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
+                <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
+                {!narrow && badge}
+              </HStack>
+              <VStack gap={1} paddingInlineStart={3} hAlign="start">
+                {narrow && badge}
+                <Text type="supporting" color="secondary">{result.description}</Text>
+                {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+              </VStack>
             </VStack>
           </li>
         );
@@ -72,30 +59,20 @@ function DomainResults({ domain, narrow, onOpen }: { domain: EmailDomain; narrow
   );
 }
 
-function dnssecValue(status: string): string {
-  switch (status) {
-    case "validated": return "Validated";
-    case "not_signed": return "Not signed";
-    default: return "Not determinable";
-  }
-}
-
-function DomainFacts({ domain, narrow }: { domain: EmailDomain; narrow: boolean }) {
+function DomainFacts({ domain }: { domain: EmailDomain }) {
   return (
-    <MetadataList orientation={narrow ? "vertical" : "horizontal"}>
+    <ConnectionFacts>
       <MetadataListItem label="Mail">{domain.sendsMail ? "Sends mail" : "Parked, never sends mail"}</MetadataListItem>
       {domain.sendsMail && (
         <MetadataListItem label="DKIM selectors">
           {domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}
         </MetadataListItem>
       )}
-      {domain.dnssec && (
-        <MetadataListItem label="DNSSEC">{dnssecValue(domain.dnssec)}</MetadataListItem>
-      )}
+      {domain.dnssec && <MetadataListItem label="DNSSEC">{dnssecText(domain.dnssec)}</MetadataListItem>}
       {domain.lastCheckedAt && (
         <MetadataListItem label="Checked"><DateText value={domain.lastCheckedAt} withTime /></MetadataListItem>
       )}
-    </MetadataList>
+    </ConnectionFacts>
   );
 }
 
@@ -267,7 +244,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
               items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => setRemoving({ name: domain.name, error: "" }) }]} />
           )}>
           <VStack gap={3}>
-            <DomainFacts domain={domain} narrow={narrow} />
+            <DomainFacts domain={domain} />
             <DomainResults domain={domain} narrow={narrow} onOpen={(result) => setOpened({ domain: domain.name, result })} />
           </VStack>
         </ActionRegion>

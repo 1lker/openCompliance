@@ -90,11 +90,10 @@ async function expectAccessible(page: Page) {
 test("shows each test's result per domain, with the record as read", { tag: "@matrix" }, async ({ page }) => {
   await open(page, listed);
   const region = page.getByRole("region", { name: "northwind.example" });
-  await expect(region).toContainText("Sends mail");
-  await expect(region).toContainText("DKIM selectors");
-  await expect(region).toContainText("google, selector1");
-  await expect(region).toContainText("DNSSEC");
-  await expect(region).toContainText("Not signed");
+  const fact = (label: string) => region.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+  await expect(fact("Mail")).toHaveText("Sends mail");
+  await expect(fact("DKIM selectors")).toHaveText("google, selector1");
+  await expect(fact("DNSSEC")).toHaveText("Not signed");
   const rows = page.getByRole("list", { name: "Results for northwind.example" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Passed");
