@@ -252,12 +252,12 @@ async fn the_register_lists_every_request_with_its_freshness_state_and_counts_th
 
     // Overdue with no owner: the one overdue request whose assignee left.
     let filtered = fixture.register("?state=overdue&owner=none").await;
-    assert_eq!(keys(&filtered), [overdue_left.clone()]);
+    assert_eq!(keys(&filtered), std::slice::from_ref(&overdue_left));
     assert_eq!(filtered["matching"], 1);
     assert_eq!(filtered["counts"]["total"], 2);
     assert_eq!(filtered["counts"]["neverProvided"], 1);
     let by_control = fixture.register(&format!("?control={stale}")).await;
-    assert_eq!(keys(&by_control), [stale_open.clone()]);
+    assert_eq!(keys(&by_control), std::slice::from_ref(&stale_open));
     let several = fixture.register("?state=stale,collected").await;
     assert_eq!(several["matching"], 2);
     let owner = fixture.register("?owner=operator").await;
@@ -371,7 +371,10 @@ async fn reassigning_three_requests_at_once_moves_them_to_the_new_owners_my_work
     let (_, left_behind) = call(&app, MY_WORK, Some(&participant), None).await;
     assert!(my_work_requests(&left_behind).is_empty());
     let (_, still_mine) = call(&app, MY_WORK, Some(&operator), None).await;
-    assert_eq!(my_work_requests(&still_mine), [untouched.clone()]);
+    assert_eq!(
+        my_work_requests(&still_mine),
+        std::slice::from_ref(&untouched)
+    );
     // The reason and the earlier assignee stay on each request.
     let (_, detail) = call(
         &app,
