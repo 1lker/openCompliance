@@ -2,12 +2,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
+import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
 import { parseEvidenceRoute } from "../../evidence/route";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
+import { reachesSection } from "../../workspace-session/capabilities";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -18,6 +20,12 @@ export default function EvidenceScreen() {
   if (session.evidenceDocuments && access?.role === "operator") {
     return (
       <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
+  if (session.evidenceRequests && access?.role === "operator" && reachesSection(access, "evidenceRegister")) {
+    return (
+      <EvidenceRegister key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }

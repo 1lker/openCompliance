@@ -184,7 +184,10 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.selections).toEqual([]);
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
-  await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
+  // Nothing else is selected: the section holds only the operator's action to add evidence.
+  const selectedEvidence = page.getByRole("region", { name: "Selected evidence (0)", exact: true });
+  await expect(selectedEvidence.getByRole("button", { name: "Add evidence", exact: true })).toBeVisible();
+  await expect(selectedEvidence.getByRole("button")).toHaveCount(1);
 });
 
 test("a Type 1 pins a window that starts before its as-of day and its detail reads the saved sample", async ({ page }) => {

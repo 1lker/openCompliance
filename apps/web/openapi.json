@@ -1625,6 +1625,118 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/evidence": {
+      "post": {
+        "tags": [
+          "audit_engagement::added_evidence"
+        ],
+        "operationId": "addAuditEngagementEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEngagementEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The engagement already held every item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new items are pinned and the audit team can read them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: nothing to add, a repeated item or an invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The evidence could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/export": {
       "post": {
         "tags": [
@@ -10957,7 +11069,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions and reassignments. An operator opens any request of the workspace; a participant only one assigned to them",
+            "description": "Saved request with its control title, pinned scope, latest submission and review, earlier returned submissions, reassignments and due date changes. An operator opens any request of the workspace; a participant only one assigned to them",
             "content": {
               "application/json": {
                 "schema": {
@@ -25107,6 +25219,344 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/evidence-requests": {
+      "get": {
+        "tags": [
+          "control_register::evidence_requests::register"
+        ],
+        "operationId": "listEvidenceRegister",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Comma-separated member IDs; none for requests whose assignee may no longer be asked",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "Comma-separated IDs of active framework packs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "control",
+            "in": "query",
+            "description": "Comma-separated control IDs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterDueOn",
+            "in": "query",
+            "description": "Due date from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterControlId",
+            "in": "query",
+            "description": "Control ID from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterId",
+            "in": "query",
+            "description": "Request ID from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every evidence request of the workspace with its state, counts by state and up to 30 requests, earliest due first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRegister"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The register could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/evidence-requests/due-date": {
+      "post": {
+        "tags": [
+          "control_register::evidence_requests::register"
+        ],
+        "operationId": "changeEvidenceRequestDueDates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDueDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A control or request is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The new due dates could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/evidence-requests/reassign": {
+      "post": {
+        "tags": [
+          "control_register::evidence_requests::register"
+        ],
+        "operationId": "reassignEvidenceRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, assignee or request list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A control, request or the assignee is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/workspace/members": {
       "get": {
         "tags": [
@@ -25932,6 +26382,28 @@
             ],
             "format": "int32"
           },
+          "dueChangeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason recorded with a due date change."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date an evidence request was given by a due date change."
+          },
+          "evidenceRequestPrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the evidence request a due date change is about asks for."
+          },
           "exceptionDecision": {
             "oneOf": [
               {
@@ -26017,6 +26489,14 @@
               "null"
             ],
             "description": "Title of the policy the event is about, in the revision the event names."
+          },
+          "previousDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date an evidence request had before a due date change."
           },
           "previousMember": {
             "oneOf": [
@@ -26166,6 +26646,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "AddEngagementEvidence": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "documentVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentVersionSelection"
+                },
+                "description": "Document versions pinned to controls, dated inside the engagement's period."
+              },
+              "policyIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Policies with a published revision in force in the engagement's period or on its as-of date."
+              }
+            }
+          }
+        ],
+        "description": "Evidence to add to an engagement. Items it already holds are left as they are."
       },
       "AddEvidenceItem": {
         "allOf": [
@@ -27752,7 +28259,8 @@
           "access",
           "engagement",
           "reviewers",
-          "selections"
+          "selections",
+          "reviewSummary"
         ],
         "properties": {
           "access": {
@@ -27805,6 +28313,9 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "reviewSummary": {
+            "$ref": "#/components/schemas/ReviewSummary"
           },
           "reviewers": {
             "type": "array",
@@ -28900,6 +29411,105 @@
             "type": "string"
           }
         }
+      },
+      "BulkDueDate": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "requests",
+          "dueOn",
+          "reason"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterRequestKey"
+            },
+            "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkOutcome": {
+        "type": "object",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedRequest"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterRequestKey"
+            }
+          }
+        }
+      },
+      "BulkReassign": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "requests",
+          "assigneeMemberId",
+          "reason"
+        ],
+        "properties": {
+          "assigneeMemberId": {
+            "type": "string",
+            "description": "An active operator or participant."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterRequestKey"
+            },
+            "description": "One to 30 distinct requests."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Capability": {
         "type": "string",
@@ -35421,6 +36031,75 @@
           "not_required"
         ]
       },
+      "EvidenceRegister": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "counts",
+          "matching",
+          "requests",
+          "nextAfter",
+          "owners",
+          "controls",
+          "frameworks"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterControl"
+            },
+            "description": "Controls with a request, for the control filter."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RegisterCounts"
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterFramework"
+            },
+            "description": "Active frameworks, for the framework filter."
+          },
+          "matching": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests that match every filter, the state filter included, independent of paging."
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegisterCursor"
+              }
+            ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Every active member who holds a request, for the owner filter. A request whose assignee is\nno longer active is found with `owner=none`."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterRequest"
+            },
+            "description": "Up to 30 requests, earliest due first."
+          }
+        }
+      },
       "EvidenceRequest": {
         "type": "object",
         "required": [
@@ -35440,7 +36119,8 @@
           "overdue",
           "submission",
           "history",
-          "reassignments"
+          "reassignments",
+          "dueDateChanges"
         ],
         "properties": {
           "assignee": {
@@ -35463,6 +36143,13 @@
           },
           "controlTitle": {
             "type": "string"
+          },
+          "dueDateChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRequestDueDateChange"
+            },
+            "description": "Each change of due date, oldest first."
           },
           "dueOn": {
             "type": "string",
@@ -35563,6 +36250,37 @@
           },
           "submission": {
             "$ref": "#/components/schemas/EvidenceRequestSubmission"
+          }
+        }
+      },
+      "EvidenceRequestDueDateChange": {
+        "type": "object",
+        "description": "A change of a request's due date.",
+        "required": [
+          "fromDueOn",
+          "toDueOn",
+          "reason",
+          "changedAt",
+          "changedBy"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "fromDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "toDueOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -45304,6 +46022,217 @@
         },
         "additionalProperties": false
       },
+      "RegisterControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterCounts": {
+        "type": "object",
+        "description": "Requests by state, under the owner, framework and control filters but not the state filter.",
+        "required": [
+          "collected",
+          "dueSoon",
+          "overdue",
+          "stale",
+          "neverProvided",
+          "total"
+        ],
+        "properties": {
+          "collected": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "neverProvided": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every request the counts cover; the five states add up to it."
+          }
+        }
+      },
+      "RegisterCursor": {
+        "type": "object",
+        "required": [
+          "dueOn",
+          "controlId",
+          "id"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterFramework": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "prompt",
+          "assigneeMemberId",
+          "assigneeActive",
+          "assignee",
+          "dueOn",
+          "state",
+          "awaitingSubmission",
+          "requirements",
+          "lastSubmittedAt"
+        ],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "assigneeActive": {
+            "type": "boolean",
+            "description": "Whether the assignee may still be asked for evidence; when not, the request has no owner."
+          },
+          "assigneeMemberId": {
+            "type": "string"
+          },
+          "awaitingSubmission": {
+            "type": "boolean",
+            "description": "Whether the request waits for a submission, so it can be reassigned or given a new due date."
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string",
+            "description": "The control's title in the revision the request is pinned to."
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSubmittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest evidence was submitted for the request; null when none was."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to provide."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterRequirement"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/RegisterState"
+          }
+        }
+      },
+      "RegisterRequestKey": {
+        "type": "object",
+        "description": "One request of the register, by its control and its own ID.",
+        "required": [
+          "controlId",
+          "id"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegisterRequirement": {
+        "type": "object",
+        "description": "A framework requirement of an active framework the request's control is mapped to.",
+        "required": [
+          "packId",
+          "framework",
+          "identifier"
+        ],
+        "properties": {
+          "framework": {
+            "type": "string",
+            "description": "The framework's name, as its pack records it."
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterState": {
+        "type": "string",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence and that evidence is fresh. Any other request,\nwhether it still waits, waits for review or was rejected, is due soon while its control is due\nsoon and never provided otherwise.",
+        "enum": [
+          "collected",
+          "due_soon",
+          "overdue",
+          "stale",
+          "never_provided"
+        ]
+      },
       "RemediationHistoryEntry": {
         "type": "object",
         "required": [
@@ -46912,6 +47841,29 @@
           "due_soon",
           "overdue"
         ]
+      },
+      "ReviewSummary": {
+        "type": "object",
+        "description": "The selected checks and external reports by the latest disposition the audit team recorded on\neach: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none\nyet). Other kinds carry no disposition, so they are not counted.",
+        "required": [
+          "accepted",
+          "flagged",
+          "waitingForReview"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "flagged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingForReview": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ReviseControl": {
         "allOf": [
@@ -49095,6 +50047,33 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SkipReason": {
+        "type": "string",
+        "description": "Why a bulk action left a request as it was.",
+        "enum": [
+          "not_open",
+          "unchanged"
+        ]
+      },
+      "SkippedRequest": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
           }
         }
       },

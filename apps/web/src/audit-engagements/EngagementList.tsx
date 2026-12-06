@@ -7,8 +7,8 @@ import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
-import { assuranceLabel } from "./assurance";
+import { formatDate, isOpenEnded, NO_END_DATE } from "../ui/format";
+import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
@@ -23,6 +23,7 @@ export function teamSummary({ activeReviewers, removedReviewers }: AuditEngageme
 /** When the audit team's access ends, or that the engagement has no access window. */
 export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
   if (!engagement.accessEndsOn) return <>No access end date</>;
+  if (isOpenEnded(engagement.accessEndsOn)) return <>{NO_END_DATE}</>;
   return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
 }
 
@@ -93,7 +94,7 @@ export function EngagementList({
                           {engagement.title}
                         </Text>{" "}
                         <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          {engagement.assuranceType && <>{assuranceLabel(engagement.assuranceType)} · </>}
+                          {isAuditTypeStated(engagement.assuranceType) && <>{assuranceLabel(engagement.assuranceType)} · </>}
                           {engagement.asOfOn
                             ? <>as of <CalendarDate value={engagement.asOfOn} /></>
                             : <><CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
@@ -154,5 +155,5 @@ function datesText(engagement: AuditEngagement) {
   const dates = engagement.asOfOn
     ? `as of ${formatDate(engagement.asOfOn)}`
     : `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`;
-  return engagement.assuranceType ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
+  return isAuditTypeStated(engagement.assuranceType) ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
 }

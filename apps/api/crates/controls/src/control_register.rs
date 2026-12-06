@@ -553,6 +553,8 @@ enum ControlActivity {
     EvidenceSubmitted,
     EvidenceSubmissionReviewed,
     EvidenceRequestReassigned,
+    /// A request's due date changed; the change by its ID.
+    EvidenceRequestDueDateChanged(i64),
 }
 
 async fn record_activity(
@@ -571,16 +573,24 @@ async fn record_activity(
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
         ControlActivity::EvidenceSubmissionReviewed => "control_evidence_submission_reviewed",
         ControlActivity::EvidenceRequestReassigned => "control_evidence_request_reassigned",
+        ControlActivity::EvidenceRequestDueDateChanged(_) => {
+            "control_evidence_request_due_date_changed"
+        }
+    };
+    let item = match activity {
+        ControlActivity::EvidenceRequestDueDateChanged(change) => Some(change.to_string()),
+        _ => None,
     };
     sqlx::query(
-        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision)
-         VALUES ($1,$2,$3,$4,$5)",
+        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision,audit_item_id)
+         VALUES ($1,$2,$3,$4,$5,$6)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(kind)
     .bind(control_id)
     .bind(revision)
+    .bind(item)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;

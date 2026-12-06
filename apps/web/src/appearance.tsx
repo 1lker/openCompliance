@@ -96,6 +96,19 @@ const badgeComponents = {
 const appComponents = { ...progressBarComponents, ...badgeComponents };
 
 /**
+ * A selected table row takes the accent's muted fill in light mode. In dark mode the muted fill (the 25 stop, or the 30
+ * stop for monochrome) leaves secondary text below 4.5:1, so a selected row takes the 20 stop of the same hue there. Tables
+ * that select rows turn off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it.
+ */
+function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
+  return {
+    "table-row": {
+      "selected:selected": { backgroundColor: `light-dark(var(--color-accent-muted), ${palette.dark["20"]})` },
+    },
+  } as const;
+}
+
+/**
  * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
  * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner, a
  * destructive button and the two status badges read as the surface carrying the tone. Light mode keeps Neutral's pair.
@@ -121,7 +134,7 @@ const monochromeTheme = defineTheme({
     "--color-border-emphasized": emphasizedBorder,
     ...statusFills,
   },
-  components: appComponents,
+  components: { ...appComponents, ...selectedRowComponents(accents.monochrome.palette) },
 });
 
 function accentTheme(value: Exclude<Accent, "monochrome">) {
@@ -139,7 +152,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-border-emphasized": emphasizedBorder,
       ...statusFills,
     },
-    components: appComponents,
+    components: { ...appComponents, ...selectedRowComponents(palette) },
   });
 }
 

@@ -30,8 +30,15 @@ export function isPointInTime(type: AssuranceType | undefined): boolean {
   return type !== undefined && POINT_IN_TIME.has(type);
 }
 
+/** The missing value an engagement created without an audit type reads: a state, never a type of its own. */
+export const NO_AUDIT_TYPE = "No audit type";
+
+export function isAuditTypeStated(type: AssuranceType | undefined): type is Exclude<AssuranceType, "unspecified"> {
+  return type !== undefined && type !== "unspecified";
+}
+
 export function assuranceLabel(type: AssuranceType | undefined): string {
-  return ASSURANCE_TYPES.find((entry) => entry.value === type)?.label ?? "Type not stated";
+  return ASSURANCE_TYPES.find((entry) => entry.value === type)?.label ?? NO_AUDIT_TYPE;
 }
 
 /** The UTC day after an ISO date, the first excluded day of a one-day period. */

@@ -63,3 +63,14 @@ export function formatLateness(dueValue: string, asOfValue: string): string | nu
   if (days < 1) return null;
   return days === 1 ? "1 day late" : `${days} days late`;
 }
+
+/** The last day a date holds. A stored end on it means the end was left open, never a real date to show. */
+const LATEST_DATE = "9999-12-31";
+
+/** Whether an end date stands for no end: the last day the date type holds. */
+export function isOpenEnded(date: string): boolean {
+  return date === LATEST_DATE;
+}
+
+/** What an open end reads as, in place of the placeholder date. */
+export const NO_END_DATE = "No end date";

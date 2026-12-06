@@ -509,6 +509,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::prowler::attach,
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
+        control_register::evidence_requests::register::list,
+        control_register::evidence_requests::register::reassign,
+        control_register::evidence_requests::register::change_due_date,
         control_register::readiness::list,
         needs_attention::list,
         control_register::evidence_requests::create,
@@ -600,6 +603,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         audit_engagement::team::complete,
         audit_engagement::team::reopen,
         audit_engagement::assurance::set,
+        audit_engagement::added_evidence::add,
         audit_engagement::continuity::read,
         audit_engagement::read_check,
         audit_engagement::read_report,
@@ -1895,6 +1899,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
+            "/audit-engagements/{id}/evidence",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::added_evidence::add,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
             "/audit-engagements/{id}/continuity",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
@@ -2382,6 +2394,29 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::policies::acknowledgements::acknowledge,
             )
             .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/workspace/evidence-requests",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::list,
+            ),
+        )
+        .route(
+            "/workspace/evidence-requests/reassign",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::reassign,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/workspace/evidence-requests/due-date",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::evidence_requests::register::change_due_date,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/workspace/readiness/evidence-requests",

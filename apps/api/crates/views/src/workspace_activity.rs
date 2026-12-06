@@ -134,6 +134,18 @@ struct ActivityEvent {
     /// Title of the custom rule the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     custom_rule_title: Option<String>,
+    /// The due date an evidence request had before a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_due_on: Option<NaiveDate>,
+    /// The due date an evidence request was given by a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_on: Option<NaiveDate>,
+    /// The reason recorded with a due date change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_change_reason: Option<String>,
+    /// What the evidence request a due date change is about asks for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence_request_prompt: Option<String>,
     /// For a check exception decision that names its exception (`auditItemId`): who proposed the
     /// exception and the rule that allowed the decision.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,6 +263,8 @@ pub async fn list(
                  LIMIT 1) AS github_repository_name,
                 api_token.name AS api_token_name, a.api_token_refusal,
                 custom_rule.title AS custom_rule_title,
+                due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
+                due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision}
          FROM access_events a
          LEFT JOIN checks check_record
@@ -296,6 +310,13 @@ pub async fn list(
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
            ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+         LEFT JOIN control_evidence_request_due_changes due_change
+           ON a.kind = 'control_evidence_request_due_date_changed'
+          AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
+            = (a.workspace_id, a.control_id, a.audit_item_id)
+         LEFT JOIN control_evidence_requests due_request
+           ON (due_request.workspace_id, due_request.control_id, due_request.id)
+            = (due_change.workspace_id, due_change.control_id, due_change.evidence_request_id)
          LEFT JOIN check_exception_decisions exception_decision
            ON a.kind IN ('check_exception_approved', 'check_exception_rejected')
           AND (exception_decision.workspace_id, exception_decision.check_id,
