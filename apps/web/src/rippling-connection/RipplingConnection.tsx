@@ -190,7 +190,7 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
       </VStack>
     ),
   }] : [
-    { key: "id", header: "Person", width: proportional(1.4), renderCell: (person) => <Text weight="semibold">{personName(person)}</Text> },
+    { key: "id", header: "Person", width: proportional(1.8), renderCell: (person) => <Text weight="semibold">{personName(person)}</Text> },
     { key: "date", header: dateHeader, renderCell: day },
     { key: "title", header: "Role", width: proportional(1.2), renderCell: role },
     { key: "status", header: "Status", renderCell: (person) => <LifecycleText kind="hr_person" state={person.status} /> },
@@ -204,6 +204,8 @@ function JoinersAndLeavers({ access, complete }: { access: WorkspaceAccess; comp
   const [from, setFrom] = useState<DateInputProps["value"]>(undefined);
   const [to, setTo] = useState<DateInputProps["value"]>(undefined);
   const [period, setPeriod] = useState<Period | null>(null);
+  const isNarrow = useIsNarrow();
+  const fullWidth = isNarrow ? "100%" : undefined;
   const fromDay = dayOf(from);
   const toDay = dayOf(to);
   const invalid = !fromDay || !toDay ? "Choose the first and the last day." : toDay < fromDay ? "The last day must be on or after the first." : null;
@@ -219,6 +221,14 @@ function JoinersAndLeavers({ access, complete }: { access: WorkspaceAccess; comp
     if (!invalid) setPeriod({ from: fromDay, to: toDay });
   }
 
+  const fields = (
+    <>
+      <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} width={fullWidth} />
+      <DateField label="To" value={to} onChange={setTo} isDisabled={!complete} width={fullWidth} />
+      <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || invalid !== null}
+        isLoading={period !== null && query.isFetching} width={fullWidth} />
+    </>
+  );
   const incomplete = !complete
     || (query.error instanceof ControlApiError && query.error.code === "roster_incomplete");
   let result: ReactNode = null;
@@ -246,12 +256,7 @@ function JoinersAndLeavers({ access, complete }: { access: WorkspaceAccess; comp
   return (
     <VStack gap={4}>
       <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
-        <HStack gap={3} vAlign="end" wrap="wrap">
-          <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} />
-          <DateField label="To" value={to} onChange={setTo} isDisabled={!complete} />
-          <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || invalid !== null}
-            isLoading={period !== null && query.isFetching} />
-        </HStack>
+        {isNarrow ? <VStack gap={3}>{fields}</VStack> : <HStack gap={3} vAlign="end" wrap="wrap">{fields}</HStack>}
       </form>
       {complete && invalid && (fromDay || toDay) ? <Text type="supporting" role="status">{invalid}</Text> : null}
       {result}

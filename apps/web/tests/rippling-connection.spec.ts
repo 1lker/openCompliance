@@ -111,6 +111,17 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(content).toBeLessThanOrEqual(viewport);
 }
 
+/** Below 640 px the period fields and Show stack, each as wide as the form. */
+async function expectPeriodFormStackedWhenNarrow(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) >= 640) return;
+  const form = await page.getByRole("form", { name: "Joiners and leavers period" }).boundingBox();
+  const show = await page.getByRole("button", { name: "Show" }).boundingBox();
+  const to = await page.getByLabel("To").boundingBox();
+  expect(form && show && to).toBeTruthy();
+  expect(Math.abs(show!.width - form!.width)).toBeLessThanOrEqual(1);
+  expect(show!.y).toBeGreaterThan(to!.y + to!.height);
+}
+
 function deviceRows(page: Page) {
   return page.getByRole("table", { name: "Rippling devices" }).getByRole("row").filter({ hasText: "SN-" });
 }
@@ -194,6 +205,7 @@ test("joiners and leavers are asked for only once both days are chosen, with exa
   await expect(region.getByRole("table", { name: "Joiners" }).getByRole("row").filter({ hasText: "ben@northwind.example" })).toHaveCount(1);
   await expect(region.getByRole("table", { name: "Leavers" }).getByRole("row").filter({ hasText: "cleo@northwind.example" })).toHaveCount(1);
   expect(asked).toEqual(["?from=2026-01-01&to=2026-03-31"]);
+  await expectPeriodFormStackedWhenNarrow(page);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
