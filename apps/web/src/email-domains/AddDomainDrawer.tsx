@@ -69,12 +69,13 @@ export default function AddDomainDrawer({ isOpen, busy, error, onSave, onClose }
   }, [isOpen]);
 
   const domain = parseDomain(name);
-  const listed = parseSelectors(selectors, domain);
+  // A parked domain signs nothing, so the selectors field is not shown and whatever it holds is not read.
+  const listed = parked ? [] : parseSelectors(selectors, domain);
   const international = internationalHint(name);
   const reason = domain === null ? DOMAIN_RULE : listed === null ? SELECTOR_RULE : undefined;
 
   function submit() {
-    if (domain !== null && listed !== null && !busy) onSave({ name: domain, sendsMail: !parked, selectors: parked ? [] : listed });
+    if (domain !== null && listed !== null && !busy) onSave({ name: domain, sendsMail: !parked, selectors: listed });
   }
 
   return (

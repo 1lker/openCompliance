@@ -627,6 +627,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         email_domain::routes::add_domain,
         email_domain::routes::remove_domain,
         email_domain::routes::set_schedule,
+        email_domain::routes::clear_schedule,
         email_domain::routes::run_now,
         test_catalog_routes::list,
         test_catalog_routes::read,
@@ -2580,6 +2581,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/email-domains/schedule",
             route_guard::put(Members(ADMINISTER), email_domain::routes::set_schedule)
+                .delete(Members(ADMINISTER), email_domain::routes::clear_schedule)
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(

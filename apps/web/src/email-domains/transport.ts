@@ -77,6 +77,11 @@ export async function setEmailDomainSchedule(access: WorkspaceAccess, intervalHo
   return decode(await write(access, `${EMAIL_DOMAINS_PATH}/schedule`, "PUT", { intervalHours }));
 }
 
+/** Turns the schedule off. The listed domains stay, and Run now still reads them. */
+export async function clearEmailDomainSchedule(access: WorkspaceAccess): Promise<EmailDomains> {
+  return decode(await write(access, `${EMAIL_DOMAINS_PATH}/schedule`, "DELETE"));
+}
+
 export async function runEmailDomains(access: WorkspaceAccess): Promise<EmailDomains> {
   return decode(await write(access, `${EMAIL_DOMAINS_PATH}/run`, "POST"));
 }
