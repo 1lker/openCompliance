@@ -411,7 +411,7 @@ test("settings the API sends malformed fail the read with Retry, never the whole
   ]) {
     api.breakNextRead(broken);
     await page.goto(`/?view=tests&rule=${ruleId}`);
-    const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+    const retry = page.getByRole("main").getByRole("button", { name: "Retry" });
     await expect(retry, JSON.stringify(broken)).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Test navigation" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
