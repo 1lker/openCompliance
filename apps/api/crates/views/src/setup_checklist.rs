@@ -953,13 +953,14 @@ mod tests {
             .flat_map(|stage| stage.steps)
             .find(|step| step.key == StepKey::FrameworksActive)
             .unwrap();
-        assert_eq!((frameworks.counts[0].done, frameworks.counts[0].total), (0, 12));
+        assert_eq!(
+            (frameworks.counts[0].done, frameworks.counts[0].total),
+            (0, 12)
+        );
 
         // When one of two active packs is skipped, only the pack that still reads counts as active.
-        let (active_packs, packs) = judge_packs([
-            (soc2(), None),
-            (custom(), Some(((1, 1), (1, 1)))),
-        ]);
+        let (active_packs, packs) =
+            judge_packs([(soc2(), None), (custom(), Some(((1, 1), (1, 1))))]);
         assert_eq!(active_packs, 1);
         assert_eq!(packs.len(), 1);
     }

@@ -168,8 +168,22 @@ impl Fixture {
     /// Another isolated workspace sharing the same app and database pool.
     async fn other_workspace(&self) -> Fixture {
         let workspace = access::random_token().unwrap();
-        let operator = sign_in(&self.pool, &self.app, &workspace, "operator", Role::Operator).await;
-        let approver = sign_in(&self.pool, &self.app, &workspace, "approver", Role::Operator).await;
+        let operator = sign_in(
+            &self.pool,
+            &self.app,
+            &workspace,
+            "operator",
+            Role::Operator,
+        )
+        .await;
+        let approver = sign_in(
+            &self.pool,
+            &self.app,
+            &workspace,
+            "approver",
+            Role::Operator,
+        )
+        .await;
         Fixture {
             _root: None,
             pool: self.pool.clone(),
@@ -392,10 +406,7 @@ impl Fixture {
         body["content"] = json!("Changes to production are approved before release.");
         let (status, created) = call(&self.app, POLICIES, Some(&self.operator), Some(body)).await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
-        created["revision"]["policyId"]
-            .as_str()
-            .unwrap()
-            .to_owned()
+        created["revision"]["policyId"].as_str().unwrap().to_owned()
     }
 
     async fn link_policy(&self, policy: &str, control: &str, request: &str) {
@@ -754,8 +765,14 @@ impl Fixture {
             today,
         )
         .await;
-        let participant =
-            sign_in(&self.pool, &self.app, &self.workspace, "staff", Role::Participant).await;
+        let participant = sign_in(
+            &self.pool,
+            &self.app,
+            &self.workspace,
+            "staff",
+            Role::Participant,
+        )
+        .await;
         let assignment = self
             .assign_policy(&policy, 1, "staff", "assign-complete")
             .await;
@@ -1160,13 +1177,22 @@ async fn scope_recorded_requires_all_three_kinds_active_today_and_excludes_retir
  {
     let f = fixture().await;
     let today = f.today().await;
-    assert_eq!(workspace_count(&f.checklist().await, "scope_recorded"), (0, 3));
-    assert_eq!(step(&f.checklist().await, "scope_recorded")["state"], "to_do");
+    assert_eq!(
+        workspace_count(&f.checklist().await, "scope_recorded"),
+        (0, 3)
+    );
+    assert_eq!(
+        step(&f.checklist().await, "scope_recorded")["state"],
+        "to_do"
+    );
 
     let (sys_id, sys_period) = f
         .create_scope_entry("sys-1", "system", "Payments API", today)
         .await;
-    assert_eq!(workspace_count(&f.checklist().await, "scope_recorded"), (1, 3));
+    assert_eq!(
+        workspace_count(&f.checklist().await, "scope_recorded"),
+        (1, 3)
+    );
 
     // A scope entry retired on the day it came into scope holds no day, so it never counts.
     let (same_day_id, same_day_period) = f
@@ -1174,25 +1200,21 @@ async fn scope_recorded_requires_all_three_kinds_active_today_and_excludes_retir
         .await;
     f.retire_scope_entry(&same_day_id, &same_day_period, "retire-same-day", today)
         .await;
-    assert_eq!(workspace_count(&f.checklist().await, "scope_recorded"), (1, 3));
+    assert_eq!(
+        workspace_count(&f.checklist().await, "scope_recorded"),
+        (1, 3)
+    );
 
     // A scope entry retired before today does not count either.
     let (past_id, past_period) = f
-        .create_scope_entry(
-            "env-past",
-            "environment",
-            "Legacy",
-            today - Days::new(10),
-        )
+        .create_scope_entry("env-past", "environment", "Legacy", today - Days::new(10))
         .await;
-    f.retire_scope_entry(
-        &past_id,
-        &past_period,
-        "retire-past",
-        today - Days::new(1),
-    )
-    .await;
-    assert_eq!(workspace_count(&f.checklist().await, "scope_recorded"), (1, 3));
+    f.retire_scope_entry(&past_id, &past_period, "retire-past", today - Days::new(1))
+        .await;
+    assert_eq!(
+        workspace_count(&f.checklist().await, "scope_recorded"),
+        (1, 3)
+    );
 
     f.create_scope_entry("ent-live", "entity", "Northwind Ltd", today)
         .await;
@@ -1259,7 +1281,10 @@ async fn evidence_collected_counts_required_active_items_with_current_documents(
         framework_counts(&f.checklist().await, "evidence_collected"),
         vec![("internal-ops".to_owned(), 0, 0)]
     );
-    assert_eq!(step(&f.checklist().await, "evidence_collected")["state"], "to_do");
+    assert_eq!(
+        step(&f.checklist().await, "evidence_collected")["state"],
+        "to_do"
+    );
 
     // A suggested (non-required) item does not enter the required document count.
     f.add_evidence_item(
@@ -1306,7 +1331,10 @@ async fn evidence_collected_counts_required_active_items_with_current_documents(
         framework_counts(&f.checklist().await, "evidence_collected"),
         vec![("internal-ops".to_owned(), 0, 1)]
     );
-    assert_eq!(step(&f.checklist().await, "evidence_collected")["state"], "to_do");
+    assert_eq!(
+        step(&f.checklist().await, "evidence_collected")["state"],
+        "to_do"
+    );
 
     // A current document moves the evidence step to done.
     let fresh_doc = f.upload_document("current-access-review").await;
@@ -1334,7 +1362,10 @@ async fn evidence_collected_counts_required_active_items_with_current_documents(
         framework_counts(&f.checklist().await, "evidence_collected"),
         vec![("internal-ops".to_owned(), 1, 2)]
     );
-    assert_eq!(step(&f.checklist().await, "evidence_collected")["state"], "to_do");
+    assert_eq!(
+        step(&f.checklist().await, "evidence_collected")["state"],
+        "to_do"
+    );
 
     f.revise_evidence_item(
         &control,
@@ -1393,11 +1424,15 @@ async fn policies_acknowledged_counts_live_grants_for_in_force_revisions_only() 
     f.assign_policy(&policy, 2, "p3", "assign-p3-scheduled")
         .await;
     let still_done = f.checklist().await;
-    assert_eq!(workspace_count(&still_done, "policies_acknowledged"), (2, 2));
+    assert_eq!(
+        workspace_count(&still_done, "policies_acknowledged"),
+        (2, 2)
+    );
     assert_eq!(step(&still_done, "policies_acknowledged")["state"], "done");
 
     // Revoking a participant ends their live grant, so it drops out of the denominator.
-    f.assign_policy(&policy, 1, "p3", "assign-p3-in-force").await;
+    f.assign_policy(&policy, 1, "p3", "assign-p3-in-force")
+        .await;
     assert_eq!(
         workspace_count(&f.checklist().await, "policies_acknowledged"),
         (2, 3)
@@ -1406,8 +1441,14 @@ async fn policies_acknowledged_counts_live_grants_for_in_force_revisions_only() 
         .await
         .unwrap();
     let after_revoke = f.checklist().await;
-    assert_eq!(workspace_count(&after_revoke, "policies_acknowledged"), (2, 2));
-    assert_eq!(step(&after_revoke, "policies_acknowledged")["state"], "done");
+    assert_eq!(
+        workspace_count(&after_revoke, "policies_acknowledged"),
+        (2, 2)
+    );
+    assert_eq!(
+        step(&after_revoke, "policies_acknowledged")["state"],
+        "done"
+    );
 
     // Retiring the policy takes rev 1 out of force, so its acknowledgements no longer count.
     f.retire_policy(&policy, "retire-ack-policy").await;
@@ -1511,7 +1552,10 @@ async fn vendors_tiered_counts_open_vendors_with_a_tier_and_excludes_ended_vendo
         workspace_count(&f.checklist().await, "vendors_tiered"),
         (1, 2)
     );
-    assert_eq!(step(&f.checklist().await, "vendors_tiered")["state"], "to_do");
+    assert_eq!(
+        step(&f.checklist().await, "vendors_tiered")["state"],
+        "to_do"
+    );
 
     let b = f.tier_vendor(&b, "tier-b").await;
     let done = f.checklist().await;
@@ -1548,7 +1592,13 @@ async fn risks_assessed_follows_the_latest_risk_revision_for_likelihood_impact_a
 
     // Missing treatment stays to_do.
     let r1 = f
-        .create_risk("r1-v1", "Release outage", Some("medium"), Some("high"), None)
+        .create_risk(
+            "r1-v1",
+            "Release outage",
+            Some("medium"),
+            Some("high"),
+            None,
+        )
         .await;
     assert_eq!(
         workspace_count(&f.checklist().await, "risks_assessed"),
