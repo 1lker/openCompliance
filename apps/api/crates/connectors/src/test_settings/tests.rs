@@ -421,3 +421,81 @@ fn recorded_settings_conform_only_with_each_parameter_once_and_a_value_it_accept
         assert!(!Settings::new(settings).conforms(&parameters), "{shown}");
     }
 }
+
+#[test]
+fn an_operator_value_conforms_only_in_the_one_form_a_change_stores_it_and_under_its_own_label() {
+    let folded = Parameter {
+        key: "folded",
+        ignore_case: true,
+        ..REPOSITORIES
+    };
+    let label = Parameter {
+        key: "label",
+        label: "Security label",
+        kind: Kind::Label,
+        ..DAYS
+    };
+    let parameters = [REPOSITORIES, folded, label];
+    let set = Settings::defaults(&parameters)
+        .with(
+            "repositories",
+            Value::Names {
+                names: vec!["octo/a".into(), "octo/b".into()],
+            },
+        )
+        .with(
+            "folded",
+            Value::Names {
+                names: vec!["octo/app".into()],
+            },
+        )
+        .with(
+            "label",
+            Value::Label {
+                label: "security".into(),
+            },
+        );
+    assert!(set.conforms(&parameters));
+    let names = |names: &[&str]| State::Operator {
+        value: Value::Names {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+        },
+    };
+    for (key, state) in [
+        // Each is a value the parameter accepts, but not in the form a change stores it.
+        ("repositories", names(&["octo/a ", "octo/b"])),
+        ("repositories", names(&["\nocto/a\r", "octo/b"])),
+        ("repositories", names(&["octo/a", "octo/a", "octo/b"])),
+        ("repositories", names(&["octo/b", "octo/a"])),
+        ("folded", names(&["Octo/App"])),
+        (
+            "label",
+            State::Operator {
+                value: Value::Label {
+                    label: " security ".into(),
+                },
+            },
+        ),
+    ] {
+        let shown = format!("{key} {state:?}");
+        let mut settings = set.clone().into_vec();
+        let setting = settings
+            .iter_mut()
+            .find(|setting| setting.key == key)
+            .unwrap();
+        assert!(
+            parameters
+                .iter()
+                .find(|parameter| parameter.key == key)
+                .unwrap()
+                .accepts(state.value().as_ref().unwrap()),
+            "{shown}"
+        );
+        setting.state = state;
+        assert!(!Settings::new(settings).conforms(&parameters), "{shown}");
+    }
+    // A value recorded under another parameter's label does not conform either.
+    let mut settings = set.into_vec();
+    settings[0].label = "Security label".into();
+    assert!(!Settings::new(settings).conforms(&parameters));
+}

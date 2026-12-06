@@ -10,15 +10,17 @@ use crate::{
     github_tests::visibility,
 };
 
+/// The settings a run records with `names` saved as the approved list: in the one form a change
+/// stores it, so a name typed in another case is saved in lower case.
 fn settings(names: Option<&[&str]>) -> Settings {
     let unset = Settings::defaults(visibility::PARAMETERS.parameters);
     match names {
         None => unset,
         Some(names) => unset.with(
             visibility::APPROVED_PUBLIC.key,
-            SettingValue::Names {
+            visibility::APPROVED_PUBLIC.normalized(SettingValue::Names {
                 names: names.iter().map(|name| (*name).to_owned()).collect(),
-            },
+            }),
         ),
     }
 }
@@ -79,6 +81,15 @@ fn a_public_repository_passes_on_the_list_fails_off_it_and_waits_while_it_is_uns
     let public = shown_as(Some("public"));
     assert_eq!(
         decided(Ok(&public), &settings(Some(&["Northwind/Website"]))),
+        Outcome::Passed
+    );
+    // GitHub's names do not depend on case: a name GitHub shows in capitals is on the list.
+    let capitals = RepositoryFacts {
+        full_name: "Northwind/Website".to_owned(),
+        ..shown_as(Some("public"))
+    };
+    assert_eq!(
+        decided(Ok(&capitals), &settings(Some(&["northwind/website"]))),
         Outcome::Passed
     );
     assert_eq!(

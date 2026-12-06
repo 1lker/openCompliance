@@ -291,9 +291,10 @@ impl Settings {
     }
 
     /// Whether these are values of exactly `parameters`, as a run records them: each parameter
-    /// once, unset only when it has no default, "none" only for a list, an operator's value one
-    /// the parameter accepts and never an empty list (which is "none"), and a default only the
-    /// parameter's own published one, with its source and version.
+    /// once under its own label, unset only when it has no default, "none" only for a list, an
+    /// operator's value one the parameter accepts, in the one form a change stores it
+    /// ([`Parameter::normalized`]) and never an empty list (which is "none"), and a default only
+    /// the parameter's own published one, with its source and version.
     pub fn conforms(&self, parameters: &[Parameter]) -> bool {
         self.0.len() == parameters.len()
             && parameters.iter().all(|parameter| {
@@ -302,17 +303,21 @@ impl Settings {
                     .filter(|setting| setting.key == parameter.key)
                     .count()
                     == 1
-                    && self
-                        .get(parameter.key)
-                        .is_some_and(|setting| match &setting.state {
-                            State::Unset => parameter.default.is_none(),
-                            State::None => parameter.kind == Kind::Names,
-                            State::Operator { value } => {
-                                parameter.accepts(value)
-                                    && State::of_operator(value.clone()) == setting.state
+                    && self.get(parameter.key).is_some_and(|setting| {
+                        setting.label == parameter.label
+                            && match &setting.state {
+                                State::Unset => parameter.default.is_none(),
+                                State::None => parameter.kind == Kind::Names,
+                                State::Operator { value } => {
+                                    parameter.accepts(value)
+                                        && State::of_operator(parameter.normalized(value.clone()))
+                                            == setting.state
+                                }
+                                State::Default { .. } => {
+                                    State::of_default(parameter) == setting.state
+                                }
                             }
-                            State::Default { .. } => State::of_default(parameter) == setting.state,
-                        })
+                    })
             })
     }
 
@@ -384,8 +389,9 @@ pub struct Stored {
     pub set_at: DateTime<Utc>,
 }
 
-/// Every stored value of `rule_id` in `workspace`. A stored value whose shape no longer fits its
-/// parameter is left out, so the parameter reads as unset rather than as a value it cannot hold.
+/// Every stored value of `rule_id` in `workspace`, in the one form a change stores it. A stored
+/// value whose shape no longer fits its parameter is left out, so the parameter reads as unset
+/// rather than as a value it cannot hold.
 pub async fn stored(
     connection: &mut PgConnection,
     workspace: &str,
@@ -413,9 +419,9 @@ pub async fn stored(
         .filter_map(|(key, value, set_by, set_at)| {
             let value: Value = serde_json::from_value(value.0).ok()?;
             let parameter = parameters.iter().find(|parameter| parameter.key == key)?;
-            parameter.accepts(&value).then_some(Stored {
+            parameter.accepts(&value).then(|| Stored {
                 key,
-                value,
+                value: parameter.normalized(value),
                 set_by,
                 set_at,
             })
@@ -493,7 +499,10 @@ pub async fn change(
     let before = stored
         .and_then(|value| serde_json::from_value::<Value>(value.0).ok())
         .filter(|value| parameter.accepts(value))
-        .map_or_else(|| State::of_default(parameter), State::of_operator);
+        .map_or_else(
+            || State::of_default(parameter),
+            |value| State::of_operator(parameter.normalized(value)),
+        );
     let value = match change {
         Change::Operator { value } => Some(value),
         Change::None => Some(Value::Names { names: Vec::new() }),

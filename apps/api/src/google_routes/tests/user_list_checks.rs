@@ -1589,6 +1589,52 @@ async fn clearing_removes_a_stored_value_the_setting_no_longer_accepts_and_recor
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_list_stored_in_another_form_reads_judges_and_records_in_the_form_a_change_stores() {
+    let setup = setup(
+        Vec::new(),
+        &[
+            ("5001", user(true, "/Sales")),
+            ("5005", user(false, "/Service accounts")),
+        ],
+    )
+    .await;
+    // A list no change stores: untrimmed, unsorted and with a repeat.
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, 'excluded_accounts', $3, 'owner')",
+    )
+    .bind(&setup.workspace)
+    .bind(ALL_USERS)
+    .bind(sqlx::types::Json(
+        json!({"kind": "names", "names": ["9999", "\n5005 ", "9999"]}),
+    ))
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    let stored = names(&["5005", "9999"]);
+    assert_eq!(page_settings(&setup, ALL_USERS).await[0]["current"], stored);
+    // The same list in the form a change stores it is the same value: nothing is recorded.
+    let (status, body) = change(&setup, ALL_USERS, "excluded_accounts", stored.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        setting_events(&setup.pool, &setup.workspace)
+            .await
+            .is_empty()
+    );
+
+    // The run judges with that form and records it, so the record replays.
+    setup.client.consent(&setup.operator).await;
+    let (check, outcome, record) = setup.latest(ALL_USERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(
+        recorded(&record, "excluded_accounts")["value"],
+        stored["value"]
+    );
+    assert_eq!(setup.replay(&check).await.outcome.as_str(), "passed");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_longest_list_one_change_carries_is_saved_and_each_next_record_still_exports() {
     let setup = setup(
         Vec::new(),
