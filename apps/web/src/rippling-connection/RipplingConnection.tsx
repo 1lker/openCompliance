@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -13,15 +12,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError } from "../controls/transport";
+import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { ControlApiError, isControlDate } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
-import OktaScheduleDialog from "../okta-connection/OktaScheduleDialog";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderDescription } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { useActionToast } from "../ui/feedback";
@@ -70,18 +68,16 @@ function platformName(platform: string | null): string {
   return platform ? PLATFORM_NAMES[platform] ?? platform : "Platform not reported";
 }
 
-function intervalText(hours: number): string {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
-}
-
 function personName(person: HrPerson): string {
   return person.workEmail ?? person.id;
 }
 
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-
 function dayOf(value: DateInputProps["value"]): string {
-  return typeof value === "string" && isoDate.test(value) ? value : "";
+  return isControlDate(value) ? value : "";
+}
+
+function isRosterIncomplete(error: unknown): boolean {
+  return error instanceof ControlApiError && error.code === "roster_incomplete";
 }
 
 /**
@@ -152,9 +148,12 @@ function DevicesTable({ devices }: { devices: readonly RipplingDevice[] }) {
     header: "Device",
     width: proportional(1),
     renderCell: (item) => (
-      <VStack gap={1}>
-        {device(item)}
-        <Text type="supporting" color="secondary">{item.workerEmail ?? "Not assigned"}</Text>
+      <VStack gap={0.5}>
+        <Text weight="semibold">{item.serialNumber ?? item.deviceId}</Text>
+        <Text type="supporting" color="secondary">
+          {platformName(item.platform)} · {item.workerEmail ?? "Not assigned"} · {item.lastMdmSyncAt
+            ? <>Last sync <DateText value={item.lastMdmSyncAt} withTime /></> : "Never synced"}
+        </Text>
         {standing(item)}
       </VStack>
     ),
@@ -179,6 +178,7 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
     return value ? <DateText value={value} /> : "Not set";
   };
   const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || "Not set";
+  const status = (person: HrPerson) => <LifecycleText kind="hr_person" state={person.status} />;
   const columns: TableColumn<HrPerson>[] = isNarrow ? [{
     key: "id",
     header: "Person",
@@ -187,59 +187,77 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
       <VStack gap={0.5}>
         <Text weight="semibold">{personName(person)}</Text>
         <Text type="supporting" color="secondary">{day(person)} · {role(person)}</Text>
+        {status(person)}
       </VStack>
     ),
   }] : [
     { key: "id", header: "Person", width: proportional(1.8), renderCell: (person) => <Text weight="semibold">{personName(person)}</Text> },
     { key: "date", header: dateHeader, renderCell: day },
     { key: "title", header: "Role", width: proportional(1.2), renderCell: role },
-    { key: "status", header: "Status", renderCell: (person) => <LifecycleText kind="hr_person" state={person.status} /> },
+    { key: "status", header: "Status", renderCell: status },
   ];
   if (people.length === 0) return <Text as="p" color="secondary">Nobody in this period.</Text>;
   return <Table aria-label={label} data={[...people]} idKey="id" density="compact" dividers="rows" columns={columns} />;
 }
 
-/** The joiners and leavers of a period the person chooses; no period is chosen for them. */
-function JoinersAndLeavers({ access, complete }: { access: WorkspaceAccess; complete: boolean }) {
+/**
+ * The joiners and leavers of a period the person chooses; no period is chosen for them. The list belongs to the
+ * roster read at `asOf`, so a newer roster reads it again, and the tables show only while the fields name the period
+ * they list.
+ */
+function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess; asOf: string; complete: boolean }) {
   const [from, setFrom] = useState<DateInputProps["value"]>(undefined);
   const [to, setTo] = useState<DateInputProps["value"]>(undefined);
   const [period, setPeriod] = useState<Period | null>(null);
+  const queryClient = useQueryClient();
   const isNarrow = useIsNarrow();
   const fullWidth = isNarrow ? "100%" : undefined;
   const fromDay = dayOf(from);
   const toDay = dayOf(to);
-  const invalid = !fromDay || !toDay ? "Choose the first and the last day." : toDay < fromDay ? "The last day must be on or after the first." : null;
+  const toBeforeFrom = fromDay !== "" && toDay !== "" && toDay < fromDay;
+  const shown = period !== null && period.from === fromDay && period.to === toDay;
   const query = useQuery({
-    queryKey: ripplingConnectionKeys.joinersAndLeavers(access, period?.from ?? "", period?.to ?? ""),
-    queryFn: ({ signal }) => loadRipplingJoinersAndLeavers(access, period!.from, period!.to, signal),
+    queryKey: ripplingConnectionKeys.joinersAndLeavers(access, asOf, period?.from ?? "", period?.to ?? ""),
+    queryFn: async ({ signal }) => {
+      try {
+        return await loadRipplingJoinersAndLeavers(access, period!.from, period!.to, signal);
+      } catch (error) {
+        // The roster on screen says it was read in full; read the connection again so the page agrees with this answer.
+        if (isRosterIncomplete(error)) {
+          void queryClient.invalidateQueries({ queryKey: ripplingConnectionKeys.connection(access), exact: true });
+        }
+        throw error;
+      }
+    },
     enabled: period !== null && complete,
     retry: false,
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!invalid) setPeriod({ from: fromDay, to: toDay });
+    if (!fromDay || !toDay || toBeforeFrom) return;
+    if (shown) void query.refetch();
+    else setPeriod({ from: fromDay, to: toDay });
   }
 
   const fields = (
     <>
       <DateField label="From" value={from} onChange={setFrom} isDisabled={!complete} width={fullWidth} />
-      <DateField label="To" value={to} onChange={setTo} isDisabled={!complete} width={fullWidth} />
-      <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || invalid !== null}
-        isLoading={period !== null && query.isFetching} width={fullWidth} />
+      <DateField label="To" value={to} onChange={setTo} isDisabled={!complete} width={fullWidth}
+        status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined} />
+      <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
+        isLoading={shown && query.isFetching} width={fullWidth} />
     </>
   );
-  const incomplete = !complete
-    || (query.error instanceof ControlApiError && query.error.code === "roster_incomplete");
   let result: ReactNode = null;
-  if (incomplete) {
+  if (!complete || (shown && isRosterIncomplete(query.error))) {
     result = <Text as="p" color="secondary">The latest roster was not read in full, so it lists nobody.</Text>;
-  } else if (period && query.isError) {
+  } else if (shown && query.isError) {
     result = (
       <Banner status="error" role="alert" title="Joiners and leavers could not be listed"
         endContent={<Button label="Retry" onClick={() => void query.refetch()} />} />
     );
-  } else if (period && query.data) {
+  } else if (shown && query.data) {
     result = (
       <VStack gap={4}>
         <VStack gap={2}>
@@ -258,7 +276,6 @@ function JoinersAndLeavers({ access, complete }: { access: WorkspaceAccess; comp
       <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
         {isNarrow ? <VStack gap={3}>{fields}</VStack> : <HStack gap={3} vAlign="end" wrap="wrap">{fields}</HStack>}
       </form>
-      {complete && invalid && (fromDay || toDay) ? <Text type="supporting" role="status">{invalid}</Text> : null}
       {result}
     </VStack>
   );
@@ -272,6 +289,7 @@ export default function RipplingConnection({ access, onHeaderAction }: {
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const isNarrow = useIsNarrow();
 
   const queryClient = useQueryClient();
   const query = useQuery(ripplingConnectionQuery(access));
@@ -343,6 +361,8 @@ export default function RipplingConnection({ access, onHeaderAction }: {
   const schedule = load.kind === "ready" ? load.connection.schedule : null;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  // DESIGN.md pattern 18: Run now before the first run, Run again after it.
+  const runLabel = load.kind === "ready" && load.connection.latestRun ? "Run again" : "Run now";
   useEffect(() => {
     // While the schedule is off, Enable schedule is the visible step; once on, Edit schedule and
     // Disable schedule are in the menu (DESIGN.md pattern 18).
@@ -351,7 +371,7 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         {!scheduleOn && (
           <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
         )}
-        <Button label="Run now" variant="secondary" isLoading={starting || running}
+        <Button label={runLabel} variant="secondary" isLoading={starting || running}
           isDisabled={starting || running || disconnected} onClick={runNow} />
         {scheduleOn && (
           <MoreMenu label="Rippling connection actions" alignment="end" items={[
@@ -364,7 +384,7 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         )}
       </>
     ) : null);
-  }, [configured, starting, running, disconnected, runNow, onHeaderAction, scheduleOn, savingSchedule, intervalHours, openSchedule, changeSchedule]);
+  }, [configured, starting, running, disconnected, runNow, runLabel, onHeaderAction, scheduleOn, savingSchedule, intervalHours, openSchedule, changeSchedule]);
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   if (load.kind === "loading") return <WorkspacePending view="rippling" />;
@@ -390,17 +410,16 @@ export default function RipplingConnection({ access, onHeaderAction }: {
   const { platforms, maxDaysSinceMdmSync } = connection.parameters;
   const roster = connection.roster;
   const count = (status: HrPerson["status"]) => roster?.people.filter((person) => person.status === status).length ?? 0;
+  // DESIGN.md pattern 18: below 640 px the facts stack, one to a row, in the same order.
+  const facts = isNarrow ? "vertical" : "horizontal";
   return (
     <VStack gap={6}>
-      <PageHeaderDescription>
-        People and the devices Rippling IT manages, read with an API token when you choose Run now and on the schedule you set.
-      </PageHeaderDescription>
       <PageNotice connection={connection}
         refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
       <Region title="Connection"
         description="Open Compliance reads this company with an API token stored on the server and writes nothing to Rippling.">
         <Panel>
-          <MetadataList orientation="horizontal">
+          <MetadataList orientation={facts}>
             <MetadataListItem label="Connection">
               <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
             </MetadataListItem>
@@ -425,10 +444,10 @@ export default function RipplingConnection({ access, onHeaderAction }: {
             <li key={scope.scope}>
               <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
                 <VStack gap={1}>
-                  <Text><Code size="inherit">{scope.scope}</Code></Text>
+                  <Text className="oc-machine-text">{scope.scope}</Text>
                   <Text type="supporting" color="secondary">{scope.purpose}</Text>
                 </VStack>
-                <LifecycleText kind="rippling_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
+                <LifecycleText kind="connector_scope" state={scope.granted === null ? "unchecked" : scope.granted ? "granted" : "missing"} />
               </HStack>
             </li>
           ))}
@@ -436,9 +455,9 @@ export default function RipplingConnection({ access, onHeaderAction }: {
       </Region>
 
       <Region title="Check parameters"
-        description="Set by the server administrator in the deployment settings. A device is not decided while either is not set.">
+        description="The administrator of the server that runs Open Compliance sets these. A device is not decided while either is not set.">
         <Panel>
-          <MetadataList orientation="horizontal">
+          <MetadataList orientation={facts}>
             <MetadataListItem label="Platforms in scope">
               {platforms ? platforms.map((platform) => platformName(platform)).join(", ") : "Not set"}
             </MetadataListItem>
@@ -474,14 +493,15 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         meta={roster ? <>Read <DateText value={roster.asOf} withTime /></> : undefined}
         description="Each person's status, dates, work email, manager, department and title. No personal email, address, birth date or pay is read.">
         {!roster ? (
-          <Text as="p" color="secondary">No run has read the roster yet.</Text>
+          <Text as="p" color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read it.`}</Text>
         ) : (
           <Panel>
-            <MetadataList orientation="horizontal">
+            <MetadataList orientation={facts}>
               <MetadataListItem label="People">{roster.people.length}</MetadataListItem>
               <MetadataListItem label="Active">{count("active")}</MetadataListItem>
               <MetadataListItem label="Not started">{count("not_started")}</MetadataListItem>
               <MetadataListItem label="Left">{count("leaver")}</MetadataListItem>
+              {count("other") > 0 && <MetadataListItem label="Other">{count("other")}</MetadataListItem>}
               <MetadataListItem label="Read in full">{roster.complete ? "Yes" : "No"}</MetadataListItem>
             </MetadataList>
           </Panel>
@@ -491,12 +511,12 @@ export default function RipplingConnection({ access, onHeaderAction }: {
       {roster && (
         <Region title="Joiners and leavers"
           description="The people whose start or end date falls in a period, from the latest roster. Both days are included.">
-          <JoinersAndLeavers access={access} complete={roster.complete} />
+          <JoinersAndLeavers access={access} asOf={roster.asOf} complete={roster.complete} />
         </Region>
       )}
 
       {editingSchedule && (
-        <OktaScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
+        <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
           subtitle="Scheduled runs read the company at this interval, in UTC, until you turn the schedule off."
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />

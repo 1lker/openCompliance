@@ -77,6 +77,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "program-scope": "The systems, entities and environments the program covers.",
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
+  rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {

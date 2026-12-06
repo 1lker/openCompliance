@@ -157,13 +157,6 @@ export const connections = {
     path: "**/api/connectors/github",
     notSetUp: { workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false },
   },
-  rippling: {
-    path: "**/api/connectors/rippling",
-    notSetUp: {
-      access: operator, configured: false, health: "not_configured", disconnected: false, schedule: null, nextRunAt: null,
-      running: false, scopes: [], parameters: { platforms: null, maxDaysSinceMdmSync: null }, latestRun: null, roster: null,
-    },
-  },
 } as const;
 
 const emailDomain = {
@@ -301,7 +294,6 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.notSetUp }));
   await page.route(connections.azure.path, (route) => route.fulfill({ json: { ...connections.azure.connected, configured: false, health: "not_configured", subscriptions: [], tenantId: null, clientId: null, credentialSource: null, schedule: null, lastRun: null, nextRunAt: null, results: [] } }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
-  await page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.notSetUp }));
   await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
   await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));
   await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.notConnected.latest }));

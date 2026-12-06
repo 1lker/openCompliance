@@ -1,5 +1,5 @@
 import { isRecord, type WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
+import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 
 export type RipplingConnection = components["schemas"]["RipplingConnection"];
@@ -16,10 +16,11 @@ const outcomes = new Set(["passed", "failed", "insufficient_evidence"]);
 const failures = new Set(["token_unreadable", "token_refused"]);
 const platforms = new Set(["MACOS", "WINDOWS", "IOS", "IPADOS"]);
 const standings = new Set([
-  "encrypted", "not_encrypted", "encryption_unknown", "sync_stale", "management_unknown", "not_decided", "out_of_scope",
+  "encrypted", "not_encrypted", "encryption_unknown", "sync_stale", "management_unknown", "lifecycle_unknown",
+  "platform_unknown", "not_decided", "out_of_scope",
 ]);
+const coverages = new Set(["complete", "partial", "unknown"]);
 const personStatuses = new Set(["active", "not_started", "leaver", "other"]);
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -38,7 +39,7 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function isNullableDay(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && isoDate.test(value));
+  return value === null || isControlDate(value);
 }
 
 function isCount(value: unknown): value is number {
@@ -60,6 +61,7 @@ function isRun(value: unknown): value is RipplingRun {
     || typeof value.checkId !== "string" || !isRecord(value.assessment)) return false;
   const { assessment } = value;
   return typeof assessment.outcome === "string" && outcomes.has(assessment.outcome)
+    && typeof assessment.coverage === "string" && coverages.has(assessment.coverage)
     && isStrings(assessment.coverageReasons) && isStrings(assessment.missingParameters)
     && isCount(assessment.inScope) && isCount(assessment.encrypted) && isCount(assessment.notEncrypted)
     && isCount(assessment.undecided)
@@ -76,7 +78,8 @@ function isPerson(value: unknown): value is HrPerson {
 }
 
 function isSchedule(value: unknown): value is RipplingSchedule | null {
-  return value === null || (isRecord(value) && typeof value.enabled === "boolean" && typeof value.intervalHours === "number");
+  return value === null || (isRecord(value) && typeof value.enabled === "boolean"
+    && typeof value.intervalHours === "number" && Number.isInteger(value.intervalHours) && value.intervalHours > 0);
 }
 
 function isParameters(value: unknown): boolean {

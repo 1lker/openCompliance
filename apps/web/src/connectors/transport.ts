@@ -16,7 +16,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
  * The connectors the inventory reports on. It lists each one the server sets up for the workspace, so
  * one of these it does not list is not enabled here. Every other connector is read from its own screen's data.
  */
-export const INVENTORY_PROVIDERS = ["github", "google_workspace", "azure", "aws", "entra", "okta"] as const satisfies readonly ConnectorProvider[];
+export const INVENTORY_PROVIDERS = ["github", "google_workspace", "azure", "aws", "entra", "okta", "rippling"] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 
 export function isInventoryProvider(provider: ConnectorProvider): provider is InventoryProvider {

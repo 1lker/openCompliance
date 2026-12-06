@@ -7,8 +7,9 @@ import { loadRipplingConnection } from "./transport";
 /** Query keys of the Rippling connection, all scoped to the signed-in session. */
 export const ripplingConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["rippling-connection", ...sessionScopeKey(access)] as const,
-  joinersAndLeavers: (access: WorkspaceAccess, from: string, to: string) =>
-    ["rippling-joiners-and-leavers", ...sessionScopeKey(access), from, to] as const,
+  /** A period's joiners and leavers, from the roster read at `asOf`: a newer roster is a new read. */
+  joinersAndLeavers: (access: WorkspaceAccess, asOf: string, from: string, to: string) =>
+    ["rippling-joiners-and-leavers", ...sessionScopeKey(access), asOf, from, to] as const,
 };
 
 /** The Rippling connection, read again while a run holds the lease so its result appears when it ends. */

@@ -45382,6 +45382,8 @@
           "encryption_unknown",
           "sync_stale",
           "management_unknown",
+          "lifecycle_unknown",
+          "platform_unknown",
           "not_decided",
           "out_of_scope"
         ]

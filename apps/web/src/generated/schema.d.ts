@@ -9654,7 +9654,7 @@ export interface components {
          * @description What the rule established for one device.
          * @enum {string}
          */
-        RipplingDeviceStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "management_unknown" | "not_decided" | "out_of_scope";
+        RipplingDeviceStanding: "encrypted" | "not_encrypted" | "encryption_unknown" | "sync_stale" | "management_unknown" | "lifecycle_unknown" | "platform_unknown" | "not_decided" | "out_of_scope";
         /** @description The joiners and leavers of a period, for the member who asked. */
         RipplingJoinersAndLeavers: {
             access: components["schemas"]["Member"];
