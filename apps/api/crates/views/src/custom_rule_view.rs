@@ -26,7 +26,9 @@ use crate::{
     page_cursor::{AfterQuery, after_cursor},
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
 };
-use open_compliance_controls::custom_rules::{CustomRuleDefinition, definition_columns};
+use open_compliance_controls::custom_rules::{
+    CustomRuleDefinition, definition_columns, valid_rule_id,
+};
 
 /// Whether a custom rule has a result within its cadence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -202,6 +204,9 @@ pub async fn read(
 ) -> Result<Json<CustomRuleDetail>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(rule_id) = path.map_err(|_| not_found())?;
+    if !valid_rule_id(&rule_id) {
+        return Err(not_found());
+    }
     let after = after_cursor(query)?;
     let viewer = Viewer {
         workspace: &member.workspace_id,

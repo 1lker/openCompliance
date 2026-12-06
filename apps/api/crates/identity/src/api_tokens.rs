@@ -354,7 +354,9 @@ impl CreateApiToken {
         custom_rules.sort();
         custom_rules.dedup();
         // A push token names the rules it may report for; any other token names none.
-        if scopes.contains(&Scope::PushResults) == custom_rules.is_empty() {
+        if scopes.contains(&Scope::PushResults) == custom_rules.is_empty()
+            || custom_rules.iter().any(|rule| rule.contains('\0'))
+        {
             return Err(api_error(StatusCode::BAD_REQUEST, "invalid_custom_rules"));
         }
         Ok(ValidCreate {

@@ -1173,3 +1173,97 @@ async fn an_observation_time_outside_the_iso_years_is_refused_before_anything_is
     .unwrap();
     assert_eq!(stored, (0, 0));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_nul_character_or_a_path_that_names_no_rule_is_refused_without_a_server_error() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+
+    // In a definition's text.
+    let defined = send(
+        &app,
+        Method::POST,
+        RULES,
+        Credentials::Session(&cookie),
+        Some(json!({
+            "requestId": "define-nul", "id": RULE_B, "title": "Disk\u{0}encryption",
+            "description": "Every laptop's disk is encrypted.", "passesWhen": "Encrypted.",
+            "failsWhen": "Not encrypted.", "cadenceHours": 24,
+        })),
+    )
+    .await;
+    assert_eq!(defined.status, StatusCode::BAD_REQUEST, "{}", defined.text);
+    assert_eq!(defined.error(), "invalid_custom_rule");
+    // In a pushed result's text.
+    let pushed = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "nul-subject",
+        &result("orders\u{0}db", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(pushed.status, StatusCode::BAD_REQUEST, "{}", pushed.text);
+    assert_eq!(pushed.error(), "invalid_result");
+    // In the rules a token names.
+    let named = create_token(
+        &app,
+        &cookie,
+        "Nul script",
+        &["push_results"],
+        &["backups\u{0}restore"],
+    )
+    .await;
+    assert_eq!(named.status, StatusCode::BAD_REQUEST, "{}", named.text);
+
+    // A push path that names no possible rule is refused as out of scope, and recorded.
+    let refusals = |events: &[Value]| of_kind(events, "api_token_refused").len();
+    let before = refusals(&events(&app, &cookie).await);
+    let out_of_scope = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "b",
+        &result("db-1", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(out_of_scope.status, StatusCode::FORBIDDEN);
+    for rule in ["bad%00rule", "%ff", "Not.A.Rule"] {
+        let refused = push_value(
+            &app,
+            &value,
+            rule,
+            "bad-path",
+            &result("db-1", "passed", complete(), 1),
+        )
+        .await;
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{rule}: {}",
+            refused.text
+        );
+        assert_eq!(refused.text, out_of_scope.text, "{rule}");
+    }
+    assert_eq!(refusals(&events(&app, &cookie).await), before + 4);
+    // A token that is not one is refused first.
+    let unknown = push(&app, "oc_not_a_token", "%ff", Some("k"), "{}").await;
+    assert_eq!(unknown.status, StatusCode::UNAUTHORIZED, "{}", unknown.text);
+
+    // A record path that names no possible rule reads like a missing rule.
+    let missing = get(&app, &cookie, &format!("{RULES}/no.such-rule")).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    for rule in ["foo%00bar", "%ff", "Not.A.Rule"] {
+        let read = get(&app, &cookie, &format!("{RULES}/{rule}")).await;
+        assert_eq!(read.status, StatusCode::NOT_FOUND, "{rule}: {}", read.text);
+        assert_eq!(read.text, missing.text, "{rule}");
+    }
+}

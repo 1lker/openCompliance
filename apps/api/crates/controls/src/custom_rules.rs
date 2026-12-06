@@ -10,7 +10,7 @@ use axum::{
     body::Bytes,
     extract::{
         Path, Query, State,
-        rejection::{JsonRejection, QueryRejection},
+        rejection::{JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
 };
@@ -33,7 +33,7 @@ use crate::{
     access::{self, Member},
     api_error,
     checks::{CheckStatus, ResultCoverage},
-    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    control_register::{self, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     page_cursor::{AfterQuery, after_cursor},
     people::{PersonRef, person_json},
     test_catalog::{SHIPPED, find},
@@ -60,10 +60,9 @@ pub fn valid_rule_id(value: &str) -> bool {
         })
 }
 
-/// Text trimmed, present and no longer than `max` characters.
+/// Text trimmed, present, without a NUL character and no longer than `max` characters.
 fn bounded(value: &str, max: usize) -> Option<String> {
-    let value = value.trim();
-    (!value.is_empty() && value.chars().count() <= max).then(|| value.to_owned())
+    control_register::text(value, max).ok()
 }
 
 /// A custom rule as the operator defined it.
@@ -506,11 +505,19 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
 )]
 pub async fn push(
     State(state): State<AppState>,
-    Path(rule_id): Path<String>,
+    path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(StatusCode, Json<PushedResult>), TokenRefusal> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
+    // A path that names no possible rule is refused like a rule outside the token's scope.
+    let Some(rule_id) = path
+        .ok()
+        .map(|Path(rule_id)| rule_id)
+        .filter(|rule_id| valid_rule_id(rule_id))
+    else {
+        return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
+    };
     let rule = sqlx::query_as::<_, (String, String, String)>(
         "SELECT rule.title, rule.description, rule.passes_when
          FROM api_token_custom_rules granted
