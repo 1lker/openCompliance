@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -27,6 +27,7 @@ import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
+import { viewForPath } from "./routes/paths";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -90,6 +91,13 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  // A screen that owns its page header owns it only once its code has loaded; while it loads or failed, the shell's stays.
+  const loadedView = useRouterState({
+    select: (router) => {
+      const match = router.matches[router.matches.length - 1];
+      return match?.status === "success" ? viewForPath(match.routeId) : undefined;
+    },
+  });
   const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
@@ -189,7 +197,7 @@ function WorkspaceApp({
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    vendorHeader = view === "vendors" && !verifyingNavigation
+    vendorHeader = view === "vendors" && loadedView === "vendors" && !verifyingNavigation
       && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
   }
 
