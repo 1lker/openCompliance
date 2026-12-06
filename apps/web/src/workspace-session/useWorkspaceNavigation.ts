@@ -29,6 +29,8 @@ export type NavigateSearchOptions = {
   replace?: boolean;
   /** The screen only drops a parameter it has consumed, such as an arrival link: its view stays as verified. */
   settled?: boolean;
+  /** Unwind the top in-app history entry back to `nextSearch` instead of pushing or replacing. */
+  back?: boolean;
 };
 
 export function useWorkspaceNavigation(
@@ -104,8 +106,12 @@ export function useWorkspaceNavigation(
     const canonical = canonicalViewSearch(normalized);
     if (canonical === searchRef.current) return;
     if (options?.settled) settledSearchRef.current = canonical;
+    if (options?.back) {
+      router.history.back();
+      return;
+    }
     visit(hrefForViewSearch(normalized), options?.replace === true);
-  }, [visit]);
+  }, [router, visit]);
 
   useEffect(
     () => router.history.subscribe(() => commitSearch(locationViewSearch(router.history.location))),

@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { useActionToast } from "./ui/feedback";
@@ -12,8 +12,8 @@ import { EngagementList } from "./audit-engagements/EngagementList";
 import { EngagementPeek } from "./audit-engagements/EngagementPeek";
 import { EngagementsSkeleton } from "./audit-engagements/EngagementsSkeleton";
 import { ReviewerStartList } from "./audit-engagements/ReviewerStartList";
-import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
-import type { AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
+import { buildEngagementsSearch, isRecord, parseEngagementParams } from "./audit-engagements/helpers";
+import type { AuditEngagement, AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 import "./audit-engagements/audit-engagements.css";
 
@@ -21,6 +21,23 @@ export type { AuditEngagementsProps };
 
 /** The page header's create action; focus returns to it when the create drawer closes. */
 export const CREATE_ENGAGEMENT_BUTTON_ID = "create-audit-engagement";
+
+const PEEK_PUSHED_STATE_KEY = "engagementPeekPushedAfter";
+
+function readPeekPushedAfter(): string | undefined {
+  const state: unknown = window.history.state;
+  if (!isRecord(state) || typeof state[PEEK_PUSHED_STATE_KEY] !== "string") return undefined;
+  return state[PEEK_PUSHED_STATE_KEY];
+}
+
+function markPeekPushedAfter(afterKey: string) {
+  const current = isRecord(window.history.state) ? window.history.state : {};
+  window.history.replaceState(
+    { ...current, [PEEK_PUSHED_STATE_KEY]: afterKey },
+    "",
+    `${window.location.pathname}${window.location.search}`,
+  );
+}
 
 export default function AuditEngagements({
   access,
@@ -34,6 +51,7 @@ export default function AuditEngagements({
   const {
     engagementId: requestedEngagementId,
     peekId: requestedPeekId,
+    after: requestedAfter,
     item: requestedItem,
     followUpId: requestedFollowUpId,
   } = useMemo(() => parseEngagementParams(search), [search]);
@@ -46,6 +64,15 @@ export default function AuditEngagements({
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
+  const pendingPeekPushRef = useRef<{ peekId: string; afterKey: string } | undefined>(undefined);
+  const closingPeekRef = useRef<string | undefined>(undefined);
+
+  const handleAfterChange = useCallback((nextAfter?: string) => {
+    onNavigateSearch(
+      buildEngagementsSearch({ after: nextAfter, peekId: requestedPeekId }),
+      { replace: true, settled: true },
+    );
+  }, [onNavigateSearch, requestedPeekId]);
 
   const {
     engagements,
@@ -58,6 +85,7 @@ export default function AuditEngagements({
     unavailableForRole,
     errorMessage,
     reloadEngagements,
+    retryEngagements,
     prependEngagement,
     removeStaleEngagement,
     goToPage,
@@ -66,8 +94,19 @@ export default function AuditEngagements({
     access,
     verifyingNavigation,
     enabled: !requestedEngagementId,
+    urlAfter: requestedAfter,
+    onAfterChange: handleAfterChange,
     onAccessChange,
   });
+
+  useLayoutEffect(() => {
+    closingPeekRef.current = undefined;
+    const pending = pendingPeekPushRef.current;
+    if (!requestedPeekId || !pending || pending.peekId !== requestedPeekId) return;
+    if (new URLSearchParams(window.location.search).get("peek") !== requestedPeekId) return;
+    pendingPeekPushRef.current = undefined;
+    markPeekPushedAfter(pending.afterKey);
+  }, [requestedAfter, requestedPeekId]);
 
   useEffect(() => {
     setCreating(false);
@@ -176,13 +215,13 @@ export default function AuditEngagements({
     return <EngagementsSkeleton />;
   }
 
-  if (errorMessage && engagements.length === 0) {
+  if (errorMessage && engagements.length === 0 && !loadedAt) {
     return (
       <Banner
         status="error"
         role="alert"
         title={errorMessage}
-        endContent={<Button label="Retry" variant="secondary" onClick={reloadEngagements} />}
+        endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
       />
     );
   }
@@ -228,7 +267,15 @@ export default function AuditEngagements({
             role="status"
             title="Engagements list could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
-            endContent={<Button label="Retry" variant="secondary" onClick={reloadEngagements} />}
+            endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
+          />
+        )}
+        {errorMessage && (
+          <Banner
+            status="error"
+            role="alert"
+            title={errorMessage}
+            endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
           />
         )}
         <ReviewerStartList
@@ -246,6 +293,36 @@ export default function AuditEngagements({
     ? engagements.find((candidate) => candidate.id === requestedPeekId)
     : undefined;
 
+  function openPeek(engagement: AuditEngagement) {
+    const replacing = Boolean(requestedPeekId);
+    const afterKey = requestedAfter ?? "";
+    if (!replacing || readPeekPushedAfter() === afterKey) {
+      pendingPeekPushRef.current = { peekId: engagement.id, afterKey };
+    } else {
+      pendingPeekPushRef.current = undefined;
+    }
+    onNavigateSearch(
+      buildEngagementsSearch({ after: requestedAfter, peekId: engagement.id }),
+      { replace: replacing, settled: true },
+    );
+  }
+
+  function closePeek() {
+    if (!requestedPeekId || closingPeekRef.current === requestedPeekId) return;
+    closingPeekRef.current = requestedPeekId;
+    const afterKey = requestedAfter ?? "";
+    const pushedInApp = readPeekPushedAfter() === afterKey
+      || (pendingPeekPushRef.current?.peekId === requestedPeekId
+        && pendingPeekPushRef.current.afterKey === afterKey);
+    pendingPeekPushRef.current = undefined;
+    const target = buildEngagementsSearch({ after: requestedAfter });
+    if (pushedInApp) {
+      onNavigateSearch(target, { back: true, settled: true });
+    } else {
+      onNavigateSearch(target, { replace: true, settled: true });
+    }
+  }
+
   return (
     <VStack gap={4} className="engagements-workspace">
       {stale && loadedAt && (
@@ -254,30 +331,29 @@ export default function AuditEngagements({
           role="status"
           title="Engagements list could not be refreshed"
           description={<>Showing results loaded at <CheckTimestamp value={loadedAt} />.</>}
-          endContent={<Button label="Retry" variant="secondary" onClick={reloadEngagements} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
         />
       )}
 
-      {errorMessage && engagements.length > 0 && (
+      {errorMessage && (
         <Banner
           status="error"
           role="alert"
           title={errorMessage}
-          endContent={<Button label="Retry" variant="secondary" onClick={reloadEngagements} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={retryEngagements} />}
         />
       )}
 
-      {engagements.length === 0 ? emptyState : (
+      {engagements.length === 0 && page === 1 && !hasMore ? emptyState : (
         <EngagementList
           access={access}
           engagements={engagements}
           activePeekId={requestedPeekId}
+          after={requestedAfter}
           page={page}
           hasMore={hasMore}
           loadingPage={loadingPage}
-          onPeekEngagement={(engagement) => {
-            onNavigateSearch(buildEngagementsSearch({ peekId: engagement.id }), { settled: true });
-          }}
+          onPeekEngagement={openPeek}
           onPageChange={goToPage}
         />
       )}
@@ -287,7 +363,7 @@ export default function AuditEngagements({
           access={access}
           peekId={requestedPeekId}
           summary={peekSummary}
-          onClose={() => onNavigateSearch(buildEngagementsSearch({}), { settled: true })}
+          onClose={closePeek}
           onMissing={removeStaleEngagement}
           onAuthFailure={handleAuthFailure}
         />

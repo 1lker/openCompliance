@@ -418,6 +418,8 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   const params = new URLSearchParams(search);
   const engagementId = params.get("engagement") || undefined;
   const peekId = engagementId ? undefined : params.get("peek") || undefined;
+  const rawAfter = engagementId ? null : params.get("after");
+  const after = rawAfter && !rawAfter.includes("\0") ? rawAfter : undefined;
   const followUpId = params.get("followUp") || undefined;
   const itemKind = params.get("item");
   let item: ParsedEngagementParams["item"];
@@ -436,23 +438,28 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   } else if (itemKind !== null) {
     item = "invalid";
   }
-  return { engagementId, peekId, item, followUpId };
+  return { engagementId, peekId, after, item, followUpId };
 }
 
 export function buildEngagementsSearch({
   engagementId,
   peekId,
+  after,
   item,
   followUpId,
 }: {
   engagementId?: string;
   peekId?: string;
+  after?: string;
   item?: AuditSelection;
   followUpId?: string;
 }): string {
   const params = new URLSearchParams({ view: "engagements" });
   if (engagementId) params.set("engagement", engagementId);
-  else if (peekId) params.set("peek", peekId);
+  else {
+    if (after) params.set("after", after);
+    if (peekId) params.set("peek", peekId);
+  }
   if (item) {
     if (item.kind === "check") {
       params.set("item", "check");
@@ -472,6 +479,7 @@ export function buildEngagementsSearch({
 export function engagementHref(params: {
   engagementId?: string;
   peekId?: string;
+  after?: string;
   item?: AuditSelection;
   followUpId?: string;
 } = {}): string {

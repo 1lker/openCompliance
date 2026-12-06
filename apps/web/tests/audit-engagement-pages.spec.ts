@@ -372,9 +372,10 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
 
   // First Next fails: stay on page 1 with page 1 rows, no ?after= committed, and show error alert with Retry.
   await nextButton.click();
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load" });
+  const retryButton = page.getByRole("button", { name: "Retry", exact: true });
   await expect(alert).toBeVisible();
-  await expect(alert.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(retryButton).toBeVisible();
   await expect(page).toHaveURL(/\/audit-engagements$/);
   await expect(table.getByRole("link", { name: activeEngagement.title, exact: true })).toBeVisible();
   await expect(prevButton).toBeDisabled();
@@ -388,7 +389,7 @@ test("failed page turn keeps page 1 with error banner and Retry without duplicat
   await expect(page).toHaveURL(/\/audit-engagements$/);
 
   // Clicking Retry succeeds, commits page 2 in the URL, and Previous returns to page 1 in a single click.
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await retryButton.click();
   await expect(table.getByRole("link", { name: secondEngagement.title, exact: true })).toBeVisible();
   await expect(alert).toHaveCount(0);
   await expect(page).toHaveURL(/\/audit-engagements\?after=eng-1$/);
@@ -613,9 +614,9 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
   await table.getByRole("link", { name: activeEngagement.title, exact: true }).click();
   const firstPeek = page.getByRole("dialog", { name: activeEngagement.title });
   await expect(firstPeek).toBeVisible();
-  const peekAlert = firstPeek.getByRole("alert");
-  await expect(peekAlert).toContainText("Could not load this audit engagement.");
-  await peekAlert.getByRole("button", { name: "Retry" }).click();
+  const peekAlert = firstPeek.getByRole("alert").filter({ hasText: "Could not load this audit engagement." });
+  await expect(peekAlert).toBeVisible();
+  await firstPeek.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(peekAlert).toHaveCount(0);
   await expect(firstPeek.getByRole("link", { name: "Selected evidence", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

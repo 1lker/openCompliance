@@ -1,3 +1,4 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -55,6 +56,7 @@ export function EngagementList({
   access,
   engagements,
   activePeekId,
+  after,
   page,
   hasMore,
   loadingPage,
@@ -64,6 +66,7 @@ export function EngagementList({
   access: WorkspaceAccess;
   engagements: AuditEngagement[];
   activePeekId?: string;
+  after?: string;
   page: number;
   hasMore: boolean;
   loadingPage: boolean;
@@ -84,7 +87,7 @@ export function EngagementList({
     }
     return (
       <Link
-        href={engagementHref({ peekId: engagement.id })}
+        href={engagementHref({ after, peekId: engagement.id })}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => {
           if (!isPlainClick(event)) return;
@@ -164,16 +167,25 @@ export function EngagementList({
 
   return (
     <VStack gap={3}>
-      <Table
-        aria-label="Engagements"
-        data={engagements}
-        idKey="id"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-        columns={columns}
-      />
+      {engagements.length === 0 ? (
+        <EmptyState
+          isCompact
+          headingLevel={2}
+          title="No engagements on this page"
+          description="The engagements changed since this page was read. Go back to the previous page."
+        />
+      ) : (
+        <Table
+          aria-label="Engagements"
+          data={engagements}
+          idKey="id"
+          density="compact"
+          dividers="rows"
+          hasHover
+          verticalAlign="middle"
+          columns={columns}
+        />
+      )}
       {(page > 1 || hasMore) && (
         <Pagination
           variant="none"

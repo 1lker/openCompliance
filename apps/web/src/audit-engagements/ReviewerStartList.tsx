@@ -1,3 +1,4 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
@@ -36,43 +37,52 @@ export function ReviewerStartList({
   return (
     <Region title="Your engagements" headingId="reviewer-engagements-heading" level={2}>
       <VStack gap={3}>
-        <List hasDividers edge="flush" aria-labelledby="reviewer-engagements-heading">
-          {engagements.map((engagement) => {
-            const summaryLine = (
-              <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
-                <Fact>
-                  {engagement.asOfOn
-                    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>}
-                </Fact>
-                <Fact><AccessEndText engagement={engagement} /></Fact>
-                {engagement.invitedByDisplayName && (
-                  <Fact>Invited by {engagement.invitedByDisplayName}</Fact>
-                )}
-              </Text>
-            );
-            return (
-              <ListItem
-                key={engagement.id}
-                align="first-line"
-                label={(
-                  <Link href={engagementHref({ engagementId: engagement.id })}>
-                    {engagement.title}
-                  </Link>
-                )}
-                description={narrow ? (
-                  <VStack as="span" gap={1}>
-                    {summaryLine}
+        {engagements.length === 0 ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No engagements on this page"
+            description="The engagements changed since this page was read. Go back to the previous page."
+          />
+        ) : (
+          <List hasDividers edge="flush" aria-labelledby="reviewer-engagements-heading">
+            {engagements.map((engagement) => {
+              const summaryLine = (
+                <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
+                  <Fact>
+                    {engagement.asOfOn
+                      ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+                      : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>}
+                  </Fact>
+                  <Fact><AccessEndText engagement={engagement} /></Fact>
+                  {engagement.invitedByDisplayName && (
+                    <Fact>Invited by {engagement.invitedByDisplayName}</Fact>
+                  )}
+                </Text>
+              );
+              return (
+                <ListItem
+                  key={engagement.id}
+                  align="first-line"
+                  label={(
+                    <Link href={engagementHref({ engagementId: engagement.id })}>
+                      {engagement.title}
+                    </Link>
+                  )}
+                  description={narrow ? (
+                    <VStack as="span" gap={1}>
+                      {summaryLine}
+                      <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                    </VStack>
+                  ) : summaryLine}
+                  endContent={narrow ? undefined : (
                     <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                  </VStack>
-                ) : summaryLine}
-                endContent={narrow ? undefined : (
-                  <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                )}
-              />
-            );
-          })}
-        </List>
+                  )}
+                />
+              );
+            })}
+          </List>
+        )}
         {(page > 1 || hasMore) && (
           <Pagination
             variant="none"
