@@ -153,8 +153,9 @@ function RevisionEntry({
       )}
       description={(
         <VStack gap={2}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+          <HStack gap={1.5} wrap="wrap" vAlign="center">
             <Person person={revision.revisedBy} inline />
+            <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
             <Text type="supporting" color="secondary">
               <DateText value={revision.revisedAt} withTime />
             </Text>
@@ -248,7 +249,7 @@ export default function ProcessingActivityRevisions({
           description="Revisions appear here whenever this activity is created or updated."
         />
       ) : revisions.length > 0 ? (
-        <Panel layout="flush">
+        <Panel layout="padded">
           <List aria-label="Revision history" hasDividers edge="flush">
             {revisions.map((revision) => (
               <RevisionEntry

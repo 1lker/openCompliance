@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -67,6 +67,8 @@ export const processingActivityKeys = {
     [...processingActivityKeys.lists(access), filterKey(filters), before ?? ""] as const,
   summary: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters) =>
     [...processingActivityKeys.all(access), "summary", filterKey(filters)] as const,
+  lastGood: (access: WorkspaceAccess) =>
+    [...processingActivityKeys.all(access), "last-good"] as const,
   details: (access: WorkspaceAccess) => [...processingActivityKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, activityId: string) =>
     [...processingActivityKeys.details(access), activityId] as const,
@@ -85,10 +87,17 @@ function notifySessionAuthError(failure: unknown, onAccessError: (error?: ApiErr
   }
 }
 
+type LastGoodRegisterSnapshot = {
+  items: ProcessingActivity[];
+  nextBefore: string | null;
+  summary: ProcessingActivitySummary | null;
+};
+
 /**
  * Loads one server page of processing activities through `usePagedRecordsQuery`.
- * A failed refresh or page transition keeps the last loaded rows under the error Banner;
- * any scope failure (401/403/404) withdraws loaded rows immediately.
+ * A failed refresh or page transition keeps the last loaded rows under the error Banner
+ * (even across route session revalidation remounts); any scope failure (401/403/404)
+ * withdraws loaded rows immediately.
  */
 export function useProcessingActivitiesQuery(
   access: WorkspaceAccess,
@@ -97,20 +106,11 @@ export function useProcessingActivitiesQuery(
   onAccessError: (error?: ApiError) => void,
 ) {
   const queryClient = useQueryClient();
-  const scopeHash = JSON.stringify(sessionScopeKey(access));
-  const [lastGood, setLastGood] = useState<{
-    scopeHash: string;
-    items: ProcessingActivity[];
-    nextBefore: string | null;
-    summary: ProcessingActivitySummary | null;
-  } | null>(null);
-  const lastSummaryRef = useRef<ProcessingActivitySummary | null>(null);
 
   const handleScopeFailure = useCallback((failure: unknown) => {
-    setLastGood(null);
-    lastSummaryRef.current = null;
+    queryClient.removeQueries({ queryKey: processingActivityKeys.lastGood(access), exact: true });
     onAccessError(failure instanceof ApiError ? failure : undefined);
-  }, [onAccessError]);
+  }, [access, onAccessError, queryClient]);
 
   const queryKey = useMemo(
     () => processingActivityKeys.list(access, filters, before),
@@ -119,8 +119,12 @@ export function useProcessingActivitiesQuery(
 
   const read = useCallback(async (pageBefore: string | null, signal: AbortSignal): Promise<ScopePage<ProcessingActivity>> => {
     const result = await listProcessingActivities(access, filters, pageBefore ?? before, signal);
-    lastSummaryRef.current = result.summary;
     queryClient.setQueryData(processingActivityKeys.summary(access, filters), result.summary);
+    queryClient.setQueryData<LastGoodRegisterSnapshot>(processingActivityKeys.lastGood(access), {
+      items: result.activities,
+      nextBefore: result.nextBefore,
+      summary: result.summary,
+    });
     return { items: result.activities, nextBefore: result.nextBefore };
   }, [access, before, filters, queryClient]);
 
@@ -128,33 +132,24 @@ export function useProcessingActivitiesQuery(
 
   useLayoutEffect(() => {
     if (paged.status === "unavailable") {
-      setLastGood(null);
-      return;
+      queryClient.removeQueries({ queryKey: processingActivityKeys.lastGood(access), exact: true });
     }
-    if (paged.page) {
-      const summary = queryClient.getQueryData<ProcessingActivitySummary>(
-        processingActivityKeys.summary(access, filters),
-      ) ?? lastSummaryRef.current;
-      setLastGood({
-        scopeHash,
-        items: paged.page.items,
-        nextBefore: paged.page.nextBefore,
-        summary,
-      });
-    }
-  }, [access, filters, paged.page, paged.status, queryClient, scopeHash]);
+  }, [access, paged.status, queryClient]);
 
-  const fallback = lastGood && lastGood.scopeHash === scopeHash && paged.status !== "unavailable" ? lastGood : null;
+  const cachedFallback = paged.status === "unavailable"
+    ? undefined
+    : queryClient.getQueryData<LastGoodRegisterSnapshot>(processingActivityKeys.lastGood(access));
+
   const activities = paged.status === "unavailable"
     ? undefined
-    : paged.page?.items ?? (paged.status === "error" ? fallback?.items : undefined);
+    : paged.page?.items ?? (paged.status === "error" ? cachedFallback?.items : undefined);
   const nextBefore = paged.status === "unavailable"
     ? null
-    : paged.page ? paged.page.nextBefore : (paged.status === "error" ? (fallback?.nextBefore ?? null) : null);
+    : paged.page ? paged.page.nextBefore : (paged.status === "error" ? (cachedFallback?.nextBefore ?? null) : null);
   const summary = paged.status === "unavailable"
     ? null
     : queryClient.getQueryData<ProcessingActivitySummary>(processingActivityKeys.summary(access, filters))
-      ?? fallback?.summary
+      ?? cachedFallback?.summary
       ?? null;
 
   return {

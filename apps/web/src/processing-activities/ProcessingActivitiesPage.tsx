@@ -374,7 +374,6 @@ export default function ProcessingActivitiesPage({
             type="search"
             value={route.q}
             onChange={(value) => navigateRoute({ q: value, before: null, page: 1 })}
-            width="min(100%, 16rem)"
           />
 
           <SegmentedControl
@@ -394,7 +393,7 @@ export default function ProcessingActivitiesPage({
           <Selector
             label="Review status"
             isLabelHidden
-            placeholder="Any review state"
+            placeholder="Review state"
             hasClear
             value={route.reviewState ?? null}
             options={REVIEW_STATES.map((state) => ({ value: state, label: reviewStateLabels[state] }))}
@@ -409,7 +408,7 @@ export default function ProcessingActivitiesPage({
           <Selector
             label="DPIA status"
             isLabelHidden
-            placeholder="Any DPIA status"
+            placeholder="DPIA status"
             hasClear
             value={route.dpiaStatus ?? null}
             options={DPIA_STATUSES.map((status) => ({ value: status, label: dpiaStatusLabels[status] }))}

@@ -9,10 +9,12 @@ import {
   DPIA_STATUSES,
   EXPORT_FORMATS,
   LEGAL_BASES,
+  PROCESSING_ACTIVITY_CHANGES,
   PROCESSING_ACTIVITY_STATUSES,
   PROCESSING_ROLES,
   REVIEW_STATES,
   ProcessingActivityApiError,
+  type ProcessingActivityChange,
   type ChangeActivityOwnerInput,
   type ChangeActivityReviewIntervalInput,
   type ChangeActivityStatusInput,
@@ -172,7 +174,7 @@ export function decodeProcessingActivity(value: unknown): ProcessingActivity {
     !isRecord(value)
     || !isNonEmptyString(value.id)
     || typeof value.revision !== "number" || !Number.isInteger(value.revision) || value.revision < 1
-    || !isNonEmptyString(value.change)
+    || !isEnumValue<ProcessingActivityChange>(value.change, PROCESSING_ACTIVITY_CHANGES)
     || !isNonEmptyString(value.name)
     || !isNonEmptyString(value.purpose)
     || !isEnumValue<ProcessingRole>(value.role, PROCESSING_ROLES)

@@ -182,9 +182,11 @@ function DetailsTab({ activity, narrow }: { activity: ProcessingActivity; narrow
               </VStack>
             </MetadataListItem>
             <MetadataListItem label="Current revision">
-              <HStack gap={2} wrap="wrap" vAlign="center">
+              <HStack gap={1.5} wrap="wrap" vAlign="center">
                 <Text>Revision {activity.revision}</Text>
+                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                 <Person person={activity.revisedBy} inline />
+                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                 <Text type="supporting" color="secondary">
                   <DateText value={activity.revisedAt} withTime />
                 </Text>
@@ -324,13 +326,14 @@ function DpiaTab({
               <MetadataList label={labelConfig}>
                 <MetadataListItem label="Outcome">
                   <DpiaStatusText
-                    status={currentScreening.outcome === "required" ? (currentDpia ? "completed" : "required") : "not_required"}
+                    status={currentScreening.outcome}
                     stale={activity.dpiaScreeningStale}
                   />
                 </MetadataListItem>
                 <MetadataListItem label="Screened">
-                  <HStack gap={2} wrap="wrap" vAlign="center">
+                  <HStack gap={1.5} wrap="wrap" vAlign="center">
                     <Person person={currentScreening.screenedBy} inline />
+                    <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                     <Text type="supporting" color="secondary">
                       <DateText value={currentScreening.screenedAt} withTime />
                     </Text>
@@ -400,8 +403,9 @@ function DpiaTab({
                 <DpiaDecisionText decision={currentDpia.decision} />
               </MetadataListItem>
               <MetadataListItem label="Approver">
-                <HStack gap={2} wrap="wrap" vAlign="center">
+                <HStack gap={1.5} wrap="wrap" vAlign="center">
                   <Person person={currentDpia.approver} inline />
+                  <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                   <Text type="supporting" color="secondary">
                     Decided <DateText value={currentDpia.decidedAt} withTime />
                   </Text>
@@ -439,8 +443,9 @@ function DpiaTab({
                 )}
               </MetadataListItem>
               <MetadataListItem label="Recorded by">
-                <HStack gap={2} wrap="wrap" vAlign="center">
+                <HStack gap={1.5} wrap="wrap" vAlign="center">
                   <Person person={currentDpia.recordedBy} inline />
+                  <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                   <Text type="supporting" color="secondary">
                     <DateText value={currentDpia.recordedAt} withTime />
                   </Text>
@@ -557,7 +562,7 @@ function ActivityTab({
           description="Revisions, reviews and DPIA events for this processing activity appear here."
         />
       ) : (
-        <Panel layout="flush">
+        <Panel layout="padded">
           <List aria-label="Processing activity events" hasDividers edge="flush">
             {events.map((event) => (
               <ListItem
@@ -565,8 +570,9 @@ function ActivityTab({
                 label={<Text weight="semibold">{event.title}</Text>}
                 description={(
                   <VStack gap={1}>
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <HStack gap={1.5} wrap="wrap" vAlign="center">
                       <Person person={event.actor} inline />
+                      <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
                       <Text type="supporting" color="secondary">
                         <DateText value={event.at} withTime />
                       </Text>
@@ -770,46 +776,50 @@ export default function ProcessingActivityRecordPage({
       </Panel>
 
       <TabList
+        role="tablist"
         value={activeTab}
         onChange={(value) => setTab(value as ProcessingActivityRecordTab)}
         hasDivider
         aria-label="Processing activity sections"
       >
-        <Tab value="details" label="Details" />
-        <Tab value="dpia" label="DPIA" />
+        <Tab value="details" label="Details" panelId="processing-activity-panel-details" />
+        <Tab value="dpia" label="DPIA" panelId="processing-activity-panel-dpia" />
         <Tab
           value="revisions"
           label="Revisions"
+          panelId="processing-activity-panel-revisions"
           endContent={<Text type="supporting" hasTabularNumbers>{activity.revision}</Text>}
         />
-        <Tab value="activity" label="Activity" />
+        <Tab value="activity" label="Activity" panelId="processing-activity-panel-activity" />
       </TabList>
 
-      {activeTab === "details" && <DetailsTab activity={activity} narrow={narrow} />}
-      {activeTab === "dpia" && (
-        <DpiaTab
-          access={access}
-          activity={activity}
-          latestScreening={detail.latestScreening}
-          latestDpia={detail.latestDpia}
-          narrow={narrow}
-          onOpenScreening={() => setOverlay("screen")}
-          onOpenDpia={() => setOverlay("dpia")}
-          onAccessChange={onAccessChange}
-        />
-      )}
-      {activeTab === "revisions" && (
-        <Region title="Revision history">
-          <ProcessingActivityRevisions
+      <div id={`processing-activity-panel-${activeTab}`} role="tabpanel">
+        {activeTab === "details" && <DetailsTab activity={activity} narrow={narrow} />}
+        {activeTab === "dpia" && (
+          <DpiaTab
             access={access}
-            activityId={activity.id}
+            activity={activity}
+            latestScreening={detail.latestScreening}
+            latestDpia={detail.latestDpia}
+            narrow={narrow}
+            onOpenScreening={() => setOverlay("screen")}
+            onOpenDpia={() => setOverlay("dpia")}
             onAccessChange={onAccessChange}
           />
-        </Region>
-      )}
-      {activeTab === "activity" && (
-        <ActivityTab access={access} activityId={activity.id} onAccessChange={onAccessChange} />
-      )}
+        )}
+        {activeTab === "revisions" && (
+          <Region title="Revision history">
+            <ProcessingActivityRevisions
+              access={access}
+              activityId={activity.id}
+              onAccessChange={onAccessChange}
+            />
+          </Region>
+        )}
+        {activeTab === "activity" && (
+          <ActivityTab access={access} activityId={activity.id} onAccessChange={onAccessChange} />
+        )}
+      </div>
 
       {overlay === "edit" && (
         <ProcessingActivityFormDrawer

@@ -1,11 +1,28 @@
 import { ApiError } from "../api";
-import type { PersonRecord } from "../ui/Person";
+import type { components } from "../generated/schema";
 
-export const PROCESSING_ROLES = ["controller", "processor"] as const;
-export type ProcessingRole = (typeof PROCESSING_ROLES)[number];
+export const PROCESSING_ROLES = [
+  "controller",
+  "processor",
+] as const satisfies readonly components["schemas"]["ProcessingActivityRole"][];
+export type ProcessingRole = components["schemas"]["ProcessingActivityRole"];
 
-export const PROCESSING_ACTIVITY_STATUSES = ["active", "retired"] as const;
-export type ProcessingActivityStatus = (typeof PROCESSING_ACTIVITY_STATUSES)[number];
+export const PROCESSING_ACTIVITY_STATUSES = [
+  "active",
+  "retired",
+] as const satisfies readonly components["schemas"]["ProcessingActivityStatus"][];
+export type ProcessingActivityStatus = components["schemas"]["ProcessingActivityStatus"];
+
+export const PROCESSING_ACTIVITY_CHANGES = [
+  "created",
+  "edited",
+  "reviewed",
+  "owner_changed",
+  "review_interval_changed",
+  "retired",
+  "reactivated",
+] as const satisfies readonly components["schemas"]["ProcessingActivityChange"][];
+export type ProcessingActivityChange = components["schemas"]["ProcessingActivityChange"];
 
 export const PROCESSING_ACTIVITY_STATUS_FILTERS = ["active", "retired", "all"] as const;
 export type ProcessingActivityStatusFilter = (typeof PROCESSING_ACTIVITY_STATUS_FILTERS)[number];
@@ -17,118 +34,52 @@ export const LEGAL_BASES = [
   "vital_interests",
   "public_task",
   "legitimate_interests",
-] as const;
-export type LegalBasis = (typeof LEGAL_BASES)[number];
+] as const satisfies readonly components["schemas"]["ProcessingLegalBasis"][];
+export type LegalBasis = components["schemas"]["ProcessingLegalBasis"];
 
-export const REVIEW_STATES = ["overdue", "due_soon", "upcoming", "not_scheduled"] as const;
-export type ReviewState = (typeof REVIEW_STATES)[number];
+export const REVIEW_STATES = [
+  "overdue",
+  "due_soon",
+  "upcoming",
+  "not_scheduled",
+] as const satisfies readonly components["schemas"]["ProcessingReviewState"][];
+export type ReviewState = components["schemas"]["ProcessingReviewState"];
 
-export const DPIA_STATUSES = ["unscreened", "not_required", "required", "completed"] as const;
-export type DpiaStatus = (typeof DPIA_STATUSES)[number];
+export const DPIA_STATUSES = [
+  "unscreened",
+  "not_required",
+  "required",
+  "completed",
+] as const satisfies readonly components["schemas"]["DpiaStatus"][];
+export type DpiaStatus = components["schemas"]["DpiaStatus"];
 
-export const DPIA_SCREENING_OUTCOMES = ["not_required", "required"] as const;
-export type DpiaScreeningOutcome = (typeof DPIA_SCREENING_OUTCOMES)[number];
+export const DPIA_SCREENING_OUTCOMES = [
+  "not_required",
+  "required",
+] as const satisfies readonly components["schemas"]["DpiaScreeningOutcome"][];
+export type DpiaScreeningOutcome = components["schemas"]["DpiaScreeningOutcome"];
 
 export const DPIA_DECISIONS = [
   "approved",
   "approved_with_measures",
   "consult_authority",
   "rejected",
-] as const;
-export type DpiaDecision = (typeof DPIA_DECISIONS)[number];
+] as const satisfies readonly components["schemas"]["DpiaDecision"][];
+export type DpiaDecision = components["schemas"]["DpiaDecision"];
 
-export const EXPORT_FORMATS = ["csv", "json"] as const;
-export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+export const EXPORT_FORMATS = [
+  "csv",
+  "json",
+] as const satisfies readonly components["schemas"]["ProcessingExportFormat"][];
+export type ExportFormat = components["schemas"]["ProcessingExportFormat"];
 
-export interface LinkedVendorRef {
-  id: string;
-  name: string;
-  country: string;
-}
-
-export interface LinkedControlRef {
-  id: string;
-  title: string;
-}
-
-export interface LinkedSystemRef {
-  id: string;
-  kind: string;
-  name: string;
-}
-
-export interface LinkedRiskRef {
-  id: string;
-  title: string;
-}
-
-export interface ProcessingActivitySummary {
-  totalActive: number;
-  controllerCount: number;
-  processorCount: number;
-  withoutLegalBasis: number;
-  withoutRetention: number;
-  overdueReview: number;
-  dueSoonReview: number;
-  neverReviewed: number;
-  dpiaRequiredPending: number;
-  dpiaCompleted: number;
-  allActiveReviewedWithinInterval: boolean;
-}
-
-export type ProcessingActivity = {
-  id: string;
-  revision: number;
-  change: string;
-  name: string;
-  purpose: string;
-  role: ProcessingRole;
-  status: ProcessingActivityStatus;
-  legalBasis: LegalBasis | null;
-  legalBasisNotes: string | null;
-  controllerDetails: string | null;
-  categoriesOfDataSubjects: string[];
-  categoriesOfPersonalData: string[];
-  specialCategories: boolean;
-  largeScale: boolean;
-  recipients: string[];
-  processors: LinkedVendorRef[];
-  thirdCountryTransfers: string | null;
-  transferSafeguard: string | null;
-  retentionPeriod: string | null;
-  securityMeasures: LinkedControlRef[];
-  systems: LinkedSystemRef[];
-  ownerMemberId: string;
-  ownerActive: boolean;
-  owner: PersonRecord;
-  reviewIntervalDays: number;
-  lastReviewedOn: string | null;
-  lastReviewedAt: string | null;
-  reviewNote: string | null;
-  nextReviewDueOn: string | null;
-  reviewState: ReviewState;
-  overdue: boolean;
-  dpiaStatus: DpiaStatus;
-  dpiaScreeningStale: boolean;
-  createdByMemberId: string;
-  createdBy: PersonRecord;
-  createdAt: string;
-  revisedByMemberId: string;
-  revisedBy: PersonRecord;
-  revisedAt: string;
-};
-
-export interface DpiaScreeningAnswers {
-  systematicEvaluationOrProfiling: boolean;
-  automatedDecisionMaking: boolean;
-  systematicMonitoring: boolean;
-  sensitiveOrSpecialCategoryData: boolean;
-  largeScaleProcessing: boolean;
-  matchingOrCombiningDatasets: boolean;
-  vulnerableDataSubjects: boolean;
-  innovativeTechnology: boolean;
-  preventsExercisingRightOrService: boolean;
-}
+export type LinkedVendorRef = components["schemas"]["LinkedVendorRef"];
+export type LinkedControlRef = components["schemas"]["LinkedControlRef"];
+export type LinkedSystemRef = components["schemas"]["LinkedScopeRef"];
+export type LinkedRiskRef = components["schemas"]["LinkedRiskRef"];
+export type ProcessingActivitySummary = components["schemas"]["ProcessingRegisterSummary"];
+export type ProcessingActivity = components["schemas"]["ProcessingActivity"];
+export type DpiaScreeningAnswers = Required<components["schemas"]["DpiaScreeningAnswers"]>;
 
 export const DPIA_SCREENING_QUESTION_KEYS = [
   "systematicEvaluationOrProfiling",
@@ -142,61 +93,12 @@ export const DPIA_SCREENING_QUESTION_KEYS = [
   "preventsExercisingRightOrService",
 ] as const satisfies readonly (keyof DpiaScreeningAnswers)[];
 
-export interface DpiaScreening {
-  id: string;
-  activityId: string;
-  activityRevision: number;
+export type DpiaScreening = Omit<components["schemas"]["DpiaScreening"], "answers"> & {
   answers: DpiaScreeningAnswers;
-  outcome: DpiaScreeningOutcome;
-  reason: string | null;
-  approverMemberId: string | null;
-  approver: PersonRecord | null;
-  screenedByMemberId: string;
-  screenedBy: PersonRecord;
-  screenedAt: string;
-}
-
-export interface DpiaRecord {
-  id: string;
-  activityId: string;
-  version: number;
-  screeningId: string;
-  description: string;
-  necessityAndProportionality: string;
-  risks: LinkedRiskRef[];
-  measures: string;
-  dpoAdvice: string | null;
-  decision: DpiaDecision;
-  approverMemberId: string;
-  approver: PersonRecord;
-  decidedAt: string;
-  recordedByMemberId: string;
-  recordedBy: PersonRecord;
-  recordedAt: string;
-}
-
-export interface ProcessingActivityExportSummary {
-  id: string;
-  role: ProcessingRole;
-  article: string;
-  format: ExportFormat;
-  asOf: string | null;
-  stateRevisedAt: string | null;
-  activityCount: number;
-  contentDigest: string;
-  byteSize: number;
-  createdByMemberId: string;
-  createdBy: PersonRecord;
-  createdAt: string;
-}
-
-export interface EngagementProcessingExport {
-  engagementId: string;
-  export: ProcessingActivityExportSummary;
-  selectedByMemberId: string;
-  selectedBy: PersonRecord;
-  selectedAt: string;
-}
+};
+export type DpiaRecord = components["schemas"]["DpiaRecord"];
+export type ProcessingActivityExportSummary = components["schemas"]["ProcessingActivityExportSummary"];
+export type EngagementProcessingExport = components["schemas"]["EngagementProcessingExport"];
 
 export interface ProcessingActivitiesListFilters {
   q?: string;
@@ -245,80 +147,54 @@ export interface EngagementProcessingExportsPage {
   nextBefore: string | null;
 }
 
-export interface ProcessingActivityFieldsInput {
-  name: string;
-  purpose: string;
-  role: ProcessingRole;
-  legalBasis?: LegalBasis | null;
-  legalBasisNotes?: string | null;
-  controllerDetails?: string | null;
-  categoriesOfDataSubjects?: string[];
-  categoriesOfPersonalData?: string[];
-  specialCategories?: boolean;
-  largeScale?: boolean;
-  recipients?: string[];
-  processorVendorIds?: string[];
-  thirdCountryTransfers?: string | null;
-  transferSafeguard?: string | null;
-  retentionPeriod?: string | null;
-  securityControlIds?: string[];
-  systemScopeEntryIds?: string[];
-  ownerMemberId: string;
-  reviewIntervalDays: number;
-}
+export type CreateProcessingActivityInput = Omit<
+  components["schemas"]["CreateProcessingActivity"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface CreateProcessingActivityInput extends ProcessingActivityFieldsInput {
-  lastReviewedOn?: string | null;
-}
+export type ProcessingActivityFieldsInput = Omit<CreateProcessingActivityInput, "lastReviewedOn">;
 
-export interface ReviseProcessingActivityInput extends ProcessingActivityFieldsInput {
-  expectedRevision: number;
-  status?: ProcessingActivityStatus;
-}
+export type ReviseProcessingActivityInput = Omit<
+  components["schemas"]["ReviseProcessingActivity"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface RecordActivityReviewInput {
-  expectedRevision: number;
-  reviewedOn?: string | null;
-  note?: string | null;
-}
+export type RecordActivityReviewInput = Omit<
+  components["schemas"]["RecordActivityReview"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface ChangeActivityOwnerInput {
-  expectedRevision: number;
-  ownerMemberId: string;
-}
+export type ChangeActivityOwnerInput = Omit<
+  components["schemas"]["ChangeActivityOwner"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface ChangeActivityReviewIntervalInput {
-  expectedRevision: number;
-  reviewIntervalDays: number;
-}
+export type ChangeActivityReviewIntervalInput = Omit<
+  components["schemas"]["ChangeActivityReviewInterval"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface ChangeActivityStatusInput {
-  expectedRevision: number;
-  status: ProcessingActivityStatus;
-}
+export type ChangeActivityStatusInput = Omit<
+  components["schemas"]["ChangeActivityStatus"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface CreateDpiaScreeningInput {
+export type CreateDpiaScreeningInput = Omit<
+  components["schemas"]["RecordDpiaScreening"],
+  "workspaceId" | "memberId" | "requestId" | "answers"
+> & {
   answers: DpiaScreeningAnswers;
-  outcome: DpiaScreeningOutcome;
-  reason?: string | null;
-  approverMemberId?: string | null;
-}
+};
 
-export interface CreateDpiaRecordInput {
-  description: string;
-  necessityAndProportionality: string;
-  riskIds?: string[];
-  measures: string;
-  dpoAdvice?: string | null;
-  decision: DpiaDecision;
-  approverMemberId: string;
-}
+export type CreateDpiaRecordInput = Omit<
+  components["schemas"]["RecordDpia"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
-export interface CreateProcessingExportInput {
-  role: ProcessingRole;
-  format: ExportFormat;
-  asOf?: string | null;
-}
+export type CreateProcessingExportInput = Omit<
+  components["schemas"]["CreateProcessingActivityExport"],
+  "workspaceId" | "memberId" | "requestId"
+>;
 
 export class ProcessingActivityApiError extends ApiError {
   constructor(status: number, readonly code?: string) {
@@ -394,23 +270,20 @@ export const dpiaScreeningQuestionLabels: Record<keyof DpiaScreeningAnswers, str
   preventsExercisingRightOrService: "Prevents data subjects from exercising a right or using a service",
 };
 
-const changeLabelsMap: Record<string, string> = {
+const changeLabelsMap: Record<ProcessingActivityChange, string> = {
   created: "Created",
   edited: "Details updated",
-  updated: "Details updated",
-  revised: "Details updated",
   reviewed: "Marked reviewed",
-  review_recorded: "Marked reviewed",
   owner_changed: "Owner changed",
   review_interval_changed: "Review interval changed",
-  interval_changed: "Review interval changed",
-  status_changed: "Status changed",
   retired: "Retired",
   reactivated: "Reactivated",
 };
 
-export function processingActivityChangeLabel(change: string): string {
-  return Object.hasOwn(changeLabelsMap, change) ? changeLabelsMap[change]! : "Updated";
+export function processingActivityChangeLabel(change: ProcessingActivityChange | string): string {
+  return Object.hasOwn(changeLabelsMap, change)
+    ? changeLabelsMap[change as ProcessingActivityChange]
+    : "Updated";
 }
 
 export const processingActivityErrorMessages: Record<string, string> = {

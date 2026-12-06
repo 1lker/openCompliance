@@ -40,7 +40,7 @@ const emptySummary: ProcessingActivitySummary = {
 
 function makeActivity(overrides: Partial<ProcessingActivity> = {}): ProcessingActivity {
   return {
-    id: "101",
+    id: "102",
     revision: 2,
     change: "edited",
     name: "Customer billing records",
@@ -94,7 +94,7 @@ const billingRevision1 = makeActivity({
 });
 
 const telemetryActivity = makeActivity({
-  id: "102",
+  id: "101",
   revision: 1,
   change: "created",
   name: "Clinical diagnostics ingestion",
@@ -282,7 +282,7 @@ test("pages processing activities by cursor and keeps loaded rows under Retry on
   await expect(page).toHaveURL(new RegExp(`before=${billingActivity.id}`));
 
   // Error banner shows Retry while keeping previously loaded rows visible.
-  const alert = page.getByRole("alert");
+  const alert = page.getByRole("alert").filter({ hasText: /could not be/i });
   await expect(alert).toBeVisible();
   await expect(page.getByRole("link", { name: billingActivity.name })).toBeVisible();
   expect(secondPageAttempts).toBeGreaterThanOrEqual(1);
@@ -334,11 +334,11 @@ test("opens peek from row title, navigates with J/K and Prev/Next, and opens ful
 
   await page.goto("/processing-activities?role=controller");
   const firstRowLink = page.getByRole("link", { name: billingActivity.name });
-  await expect(firstRowLink).toHaveAttribute("href", /peek=processing-activity%3A101|peek=processing-activity:101/);
+  await expect(firstRowLink).toHaveAttribute("href", /peek=processing-activity(?:%3A|:)102/);
   await firstRowLink.click();
 
   await expect(page).toHaveURL(/role=controller/);
-  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)101/);
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
   await expect(firstRowLink).toHaveAttribute("aria-current", "true");
 
   const peek = page.getByRole("dialog", { name: billingActivity.name });
@@ -347,21 +347,21 @@ test("opens peek from row title, navigates with J/K and Prev/Next, and opens ful
 
   // Keyboard J moves to the next activity in the list.
   await page.keyboard.press("j");
-  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)101/);
   const secondPeek = page.getByRole("dialog", { name: telemetryActivity.name });
   await expect(secondPeek).toBeVisible();
 
   // Previous button moves back to the first activity.
   await secondPeek.getByRole("button", { name: "Previous activity", exact: true }).click();
-  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)101/);
+  await expect(page).toHaveURL(/peek=processing-activity(?:%3A|:)102/);
   await expect(peek).toBeVisible();
 
   // Open full record carries href to the heavy record route preserving register search params.
   const openFullLink = peek.getByRole("link", { name: "Open full record", exact: true });
-  await expect(openFullLink).toHaveAttribute("href", /\/processing-activities\/101\?from=role%3Dcontroller/);
+  await expect(openFullLink).toHaveAttribute("href", /\/processing-activities\/102\?from=role%3Dcontroller/);
   await openFullLink.click();
 
-  await expect(page).toHaveURL(/\/processing-activities\/101/);
+  await expect(page).toHaveURL(/\/processing-activities\/102/);
   await expect(page.getByRole("heading", { level: 1, name: billingActivity.name })).toBeVisible();
 
   // Breadcrumb back to register preserves the filter search params.
@@ -587,7 +587,7 @@ test("downloads deterministic controller/processor exports with as-of date and s
   expect(savedDownload.suggestedFilename()).toBe("processing-activities-art30-1-controller-501.csv");
   expect(savedSnapshots).toHaveLength(1);
   expect(engagementSelections).toHaveLength(1);
-  await expect(dialog.getByText("2026 GDPR Review")).toBeVisible();
+  await expect(dialog.locator("dl").getByText("2026 GDPR Review")).toBeVisible();
 });
 
 for (const role of ["participant", "tester", "reviewer"] as const) {

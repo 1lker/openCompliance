@@ -227,11 +227,13 @@ export default function ProcessingActivityExportDialog({
                       value="controller"
                       label={processingRoleArticleLabels.controller}
                       description="Includes controller activities with legal basis, data categories, recipients, transfers, retention and security measures."
+                      align="first-line"
                     />
                     <RadioListItem
                       value="processor"
                       label={processingRoleArticleLabels.processor}
                       description="Includes processor activities only, limited to Article 30(2) fields."
+                      align="first-line"
                     />
                   </RadioList>
 
@@ -272,7 +274,7 @@ export default function ProcessingActivityExportDialog({
                   {openEngagements.length > 0 && (
                     <Selector
                       label="Audit engagement"
-                      description="Optional. Saves a snapshot and selects it so the engagement's reviewer can download this export."
+                      description="Saves a snapshot and selects it so the engagement's reviewer can download this export."
                       placeholder="Download only"
                       isOptional
                       hasClear
