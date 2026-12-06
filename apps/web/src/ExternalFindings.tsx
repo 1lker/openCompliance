@@ -7,21 +7,30 @@ import type { ApiError, WorkspaceAccess } from "./api";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
+import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
 import { FindingsList } from "./external-findings/FindingsList";
+import { buildFindingsRouteSearch } from "./external-findings/helpers";
+import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
-import "./external-findings/external-findings.css";
+import { hrefForViewSearch } from "./routes/paths";
 import { PageHeaderActions, PageHeaderDescription } from "./ui/PageHeader";
 
 export interface ExternalFindingsProps {
   access: WorkspaceAccess;
   search: string;
   verifyingNavigation?: boolean;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }
 
-/** External Findings workspace view composing scoped assignment, history inspection, and report submission. */
+/**
+ * External Findings workspace view (DESIGN.md Pattern 1 heavy record):
+ * - Full-width register with status column, URL-persisted filters, and Pagination
+ * - Peek side panel (`InfoDrawer`) opening beside the list with link to the full record page
+ * - Full finding record page (`?finding=<id>`) with header strip, tabs, 3-layer report history, and remediation
+ * - `New finding` and `Record report` / `Record retest` in `FormDrawer`
+ */
 export default function ExternalFindings({
   access,
   search,
@@ -37,7 +46,74 @@ export default function ExternalFindings({
     onAccessChange,
   });
 
-  if (verifyingNavigation || vm.listState.kind === "loading") {
+  const reportDrawerProps = {
+    isOpen: vm.reportForm.isOpen,
+    onOpenChange: vm.reportForm.setOpen,
+    isRetest: vm.reportForm.isRetest,
+    latestReport: vm.reportForm.latestReport,
+    assessedOn: vm.reportForm.assessedOn,
+    onAssessedOnChange: vm.reportForm.setAssessedOn,
+    fileLimits: vm.reportForm.fileLimits,
+    documentMode: vm.reportForm.documentMode,
+    onDocumentModeChange: vm.reportForm.setDocumentMode,
+    file: vm.reportForm.file,
+    onFileChange: vm.reportForm.setFile,
+    documentReference: vm.reportForm.documentReference,
+    onDocumentReferenceChange: vm.reportForm.setDocumentReference,
+    documentDigest: vm.reportForm.documentDigest,
+    onDocumentDigestChange: vm.reportForm.setDocumentDigest,
+    summary: vm.reportForm.summary,
+    onSummaryChange: vm.reportForm.setSummary,
+    retestOutcome: vm.reportForm.retestOutcome,
+    onRetestOutcomeChange: vm.reportForm.setRetestOutcome,
+    submitted: vm.reportForm.submitted,
+    busy: vm.reportForm.busy,
+    error: vm.reportForm.error,
+    validation: vm.reportForm.validation,
+    onSubmit: vm.reportForm.submit,
+  };
+
+  if (verifyingNavigation) {
+    return <FindingsSkeleton />;
+  }
+
+  // Full finding record page (`/external-findings?finding=<id>`).
+  if (vm.route.findingId !== null) {
+    const showStaleBanner = vm.detailState.kind === "ready" && vm.detailState.stale;
+    return (
+      <VStack gap={5}>
+        {showStaleBanner && vm.detailState.kind === "ready" && (
+          <Banner
+            status="warning"
+            role="status"
+            title="Finding could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={vm.detailState.loadedAt} />.</>}
+            endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
+          />
+        )}
+        <FindingDetailSheet
+          detailState={vm.detailState}
+          activeTab={vm.route.tab}
+          access={access}
+          isTester={vm.isTester}
+          isOperator={vm.isOperator}
+          listHref={vm.listHref}
+          detailHeadingRef={vm.detailHeadingRef}
+          reportPage={vm.reportPage}
+          loadingOlderReports={vm.loadingOlderReports}
+          loadOlderReportsError={vm.loadOlderReportsError}
+          reportFormProps={reportDrawerProps}
+          onTabChange={vm.setTab}
+          onRetryDetail={vm.retryDetail}
+          onReportPageChange={vm.onReportPageChange}
+          onAccessChange={onAccessChange}
+        />
+        {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
+      </VStack>
+    );
+  }
+
+  if (vm.listState.kind === "loading") {
     return <FindingsSkeleton />;
   }
 
@@ -69,9 +145,14 @@ export default function ExternalFindings({
   const staleLoadedAt = vm.detailState.kind === "ready" && vm.detailState.stale
     ? vm.detailState.loadedAt
     : vm.listState.loadedAt;
+  const peekSummary = vm.route.peekId ? findings.find((item) => item.id === vm.route.peekId) : undefined;
+  const peekRecordHref = (tab: "reports" | "remediation" | "details" = "reports") =>
+    vm.route.peekId
+      ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab }))
+      : vm.listHref;
 
   return (
-    <VStack gap={5} className="findings-workspace">
+    <VStack gap={5}>
       {showStaleBanner && (
         <Banner
           status="warning"
@@ -89,18 +170,66 @@ export default function ExternalFindings({
         <PageHeaderActions>
           <Button
             ref={vm.newFindingButtonRef}
-            label={vm.createForm.isOpen ? "Close assignment form" : "New finding"}
-            variant={vm.createForm.isOpen ? "secondary" : "primary"}
-            onClick={() => {
-              if (vm.createForm.isOpen) vm.createForm.close();
-              else vm.createForm.open();
-            }}
+            label="New finding"
+            variant="primary"
+            onClick={vm.createForm.open}
           />
         </PageHeaderActions>
       )}
 
+      {findings.length === 0 && vm.route.after === null ? (
+        vm.isOperator ? (
+          <EmptyState
+            title="No external findings yet"
+            description="Assign a scoped finding to an external tester to collect dated reports and retests."
+            headingLevel={2}
+            actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+          />
+        ) : (
+          <EmptyState
+            title="No assigned findings"
+            description="External findings assigned to you by a workspace operator will appear here."
+            headingLevel={2}
+          />
+        )
+      ) : (
+        <FindingsList
+          findings={findings}
+          route={vm.route}
+          selectedPeekId={vm.route.peekId}
+          viewer={access}
+          nextAfter={vm.listState.nextAfter}
+          pageNumber={vm.pageNumber}
+          getPageHref={vm.getPageHref}
+          onSearchChange={vm.setSearch}
+          onStatusChange={vm.setStatuses}
+          onClearFilters={vm.clearFilters}
+        />
+      )}
+
+      {vm.route.peekId !== null && (
+        <FindingPeek
+          isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
+          summary={peekSummary}
+          detailState={vm.detailState}
+          isTester={vm.isTester}
+          isOperator={vm.isOperator}
+          isDemoWorkspace={access.workspaceId === "demo"}
+          isRetest={vm.reportForm.isRetest}
+          viewer={access}
+          fullRecordHref={peekRecordHref("reports")}
+          reportsTabHref={peekRecordHref("reports")}
+          remediationTabHref={peekRecordHref("remediation")}
+          detailsTabHref={peekRecordHref("details")}
+          onClose={vm.closePeek}
+          onRetry={vm.retryDetail}
+          onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
+        />
+      )}
+
       {vm.isOperator && vm.createForm.isOpen && (
         <CreateFindingForm
+          isOpen
           access={access}
           title={vm.createForm.title}
           onTitleChange={vm.createForm.setTitle}
@@ -125,87 +254,7 @@ export default function ExternalFindings({
         />
       )}
 
-      {findings.length === 0 && !vm.activeFindingId ? (
-        vm.isOperator ? (
-          <EmptyState
-            title="No external findings yet"
-            description="Assign a scoped finding to an external tester to collect dated reports and retests."
-            headingLevel={2}
-            actions={!vm.createForm.isOpen ? (
-              <Button label="New finding" variant="secondary" onClick={vm.createForm.open} />
-            ) : undefined}
-          />
-        ) : (
-          <EmptyState
-            title="No assigned findings"
-            description="External findings assigned to you by a workspace operator will appear here."
-            headingLevel={2}
-          />
-        )
-      ) : (
-        <div className="findings-layout">
-          {findings.length > 0 ? (
-            <FindingsList
-              findings={findings}
-              selectedId={vm.activeFindingId}
-              viewer={access}
-              nextAfter={vm.listState.nextAfter}
-              loadingMore={vm.loadingMoreFindings}
-              loadMoreError={vm.loadMoreFindingsError}
-              listHeadingRef={vm.listHeadingRef}
-              selectedButtonRef={vm.selectedButtonRef}
-              onSelect={vm.selectFinding}
-              onLoadMore={() => void vm.loadMoreFindings()}
-            />
-          ) : (
-            <EmptyState
-              title="No assigned findings"
-              description="No findings appear in the current list."
-              headingLevel={2}
-              isCompact
-            />
-          )}
-
-          <FindingDetailSheet
-            detailState={vm.detailState}
-            isTester={vm.isTester}
-            viewer={access}
-            detailHeadingRef={vm.detailHeadingRef}
-            loadingOlderReports={vm.loadingOlderReports}
-            loadOlderReportsError={vm.loadOlderReportsError}
-            reportFormProps={{
-              isOpen: vm.reportForm.isOpen,
-              onOpenChange: vm.reportForm.setOpen,
-              isRetest: vm.reportForm.isRetest,
-              latestReport: vm.reportForm.latestReport,
-              assessedOn: vm.reportForm.assessedOn,
-              onAssessedOnChange: vm.reportForm.setAssessedOn,
-              fileLimits: vm.reportForm.fileLimits,
-              documentMode: vm.reportForm.documentMode,
-              onDocumentModeChange: vm.reportForm.setDocumentMode,
-              file: vm.reportForm.file,
-              onFileChange: vm.reportForm.setFile,
-              documentReference: vm.reportForm.documentReference,
-              onDocumentReferenceChange: vm.reportForm.setDocumentReference,
-              documentDigest: vm.reportForm.documentDigest,
-              onDocumentDigestChange: vm.reportForm.setDocumentDigest,
-              summary: vm.reportForm.summary,
-              onSummaryChange: vm.reportForm.setSummary,
-              retestOutcome: vm.reportForm.retestOutcome,
-              onRetestOutcomeChange: vm.reportForm.setRetestOutcome,
-              submitted: vm.reportForm.submitted,
-              busy: vm.reportForm.busy,
-              error: vm.reportForm.error,
-              validation: vm.reportForm.validation,
-              onSubmit: vm.reportForm.submit,
-            }}
-            onBackToFindings={vm.backToFindingsFromDetail}
-            onBackFromUnavailable={vm.backToFindingsFromUnavailable}
-            onRetryDetail={vm.retryDetail}
-            onLoadOlderReports={() => void vm.loadOlderReports()}
-          />
-        </div>
-      )}
+      {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
     </VStack>
   );
 }

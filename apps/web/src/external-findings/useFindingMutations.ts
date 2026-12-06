@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { ApiError } from "../api";
 import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { useActionToast } from "../ui/feedback";
 import {
-  buildFindingsSearch,
+  buildFindingsRouteSearch,
   createErrorMessage,
   DEFAULT_RETEST_OUTCOME,
+  filterFindings,
   mergeUniqueFindings,
   mergeUniqueReports,
   reportErrorMessage,
@@ -12,6 +15,7 @@ import {
   validateCreateFinding,
   validateRecordReport,
   type DetailState,
+  type FindingsRoute,
   type ListState,
   type ReportDocumentMode,
   type RequestCache,
@@ -28,14 +32,13 @@ import {
   type ReportOutcome,
   type RetestOutcome,
 } from "./transport";
-import { personInSentence } from "../program-scope/ScopeRecords";
-import { useActionToast } from "../ui/feedback";
 
 export interface UseFindingMutationsOptions {
   workspaceId: string;
   memberId: string;
   isOperator: boolean;
   isTester: boolean;
+  route: FindingsRoute;
   detailState: DetailState;
   scopeEpochRef: MutableRefObject<number>;
   revalidateSession: (
@@ -44,7 +47,7 @@ export interface UseFindingMutationsOptions {
     options?: { allowNotFound?: boolean },
   ) => Promise<"scope_changed" | "confirmed_same">;
   onAccessChange: (error?: ApiError) => void;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   setListState: Dispatch<SetStateAction<ListState>>;
   setDetailState: Dispatch<SetStateAction<DetailState>>;
   refreshList: () => void;
@@ -57,6 +60,7 @@ export function useFindingMutations({
   memberId,
   isOperator,
   isTester,
+  route,
   detailState,
   scopeEpochRef,
   revalidateSession,
@@ -182,7 +186,20 @@ export function useFindingMutations({
       setListState((current) => current.kind !== "ready"
         ? { kind: "ready", findings: [created], nextAfter: null, loadedAt: new Date().toISOString() }
         : { ...current, findings: mergeUniqueFindings([created], current.findings), loadedAt: new Date().toISOString() });
-      onNavigateSearch(buildFindingsSearch(created.id), { replace: false });
+      // DESIGN.md 1.6 & 1.2: open the newly created record in the peek on desktop, or its record page below 640 px.
+      const narrow = typeof window !== "undefined" && window.matchMedia("(width < 40rem)").matches;
+      const matchesFilters = filterFindings([created], route.q, route.status).length > 0;
+      const baseRoute = matchesFilters
+        ? { ...route, after: null }
+        : { ...route, q: "", status: [], after: null };
+      onNavigateSearch(
+        buildFindingsRouteSearch(
+          narrow
+            ? { ...baseRoute, peekId: null, findingId: created.id, tab: "reports" }
+            : { ...baseRoute, findingId: null, peekId: created.id },
+        ),
+        { replace: false },
+      );
       refreshList();
     } catch (failure: unknown) {
       if (epoch !== scopeEpochRef.current) return;
@@ -278,10 +295,21 @@ export function useFindingMutations({
       );
       setDetailState((current) => (current.kind !== "ready" || current.details.id !== findingId) ? current : {
         ...current,
-        details: { ...current.details, reports: mergeUniqueReports(current.details.reports, [savedReport]) },
+        details: {
+          ...current.details,
+          latestOutcome: savedReport.outcome,
+          reports: mergeUniqueReports(current.details.reports, [savedReport]),
+        },
         loadedAt: new Date().toISOString(),
       });
+      setListState((current) => current.kind !== "ready" ? current : {
+        ...current,
+        findings: current.findings.map((item) =>
+          item.id === findingId ? { ...item, latestOutcome: savedReport.outcome } : item,
+        ),
+      });
       refreshDetail();
+      refreshList();
     } catch (failure: unknown) {
       if (epoch !== scopeEpochRef.current) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {

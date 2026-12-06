@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
+import type { FindingRemediationTask } from "../src/external-findings/remediationTransport";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
@@ -13,6 +14,12 @@ const authPath = "**/api/authentication";
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
   memberId: "operator-1",
+  role: "operator",
+};
+
+const assigneeAccess: WorkspaceAccess = {
+  workspaceId: "alpha",
+  memberId: "operator-2",
   role: "operator",
 };
 
@@ -35,6 +42,7 @@ const sampleFinding1: Finding = {
   testerMemberId: "tester-1",
   remediationOwnerMemberId: "operator-2",
   createdAt: "2026-10-10T09:00:00Z",
+  latestOutcome: "still_open",
 };
 
 const sampleFinding2: Finding = {
@@ -46,6 +54,7 @@ const sampleFinding2: Finding = {
   testerMemberId: "tester-2",
   remediationOwnerMemberId: "operator-1",
   createdAt: "2026-10-11T10:30:00Z",
+  latestOutcome: "resolved",
 };
 
 const sampleFinding3: Finding = {
@@ -57,6 +66,7 @@ const sampleFinding3: Finding = {
   testerMemberId: "tester-1",
   remediationOwnerMemberId: "operator-1",
   createdAt: "2026-10-12T12:00:00Z",
+  latestOutcome: null,
 };
 
 const reportRev1: Report = {
@@ -119,6 +129,23 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(viewport.document).toBeLessThanOrEqual(viewport.available);
 }
 
+/** Opens a finding's full record page from the register (via peek on desktop, directly below 640 px). */
+async function openFindingRecord(page: Page, title: string) {
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.getByRole("table", { name: "Findings", exact: true }).getByRole("link", { name: title, exact: true }).click();
+  if (width >= 640) {
+    const peek = page.getByRole("dialog", { name: title });
+    await expect(peek).toBeVisible();
+    await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+  }
+  await expect(page.getByRole("heading", { name: title, level: 1, exact: true })).toBeVisible();
+}
+
+async function returnToFindingsList(page: Page) {
+  await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "External findings", level: 1, exact: true })).toBeVisible();
+}
+
 test("operator lists findings with cursor pagination, creates with stable requestId retries and immediate retirement, and reads older reports", { tag: "@matrix" }, async ({ page }) => {
   await setupCommonRoutes(page, operatorAccess);
 
@@ -131,6 +158,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
     testerMemberId: "tester-1",
     remediationOwnerMemberId: "operator-2",
     createdAt: "2026-10-21T08:00:00Z",
+    latestOutcome: null,
   };
 
   let createRequests: Array<Record<string, unknown>> = [];
@@ -203,7 +231,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
         const olderDetails: FindingDetails = {
           ...sampleFinding1,
           reports: [reportRev1],
-          nextBeforeRevision: null, reportFileLimits: null,
+          nextBeforeRevision: null,
+          reportFileLimits: null,
         };
         await route.fulfill({ json: olderDetails });
         return;
@@ -211,7 +240,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const initialDetails: FindingDetails = {
         ...sampleFinding1,
         reports: [reportRev2],
-        nextBeforeRevision: 2, reportFileLimits: null,
+        nextBeforeRevision: 2,
+        reportFileLimits: null,
       };
       await route.fulfill({ json: initialDetails });
       return;
@@ -221,7 +251,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const details: FindingDetails = {
         ...createdFinding,
         reports: [],
-        nextBeforeRevision: null, reportFileLimits: null,
+        nextBeforeRevision: null,
+        reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -233,70 +264,87 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await page.goto("/?view=findings");
 
   await expect(page.getByRole("heading", { name: "External findings", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  const list = page.getByRole("table", { name: "Findings", exact: true });
+  await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  // No inline detail panel or peek opens automatically on load.
+  await expect(page.locator("#finding-detail")).toHaveCount(0);
 
-  // Operator must never see tester report submission forms.
+  // Cursor pagination for findings list via Pagination.
+  const listPages = page.getByRole("navigation", { name: "External findings pages" });
+  const nextFindingsLink = listPages.getByRole("link", { name: /next/i });
+  await expect(nextFindingsLink).toHaveAttribute("href", /after=finding-101/);
+  await nextFindingsLink.click();
+  await expect(list.getByRole("link", { name: sampleFinding2.title, exact: true })).toBeVisible();
+  await listPages.getByRole("link", { name: /previous/i }).click();
+  await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+
+  // Open full finding record page and verify operator sees no tester actions and can paginate older reports.
+  await openFindingRecord(page, sampleFinding1.title);
   await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record retest" })).toHaveCount(0);
 
-  // Cursor pagination for findings list.
-  const loadMoreBtn = page.getByRole("button", { name: "Load more findings", exact: true });
-  await expect(loadMoreBtn).toBeVisible();
-  await loadMoreBtn.click();
-  await expect(page.getByRole("button", { name: `${sampleFinding2.title} ${sampleFinding2.id}`, exact: true })).toBeVisible();
-  await expect(loadMoreBtn).toHaveCount(0);
-
-  // Cursor pagination for reports history (newest revision first -> Load older reports).
   const reportHistory = page.getByRole("region", { name: "Report history", exact: true });
   await expect(reportHistory.getByText("Revision 2", { exact: true })).toBeVisible();
   await expect(reportHistory.getByText("Still open", { exact: true })).toBeVisible();
-  const loadOlderBtn = reportHistory.getByRole("button", { name: "Load older reports", exact: true });
-  await expect(loadOlderBtn).toBeVisible();
-  await loadOlderBtn.click();
+  const reportPages = reportHistory.getByRole("navigation", { name: "Report history pages" });
+  await reportPages.getByRole("button", { name: /next/i }).click();
   await expect(reportHistory.getByText("Revision 1", { exact: true })).toBeVisible();
   await expect(reportHistory.getByText("Finding confirmed", { exact: true })).toBeVisible();
-  await expect(loadOlderBtn).toHaveCount(0);
 
-  // Open assignment form and verify validation + requestId stability/rotation + immediate retirement.
+  // Return to register and open New finding FormDrawer.
+  await returnToFindingsList(page);
   await page.getByRole("button", { name: "New finding", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toBeVisible();
+  const createDrawer = page.getByRole("dialog", { name: "New finding" });
+  await expect(createDrawer).toBeVisible();
 
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByText("Enter a finding title.").first()).toBeVisible();
+  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
+  await expect(createDrawer.getByText("Enter a finding title.").first()).toBeVisible();
 
-  await page.getByLabel(/Title/i).fill("Verbose error banner");
-  await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
-  await page.getByRole("combobox", { name: /^Tester/ }).click();
+  await createDrawer.getByLabel(/Title/i).fill("Verbose error banner");
+  await createDrawer.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
+  await createDrawer.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: /^Milo Missing/ }).click();
-  await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
+  await createDrawer.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await page.getByRole("option", { name: /^Oskar Two/ }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not create finding. Try again." })).toBeVisible();
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByRole("alert").filter({
+  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
+  await expect(createDrawer.getByRole("alert").filter({ hasText: "Could not create finding. Try again." })).toBeVisible();
+  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
+  await expect(createDrawer.getByRole("alert").filter({
     hasText: "The tester or remediation owner ID was not found with the required role in this workspace.",
   })).toBeVisible();
   expect(createRequests).toHaveLength(2);
   expect(createRequests[0]?.requestId).toBe(createRequests[1]?.requestId);
 
   // Editing inputs rotates requestId.
-  await page.getByLabel(/Title/i).fill(createdFinding.title);
-  await chosenPerson(page, "Tester").click();
+  await createDrawer.getByLabel(/Title/i).fill(createdFinding.title);
+  await chosenPerson(createDrawer, "Tester").click();
   await page.keyboard.type("Tessa");
   await page.getByRole("option", { name: /^Tessa One/ }).click();
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
+  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
 
-  // Form must retire immediately on 201 BEFORE GET refresh settles!
-  await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: createdFinding.title, exact: true })).toBeVisible();
+  // FormDrawer retires immediately on 201 BEFORE GET refresh settles.
+  await expect(createDrawer).toHaveCount(0);
   expect(createRequests).toHaveLength(3);
   expect(createRequests[2]?.requestId).not.toBe(createRequests[1]?.requestId);
 
-  // Let transient GET refresh fail; created finding and stale banner remain visible.
-  releasePostCreateList();
+  const width = page.viewportSize()?.width ?? 1440;
+  if (width >= 640) {
+    const peek = page.getByRole("dialog", { name: createdFinding.title });
+    await expect(peek).toBeVisible();
+    // Let transient GET refresh fail; created finding and stale banner remain visible.
+    releasePostCreateList();
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
+  } else {
+    await expect(page.getByRole("heading", { name: createdFinding.title, level: 1, exact: true })).toBeVisible();
+    await returnToFindingsList(page);
+    releasePostCreateList();
+  }
+
   await expect(page.getByText("Findings could not be refreshed")).toBeVisible();
+  await expect(list.getByRole("link", { name: createdFinding.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("Findings could not be refreshed")).toHaveCount(0);
 
@@ -325,7 +373,10 @@ test("tester records original report then retest with validation, requestId stab
     if (pathname === "/api/external-findings" && request.method() === "GET") {
       await route.fulfill({
         json: {
-          findings: [sampleFinding1, sampleFinding3],
+          findings: [
+            { ...sampleFinding1, latestOutcome: reports[0]?.outcome ?? null },
+            { ...sampleFinding3, latestOutcome: finding3Reports[0]?.outcome ?? null },
+          ],
           nextAfter: null,
         },
       });
@@ -338,8 +389,10 @@ test("tester records original report then retest with validation, requestId stab
       }
       const details: FindingDetails = {
         ...sampleFinding1,
+        latestOutcome: reports[0]?.outcome ?? null,
         reports: [...reports].sort((a, b) => b.revisionNumber - a.revisionNumber),
-        nextBeforeRevision: null, reportFileLimits: null,
+        nextBeforeRevision: null,
+        reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -348,8 +401,10 @@ test("tester records original report then retest with validation, requestId stab
     if (pathname === `/api/external-findings/${sampleFinding3.id}` && request.method() === "GET") {
       const details: FindingDetails = {
         ...sampleFinding3,
+        latestOutcome: finding3Reports[0]?.outcome ?? null,
         reports: finding3Reports,
-        nextBeforeRevision: null, reportFileLimits: null,
+        nextBeforeRevision: null,
+        reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -417,104 +472,101 @@ test("tester records original report then retest with validation, requestId stab
   }
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
+  await openFindingRecord(page, sampleFinding1.title);
+
   // Original report drawer offered when reports.length === 0; the report stays with the custodian here.
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Record original report" })).toBeVisible();
+  const originalDrawer = page.getByRole("dialog", { name: "Record original report" });
+  await expect(originalDrawer).toBeVisible();
 
-  // Client-side validation for reference and digest.
-  await page.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await page.getByLabel(/External document reference/i).fill("bad ref with spaces!");
-  await page.getByLabel(/Document SHA-256 digest/i).fill("sha256:nothex");
-  await page.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
-  await expect(page.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
+  // Client-side validation for reference and revision fingerprint.
+  await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
+  await originalDrawer.getByLabel(/External document reference/i).fill("bad ref with spaces!");
+  await originalDrawer.getByLabel(/Revision fingerprint/i).fill("sha256:nothex");
+  await originalDrawer.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
+  await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
+  await expect(originalDrawer.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
+  await expect(originalDrawer.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
   expect(reportSubmissions).toHaveLength(0);
 
   // Fix inputs and verify 502 retry reuses requestId, then 201 retires form immediately before GET refresh.
-  await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
-  await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
+  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
+  await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   postBehavior = "502";
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not record report. Try again." })).toBeVisible();
+  await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
+  await expect(originalDrawer.getByRole("alert").filter({ hasText: "Could not record report. Try again." })).toBeVisible();
 
   postBehavior = "ok";
   holdDetailRefresh = true;
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
+  await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
 
   expect(reportSubmissions).toHaveLength(2);
   expect(reportSubmissions[0]?.requestId).toBe(reportSubmissions[1]?.requestId);
   expect(reportSubmissions[0]?.outcome).toBe("finding_confirmed");
 
-  // Form retired immediately and transitioned to Retest even while GET refresh is pending!
-  await expect(page.getByRole("dialog", { name: "Record original report" })).toBeHidden();
+  // Form retired immediately and transitioned to Retest even while GET refresh is pending.
+  await expect(originalDrawer).toBeHidden();
   await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
-  await expect(page.getByLabel(/External document reference/i)).toHaveValue("");
+  const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
+  await expect(retestDrawer.getByLabel(/External document reference/i)).toHaveValue("");
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
 
   // Client-side check: retest assessedOn < latest.assessedOn rejected.
-  await page.getByLabel(/Assessed on/i).fill("2026-10-10");
-  await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
-  await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest2);
-  await page.getByLabel(/Report summary/i).fill("Retest passed.");
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
+  await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-10");
+  await retestDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
+  await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest2);
+  await retestDrawer.getByLabel(/Report summary/i).fill("Retest passed.");
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expect(retestDrawer.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
-  await page.getByLabel(/Assessed on/i).fill("2026-10-18");
+  await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
   postBehavior = "409_precedes";
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByRole("alert").filter({
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expect(retestDrawer.getByRole("alert").filter({
     hasText: "The retest assessment date cannot precede the latest recorded report. Refreshing report history.",
   })).toBeVisible();
 
   // Server 409 request_id_reused rotates requestId on subsequent submit.
   postBehavior = "409_reused";
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByRole("alert").filter({
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expect(retestDrawer.getByRole("alert").filter({
     hasText: "This request ID was already used for different report inputs. Review and submit again.",
   })).toBeVisible();
   const reusedRequestId = reportSubmissions.at(-1)?.requestId;
 
   // Successful retest with "resolved".
   postBehavior = "ok";
-  await page.getByRole("radio", { name: /Resolved/i }).check();
-  await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest3);
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
+  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
+  await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest3);
+  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
 
   const finalRequestId = reportSubmissions.at(-1)?.requestId;
   expect(finalRequestId).toBeTruthy();
   expect(finalRequestId).not.toBe(reusedRequestId);
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
-  await expect(page.getByLabel(/Report summary/i)).toHaveValue("");
+  await expect(retestDrawer.getByLabel(/Report summary/i)).toHaveValue("");
 
   // Switching findings clears report form cleanly, and 409 original_report_already_recorded refreshes into retest state.
-  await page.getByLabel(/Report summary/i).fill("Unsaved draft");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await retestDrawer.getByLabel(/Report summary/i).fill("Unsaved draft");
+  await retestDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
-  await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(page.getByLabel(/Report summary/i)).toHaveValue("");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-  await page.getByRole("button", { name: `${sampleFinding1.title} ${sampleFinding1.id}`, exact: true }).click();
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
-
-  // Verify 409 original_report_already_recorded on a fresh finding.
-  await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
+  await returnToFindingsList(page);
+  await openFindingRecord(page, sampleFinding3.title);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
-  await page.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
-  await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
-  await page.getByLabel(/Report summary/i).fill("Concurrent original report.");
+  await expect(originalDrawer.getByLabel(/Report summary/i)).toHaveValue("");
+  await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
+  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
+  await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
+  await originalDrawer.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
-  await expect(page.getByRole("alert").filter({
+  await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
+  await expect(originalDrawer.getByRole("alert").filter({
     hasText: "The original report was already recorded. Refreshing report history so you can submit a retest.",
   })).toBeVisible();
 
@@ -527,7 +579,6 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
 
   let sessionRevalidated = 0;
   let revokeOpenFinding = false;
-  // Holds the list refresh after the revocation so the unavailable state is seen before the list empties.
   let releaseRevokedList!: () => void;
   const revokedListGate = new Promise<void>((resolve) => { releaseRevokedList = resolve; });
 
@@ -565,8 +616,10 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
       await route.fulfill({
         json: {
           ...sampleFinding1,
+          latestOutcome: null,
           reports: [],
-          nextBeforeRevision: null, reportFileLimits: null,
+          nextBeforeRevision: null,
+          reportFileLimits: null,
         },
       });
       return;
@@ -590,18 +643,21 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
   expect(sessionRevalidated).toBeGreaterThanOrEqual(1);
 
-  await page.getByRole("button", { name: "Back to findings", exact: true }).click();
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to findings", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Findings", exact: true }).getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
 
   // Revocation while open on report submit -> clears form and shows unavailable state.
+  await openFindingRecord(page, sampleFinding1.title);
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
-  await page.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
-  await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
-  await page.getByLabel(/Report summary/i).fill("Report during revocation");
-  await page.getByRole("button", { name: "Record evidence", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record original report" });
+  await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
+  await drawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
+  await drawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
+  await drawer.getByLabel(/Report summary/i).fill("Report during revocation");
+  await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to findings", exact: true }).click();
   releaseRevokedList();
   await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();
 });
@@ -627,17 +683,16 @@ test("keeps previous tester assignments hidden until the scoped findings list re
   );
 
   await page.goto("/?view=findings");
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
-  const retainedFinding = page.getByRole("button", {
-    name: `${sampleFinding3.title} ${sampleFinding3.id}`,
-    exact: true,
-  });
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  await expect(table.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  const retainedFinding = table.getByRole("link", { name: sampleFinding3.title, exact: true });
   await expect(retainedFinding).toBeVisible();
 
   const leakWatch = await page.evaluateHandle(({ nextFinding, previousTitle }) => {
     let leaked = false;
     const observer = new MutationObserver(() => {
-      if (new URLSearchParams(location.search).get("finding") === nextFinding
+      const params = new URLSearchParams(location.search);
+      if ((params.get("peek") === nextFinding || params.get("finding") === nextFinding)
         && document.querySelector("main")?.textContent?.includes(previousTitle)) {
         leaked = true;
       }
@@ -658,13 +713,13 @@ test("keeps previous tester assignments hidden until the scoped findings list re
     releaseList();
   }
 
-  await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
-  await expect(retainedFinding).toBeVisible();
+  await expect(page.getByRole("dialog", { name: sampleFinding3.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: sampleFinding3.title, exact: true })).toBeVisible();
   await expect(page.getByText(sampleFinding1.title, { exact: true })).toHaveCount(0);
   expect(await leakWatch.evaluate((watch) => watch.stop())).toBe(false);
 });
 
-test("supports narrow-viewport focus flow, 44px touch targets, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
+test("supports narrow-viewport focus flow, dark/accent accessibility, and 320px 200% text scaling reflow", { tag: "@matrix" }, async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       "open-compliance.appearance",
@@ -691,25 +746,27 @@ test("supports narrow-viewport focus flow, 44px touch targets, dark/accent acces
   });
 
   await page.goto("/?view=findings");
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  await expect(table.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
-  if (viewportWidth < 768) {
-    // Narrow viewport focus flow & >= 44px touch targets.
-    const secondTrigger = page.getByRole("button", { name: `${sampleFinding2.title} ${sampleFinding2.id}`, exact: true });
-    const box = await secondTrigger.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-
-    await secondTrigger.click();
-    const detailHeading = page.getByRole("heading", { name: sampleFinding2.title, exact: true });
+  if (viewportWidth < 640) {
+    // Below 640 px, row titles link straight to the full record page and move focus to the heading.
+    const secondLink = table.getByRole("link", { name: sampleFinding2.title, exact: true });
+    await secondLink.click();
+    const detailHeading = page.getByRole("heading", { name: sampleFinding2.title, level: 1, exact: true });
+    await expect(detailHeading).toBeVisible();
     await expect(detailHeading).toBeFocused();
 
-    const backButton = page.getByRole("button", { name: "Back to findings", exact: true });
-    const backBox = await backButton.boundingBox();
-    expect(backBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-
-    await backButton.click();
-    await expect(secondTrigger).toBeFocused();
+    await returnToFindingsList(page);
+    await expect(table.getByRole("link", { name: sampleFinding2.title, exact: true })).toBeVisible();
+  } else {
+    // At 640 px and wider, row titles open the peek beside the list and Escape closes it.
+    await table.getByRole("link", { name: sampleFinding2.title, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: sampleFinding2.title });
+    await expect(peek).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
   }
 
   await expectNoHorizontalOverflow(page);
@@ -723,8 +780,8 @@ test("supports narrow-viewport focus flow, 44px touch targets, dark/accent acces
   }
 });
 
-/** A tester's findings, each with one recorded report, so each offers a retest. */
-async function openTesterFindings(page: Page) {
+/** Opens a tester's finding record with one recorded report, so it offers a retest. */
+async function openTesterFindingWithReport(page: Page) {
   await setupCommonRoutes(page, testerAccess);
   await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
     const pathname = new URL(route.request().url()).pathname;
@@ -734,12 +791,16 @@ async function openTesterFindings(page: Page) {
     const finding = [sampleFinding1, sampleFinding3].find((candidate) => pathname === `/api/external-findings/${candidate.id}`);
     if (!finding) return route.fulfill({ status: 404, json: { error: "not_found" } });
     const details: FindingDetails = {
-      ...finding, reports: [{ ...reportRev1, findingId: finding.id }], nextBeforeRevision: null, reportFileLimits: null,
+      ...finding,
+      latestOutcome: "finding_confirmed",
+      reports: [{ ...reportRev1, findingId: finding.id }],
+      nextBeforeRevision: null,
+      reportFileLimits: null,
     };
     return route.fulfill({ json: details });
   });
-  await page.goto("/?view=findings");
-  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  await page.goto(`/?view=findings&finding=${sampleFinding1.id}`);
+  await expect(page.getByRole("heading", { name: sampleFinding1.title, level: 1, exact: true })).toBeVisible();
 }
 
 async function openRetest(page: Page) {
@@ -750,10 +811,518 @@ async function openRetest(page: Page) {
 }
 
 test("closing a retest whose outcome was changed asks first, and an untouched retest closes at once", async ({ page }) => {
-  await openTesterFindings(page);
+  await openTesterFindingWithReport(page);
   const open = () => openRetest(page);
   await expectUntouchedClosesAtOnce(page, open);
   await expectChangedAsksFirst(page, open,
     (drawer) => drawer.getByRole("radio", { name: /^Still open/ }).check(),
     (drawer) => expect(drawer.getByRole("radio", { name: /^Still open/ })).toBeChecked());
+});
+
+test("register opens without an inline detail panel, shows finding statuses, and persists search and status filters in the URL", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  await page.route(/\/api\/external-findings(\?|$)/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "stale-cursor") {
+      return route.fulfill({ json: { findings: [], nextAfter: null } });
+    }
+    return route.fulfill({
+      json: { findings: [sampleFinding1, sampleFinding2, sampleFinding3], nextAfter: null },
+    });
+  });
+
+  await page.goto("/?view=findings");
+
+  // Full-width register on load: no split detail or peek dialog.
+  await expect(page.locator("#finding-detail")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  await expect(table.getByRole("columnheader", { name: "Status", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: new RegExp(sampleFinding1.title) })).toContainText("Still open");
+  await expect(table.getByRole("row", { name: new RegExp(sampleFinding2.title) })).toContainText("Resolved");
+  await expect(table.getByRole("row", { name: new RegExp(sampleFinding3.title) })).toContainText("Awaiting original report");
+
+  // Filter by status and search query; verify URL persistence across reload.
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Still open", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=still_open/);
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  await page.getByRole("searchbox", { name: "Search findings" }).fill("ingress");
+  await expect(page).toHaveURL(/q=ingress/);
+  await expect(table.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/status=still_open/);
+  await expect(page).toHaveURL(/q=ingress/);
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
+
+  // Empty match offers Clear filters and restores every finding.
+  await page.getByRole("searchbox", { name: "Search findings" }).fill("nonexistent-finding-query");
+  await expect(page.getByRole("heading", { name: "No findings match", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).not.toHaveURL(/[?&](q|status)=/);
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  // An empty later cursor page offers a link back to the first page.
+  await page.goto("/?view=findings&after=stale-cursor");
+  await expect(page.getByRole("heading", { name: "No findings on this page", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).not.toHaveAttribute("href", /after=/);
+});
+
+test("clicking a finding opens a peek beside the list with a link to the full record page, and closing keeps active filters", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [sampleFinding1, sampleFinding2], nextAfter: null } });
+    }
+    return route.fulfill({
+      json: { ...sampleFinding1, reports: [reportRev2, reportRev1], nextBeforeRevision: null, reportFileLimits: null },
+    });
+  });
+
+  await page.goto("/?view=findings&q=TLS&status=still_open");
+  const table = page.getByRole("table", { name: "Findings", exact: true });
+  await table.getByRole("link", { name: sampleFinding1.title, exact: true }).click();
+
+  await expect(page).toHaveURL(/peek=finding-101/);
+  await expect(page).toHaveURL(/q=TLS/);
+  await expect(page).toHaveURL(/status=still_open/);
+
+  const peek = page.getByRole("dialog", { name: sampleFinding1.title });
+  await expect(peek).toBeVisible();
+  const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(fullRecordLink).toHaveAttribute("href", /finding=finding-101/);
+  await expect(peek.getByRole("link", { name: "Report history", exact: true })).toHaveAttribute("href", /finding=finding-101/);
+  await expect(peek.getByRole("link", { name: "Remediation", exact: true })).toHaveAttribute("href", /tab=remediation/);
+  await expect(peek.getByRole("link", { name: "Details", exact: true })).toHaveAttribute("href", /tab=details/);
+
+  // Closing the peek drops peek= while keeping filters intact.
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await expect(page).not.toHaveURL(/peek=/);
+  await expect(page).toHaveURL(/q=TLS/);
+  await expect(page).toHaveURL(/status=still_open/);
+
+  // Re-opening and following Open full record lands on the heavy record page with breadcrumbs and tabs.
+  await table.getByRole("link", { name: sampleFinding1.title, exact: true }).click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
+
+  await expect(page).toHaveURL(/finding=finding-101/);
+  await expect(page.getByRole("navigation", { name: "Finding navigation" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: sampleFinding1.title, level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Reports/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Remediation", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Details", exact: true })).toBeVisible();
+});
+
+test("New finding opens in a FormDrawer, keeps the toolbar button label, orders Cancel before Create finding, and guards unsaved edits", async ({ page }) => {
+  await setupCommonRoutes(page, operatorAccess);
+  await page.route(/\/api\/external-findings(\?|$)/, (route) =>
+    route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } }),
+  );
+
+  await page.goto("/?view=findings");
+  const openDrawer = async () => {
+    const trigger = page.getByRole("button", { name: "New finding", exact: true });
+    await trigger.click();
+    const drawer = page.getByRole("dialog", { name: "New finding" });
+    await expect(drawer).toBeVisible();
+    return drawer;
+  };
+
+  // Untouched drawer closes immediately without prompting.
+  await expectUntouchedClosesAtOnce(page, openDrawer);
+
+  // Toolbar button keeps its label while the drawer is open, and footer orders Cancel before Create finding.
+  const drawer = await openDrawer();
+  await expect(page.locator("header button", { hasText: "New finding" })).toHaveCount(1);
+  await expect(page.locator("header button", { hasText: "Close assignment form" })).toHaveCount(0);
+
+  const drawerButtons = await drawer.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => button.textContent?.trim() ?? ""),
+  );
+  const cancelIndex = drawerButtons.indexOf("Cancel");
+  const createIndex = drawerButtons.indexOf("Create finding");
+  expect(cancelIndex).toBeGreaterThanOrEqual(0);
+  expect(createIndex).toBeGreaterThan(cancelIndex);
+
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
+
+  // Dirty drawer asks before discarding unsaved input.
+  await expectChangedAsksFirst(
+    page,
+    openDrawer,
+    (active) => active.getByLabel(/Title/i).fill("Draft finding title"),
+    (active) => expect(active.getByLabel(/Title/i)).toHaveValue("Draft finding title"),
+  );
+});
+
+test("report history omits report IDs and fingerprints while Details holds receipts, and the report drawer names the action by state", async ({ page }) => {
+  await setupCommonRoutes(page, testerAccess);
+  let reports: Report[] = [];
+
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } });
+    }
+    if (pathname === `/api/external-findings/${sampleFinding1.id}/reports` && request.method() === "POST") {
+      reports = [reportRev1];
+      return route.fulfill({ status: 201, json: reportRev1 });
+    }
+    return route.fulfill({
+      json: {
+        ...sampleFinding1,
+        latestOutcome: reports[0]?.outcome ?? null,
+        reports,
+        nextBeforeRevision: null,
+        reportFileLimits: null,
+      },
+    });
+  });
+
+  await page.goto(`/?view=findings&finding=${sampleFinding1.id}`);
+
+  // Before revision 1: drawer primary button reads "Record original report" and uses "Revision fingerprint".
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  const originalDrawer = page.getByRole("dialog", { name: "Record original report" });
+  await expect(originalDrawer.getByRole("button", { name: "Record original report", exact: true })).toBeVisible();
+  await expect(originalDrawer.getByRole("button", { name: "Record evidence" })).toHaveCount(0);
+  await expect(originalDrawer.getByLabel(/Revision fingerprint/i)).toBeVisible();
+  await expect(originalDrawer.getByText(/digest/i)).toHaveCount(0);
+
+  await originalDrawer.getByLabel(/Assessed on/i).fill(reportRev1.assessedOn);
+  await originalDrawer.getByLabel(/External document reference/i).fill(reportRev1.documentReference ?? "");
+  await originalDrawer.getByLabel(/Revision fingerprint/i).fill(reportRev1.documentDigest);
+  await originalDrawer.getByLabel(/Report summary/i).fill(reportRev1.summary);
+  await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
+  await expect(originalDrawer).toBeHidden();
+
+  // Report history displays outcome, supporting line, and summary without report ID or fingerprint chip.
+  const history = page.getByRole("region", { name: "Report history", exact: true });
+  await expect(history.getByText("Revision 1", { exact: true })).toBeVisible();
+  await expect(history.getByText("Finding confirmed", { exact: true })).toBeVisible();
+  await expect(history.getByText(reportRev1.summary, { exact: true })).toBeVisible();
+  await expect(history.getByText(reportRev1.id)).toHaveCount(0);
+  await expect(history.getByText(/sha256:/i)).toHaveCount(0);
+  await expect(history.getByRole("button", { name: /Copy/i })).toHaveCount(0);
+
+  // After revision 1: drawer primary button reads "Record retest" (never "Record evidence").
+  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
+  await expect(retestDrawer.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
+  await expect(retestDrawer.getByRole("button", { name: "Record evidence" })).toHaveCount(0);
+  await retestDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // Technical receipts (revision fingerprint and report ID) live in the Details tab.
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/tab=details/);
+  const receipts = page.getByRole("region", { name: "Report receipts", exact: true });
+  await expect(receipts.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
+  await expect(receipts.getByRole("button", { name: "Copy report ID", exact: true })).toBeVisible();
+});
+
+function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): FindingRemediationTask {
+  return {
+    id: "rem-501",
+    sourceKind: "external_finding",
+    sourceId: sampleFinding1.id,
+    title: sampleFinding1.title,
+    failedAt: "2026-10-15T14:20:00Z",
+    owner: { id: "operator-2", displayName: "Oskar Two", active: true },
+    unowned: false,
+    severity: "high",
+    defaultDueOn: "2026-10-29",
+    dueOn: "2026-10-29",
+    dueReason: null,
+    overdue: false,
+    status: "open",
+    closedBy: null,
+    fixDocument: null,
+    fixedAt: null,
+    fixedBy: null,
+    selfVerified: false,
+    fixerMayVerify: false,
+    verifiedAt: null,
+    verifiedBy: null,
+    history: [
+      {
+        kind: "assigned",
+        actor: { id: "operator-1", displayName: "Olga One", active: true },
+        owner: { id: "operator-2", displayName: "Oskar Two", active: true },
+        recordedAt: "2026-10-15T15:00:00Z",
+        severity: "high",
+        dueOn: "2026-10-29",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+test("external finding remediation tab supports recording, replacing, sending back with a reason, preserving history, and verifying a fix", async ({ page }) => {
+  let activeAccess: WorkspaceAccess = assigneeAccess;
+  let task: FindingRemediationTask = makeFindingTask();
+  let uploadVersion = 0;
+  const sendBackPayloads: Array<Record<string, unknown>> = [];
+  const verifyPayloads: Array<Record<string, unknown>> = [];
+
+  await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(sessionPath, (route) => route.fulfill({ json: activeAccess }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: activeAccess, checks: [] } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(activeAccess, [["operator-1", "Olga One"], ["operator-2", "Oskar Two"]]) }),
+  );
+  await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } });
+    }
+    return route.fulfill({
+      json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null },
+    });
+  });
+
+  await page.route(/\/api\/remediations(\/|\?|$)/, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const pathname = url.pathname;
+
+    if (pathname === "/api/remediations" && request.method() === "GET") {
+      return route.fulfill({ json: { tasks: [task] } });
+    }
+
+    if (pathname === `/api/remediations/${task.id}/documents` && request.method() === "POST") {
+      uploadVersion += 1;
+      const docTitle = url.searchParams.get("title") ?? `Fix v${uploadVersion}`;
+      return route.fulfill({
+        status: 201,
+        json: {
+          document: { id: String(70 + uploadVersion), title: docTitle },
+          version: { version: uploadVersion },
+        },
+      });
+    }
+
+    if (pathname === `/api/remediations/${task.id}/fix` && request.method() === "POST") {
+      const body = request.postDataJSON() as { documentId: string; documentVersion: number };
+      const title = body.documentVersion === 1
+        ? "TLS ingress config diff"
+        : body.documentVersion === 2
+          ? "TLS ingress config and curl check"
+          : "TLS ingress config with probe logs";
+      const fixDocument = { id: body.documentId, version: body.documentVersion, title };
+      const fixedAt = `2026-10-2${body.documentVersion}T10:00:00Z`;
+      const actor = { id: activeAccess.memberId, displayName: "Oskar Two", active: true };
+      task = {
+        ...task,
+        status: "fixed",
+        fixDocument,
+        fixedAt,
+        fixedBy: actor,
+        history: [
+          ...task.history,
+          { kind: "fixed", actor, owner: null, recordedAt: fixedAt, fixDocument },
+        ],
+      };
+      return route.fulfill({ status: 200, json: task });
+    }
+
+    if (pathname === `/api/remediations/${task.id}/send-back` && request.method() === "POST") {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      sendBackPayloads.push(body);
+      const returnedDoc = task.fixDocument;
+      task = {
+        ...task,
+        status: "open",
+        fixDocument: null,
+        fixedAt: null,
+        fixedBy: null,
+        history: [
+          ...task.history,
+          {
+            kind: "returned",
+            actor: { id: "operator-1", displayName: "Olga One", active: true },
+            owner: null,
+            recordedAt: "2026-10-22T14:00:00Z",
+            fixDocument: returnedDoc,
+            note: String(body.reason),
+          },
+        ],
+      };
+      return route.fulfill({ status: 200, json: task });
+    }
+
+    if (pathname === `/api/remediations/${task.id}/verify` && request.method() === "POST") {
+      verifyPayloads.push(request.postDataJSON() as Record<string, unknown>);
+      task = {
+        ...task,
+        status: "verified",
+        closedBy: "evidence",
+        verifiedAt: "2026-10-24T09:00:00Z",
+        verifiedBy: { id: "operator-1", displayName: "Olga One", active: true },
+        history: [
+          ...task.history,
+          {
+            kind: "verified",
+            actor: { id: "operator-1", displayName: "Olga One", active: true },
+            owner: null,
+            recordedAt: "2026-10-24T09:00:00Z",
+            fixDocument: task.fixDocument,
+          },
+        ],
+      };
+      return route.fulfill({ status: 200, json: task });
+    }
+
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  // Deep link directly to the Remediation tab (matching My Work's Open finding link).
+  await page.goto(`/external-findings?finding=${sampleFinding1.id}&tab=remediation`);
+  const section = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(section).toBeVisible();
+
+  // 1. Assignee records initial fix document.
+  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
+  await fixDrawer.locator("input[type=file]").setInputFiles({
+    name: "tls-fix.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 fix evidence v1"),
+  });
+  await fixDrawer.getByLabel("Document title").fill("TLS ingress config diff");
+  await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
+  await expect(fixDrawer).toBeHidden();
+  await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
+  await expect(section.getByText("TLS ingress config diff", { exact: true }).first()).toBeVisible();
+
+  // 2. Assignee replaces unverified fix before verification.
+  await section.getByRole("button", { name: "Replace fix", exact: true }).click();
+  const replaceDrawer = page.getByRole("dialog", { name: "Replace fix" });
+  await replaceDrawer.locator("input[type=file]").setInputFiles({
+    name: "tls-fix-v2.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 fix evidence v2"),
+  });
+  await replaceDrawer.getByLabel("Document title").fill("TLS ingress config and curl check");
+  await replaceDrawer.getByRole("button", { name: "Replace fix", exact: true }).click();
+  await expect(replaceDrawer).toBeHidden();
+  await expect(section.getByText("TLS ingress config and curl check", { exact: true }).first()).toBeVisible();
+
+  // 3. Another program-management operator opens the finding and sends the fix back with a required reason.
+  activeAccess = operatorAccess;
+  await page.reload();
+  await expect(section.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
+  await section.getByRole("button", { name: "Send back", exact: true }).click();
+
+  const sendBackDialog = page.getByRole("dialog", { name: "Send fix back" });
+  await expect(sendBackDialog).toBeVisible();
+  // Empty reason is rejected and sends no request.
+  await sendBackDialog.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(sendBackDialog.getByLabel(/Reason/i)).toHaveAttribute("aria-invalid", "true");
+  expect(sendBackPayloads).toHaveLength(0);
+
+  const sendBackReason = "Include load-balancer probe output confirming TLS 1.1 is refused.";
+  await sendBackDialog.getByLabel(/Reason/i).fill(sendBackReason);
+  await sendBackDialog.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(sendBackDialog).toBeHidden();
+
+  expect(sendBackPayloads).toEqual([
+    { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, reason: sendBackReason },
+  ]);
+  await expect(section.getByText("Open", { exact: true })).toBeVisible();
+  const history = section.getByRole("region", { name: "Task history", exact: true });
+  await expect(history.getByText("Fix sent back", { exact: true })).toBeVisible();
+  await expect(history.getByText(sendBackReason, { exact: true })).toBeVisible();
+  await expect(history).toContainText("TLS ingress config and curl check (v2)");
+
+  // 4. Assignee records a new fix after send-back.
+  activeAccess = assigneeAccess;
+  await page.reload();
+  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await fixDrawer.locator("input[type=file]").setInputFiles({
+    name: "tls-fix-v3.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 fix evidence v3"),
+  });
+  await fixDrawer.getByLabel("Document title").fill("TLS ingress config with probe logs");
+  await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
+  await expect(fixDrawer).toBeHidden();
+  await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
+
+  // 5. Program management verifies the replacement fix.
+  activeAccess = operatorAccess;
+  await page.reload();
+  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect.poll(() => verifyPayloads.length).toBe(1);
+  await expect(section.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(history.getByText("Fix verified", { exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Send back" })).toHaveCount(0);
+});
+
+test("external finding remediation enforces separation of duties while allowing sole program management to self-verify", async ({ page }) => {
+  let task: FindingRemediationTask = makeFindingTask({
+    owner: { id: "operator-1", displayName: "Olga One", active: true },
+    status: "fixed",
+    fixDocument: { id: "71", version: 1, title: "TLS ingress patch" },
+    fixedAt: "2026-10-21T10:00:00Z",
+    fixedBy: { id: "operator-1", displayName: "Olga One", active: true },
+    fixerMayVerify: false,
+  });
+
+  await setupCommonRoutes(page, operatorAccess);
+  await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } });
+    }
+    return route.fulfill({
+      json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null },
+    });
+  });
+  await page.route(/\/api\/remediations(\/|\?|$)/, (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/api/remediations" && request.method() === "GET") {
+      return route.fulfill({ json: { tasks: [task] } });
+    }
+    if (pathname === `/api/remediations/${task.id}/verify` && request.method() === "POST") {
+      task = {
+        ...task,
+        status: "verified",
+        closedBy: "evidence",
+        selfVerified: true,
+        verifiedAt: "2026-10-22T09:00:00Z",
+        verifiedBy: { id: "operator-1", displayName: "Olga One", active: true },
+      };
+      return route.fulfill({ status: 200, json: task });
+    }
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  // When another program-management member exists (fixerMayVerify: false), the fixer cannot verify.
+  await page.goto(`/external-findings?finding=${sampleFinding1.id}&tab=remediation`);
+  const section = page.getByRole("region", { name: "Remediation", exact: true });
+  await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(section.getByText(/another member with program management/i)).toBeVisible();
+  await expect(section.getByRole("button", { name: "Send back", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Replace fix", exact: true })).toBeVisible();
+
+  // When the fixer is the sole program-management member (fixerMayVerify: true), self-verification is allowed.
+  task = { ...task, fixerMayVerify: true };
+  await page.reload();
+  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(section.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(section.getByText(/Self-verified/)).toBeVisible();
 });

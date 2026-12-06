@@ -3,7 +3,12 @@ import { declaredContentType } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
 
-export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdBy" | "tester" | "remediationOwner">;
+export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdBy" | "tester" | "remediationOwner"> & {
+  /** Latest recorded report outcome; null/absent while awaiting the original report. */
+  latestOutcome?: ReportOutcome | null;
+  /** Number of recorded reports on the finding, when supplied by the server. */
+  reportCount?: number;
+};
 export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
   & { reports: Report[] };
 export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings"> & { findings: Finding[] };
@@ -74,6 +79,9 @@ function isFinding(value: unknown): value is Finding {
     && isNonEmptyString(value.testerMemberId)
     && isNonEmptyString(value.remediationOwnerMemberId)
     && isTimestamp(value.createdAt)
+    && (value.latestOutcome === undefined || value.latestOutcome === null || isReportOutcome(value.latestOutcome))
+    && (value.reportCount === undefined
+      || (typeof value.reportCount === "number" && Number.isInteger(value.reportCount) && value.reportCount >= 0))
     && peopleOf(value, {
       createdBy: "createdByMemberId", tester: "testerMemberId", remediationOwner: "remediationOwnerMemberId",
     }) !== undefined;

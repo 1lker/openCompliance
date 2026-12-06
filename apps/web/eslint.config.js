@@ -60,7 +60,6 @@ const moduleCss = {
     "src/evidence-documents/DigestValue.tsx",
     "src/evidence-documents/EvidenceDocuments.tsx",
   ],
-  "src/external-findings/external-findings.css": ["src/ExternalFindings.tsx"],
   "src/framework-packs/framework-packs.css": [
     "src/framework-packs/FrameworkPacks.tsx",
     "src/framework-packs/GapView.tsx",
@@ -71,7 +70,6 @@ const moduleCss = {
   "src/my-work/my-work.css": ["src/my-work/MyWork.tsx"],
   "src/notifications/notifications.css": ["src/notifications/NotificationsView.tsx"],
   "src/policies/policies.css": ["src/policies/PolicyLibrary.tsx"],
-  "src/program-scope/program-scope.css": ["src/program-scope/ProgramScope.tsx"],
   "src/remediation/remediation.css": [
     "src/remediation/EvidenceRemediationWorkflow.tsx",
     "src/remediation/OverviewRemediationSection.tsx",

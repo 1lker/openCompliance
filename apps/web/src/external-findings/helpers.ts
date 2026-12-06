@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { formatDate } from "../ui/format";
+import { LIFECYCLES, type LifecycleState } from "../ui/status/LifecycleText";
 import {
   ExternalFindingApiError,
   isValidIsoDate,
@@ -10,6 +11,105 @@ import {
   type Report,
   type RetestOutcome,
 } from "./transport";
+
+export type FindingStatus = LifecycleState<"finding">;
+
+export const FINDING_STATUSES: readonly FindingStatus[] = [
+  "awaiting_report",
+  "finding_confirmed",
+  "still_open",
+  "inconclusive",
+  "resolved",
+];
+
+export const FINDING_STATUS_OPTIONS: ReadonlyArray<{ value: FindingStatus; label: string }> = FINDING_STATUSES.map(
+  (value) => ({ value, label: LIFECYCLES.finding[value].label }),
+);
+
+export type FindingsTab = "reports" | "remediation" | "details";
+
+export interface FindingsRoute {
+  findingId: string | null;
+  peekId: string | null;
+  tab: FindingsTab;
+  q: string;
+  status: FindingStatus[];
+  after: string | null;
+}
+
+/** The current lifecycle status of a finding from its latest outcome (or loaded reports). */
+export function findingStatus(finding: Pick<Finding, "latestOutcome">, reports?: readonly Report[]): FindingStatus {
+  if (reports && reports.length > 0) return reports[0]!.outcome;
+  if (finding.latestOutcome) return finding.latestOutcome;
+  return "awaiting_report";
+}
+
+function isFindingStatus(value: string): value is FindingStatus {
+  return (FINDING_STATUSES as readonly string[]).includes(value);
+}
+
+function parseTab(value: string | null): FindingsTab {
+  if (value === "remediation" || value === "details") return value;
+  return "reports";
+}
+
+/** Parse External Findings URL search params into a typed route state. */
+export function parseFindingsRoute(search: string): FindingsRoute {
+  const params = new URLSearchParams(search);
+  const findingRaw = params.get("finding");
+  const findingId = findingRaw && findingRaw.length > 0 ? findingRaw : null;
+  const peekRaw = params.get("peek");
+  const peekId = !findingId && peekRaw && peekRaw.length > 0 ? peekRaw : null;
+  const tab = parseTab(params.get("tab"));
+  const q = params.get("q") ?? "";
+  const status = [...new Set(params.getAll("status").filter(isFindingStatus))];
+  const afterRaw = params.get("after");
+  const after = afterRaw && afterRaw.length > 0 ? afterRaw : null;
+  return { findingId, peekId, tab, q, status, after };
+}
+
+/** Build a `?view=findings&...` search string preserving list filters and navigation state. */
+export function buildFindingsRouteSearch(route: Partial<FindingsRoute>): string {
+  const params = new URLSearchParams({ view: "findings" });
+  if (route.findingId) {
+    params.set("finding", route.findingId);
+    if (route.tab && route.tab !== "reports") {
+      params.set("tab", route.tab);
+    }
+  } else if (route.peekId) {
+    params.set("peek", route.peekId);
+  }
+  if (route.q && route.q.length > 0) {
+    params.set("q", route.q);
+  }
+  for (const state of route.status ?? []) {
+    if (isFindingStatus(state)) {
+      params.append("status", state);
+    }
+  }
+  if (route.after) {
+    params.set("after", route.after);
+  }
+  return `?${params.toString()}`;
+}
+
+/** Filter loaded findings by search query and selected statuses. */
+export function filterFindings(
+  findings: readonly Finding[],
+  q: string,
+  statuses: readonly FindingStatus[],
+): Finding[] {
+  const needle = q.trim().toLowerCase();
+  const statusSet = statuses.length > 0 ? new Set<FindingStatus>(statuses) : null;
+  return findings.filter((finding) => {
+    if (statusSet && !statusSet.has(findingStatus(finding))) return false;
+    if (needle.length > 0) {
+      const hay = `${finding.title}\n${finding.scope}`.toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+}
 
 export type ListState =
   | { kind: "loading" }
@@ -113,12 +213,8 @@ export function parseFindingParam(search: string): string | null {
   return value && value.length > 0 ? value : null;
 }
 
-export function buildFindingsSearch(findingId?: string): string {
-  const params = new URLSearchParams({ view: "findings" });
-  if (findingId) {
-    params.set("finding", findingId);
-  }
-  return `?${params.toString()}`;
+export function buildFindingsSearch(findingId?: string, tab?: FindingsTab): string {
+  return buildFindingsRouteSearch({ findingId: findingId ?? null, tab });
 }
 
 export function isWideViewport(): boolean {

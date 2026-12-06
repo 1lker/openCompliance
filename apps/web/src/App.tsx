@@ -204,7 +204,8 @@ function WorkspaceApp({
     content = <WorkspaceRouteOutlet view={view} />;
     screenHeader = screenOwnsHeader && !verifyingNavigation && (
       (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
-      || (view === "controls" && access?.role === "operator"));
+      || (view === "controls" && access?.role === "operator")
+      || (view === "findings" && (access?.role === "operator" || access?.role === "tester")));
   }
 
   return (
