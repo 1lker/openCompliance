@@ -706,11 +706,7 @@ pub(crate) async fn build_plan(
         let urn = str_field(&fw.fields, "urn");
         let ref_id = str_field(&fw.fields, "ref_id");
         let name = str_field(&fw.fields, "name");
-        let label = name
-            .or(ref_id)
-            .or(urn)
-            .unwrap_or(fw_pk.as_str())
-            .to_owned();
+        let label = name.or(ref_id).or(urn).unwrap_or(fw_pk.as_str()).to_owned();
 
         if let Some((framework, edition)) = match_shipped_framework(urn, ref_id, name) {
             matched_frameworks.insert(
@@ -921,8 +917,8 @@ pub(crate) async fn build_plan(
 
         let status = str_field(&ctrl.fields, "status").unwrap_or("active");
         let excluded = status.eq_ignore_ascii_case("deprecated");
-        let applicability_rationale = excluded
-            .then(|| "Migrated from CISO Assistant with status deprecated.".to_owned());
+        let applicability_rationale =
+            excluded.then(|| "Migrated from CISO Assistant with status deprecated.".to_owned());
 
         let owner_member_id = resolve_owner(
             &ctrl.fields,
@@ -1147,8 +1143,10 @@ pub(crate) async fn build_plan(
         evidence_owners.insert(ev_pk.clone(), owner_member_id);
         evidence_titles.insert(ev_pk.clone(), title.clone());
 
-        let unsupported_ev_fields =
-            collect_non_empty_fields(&ev.fields, &["description", "expiry_date", "filtering_labels"]);
+        let unsupported_ev_fields = collect_non_empty_fields(
+            &ev.fields,
+            &["description", "expiry_date", "filtering_labels"],
+        );
         if !unsupported_ev_fields.is_empty() {
             push_finding(
                 &mut unsupported_items,
@@ -1219,9 +1217,7 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&rev.pk),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: format!(
-                        "Evidence revision references missing evidence '{ev_pk}'."
-                    ),
+                    detail: format!("Evidence revision references missing evidence '{ev_pk}'."),
                     governing_date: None,
                 },
             )
@@ -1278,7 +1274,8 @@ pub(crate) async fn build_plan(
 
         let found_attachment = expected_name
             .and_then(|name| {
-                let candidate = format!("attachments/evidence-revisions/{ev_pk}_v{version_num}_{name}");
+                let candidate =
+                    format!("attachments/evidence-revisions/{ev_pk}_v{version_num}_{name}");
                 archive.attachments_by_path.get(&candidate)
             })
             .or_else(|| {
@@ -1483,7 +1480,8 @@ pub(crate) async fn build_plan(
                     source_label: rev_label,
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "missing_collection_date".to_owned(),
-                    detail: "Evidence revision lacks a valid collection timestamp (created_at).".to_owned(),
+                    detail: "Evidence revision lacks a valid collection timestamp (created_at)."
+                        .to_owned(),
                     governing_date: None,
                 },
             )
@@ -1534,7 +1532,11 @@ pub(crate) async fn build_plan(
 
         let existing_doc_id = snapshot
             .source_links
-            .get(&("evidence_document".to_owned(), ev_pk.to_owned(), String::new()))
+            .get(&(
+                "evidence_document".to_owned(),
+                ev_pk.to_owned(),
+                String::new(),
+            ))
             .and_then(|link| link.target_id.parse::<i64>().ok());
 
         let existing_version = existing_doc_id.and_then(|doc_id| {
@@ -1569,11 +1571,7 @@ pub(crate) async fn build_plan(
             existing_target_id: existing_doc_id.map(|id| id.to_string()),
             governing_date: Some(governing_date),
             content_digest: Some(format!("sha256:{}", verified.digest)),
-            detail: Some(format!(
-                "{}, {} bytes",
-                verified.content_type,
-                bytes.len()
-            )),
+            detail: Some(format!("{}, {} bytes", verified.content_type, bytes.len())),
         });
 
         versions_by_evidence
@@ -1697,7 +1695,12 @@ pub(crate) async fn build_plan(
                     let existing_pin = match (ctrl.existing_control_id, existing_doc_id) {
                         (Some(ctrl_id), Some(doc_id)) => snapshot
                             .existing_pins
-                            .get(&(ctrl_id, doc_id, ver.content_digest.clone(), ver.governing_date))
+                            .get(&(
+                                ctrl_id,
+                                doc_id,
+                                ver.content_digest.clone(),
+                                ver.governing_date,
+                            ))
                             .copied(),
                         _ => None,
                     };
@@ -1710,8 +1713,10 @@ pub(crate) async fn build_plan(
                             .map_err(|()| overflow())?;
                         MigrationRecordAction::Create
                     };
-                    let pin_source_id = clamp_source_id(&format!("{ctrl_pk}:{}", ver.revision_source_id));
-                    let pin_label = clamp_source_id(&format!("{} <- {}", ctrl.title, ver.file_name));
+                    let pin_source_id =
+                        clamp_source_id(&format!("{ctrl_pk}:{}", ver.revision_source_id));
+                    let pin_label =
+                        clamp_source_id(&format!("{} <- {}", ctrl.title, ver.file_name));
 
                     preserved_records.push(MigrationPreviewPreservedItem {
                         source_entity_type: "control_document_pin".to_owned(),
@@ -1768,10 +1773,7 @@ pub(crate) async fn build_plan(
     let mut revs_by_doc: HashMap<String, Vec<&DjangoObject>> = HashMap::new();
     for rev in &doc_revisions {
         if let Some(doc_pk) = str_field(&rev.fields, "document") {
-            revs_by_doc
-                .entry(doc_pk.to_owned())
-                .or_default()
-                .push(*rev);
+            revs_by_doc.entry(doc_pk.to_owned()).or_default().push(*rev);
         } else {
             push_finding(
                 &mut missing_links,
@@ -1782,7 +1784,8 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&rev.pk),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: "Document revision has no parent managed document reference.".to_owned(),
+                    detail: "Document revision has no parent managed document reference."
+                        .to_owned(),
                     governing_date: None,
                 },
             )
@@ -2082,13 +2085,14 @@ pub(crate) async fn build_plan(
                             continue;
                         }
                         let ctrl = &planned_controls[ctrl_idx];
-                        let existing_mapping_id = match (db_requirement_id, ctrl.existing_control_id)
-                        {
-                            (Some(req_id), Some(ctrl_id)) => {
-                                snapshot.existing_req_mappings.get(&(*req_id, ctrl_id)).copied()
-                            }
-                            _ => None,
-                        };
+                        let existing_mapping_id =
+                            match (db_requirement_id, ctrl.existing_control_id) {
+                                (Some(req_id), Some(ctrl_id)) => snapshot
+                                    .existing_req_mappings
+                                    .get(&(*req_id, ctrl_id))
+                                    .copied(),
+                                _ => None,
+                            };
                         let action = if existing_mapping_id.is_some() {
                             checked_inc(&mut counts.requirement_mappings_reused)
                                 .map_err(|()| overflow())?;
@@ -2451,9 +2455,10 @@ fn convert_and_plan_policy(
     };
 
     let content_digest = evidence_store::sha256(text.as_bytes());
-    let existing_link = snapshot
-        .source_links
-        .get(&("policy".to_owned(), source_id.to_owned(), String::new()));
+    let existing_link =
+        snapshot
+            .source_links
+            .get(&("policy".to_owned(), source_id.to_owned(), String::new()));
     let existing_policy_id = existing_link.and_then(|link| link.target_id.parse::<i64>().ok());
 
     let action = if existing_policy_id.is_some() {
@@ -2475,7 +2480,9 @@ fn convert_and_plan_policy(
         existing_target_id: existing_policy_id.map(|id| id.to_string()),
         governing_date: source_published_at.and_then(parse_date_utc),
         content_digest: Some(format!("sha256:{content_digest}")),
-        detail: Some(format!("Plain text: {char_count} chars (imported as draft)")),
+        detail: Some(format!(
+            "Plain text: {char_count} chars (imported as draft)"
+        )),
     });
 
     Ok(Some(PlannedPolicy {
@@ -2586,9 +2593,7 @@ fn normalize_policy_title(
                 source_label: clamp_source_id(&truncated),
                 category: MigrationFindingCategory::UnsupportedField,
                 reason_code: "field_truncated".to_owned(),
-                detail: format!(
-                    "Policy title exceeded {TITLE_MAX} characters and was truncated."
-                ),
+                detail: format!("Policy title exceeded {TITLE_MAX} characters and was truncated."),
                 governing_date: None,
             },
         )?;
@@ -2612,10 +2617,9 @@ fn match_custom_pack(
     for (key, pack_name) in custom_packs {
         let key_fw = normalize_token(&key.framework);
         let key_name = normalize_token(pack_name);
-        if candidates
-            .iter()
-            .any(|candidate| candidate == &key_fw || candidate == &key_name || candidate.ends_with(&key_fw))
-        {
+        if candidates.iter().any(|candidate| {
+            candidate == &key_fw || candidate == &key_name || candidate.ends_with(&key_fw)
+        }) {
             return Some(key.clone());
         }
     }
@@ -2741,7 +2745,10 @@ fn string_list_field(fields: &Map<String, Value>, key: &str) -> Vec<String> {
     }
 }
 
-fn collect_non_empty_fields(fields: &Map<String, Value>, keys: &[&'static str]) -> Vec<&'static str> {
+fn collect_non_empty_fields(
+    fields: &Map<String, Value>,
+    keys: &[&'static str],
+) -> Vec<&'static str> {
     let mut present = Vec::new();
     for &key in keys {
         let Some(value) = fields.get(key) else {

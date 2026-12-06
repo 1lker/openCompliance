@@ -320,7 +320,8 @@ fn build_minimal_update_archive(include_v2_revision: bool) -> Vec<u8> {
         }),
     ];
     let v1_path = format!("attachments/evidence-revisions/{EV_VALID_ID}_v1_q3-access-review.pdf");
-    let v2_path = format!("attachments/evidence-revisions/{EV_VALID_ID}_v2_q3-access-review-v2.pdf");
+    let v2_path =
+        format!("attachments/evidence-revisions/{EV_VALID_ID}_v2_q3-access-review-v2.pdf");
     let mut entries: Vec<(String, Vec<u8>)> = vec![(v1_path, valid_pdf.to_vec())];
     if include_v2_revision {
         objects.push(json!({
@@ -413,8 +414,7 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
     );
     assert!(
         has_finding(preserved, |item| {
-            item["targetEntityType"] == "program_policy"
-                && item["label"] == "Access Control Policy"
+            item["targetEntityType"] == "program_policy" && item["label"] == "Access Control Policy"
         }),
         "expected preserved plain-text policy: {preserved:#?}"
     );
@@ -599,7 +599,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{bad_body}");
     assert_eq!(bad_body["error"], "archive_digest_mismatch");
-    assert_eq!(count_workspace_rows(&pool, "migration_imports", &workspace).await, 0);
+    assert_eq!(
+        count_workspace_rows(&pool, "migration_imports", &workspace).await,
+        0
+    );
 
     // Confirm with matching expectedArchiveDigest and half-open observation period.
     let expected_digest = sha256_prefixed(FIXTURE_ARCHIVE);
@@ -626,7 +629,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     assert_eq!(created["import"]["archiveDigest"], expected_digest);
 
     // Controls persisted with external_code and applicability (deprecated -> excluded).
-    assert_eq!(count_workspace_rows(&pool, "program_controls", &workspace).await, 2);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_controls", &workspace).await,
+        2
+    );
     let (status, controls_body) = get_json(&app, "/api/controls", Some(&operator)).await;
     assert_eq!(status, StatusCode::OK, "{controls_body}");
     let controls = controls_body["controls"].as_array().unwrap();
@@ -642,7 +648,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     assert_eq!(leg09["applicability"], "excluded");
 
     // Only the valid in-period evidence document/version/pin is stored; disallowed/oversized/empty/outside-period are skipped.
-    assert_eq!(count_workspace_rows(&pool, "evidence_documents", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "evidence_documents", &workspace).await,
+        1
+    );
     assert_eq!(
         count_workspace_rows(&pool, "evidence_document_versions", &workspace).await,
         1
@@ -654,7 +663,10 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     assert_eq!(object_count(store_root.path()), 1);
 
     // Valid HTML policy converted to clean plain text (<= 16,000 chars, draft only, never promoted to in_force).
-    assert_eq!(count_workspace_rows(&pool, "program_policies", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_policies", &workspace).await,
+        1
+    );
     assert_eq!(
         count_workspace_rows(&pool, "program_policy_publications", &workspace).await,
         0,
@@ -710,12 +722,8 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     assert_eq!(readiness["readiness"]["checks"]["total"], 0);
 
     // Post-import report links every migrated record to its CISO Assistant source ID and explains every unresolved item.
-    let (status, report) = get_json(
-        &app,
-        &format!("{MIGRATIONS}/{import_id}"),
-        Some(&operator),
-    )
-    .await;
+    let (status, report) =
+        get_json(&app, &format!("{MIGRATIONS}/{import_id}"), Some(&operator)).await;
     assert_eq!(status, StatusCode::OK, "{report}");
     let links = report["sourceLinks"].as_array().unwrap();
     assert!(
@@ -730,8 +738,7 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
     );
     assert!(
         has_finding(links, |l| {
-            l["targetEntityType"] == "evidence_document_version"
-                && l["disposition"] == "created"
+            l["targetEntityType"] == "evidence_document_version" && l["disposition"] == "created"
         }),
         "report must link source evidence version: {links:#?}"
     );
@@ -840,9 +847,18 @@ async fn reimporting_same_or_updated_archive_never_duplicates_evidence_controls_
     assert_eq!(replay_same_req["alreadyImported"], true);
     assert_eq!(replay_same_req["import"]["id"], first_id);
 
-    assert_eq!(count_workspace_rows(&pool, "migration_imports", &workspace).await, 1);
-    assert_eq!(count_workspace_rows(&pool, "program_controls", &workspace).await, 2);
-    assert_eq!(count_workspace_rows(&pool, "evidence_documents", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "migration_imports", &workspace).await,
+        1
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "program_controls", &workspace).await,
+        2
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "evidence_documents", &workspace).await,
+        1
+    );
     assert_eq!(
         count_workspace_rows(&pool, "evidence_document_versions", &workspace).await,
         1
@@ -851,7 +867,10 @@ async fn reimporting_same_or_updated_archive_never_duplicates_evidence_controls_
         count_workspace_rows(&pool, "control_document_pins", &workspace).await,
         1
     );
-    assert_eq!(count_workspace_rows(&pool, "program_policies", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_policies", &workspace).await,
+        1
+    );
     assert_eq!(object_count(store_root.path()), 1);
 
     // Reusing the SAME requestId with a DIFFERENT archive returns 409 request_id_reused.
@@ -890,8 +909,14 @@ async fn reimporting_same_or_updated_archive_never_duplicates_evidence_controls_
     assert_eq!(second["import"]["counts"]["policiesCreated"], 0);
     assert_eq!(second["import"]["counts"]["policiesReused"], 1);
 
-    assert_eq!(count_workspace_rows(&pool, "program_controls", &workspace).await, 2);
-    assert_eq!(count_workspace_rows(&pool, "evidence_documents", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_controls", &workspace).await,
+        2
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "evidence_documents", &workspace).await,
+        1
+    );
     assert_eq!(
         count_workspace_rows(&pool, "evidence_document_versions", &workspace).await,
         2,
@@ -902,7 +927,10 @@ async fn reimporting_same_or_updated_archive_never_duplicates_evidence_controls_
         2,
         "v1 pin must be deduplicated so only v2 pin is added"
     );
-    assert_eq!(count_workspace_rows(&pool, "program_policies", &workspace).await, 1);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_policies", &workspace).await,
+        1
+    );
     assert_eq!(object_count(store_root.path()), 2);
 }
 
@@ -987,7 +1015,7 @@ async fn observation_period_as_of_and_invalid_windows_follow_evidence_window_rul
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn cross_workspace_404_is_byte_identical_roles_are_refused_and_storage_unavailable_returns_503()
-{
+ {
     let pool = db_pool().await;
     let (_store_root, store) = temp_store();
     let app = app_with(pool.clone(), Some(store), false);
@@ -1059,8 +1087,12 @@ async fn cross_workspace_404_is_byte_identical_roles_are_refused_and_storage_una
     let import_id = created["import"]["id"].as_str().unwrap();
 
     // Cross-workspace GET /api/migrations/{id} MUST return 404 with a byte-identical body to a missing import!
-    let (foreign_status, foreign_bytes) =
-        get_raw(&app, &format!("{MIGRATIONS}/{import_id}"), Some(&operator_b)).await;
+    let (foreign_status, foreign_bytes) = get_raw(
+        &app,
+        &format!("{MIGRATIONS}/{import_id}"),
+        Some(&operator_b),
+    )
+    .await;
     let (missing_status, missing_bytes) =
         get_raw(&app, &format!("{MIGRATIONS}/999999999"), Some(&operator_b)).await;
     assert_eq!(foreign_status, StatusCode::NOT_FOUND);
@@ -1103,7 +1135,10 @@ async fn cross_workspace_404_is_byte_identical_roles_are_refused_and_storage_una
     assert_eq!(mismatch["error"], "session_binding_mismatch");
 
     // Unauthenticated gets 401 on all 4 routes.
-    assert_eq!(get_json(&app, MIGRATIONS, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        get_json(&app, MIGRATIONS, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(
         get_json(&app, &format!("{MIGRATIONS}/{import_id}"), None)
             .await
@@ -1203,7 +1238,15 @@ async fn cross_workspace_404_is_byte_identical_roles_are_refused_and_storage_una
     // Without EvidenceStore: list reports documentStorageAvailable=false, preview still works, confirm returns 503 with zero mutations.
     let no_store_app = app_with(pool.clone(), None, false);
     let ws_no_store = access::random_token().unwrap();
-    let op_no_store = sign_in(&pool, &no_store_app, &ws_no_store, "priya", Role::Operator, &[]).await;
+    let op_no_store = sign_in(
+        &pool,
+        &no_store_app,
+        &ws_no_store,
+        "priya",
+        Role::Operator,
+        &[],
+    )
+    .await;
     let (status, list_no_store) = get_json(&no_store_app, MIGRATIONS, Some(&op_no_store)).await;
     assert_eq!(status, StatusCode::OK, "{list_no_store}");
     assert_eq!(list_no_store["documentStorageAvailable"], false);
@@ -1230,8 +1273,14 @@ async fn cross_workspace_404_is_byte_identical_roles_are_refused_and_storage_una
     .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert_eq!(body["error"], "document_storage_unavailable");
-    assert_eq!(count_workspace_rows(&pool, "program_controls", &ws_no_store).await, 0);
-    assert_eq!(count_workspace_rows(&pool, "migration_imports", &ws_no_store).await, 0);
+    assert_eq!(
+        count_workspace_rows(&pool, "program_controls", &ws_no_store).await,
+        0
+    );
+    assert_eq!(
+        count_workspace_rows(&pool, "migration_imports", &ws_no_store).await,
+        0
+    );
 }
 
 #[tokio::test]
@@ -1295,10 +1344,8 @@ async fn malformed_empty_oversized_and_unsafe_archives_are_refused() {
 
     // Path traversal inside tar -> 400 archive_invalid.
     let backup_gz = gzip_bytes(b"[]");
-    let traversal = build_raw_ustar_gz(&[
-        ("backup.json.gz", &backup_gz),
-        ("../escape.txt", b"unsafe"),
-    ]);
+    let traversal =
+        build_raw_ustar_gz(&[("backup.json.gz", &backup_gz), ("../escape.txt", b"unsafe")]);
     let (status, body) = post_archive(
         &app,
         &preview_url,

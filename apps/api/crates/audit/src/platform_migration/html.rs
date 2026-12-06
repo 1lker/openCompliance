@@ -95,7 +95,10 @@ fn extract_plain_text(raw: &str) -> (String, usize) {
         if bytes[index] == b'<' {
             if raw[index..].starts_with("<!--") {
                 if let Some(end) = raw[index + 4..].find("-->") {
-                    index = index.saturating_add(4).saturating_add(end).saturating_add(3);
+                    index = index
+                        .saturating_add(4)
+                        .saturating_add(end)
+                        .saturating_add(3);
                     continue;
                 }
                 break;

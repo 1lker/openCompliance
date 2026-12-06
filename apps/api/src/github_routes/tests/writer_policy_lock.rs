@@ -753,13 +753,12 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 "run a platform migration: answered {status} instead of refusing once the mode changed"
             ));
         }
-        let written: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM migration_imports WHERE workspace_id = $1",
-        )
-        .bind(&workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let written: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM migration_imports WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         if written != 0 {
             failures.push(format!(
                 "run a platform migration: persisted {written} migration_imports row(s) after mode change"

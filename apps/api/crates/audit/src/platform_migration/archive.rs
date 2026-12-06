@@ -161,13 +161,13 @@ pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, 
             }
         } else if let Some(rest) = path.strip_prefix(ATTACHMENTS_PREFIX) {
             if rest.is_empty() || rest.contains('/') {
-                return Err(ArchiveError::Invalid(
-                    "invalid attachment path in archive",
-                ));
+                return Err(ArchiveError::Invalid("invalid attachment path in archive"));
             }
             let (parsed_key, logical_name) = parse_attachment_filename(rest);
             if let Some(key) = parsed_key {
-                attachments_by_key.entry(key).or_insert_with(|| path.clone());
+                attachments_by_key
+                    .entry(key)
+                    .or_insert_with(|| path.clone());
             }
             attachments_by_path.insert(
                 path.clone(),
@@ -180,8 +180,8 @@ pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, 
         }
     }
 
-    let backup_gz = backup_json_gz
-        .ok_or(ArchiveError::Invalid("archive is missing backup.json.gz"))?;
+    let backup_gz =
+        backup_json_gz.ok_or(ArchiveError::Invalid("archive is missing backup.json.gz"))?;
     if !backup_gz.starts_with(&GZIP_MAGIC) {
         return Err(ArchiveError::Invalid(
             "backup.json.gz must be gzip-compressed",
@@ -262,9 +262,7 @@ fn read_tar_members(tar_bytes: &[u8]) -> Result<Vec<RawTarMember>, ArchiveError>
                 "archive contains a symlink, hardlink, or non-regular entry",
             ));
         }
-        let path_bytes = entry
-            .path_bytes()
-            .into_owned();
+        let path_bytes = entry.path_bytes().into_owned();
         let raw_path = std::str::from_utf8(&path_bytes)
             .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
         let segments = normalize_tar_path(raw_path)?;
@@ -313,7 +311,9 @@ fn normalize_tar_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
                     .to_str()
                     .ok_or(ArchiveError::Invalid("archive path is not valid UTF-8"))?;
                 if text.is_empty() {
-                    return Err(ArchiveError::Invalid("archive contains an empty path segment"));
+                    return Err(ArchiveError::Invalid(
+                        "archive contains an empty path segment",
+                    ));
                 }
                 segments.push(text.to_owned());
             }
@@ -385,9 +385,8 @@ fn parse_manifest_jsonl(bytes: &[u8]) -> Result<Vec<ManifestEntry>, ArchiveError
         if trimmed.is_empty() {
             continue;
         }
-        let entry: ManifestEntry = serde_json::from_str(trimmed).map_err(|_| {
-            ArchiveError::Invalid("backup-manifest.jsonl contains malformed JSON")
-        })?;
+        let entry: ManifestEntry = serde_json::from_str(trimmed)
+            .map_err(|_| ArchiveError::Invalid("backup-manifest.jsonl contains malformed JSON"))?;
         entries.push(entry);
     }
     Ok(entries)

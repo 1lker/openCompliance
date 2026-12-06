@@ -394,9 +394,7 @@ fn parse_options(
                 period_until: until,
             })
         }
-        (None, None, Some(as_of))
-            if valid_date(as_of) && as_of.succ_opt().is_some() =>
-        {
+        (None, None, Some(as_of)) if valid_date(as_of) && as_of.succ_opt().is_some() => {
             Some(MigrationObservationPeriod::AsOf { as_of_on: as_of })
         }
         _ => return Err(invalid()),
@@ -424,9 +422,7 @@ fn valid_date(date: NaiveDate) -> bool {
 
 fn parse_expected_digest(raw: &str) -> Result<String, ApiFailure> {
     let normalized = raw.trim().to_ascii_lowercase();
-    let hex = normalized
-        .strip_prefix(DIGEST_PREFIX)
-        .ok_or_else(invalid)?;
+    let hex = normalized.strip_prefix(DIGEST_PREFIX).ok_or_else(invalid)?;
     evidence_store::validate_digest(hex).map_err(|_| invalid())?;
     Ok(hex.to_owned())
 }

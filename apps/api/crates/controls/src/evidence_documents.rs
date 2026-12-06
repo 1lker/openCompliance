@@ -1053,7 +1053,8 @@ pub fn verify_import_file(
         return Err(ImportFileError::TooLarge);
     }
     let Some(content_type) = limits.content_types().iter().find(|media_type| {
-        file_type::name_matches(media_type, trimmed) && file_type::content_matches(media_type, bytes)
+        file_type::name_matches(media_type, trimmed)
+            && file_type::content_matches(media_type, bytes)
     }) else {
         return Err(ImportFileError::UnsupportedType);
     };

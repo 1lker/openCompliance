@@ -187,15 +187,14 @@ pub(crate) async fn read_report(
     after_link_id: Option<i64>,
     after_unresolved_id: Option<i64>,
 ) -> Result<MigrationReportResponse, ApiFailure> {
-    let summary_row = sqlx::query_as::<_, ImportSummaryRow>(&format!(
-        "{IMPORT_SUMMARY_SELECT} AND i.id = $2"
-    ))
-    .bind(&member.workspace_id)
-    .bind(import_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    let summary_row =
+        sqlx::query_as::<_, ImportSummaryRow>(&format!("{IMPORT_SUMMARY_SELECT} AND i.id = $2"))
+            .bind(&member.workspace_id)
+            .bind(import_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?
+            .ok_or_else(not_found)?;
 
     let import = summary_row.into_summary()?;
     let fetch_limit = i64::try_from(limit)
@@ -410,12 +409,8 @@ pub(crate) async fn execute_import(
                 Err(_) => {
                     tracing::error!("Migrated evidence document bytes could not be stored");
                     for digest in &written_digests {
-                        evidence_documents::discard_unreferenced_object(
-                            &state.pool,
-                            store,
-                            digest,
-                        )
-                        .await;
+                        evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
+                            .await;
                     }
                     return Err(api_error(
                         StatusCode::INTERNAL_SERVER_ERROR,
@@ -551,51 +546,52 @@ async fn persist_plan_tx(
     // 1. Controls (`program_controls` with `external_code`).
     let mut control_targets: HashMap<String, (i64, i32)> = HashMap::new();
     for (idx, ctrl) in plan.controls.iter().enumerate() {
-        let (control_id, control_revision, disposition) =
-            if let Some(existing_id) = ctrl.existing_control_id {
-                let rev = sqlx::query_scalar::<_, i32>(
-                    "SELECT COALESCE(max(revision), 1) FROM program_control_revisions
+        let (control_id, control_revision, disposition) = if let Some(existing_id) =
+            ctrl.existing_control_id
+        {
+            let rev = sqlx::query_scalar::<_, i32>(
+                "SELECT COALESCE(max(revision), 1) FROM program_control_revisions
                      WHERE workspace_id = $1 AND control_id = $2",
-                )
-                .bind(&member.workspace_id)
-                .bind(existing_id)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(access::unavailable)?;
-                checked_inc(&mut actual_counts.controls_reused).map_err(|()| overflow())?;
-                (existing_id, rev, MigrationLinkDisposition::Reused)
+            )
+            .bind(&member.workspace_id)
+            .bind(existing_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(access::unavailable)?;
+            checked_inc(&mut actual_counts.controls_reused).map_err(|()| overflow())?;
+            (existing_id, rev, MigrationLinkDisposition::Reused)
+        } else {
+            let applicability = if ctrl.excluded {
+                "excluded"
             } else {
-                let applicability = if ctrl.excluded {
-                    "excluded"
-                } else {
-                    "applicable"
-                };
-                let ctrl_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:control:{idx}");
-                let new_id = sqlx::query_scalar::<_, i64>(
-                    "INSERT INTO program_controls (
+                "applicable"
+            };
+            let ctrl_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:control:{idx}");
+            let new_id = sqlx::query_scalar::<_, i64>(
+                "INSERT INTO program_controls (
                          workspace_id, title, objective, scope, owner_member_id,
                          applicability, applicability_rationale, next_review_on,
                          created_by_member_id, request_id, external_code
                      )
                      VALUES ($1,$2,$3,$4,$5,$6::control_applicability,$7,$8,$9,$10,$11)
                      RETURNING id",
-                )
-                .bind(&member.workspace_id)
-                .bind(&ctrl.title)
-                .bind(&ctrl.objective)
-                .bind(&ctrl.scope)
-                .bind(&ctrl.owner_member_id)
-                .bind(applicability)
-                .bind(&ctrl.applicability_rationale)
-                .bind(ctrl.next_review_on)
-                .bind(&member.member_id)
-                .bind(&ctrl_req_id)
-                .bind(&ctrl.external_code)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(access::unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(&ctrl.title)
+            .bind(&ctrl.objective)
+            .bind(&ctrl.scope)
+            .bind(&ctrl.owner_member_id)
+            .bind(applicability)
+            .bind(&ctrl.applicability_rationale)
+            .bind(ctrl.next_review_on)
+            .bind(&member.member_id)
+            .bind(&ctrl_req_id)
+            .bind(&ctrl.external_code)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(access::unavailable)?;
 
-                sqlx::query(
+            sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, control_id, control_revision)
                      VALUES ($1,$2,'control_created',$3,1)",
                 )
@@ -606,9 +602,9 @@ async fn persist_plan_tx(
                 .await
                 .map_err(access::unavailable)?;
 
-                checked_inc(&mut actual_counts.controls_created).map_err(|()| overflow())?;
-                (new_id, 1, MigrationLinkDisposition::Created)
-            };
+            checked_inc(&mut actual_counts.controls_created).map_err(|()| overflow())?;
+            (new_id, 1, MigrationLinkDisposition::Created)
+        };
 
         control_targets.insert(ctrl.source_id.clone(), (control_id, control_revision));
         record_source_link(
@@ -883,54 +879,55 @@ async fn persist_plan_tx(
     // 4. Plain-text policies (imported strictly as drafts; never auto-approved or auto-published).
     let mut policy_targets: HashMap<String, (i64, i32)> = HashMap::new();
     for (pol_idx, policy) in plan.policies.iter().enumerate() {
-        let (policy_id, policy_revision, disposition) =
-            if let Some(existing_id) = policy.existing_policy_id {
-                let rev = sqlx::query_scalar::<_, i32>(
-                    "SELECT COALESCE(max(revision), 1) FROM program_policy_revisions
+        let (policy_id, policy_revision, disposition) = if let Some(existing_id) =
+            policy.existing_policy_id
+        {
+            let rev = sqlx::query_scalar::<_, i32>(
+                "SELECT COALESCE(max(revision), 1) FROM program_policy_revisions
                      WHERE workspace_id = $1 AND policy_id = $2",
-                )
-                .bind(&member.workspace_id)
-                .bind(existing_id)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(access::unavailable)?;
-                checked_inc(&mut actual_counts.policies_reused).map_err(|()| overflow())?;
-                (existing_id, rev, MigrationLinkDisposition::Reused)
-            } else {
-                let pol_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:policy:{pol_idx}");
-                let new_policy_id = sqlx::query_scalar::<_, i64>(
-                    "INSERT INTO program_policies (
+            )
+            .bind(&member.workspace_id)
+            .bind(existing_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(access::unavailable)?;
+            checked_inc(&mut actual_counts.policies_reused).map_err(|()| overflow())?;
+            (existing_id, rev, MigrationLinkDisposition::Reused)
+        } else {
+            let pol_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:policy:{pol_idx}");
+            let new_policy_id = sqlx::query_scalar::<_, i64>(
+                "INSERT INTO program_policies (
                          workspace_id, created_by_member_id, owner_member_id, request_id
                      )
                      VALUES ($1,$2,$3,$4)
                      RETURNING id",
-                )
-                .bind(&member.workspace_id)
-                .bind(&member.member_id)
-                .bind(&policy.owner_member_id)
-                .bind(&pol_req_id)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(access::unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(&policy.owner_member_id)
+            .bind(&pol_req_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(access::unavailable)?;
 
-                // Migration 0040 enforces `CHECK ((revision = 1) = (request_id IS NULL))`.
-                sqlx::query(
-                    "INSERT INTO program_policy_revisions (
+            // Migration 0040 enforces `CHECK ((revision = 1) = (request_id IS NULL))`.
+            sqlx::query(
+                "INSERT INTO program_policy_revisions (
                          workspace_id, policy_id, revision, title, content,
                          created_by_member_id, request_id
                      )
                      VALUES ($1,$2,1,$3,$4,$5,NULL)",
-                )
-                .bind(&member.workspace_id)
-                .bind(new_policy_id)
-                .bind(&policy.title)
-                .bind(&policy.content)
-                .bind(&member.member_id)
-                .execute(&mut **tx)
-                .await
-                .map_err(access::unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(new_policy_id)
+            .bind(&policy.title)
+            .bind(&policy.content)
+            .bind(&member.member_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(access::unavailable)?;
 
-                sqlx::query(
+            sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, policy_id, policy_revision)
                      VALUES ($1,$2,'policy_revision_recorded',$3,1)",
                 )
@@ -941,9 +938,9 @@ async fn persist_plan_tx(
                 .await
                 .map_err(access::unavailable)?;
 
-                checked_inc(&mut actual_counts.policies_created).map_err(|()| overflow())?;
-                (new_policy_id, 1, MigrationLinkDisposition::Created)
-            };
+            checked_inc(&mut actual_counts.policies_created).map_err(|()| overflow())?;
+            (new_policy_id, 1, MigrationLinkDisposition::Created)
+        };
 
         policy_targets.insert(policy.source_id.clone(), (policy_id, policy_revision));
         record_source_link(
@@ -978,8 +975,7 @@ async fn persist_plan_tx(
         }
         let pack_id = match mapping.pack.origin {
             PackOriginKey::Shipped => {
-                let pack_req_id =
-                    format!("{MIGRATION_REQUEST_PREFIX}{import_id}:pack:{pack_idx}");
+                let pack_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:pack:{pack_idx}");
                 packs::ensure_shipped_pack_active(
                     tx,
                     member,
@@ -989,19 +985,17 @@ async fn persist_plan_tx(
                 )
                 .await?
             }
-            PackOriginKey::Custom => {
-                sqlx::query_scalar::<_, i64>(
-                    "SELECT id FROM framework_packs
+            PackOriginKey::Custom => sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM framework_packs
                      WHERE workspace_id = $1 AND origin = $2 AND framework = $3 AND edition = $4",
-                )
-                .bind(&member.workspace_id)
-                .bind(Origin::Custom)
-                .bind(&mapping.pack.framework)
-                .bind(&mapping.pack.edition)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(access::unavailable)?
-            }
+            )
+            .bind(&member.workspace_id)
+            .bind(Origin::Custom)
+            .bind(&mapping.pack.framework)
+            .bind(&mapping.pack.edition)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(access::unavailable)?,
         };
         resolved_pack_ids.insert(mapping.pack.clone(), pack_id);
     }
@@ -1040,8 +1034,7 @@ async fn persist_plan_tx(
         .map_err(access::unavailable)?;
 
         let (mapping_id, disposition) = if let Some(existing_id) = existing_mapping {
-            checked_inc(&mut actual_counts.requirement_mappings_reused)
-                .map_err(|()| overflow())?;
+            checked_inc(&mut actual_counts.requirement_mappings_reused).map_err(|()| overflow())?;
             (existing_id, MigrationLinkDisposition::Reused)
         } else {
             let map_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:reqmap:{map_idx}");
@@ -1116,8 +1109,7 @@ async fn persist_plan_tx(
         .map_err(access::unavailable)?;
 
         let (link_id, disposition) = if let Some(existing_id) = existing_link {
-            checked_inc(&mut actual_counts.policy_control_links_reused)
-                .map_err(|()| overflow())?;
+            checked_inc(&mut actual_counts.policy_control_links_reused).map_err(|()| overflow())?;
             (existing_id, MigrationLinkDisposition::Reused)
         } else {
             let link_req_id = format!("{MIGRATION_REQUEST_PREFIX}{import_id}:pollink:{link_idx}");

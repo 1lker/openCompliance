@@ -5,9 +5,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    access::Member,
-    audit_engagement::period::EvidenceWindow,
-    evidence_documents::Classification,
+    access::Member, audit_engagement::period::EvidenceWindow, evidence_documents::Classification,
     people::PersonRef,
 };
 
@@ -54,7 +52,9 @@ impl MigrationObservationPeriod {
             Self::Period {
                 period_from,
                 period_until,
-            } if period_from < period_until => Some(EvidenceWindow::period(period_from, period_until)),
+            } if period_from < period_until => {
+                Some(EvidenceWindow::period(period_from, period_until))
+            }
             Self::AsOf { as_of_on } => EvidenceWindow::as_of(as_of_on),
             Self::Period { .. } => None,
         }

@@ -58,7 +58,10 @@ fn build_raw_ustar_gz(entries: &[(&str, u8, &[u8])]) -> Vec<u8> {
 fn parses_shared_ciso_assistant_fixture_and_flags_oversized_attachment_without_buffering() {
     let parsed = parse_ciso_backup_archive(FIXTURE_ARCHIVE).unwrap();
     assert_eq!(parsed.archive_digest.len(), 64);
-    assert_eq!(parsed.source_workspace_id, "10000000-0000-4000-8000-000000000001");
+    assert_eq!(
+        parsed.source_workspace_id,
+        "10000000-0000-4000-8000-000000000001"
+    );
     assert_eq!(
         parsed.source_workspace_name.as_deref(),
         Some("Northwind Security Program")
@@ -104,7 +107,10 @@ fn strips_common_single_root_directory_prefix_in_backup_archive() {
         ),
     ]);
     let parsed = parse_ciso_backup_archive(&archive).unwrap();
-    assert_eq!(parsed.source_workspace_name.as_deref(), Some("Wrapped Export"));
+    assert_eq!(
+        parsed.source_workspace_name.as_deref(),
+        Some("Wrapped Export")
+    );
     assert!(
         parsed
             .attachments_by_path
@@ -114,7 +120,10 @@ fn strips_common_single_root_directory_prefix_in_backup_archive() {
 
 #[test]
 fn rejects_empty_corrupt_traversal_symlink_duplicate_and_bomb_archives() {
-    assert_eq!(parse_ciso_backup_archive(&[]).unwrap_err(), ArchiveError::Empty);
+    assert_eq!(
+        parse_ciso_backup_archive(&[]).unwrap_err(),
+        ArchiveError::Empty
+    );
     assert!(matches!(
         parse_ciso_backup_archive(b"plain text"),
         Err(ArchiveError::Invalid(_))
@@ -293,7 +302,11 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
         Some(("tr-kvkk", "6698-2024"))
     );
     assert_eq!(
-        match_shipped_framework(Some("urn:intuitem:risk:framework:tr-big-rehberi"), None, None),
+        match_shipped_framework(
+            Some("urn:intuitem:risk:framework:tr-big-rehberi"),
+            None,
+            None
+        ),
         Some(("tr-big-rehberi", "1.1-2026-03"))
     );
     assert_eq!(
