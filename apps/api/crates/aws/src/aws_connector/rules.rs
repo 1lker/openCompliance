@@ -520,8 +520,194 @@ pub(crate) const REDSHIFT_SERVERLESS_NOT_PUBLIC: RuleIdentity = identity(
     "No Redshift Serverless workgroup of the account is publicly accessible in any selected Region.",
 );
 
+pub(crate) const INSPECTOR_VULNERABILITY_SLA: RuleIdentity = identity(
+    "aws-inspector-vulnerability-sla",
+    "aws-inspector-vulnerability-sla@1",
+    "aws-inspector-vulnerability-sla",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:ListFindings",
+    ],
+    "Amazon Inspector vulnerability remediation SLAs",
+    "Active fixable Inspector findings stay within the Essential Eight remediation windows: 48 hours for critical or exploited flaws, 14 days for non-critical flaws on online services and internet-facing servers, and 30 days for non-critical flaws on internal servers.",
+);
+
+pub(crate) const BACKUP_VAULT_ACCESS_CONTROLS: RuleIdentity = identity(
+    "aws-backup-vault-access-controls",
+    "aws-backup-vault-access-controls@1",
+    "aws-backup-vault-access-controls",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupVaults",
+        "backup:DescribeBackupVault",
+        "backup:GetBackupVaultAccessPolicy",
+        "iam:GetAccountAuthorizationDetails",
+    ],
+    "AWS Backup vault access restricted to backup administrators",
+    "No IAM principal outside the approved backup administrator list holds effective access to read, restore, modify, or delete recovery points in any AWS Backup vault.",
+);
+
+pub(crate) const INSPECTOR_SCANNING_COVERAGE: RuleIdentity = identity(
+    "aws-inspector-scanning-coverage",
+    "aws-inspector-scanning-coverage@1",
+    "aws-inspector-scanning-coverage",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:ListCoverage",
+        "inspector2:GetConfiguration",
+    ],
+    "Amazon Inspector vulnerability scanning cadence",
+    "Amazon Inspector actively scans internet-facing servers and online services at least every 24 hours and internal servers at least every 14 days, with continuous ECR rescanning enabled.",
+);
+
+pub(crate) const SSM_WINDOWS_FEATURE_INVENTORY: RuleIdentity = identity(
+    "aws-ssm-windows-feature-inventory",
+    "aws-ssm-windows-feature-inventory@1",
+    "aws-ssm-windows-feature-inventory",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "ssm:DescribeInstanceInformation",
+        "ssm:ListInventoryEntries",
+    ],
+    "Legacy Windows features disabled on SSM-managed servers",
+    "Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5 are disabled or removed across every SSM-managed Windows server.",
+);
+
+pub(crate) const SSM_APP_CONTROL_COMPLIANCE: RuleIdentity = identity(
+    "aws-ssm-app-control-compliance",
+    "aws-ssm-app-control-compliance@1",
+    "aws-ssm-app-control-compliance",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "ssm:DescribeInstanceInformation",
+        "ssm:ListComplianceItems",
+        "ssm:ListAssociations",
+        "ssm:DescribeAssociation",
+    ],
+    "Application control compliance on SSM-managed servers",
+    "Every running EC2 and SSM-managed server reports COMPLIANT for the configured Systems Manager application control compliance type or association.",
+);
+
+pub(crate) const SSM_OS_VERSION_AND_EOL: RuleIdentity = identity(
+    "aws-ssm-os-version-and-eol",
+    "aws-ssm-os-version-and-eol@1",
+    "aws-ssm-os-version-and-eol",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeInstances",
+        "ssm:DescribeInstanceInformation",
+    ],
+    "Supported and current operating systems on SSM-managed servers",
+    "Every running EC2 and SSM-managed server runs a vendor-supported operating system within the configured latest or previous (N or N-1) release catalog.",
+);
+
+pub(crate) const BACKUP_PLAN_COVERAGE_AND_JOBS: RuleIdentity = identity(
+    "aws-backup-plan-coverage-and-jobs",
+    "aws-backup-plan-coverage-and-jobs@1",
+    "aws-backup-plan-coverage-and-jobs",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupPlans",
+        "backup:GetBackupPlan",
+        "backup:ListBackupSelections",
+        "backup:GetBackupSelection",
+        "backup:ListProtectedResources",
+        "backup:ListBackupJobs",
+    ],
+    "AWS Backup plan retention and recent job completion",
+    "Active AWS Backup plans meet the configured minimum retention period, cover protected resources without unresolved gaps, and report completed recent backup jobs.",
+);
+
+pub(crate) const BACKUP_RESTORE_TESTING: RuleIdentity = identity(
+    "aws-backup-restore-testing",
+    "aws-backup-restore-testing@1",
+    "aws-backup-restore-testing",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListProtectedResources",
+        "backup:ListRestoreJobs",
+        "backup:ListRestoreTestingPlans",
+        "backup:ListRestoreTestingSelections",
+    ],
+    "AWS Backup periodic restore testing",
+    "Every resource type protected by AWS Backup has a completed and validated restore job within the configured restore-testing interval.",
+);
+
+pub(crate) const BACKUP_VAULT_LOCK_IMMUTABILITY: RuleIdentity = identity(
+    "aws-backup-vault-lock-immutability",
+    "aws-backup-vault-lock-immutability@1",
+    "aws-backup-vault-lock-immutability",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupVaults",
+        "backup:DescribeBackupVault",
+    ],
+    "AWS Backup Vault Lock immutability in Compliance mode",
+    "Every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode whose cooling-off grace period has expired.",
+);
+
+pub(crate) const BACKUP_VAULT_SECURITY_AND_RESILIENCE: RuleIdentity = identity(
+    "aws-backup-vault-security-and-resilience",
+    "aws-backup-vault-security-and-resilience@1",
+    "aws-backup-vault-security-and-resilience",
+    &[
+        "ec2:DescribeRegions",
+        "backup:ListBackupVaults",
+        "backup:DescribeBackupVault",
+        "backup:ListRecoveryPointsByBackupVault",
+        "backup:ListBackupPlans",
+        "backup:GetBackupPlan",
+    ],
+    "AWS Backup vault encryption and replication resilience",
+    "Every AWS Backup vault and recovery point is encrypted and every active backup plan meets the configured cross-Region, cross-account, or air-gapped resilience policy.",
+);
+
+pub(crate) const CLOUDWATCH_APP_CONTROL_EVENT_LOGGING: RuleIdentity = identity(
+    "aws-cloudwatch-app-control-event-logging",
+    "aws-cloudwatch-app-control-event-logging@1",
+    "aws-cloudwatch-app-control-event-logging",
+    &[
+        "ec2:DescribeRegions",
+        "logs:DescribeLogGroups",
+        "logs:FilterLogEvents",
+        "ssm:GetParameter",
+        "ssm:ListAssociations",
+    ],
+    "Centralised CloudWatch logging of application control events",
+    "The deployed CloudWatch Agent collects allowed and blocked application control events into retained CloudWatch Logs groups with recent ingested events.",
+);
+
+pub(crate) const S3_OBJECT_LOCK_COMPLIANCE: RuleIdentity = identity(
+    "aws-s3-object-lock-compliance",
+    "aws-s3-object-lock-compliance@1",
+    "aws-s3-object-lock-compliance",
+    &["s3:ListAllMyBuckets", "s3:GetBucketObjectLockConfiguration"],
+    "S3 backup buckets protected with Object Lock Compliance mode",
+    "Every configured S3 backup bucket has Object Lock enabled with default retention in COMPLIANCE mode.",
+);
+
+pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
+    "aws-unsupported-online-service-runtimes",
+    "aws-unsupported-online-service-runtimes@1",
+    "aws-unsupported-online-service-runtimes",
+    &[
+        "ec2:DescribeRegions",
+        "securityhub:DescribeHub",
+        "securityhub:GetEnabledStandards",
+        "securityhub:GetFindings",
+    ],
+    "Supported runtimes on AWS Lambda and Amazon EKS",
+    "No active AWS Security Hub CSPM finding reports an unsupported Lambda runtime (Lambda.2) or unsupported EKS Kubernetes version (EKS.2, EKS.9) in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 42] = [
+pub const ALL: [RuleIdentity; 55] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -564,6 +750,19 @@ pub const ALL: [RuleIdentity; 42] = [
     REDSHIFT_NOT_PUBLIC,
     REDSHIFT_PORT_NOT_OPEN,
     REDSHIFT_SERVERLESS_NOT_PUBLIC,
+    INSPECTOR_VULNERABILITY_SLA,
+    BACKUP_VAULT_ACCESS_CONTROLS,
+    INSPECTOR_SCANNING_COVERAGE,
+    SSM_WINDOWS_FEATURE_INVENTORY,
+    SSM_APP_CONTROL_COMPLIANCE,
+    SSM_OS_VERSION_AND_EOL,
+    BACKUP_PLAN_COVERAGE_AND_JOBS,
+    BACKUP_RESTORE_TESTING,
+    BACKUP_VAULT_LOCK_IMMUTABILITY,
+    BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+    S3_OBJECT_LOCK_COMPLIANCE,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1199,5 +1398,174 @@ pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
         passes_when: "No workgroup is publicly accessible, or there is none, in every selected Region.",
         fails_when: "A workgroup is publicly accessible; the result names it.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift Serverless did not report a workgroup's setting. The result names the call, the workgroup and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_INSPECTOR_VULNERABILITY_SLA: CatalogRule = catalog(
+    INSPECTOR_VULNERABILITY_SLA,
+    REGION_SCOPE,
+    "Enable Amazon Inspector across active EC2, ECR, and Lambda workloads and patch or mitigate overdue vulnerabilities within the Essential Eight timeframes (48 hours critical/exploited, 14 days non-critical internet-facing/online services, 30 days non-critical internal).",
+    &[RuleVersion {
+        version: "aws-inspector-vulnerability-sla@1",
+        checks: "Active PACKAGE_VULNERABILITY and CODE_VULNERABILITY findings with an available fix from Amazon Inspector v2 ListFindings across every selected Region, joined with EC2 DescribeInstances public IP exposure. Age is measured from max(vendorCreatedAt, firstObservedAt) against the Essential Eight SLAs: 48 hours for critical or exploited flaws (ISM-1876, ISM-1877, ISM-1696), 14 days for non-critical unexploited flaws on online services and internet-facing EC2 instances (ISM-1690, ISM-1694), and 30 days for non-critical unexploited flaws on internal EC2 instances (ISM-1693, ISM-1695, ISM-1902).",
+        passes_when: "Amazon Inspector is enabled in every selected Region and no active fixable finding exceeds its Essential Eight SLA.",
+        fails_when: "Any active fixable finding exceeds 48 hours (critical or exploited), 14 days (non-critical on online services or internet-facing EC2), or 30 days (non-critical on internal EC2).",
+        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), any active finding is UNTRIAGED or lacks required severity/timestamp fields, a timestamp is in the future, or an Inspector or EC2 call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_BACKUP_VAULT_ACCESS_CONTROLS: CatalogRule = catalog(
+    BACKUP_VAULT_ACCESS_CONTROLS,
+    REGION_SCOPE,
+    "Set OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS to the approved backup administrator principals, restrict IAM policies that grant backup read/restore/delete actions, attach explicit Deny statements on each AWS Backup vault access policy for non-backup principals, and enable Compliance Vault Lock.",
+    &[RuleVersion {
+        version: "aws-backup-vault-access-controls@1",
+        checks: "Every AWS Backup vault's access policy and Vault Lock state in each selected Region, cross-checked against IAM GetAccountAuthorizationDetails to verify that no principal outside OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS can read, restore, modify, or delete backups (ISM-1705, ISM-1706, ISM-1707, ISM-1812, ISM-1813, ISM-1814).",
+        passes_when: "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS is configured, at least one AWS Backup vault exists, no vault access policy is open to everyone, and no IAM principal outside the approved list holds effective read, restore, modify, or delete access to any vault.",
+        fails_when: "A vault access policy allows everyone without narrowing conditions, or any IAM principal outside OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS holds effective read, restore, modify, or delete access to a vault without an explicit vault-policy Deny (or Compliance Vault Lock for modify/delete).",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS is not configured, no AWS Backup vaults exist in any selected Region, a vault or IAM policy document cannot be parsed, or an AWS Backup or IAM call could not be read.",
+    }],
+);
+
+pub const CATALOG_INSPECTOR_SCANNING_COVERAGE: CatalogRule = catalog(
+    INSPECTOR_SCANNING_COVERAGE,
+    REGION_SCOPE,
+    "Enable Amazon Inspector scanning for EC2, ECR (continuous rescanning), and Lambda in every selected Region and ensure all running EC2 instances report active package scanning within 24 hours (internet-facing) or 14 days (internal).",
+    &[RuleVersion {
+        version: "aws-inspector-scanning-coverage@1",
+        checks: "Amazon Inspector v2 BatchGetAccountStatus, GetConfiguration, and ListCoverage joined with running EC2 instances from DescribeInstances in each selected Region against the Essential Eight scanning cadences: 24 hours for online services and internet-facing EC2 instances (ISM-1698, ISM-1701) and 14 days for internal EC2 instances (ISM-1700, ISM-1702).",
+        passes_when: "Amazon Inspector is enabled in every selected Region, ECR scanning is not limited to scan-on-push when ECR scanning is active, and every running EC2 instance and covered ECR/Lambda resource has ACTIVE scan status with lastScannedAt within 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+        fails_when: "ECR scanning is set to scan-on-push only, a running EC2 instance is uncovered or INACTIVE, a covered resource is INACTIVE, or lastScannedAt exceeds 24 hours (internet-facing/online services) or 14 days (internal EC2).",
+        insufficient_when: "Amazon Inspector is disabled in a selected Region (paid service), an active covered resource omits lastScannedAt or reports a future timestamp, or an Inspector or EC2 call could not be read to its last page.",
+    }],
+);
+
+pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
+    SSM_WINDOWS_FEATURE_INVENTORY,
+    REGION_SCOPE,
+    "Enroll all Windows Server instances in AWS Systems Manager Inventory (AWS-GatherSoftwareInventory) and disable or remove Windows PowerShell 2.0, Internet Explorer 11, and .NET Framework 3.5.",
+    &[RuleVersion {
+        version: "aws-ssm-windows-feature-inventory@1",
+        checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
+        passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed (or no Windows instances exist).",
+        fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
+        insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, or an SSM or EC2 call could not be read.",
+    }],
+);
+
+pub const CATALOG_SSM_APP_CONTROL_COMPLIANCE: CatalogRule = catalog(
+    SSM_APP_CONTROL_COMPLIANCE,
+    REGION_SCOPE,
+    "Deploy an AWS Systems Manager State Manager association or custom compliance type auditing WDAC, AppLocker, or fapolicyd enforcement, set OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE or OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION, and remediate non-compliant servers.",
+    &[RuleVersion {
+        version: "aws-ssm-app-control-compliance@1",
+        checks: "SSM ListComplianceItems, ListAssociations, DescribeAssociation, DescribeInstanceInformation, and EC2 DescribeInstances in each selected Region for the configured application control compliance type or State Manager association (ISM-1490, ISM-1656).",
+        passes_when: "An application control compliance type or association is configured, every running EC2 instance is online in SSM, the configured association (when set) exists and is not failed, and every managed server reports COMPLIANT.",
+        fails_when: "Any managed server reports NON_COMPLIANT or lacks a compliance item for the configured application control compliance type, or the configured association is missing or failed.",
+        insufficient_when: "Neither OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE nor OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION is configured, a running EC2 instance is not enrolled or not Online in SSM, a compliance item has an unknown status, or an SSM or EC2 call could not be read.",
+    }],
+);
+
+pub const CATALOG_SSM_OS_VERSION_AND_EOL: CatalogRule = catalog(
+    SSM_OS_VERSION_AND_EOL,
+    REGION_SCOPE,
+    "Configure OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS (and optionally OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS), enroll all running EC2 instances in SSM, and upgrade or replace servers running unsupported or outdated operating systems.",
+    &[RuleVersion {
+        version: "aws-ssm-os-version-and-eol@1",
+        checks: "PlatformName and PlatformVersion of every online SSM-managed server from DescribeInstanceInformation, cross-checked against running EC2 instances from DescribeInstances, evaluated against the configured supported (N and N-1) and unsupported/EOL OS catalog (ISM-1407, ISM-1501).",
+        passes_when: "Every running EC2 instance is online in SSM, the OS lifecycle catalog is configured, and every managed server's normalized platform name and version matches an entry in OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS (and none in OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS).",
+        fails_when: "Any managed server runs an OS platform and version listed in OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS, or outside OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS when both supported and unsupported catalogs classify it as outdated.",
+        insufficient_when: "No OS lifecycle catalog is configured, a running EC2 instance is not enrolled or not Online in SSM, a managed server omits PlatformName or PlatformVersion or is absent from the configured catalog, or an SSM or EC2 call could not be read.",
+    }],
+);
+
+pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
+    BACKUP_PLAN_COVERAGE_AND_JOBS,
+    REGION_SCOPE,
+    "Set OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS and OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS (up to 30), ensure active AWS Backup plans meet the retention target for every protected resource, and remediate failed backup jobs.",
+    &[RuleVersion {
+        version: "aws-backup-plan-coverage-and-jobs@1",
+        checks: "AWS Backup plans, rules, lifecycle retention (DeleteAfterDays), selections, protected resources, and backup jobs from the last 30 days across every selected Region (ISM-1511).",
+        passes_when: "Minimum retention and job-age parameters are configured, active backup plans exist with lifecycle retention meeting or exceeding the minimum (or indefinite), every protected resource is covered by a resolvable plan selection, and each protected resource's latest finished backup job within the window is COMPLETED.",
+        fails_when: "Any active backup plan rule has DeleteAfterDays below the configured minimum, any protected resource is excluded or uncovered by active selections, or any protected resource's latest finished backup job is FAILED, EXPIRED, ABORTED, or PARTIAL, or older than the configured maximum job age.",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS or OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS is not configured, no backup plans or protected resources exist, a selection relies solely on unresolved tag/condition filters, no finished backup job exists in the 30-day API window, or an AWS Backup call could not be read.",
+    }],
+);
+
+pub const CATALOG_BACKUP_RESTORE_TESTING: CatalogRule = catalog(
+    BACKUP_RESTORE_TESTING,
+    REGION_SCOPE,
+    "Grant the supplementary backup:ListRestore* read permissions from deploy/aws/open-compliance-read-only-role.yaml, set OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS, and run periodic AWS Backup restore testing across every protected resource type.",
+    &[RuleVersion {
+        version: "aws-backup-restore-testing@1",
+        checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreTestingPlans, ListRestoreTestingSelections, and ListRestoreJobs in each selected Region within the configured restore-testing interval (ISM-1515).",
+        passes_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is configured, protected resources exist, and every protected resource type has at least one COMPLETED restore job created within the interval whose ValidationStatus (when present) is SUCCESSFUL.",
+        fails_when: "A protected resource type has no COMPLETED restore job within the configured interval (with none currently VALIDATING), or any restore job within the interval reports ValidationStatus FAILED or TIMED_OUT.",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is not configured, the connector role lacks backup:ListRestoreJobs / backup:ListRestoreTesting* permissions, no protected resources exist in any selected Region, a restore job is still VALIDATING with no prior passing restore in the window, or an AWS Backup call could not be read.",
+    }],
+);
+
+pub const CATALOG_BACKUP_VAULT_LOCK_IMMUTABILITY: CatalogRule = catalog(
+    BACKUP_VAULT_LOCK_IMMUTABILITY,
+    REGION_SCOPE,
+    "Enable AWS Backup Vault Lock in Compliance mode (with ChangeableForDays so LockDate is set and expires into irreversible protection) or migrate backups to Logically Air-Gapped Vaults.",
+    &[RuleVersion {
+        version: "aws-backup-vault-lock-immutability@1",
+        checks: "VaultType, VaultState, Locked, LockDate, and MinRetentionDays from DescribeBackupVault for every vault from ListBackupVaults in each selected Region (ISM-1708). Governance-mode Vault Lock sets Locked true without a LockDate and can be removed by administrators, so only Compliance mode with an expired LockDate or an AVAILABLE Logically Air-Gapped Vault satisfies immutability.",
+        passes_when: "At least one AWS Backup vault exists and every vault is either an AVAILABLE LOGICALLY_AIR_GAPPED_BACKUP_VAULT or has Locked true with LockDate <= now (and MinRetentionDays >= OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS when configured).",
+        fails_when: "Any vault is unlocked, locked in Governance mode (no LockDate), still inside its changeable cooling-off grace period (LockDate > now), in a FAILED vault state, or below the configured minimum retention days.",
+        insufficient_when: "No AWS Backup vaults exist in any selected Region, a vault is still CREATING or omits required lock fields, or an AWS Backup call could not be read.",
+    }],
+);
+
+pub const CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE: CatalogRule = catalog(
+    BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    REGION_SCOPE,
+    "Ensure every AWS Backup vault and recovery point is encrypted, configure OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE (and optionally OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK), and add cross-Region, cross-account, or air-gapped CopyActions to every active backup plan.",
+    &[RuleVersion {
+        version: "aws-backup-vault-security-and-resilience@1",
+        checks: "Vault encryption keys (EncryptionKeyArn, EncryptionKeyType), recovery point encryption (IsEncrypted), and backup plan rule CopyActions and target vault types across every selected Region (ISM-1811).",
+        passes_when: "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE is configured, at least one vault and backup plan exist, every vault has an encryption key (customer-managed KMS when OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK is true), every recovery point is encrypted, and every backup plan rule satisfies the configured resilience mode.",
+        fails_when: "Any recovery point is unencrypted (IsEncrypted false), any vault lacks an encryption key (or lacks a customer-managed KMS key when required), or any backup plan rule does not satisfy the configured cross-Region, cross-account, or air-gapped resilience mode.",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE is not configured (while no encryption failure is found), no AWS Backup vaults or plans exist, a CopyAction destination ARN cannot be parsed, or an AWS Backup call could not be read.",
+    }],
+);
+
+pub const CATALOG_CLOUDWATCH_APP_CONTROL_EVENT_LOGGING: CatalogRule = catalog(
+    CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+    REGION_SCOPE,
+    "Opt in to narrow read-only logs:FilterLogEvents and ssm:GetParameter permissions, set OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER and OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS, and configure CloudWatch Agent to forward allowed and blocked application control events to a retained CloudWatch Logs group.",
+    &[RuleVersion {
+        version: "aws-cloudwatch-app-control-event-logging@1",
+        checks: "CloudWatch Agent JSON configuration stored in SSM Parameter Store (ssm:GetParameter, opt-in), SSM ManageAgent associations (ssm:ListAssociations), target CloudWatch Logs group retention (logs:DescribeLogGroups), and recent ingested events (logs:FilterLogEvents, opt-in) across selected Regions (ISM-1660).",
+        passes_when: "The opt-in permissions are granted, parameter name and event window are configured, CloudWatch Agent collects both allowed (INFORMATION) and blocked (WARNING/ERROR) Windows CodeIntegrity/AppLocker channels or Linux fapolicyd/auditd logs into an existing log group with retention configured, and recent events were ingested within the window.",
+        fails_when: "The CloudWatch Agent parameter is missing or omits required application control channels, drops INFORMATION-level allowed events, targets a missing log group or one with no retention, or ingested zero events within the configured window.",
+        insufficient_when: "The opt-in ssm:GetParameter or logs:FilterLogEvents permissions are not granted to the role, OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER or OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS is not configured, the parameter JSON cannot be parsed, or an AWS call could not be read.",
+    }],
+);
+
+pub const CATALOG_S3_OBJECT_LOCK_COMPLIANCE: CatalogRule = catalog(
+    S3_OBJECT_LOCK_COMPLIANCE,
+    ACCOUNT_SCOPE,
+    "Set OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS (and optionally OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS) and configure S3 Object Lock with default retention in COMPLIANCE mode on every backup bucket.",
+    &[RuleVersion {
+        version: "aws-s3-object-lock-compliance@1",
+        checks: "Amazon S3 ListBuckets and per-bucket GetObjectLockConfiguration routed to each bucket's Region for every bucket listed in OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS (ISM-1708).",
+        passes_when: "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS is configured and non-empty, and every listed bucket has ObjectLockEnabled Enabled, Rule.DefaultRetention.Mode COMPLIANCE, and a positive default retention period (meeting or exceeding OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS when configured).",
+        fails_when: "Any listed backup bucket has no Object Lock configuration, has ObjectLockEnabled not Enabled, uses GOVERNANCE mode instead of COMPLIANCE, lacks a positive default retention period, or has retention shorter than the configured minimum.",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS is not configured, a listed bucket was not found in the account, S3 returned an undocumented mode or invalid retention value, or ListBuckets / GetObjectLockConfiguration could not be read.",
+    }],
+);
+
+pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    REGION_SCOPE,
+    "Enable AWS Security Hub CSPM with a standard covering Lambda.2, EKS.2, and EKS.9 in every selected Region and upgrade or decommission any Lambda function or EKS cluster/node group using an unsupported runtime or Kubernetes version.",
+    &[RuleVersion {
+        version: "aws-unsupported-online-service-runtimes@1",
+        checks: "Active AWS Security Hub CSPM findings for controls Lambda.2 (supported Lambda runtimes), EKS.2 (supported EKS cluster Kubernetes versions), and EKS.9 (supported EKS node group Kubernetes versions) across every selected Region (ISM-1905). Covers AWS Lambda and Amazon EKS via AWS's live support schedules; RDS engines and custom container/EC2 runtimes are outside Security Hub's coverage.",
+        passes_when: "Security Hub CSPM is enabled with at least one ready standard in every selected Region and zero active non-suppressed findings for Lambda.2, EKS.2, or EKS.9 report FAILED, WARNING, or NOT_AVAILABLE.",
+        fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
+        insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
     }],
 );

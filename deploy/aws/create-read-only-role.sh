@@ -25,3 +25,9 @@ aws iam create-role \
 aws iam attach-role-policy \
   --role-name "$role" \
   --policy-arn "arn:aws:iam::aws:policy/SecurityAudit"
+
+backup_restore_policy='{"Version":"2012-10-17","Statement":[{"Sid":"ReadBackupRestoreTesting","Effect":"Allow","Action":["backup:ListRestoreJobs","backup:ListRestoreTestingPlans","backup:ListRestoreTestingSelections"],"Resource":"*"}]}'
+aws iam put-role-policy \
+  --role-name "$role" \
+  --policy-name "OpenComplianceBackupRestoreReadOnly" \
+  --policy-document "$backup_restore_policy"

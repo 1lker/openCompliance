@@ -49,6 +49,24 @@ impl Authorizations {
         read
     }
 
+    pub(crate) fn users(&self) -> &[Principal] {
+        &self.users
+    }
+
+    pub(crate) fn roles(&self) -> &[Principal] {
+        &self.roles
+    }
+
+    pub(crate) fn group(&self, name: &str) -> Option<&Principal> {
+        self.groups.get(name)
+    }
+
+    pub(crate) fn policy_document(&self, arn: &str) -> Option<&str> {
+        self.policies
+            .get(arn)
+            .and_then(|policy| policy.document.as_deref())
+    }
+
     /// The policies that make one principal an administrator, and those that could not be
     /// read, each named with where it comes from.
     fn admin_rights(&self, principal: &Principal, through: &str, rights: &mut AdminRights) {

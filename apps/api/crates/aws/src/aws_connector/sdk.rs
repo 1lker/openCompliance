@@ -1,6 +1,8 @@
 //! The live [`Source`]: the official AWS SDK for Rust on rustls, reading with the role the
 //! run assumed. Only read calls are made.
 
+use std::collections::BTreeMap;
+
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_ec2::operation::{
     describe_images::builders::DescribeImagesFluentBuilder,
@@ -31,18 +33,24 @@ use aws_smithy_http_client::{
 use super::{
     Config,
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
-        BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
-        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, RestoreTestingPlan, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
+mod essential_eight;
 mod resources;
+mod sigv4;
 mod storage;
 
 const DENIED: &[&str] = &[
@@ -144,6 +152,8 @@ pub enum SessionError {
 pub struct Session {
     config: SdkConfig,
     account: String,
+    home_region: String,
+    http: reqwest::Client,
 }
 
 impl Session {
@@ -210,9 +220,41 @@ impl Session {
         if identity.account() != Some(config.account_id.as_str()) {
             return Err(SessionError::AccountMismatch);
         }
+        let home_region = config_for_reads
+            .region()
+            .map(|r| r.as_ref().to_owned())
+            .ok_or(SessionError::NoRegion)?;
+        let http = sigv4::http_client().map_err(SessionError::Identity)?;
         Ok(Self {
             config: config_for_reads,
             account: config.account_id.clone(),
+            home_region,
+            http,
+        })
+    }
+
+    pub(super) fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub(super) fn home_region(&self) -> &str {
+        &self.home_region
+    }
+
+    pub(super) async fn signing_credentials(&self) -> Result<sigv4::SigningCredentials, CallError> {
+        use aws_sdk_sts::config::ProvideCredentials;
+        let provider = self
+            .config
+            .credentials_provider()
+            .ok_or(CallError::Unavailable)?;
+        let creds = provider
+            .provide_credentials()
+            .await
+            .map_err(|_| CallError::Unavailable)?;
+        Ok(sigv4::SigningCredentials {
+            access_key_id: creds.access_key_id().to_owned(),
+            secret_access_key: creds.secret_access_key().to_owned(),
+            session_token: creds.session_token().map(str::to_owned),
         })
     }
 
@@ -386,6 +428,7 @@ impl Session {
             ),
             Probe::Resource(probe) => resources::probe(self, probe, region).await,
             Probe::Storage(probe) => storage::probe(self, probe, region).await,
+            Probe::EssentialEight(probe) => essential_eight::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -434,6 +477,8 @@ enum Probe {
     Resource(resources::ResourceProbe),
     /// A read of the data at rest tests.
     Storage(storage::StorageProbe),
+    /// A read of the Essential Eight tests.
+    EssentialEight(essential_eight::EssentialEightProbe),
 }
 
 impl Probe {
@@ -476,7 +521,10 @@ impl Probe {
             _ => {
                 return resources::ResourceProbe::of(action)
                     .map(Self::Resource)
-                    .or_else(|| storage::StorageProbe::of(action).map(Self::Storage));
+                    .or_else(|| storage::StorageProbe::of(action).map(Self::Storage))
+                    .or_else(|| {
+                        essential_eight::EssentialEightProbe::of(action).map(Self::EssentialEight)
+                    });
             }
         })
     }
@@ -1843,6 +1891,226 @@ impl Source for Session {
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {
         resources::document_public_sharing(&self.regional(region)).await
+    }
+
+    async fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<Ec2Instance>, CallError> {
+        essential_eight::ec2_instances(&self.regional(region), token).await
+    }
+
+    async fn inspector_account_status(
+        &self,
+        region: &str,
+    ) -> Result<InspectorAccountStatus, CallError> {
+        essential_eight::inspector_account_status(self, region).await
+    }
+
+    async fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<InspectorFinding>, CallError> {
+        essential_eight::inspector_findings(self, region, token).await
+    }
+
+    async fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<InspectorCoveredResource>, CallError> {
+        essential_eight::inspector_coverage(self, region, token).await
+    }
+
+    async fn inspector_configuration(
+        &self,
+        region: &str,
+    ) -> Result<InspectorConfiguration, CallError> {
+        essential_eight::inspector_configuration(self, region).await
+    }
+
+    async fn backup_vault_details(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Result<BackupVaultDetails, CallError> {
+        essential_eight::backup_vault_details(&self.regional(region), vault).await
+    }
+
+    async fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Result<Option<String>, CallError> {
+        essential_eight::backup_vault_access_policy(&self.regional(region), vault).await
+    }
+
+    async fn backup_plan_ids(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        essential_eight::backup_plan_ids(&self.regional(region), token).await
+    }
+
+    async fn backup_plan(&self, region: &str, plan_id: &str) -> Result<BackupPlan, CallError> {
+        essential_eight::backup_plan(&self.regional(region), plan_id).await
+    }
+
+    async fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        essential_eight::backup_selection_ids(&self.regional(region), plan_id, token).await
+    }
+
+    async fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> Result<BackupSelection, CallError> {
+        essential_eight::backup_selection(&self.regional(region), plan_id, selection_id).await
+    }
+
+    async fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<ProtectedResource>, CallError> {
+        essential_eight::protected_resources(&self.regional(region), token).await
+    }
+
+    async fn backup_jobs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<BackupJob>, CallError> {
+        essential_eight::backup_jobs(&self.regional(region), token).await
+    }
+
+    async fn restore_jobs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<RestoreJob>, CallError> {
+        essential_eight::restore_jobs(&self.regional(region), token).await
+    }
+
+    async fn restore_testing_plans(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<RestoreTestingPlan>, CallError> {
+        essential_eight::restore_testing_plans(&self.regional(region), token).await
+    }
+
+    async fn restore_testing_selection_types(
+        &self,
+        region: &str,
+        plan_name: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        essential_eight::restore_testing_selection_types(&self.regional(region), plan_name, token)
+            .await
+    }
+
+    async fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<ManagedInstance>, CallError> {
+        essential_eight::managed_instances(&self.regional(region), token).await
+    }
+
+    async fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> Result<Page<BTreeMap<String, String>>, CallError> {
+        essential_eight::inventory_entries(&self.regional(region), instance_id, type_name, token)
+            .await
+    }
+
+    async fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> Result<Page<SsmComplianceItem>, CallError> {
+        essential_eight::compliance_items(&self.regional(region), compliance_type, token).await
+    }
+
+    async fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<SsmAssociation>, CallError> {
+        essential_eight::ssm_associations(&self.regional(region), token).await
+    }
+
+    async fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> Result<SsmAssociation, CallError> {
+        essential_eight::describe_ssm_association(&self.regional(region), association_id).await
+    }
+
+    async fn ssm_parameter(
+        &self,
+        region: &str,
+        name: &str,
+    ) -> Result<Option<String>, CallError> {
+        essential_eight::ssm_parameter(&self.regional(region), name).await
+    }
+
+    async fn log_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<LogGroup>, CallError> {
+        essential_eight::log_groups(self, region, token).await
+    }
+
+    async fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<bool, CallError> {
+        essential_eight::has_log_events(self, region, log_group, start_ms, end_ms).await
+    }
+
+    async fn s3_buckets(&self, token: Option<String>) -> Result<Page<S3Bucket>, CallError> {
+        essential_eight::s3_buckets(self, token).await
+    }
+
+    async fn s3_object_lock(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Result<S3ObjectLockRead, CallError> {
+        essential_eight::s3_object_lock(self, bucket, bucket_region).await
+    }
+
+    async fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<SecurityHubRuntimeFinding>, CallError> {
+        essential_eight::security_hub_runtime_findings(&self.regional(region), token).await
+    }
+
+    fn account_id(&self) -> &str {
+        &self.account
     }
 }
 

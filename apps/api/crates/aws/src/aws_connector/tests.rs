@@ -2,28 +2,34 @@
 //! insufficient evidence for every test, plus paging and permission-denied cases.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use chrono::Utc;
+use chrono::{DateTime, TimeZone, Utc};
 use tokio::time::Instant;
 
 use super::{
     PasswordStandard, collect,
+    essential_eight_constants::EssentialEightParameters,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
-        BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
-        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
+        RestoreJob, RestoreTestingPlan, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
+        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
+mod essential_eight;
 mod resources;
 mod storage;
 use crate::connector_contract::{
@@ -116,6 +122,38 @@ struct Fake {
     recovery_points: HashMap<(String, String, Option<String>), Answer<Page<RecoveryPoint>>>,
     /// Redshift Serverless workgroups by Region and page token.
     workgroups: HashMap<(String, Option<String>), Answer<Page<Workgroup>>>,
+    /// Fixed UTC wall clock for deterministic Essential Eight SLA and lock-date assertions.
+    now_utc: DateTime<Utc>,
+    ec2_instances: HashMap<(String, Option<String>), Answer<Page<Ec2Instance>>>,
+    inspector_account_status: HashMap<String, Answer<InspectorAccountStatus>>,
+    inspector_findings: HashMap<(String, Option<String>), Answer<Page<InspectorFinding>>>,
+    inspector_coverage: HashMap<(String, Option<String>), Answer<Page<InspectorCoveredResource>>>,
+    inspector_configuration: HashMap<String, Answer<InspectorConfiguration>>,
+    backup_vault_details: HashMap<(String, String), Answer<BackupVaultDetails>>,
+    backup_vault_access_policy: HashMap<(String, String), Answer<Option<String>>>,
+    backup_plan_ids: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    backup_plans: HashMap<(String, String), Answer<BackupPlan>>,
+    backup_selection_ids: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    backup_selections: HashMap<(String, String, String), Answer<BackupSelection>>,
+    protected_resources: HashMap<(String, Option<String>), Answer<Page<ProtectedResource>>>,
+    backup_jobs: HashMap<(String, Option<String>), Answer<Page<BackupJob>>>,
+    restore_jobs: HashMap<(String, Option<String>), Answer<Page<RestoreJob>>>,
+    restore_testing_plans: HashMap<(String, Option<String>), Answer<Page<RestoreTestingPlan>>>,
+    restore_testing_selection_types:
+        HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    managed_instances: HashMap<(String, Option<String>), Answer<Page<ManagedInstance>>>,
+    inventory_entries:
+        HashMap<(String, String, String, Option<String>), Answer<Page<BTreeMap<String, String>>>>,
+    compliance_items: HashMap<(String, String, Option<String>), Answer<Page<SsmComplianceItem>>>,
+    ssm_associations: HashMap<(String, Option<String>), Answer<Page<SsmAssociation>>>,
+    describe_ssm_association: HashMap<(String, String), Answer<SsmAssociation>>,
+    ssm_parameters: HashMap<(String, String), Answer<Option<String>>>,
+    log_groups: HashMap<(String, Option<String>), Answer<Page<LogGroup>>>,
+    has_log_events: HashMap<(String, String), Answer<bool>>,
+    s3_buckets: HashMap<Option<String>, Answer<Page<S3Bucket>>>,
+    s3_object_lock: HashMap<String, Answer<S3ObjectLockRead>>,
+    security_hub_runtime_findings:
+        HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -447,7 +485,36 @@ fn healthy() -> Fake {
         backup_vaults: HashMap::new(),
         recovery_points: HashMap::new(),
         workgroups: HashMap::new(),
+        now_utc: Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap(),
+        ec2_instances: HashMap::new(),
+        inspector_account_status: HashMap::new(),
+        inspector_findings: HashMap::new(),
+        inspector_coverage: HashMap::new(),
+        inspector_configuration: HashMap::new(),
+        backup_vault_details: HashMap::new(),
+        backup_vault_access_policy: HashMap::new(),
+        backup_plan_ids: HashMap::new(),
+        backup_plans: HashMap::new(),
+        backup_selection_ids: HashMap::new(),
+        backup_selections: HashMap::new(),
+        protected_resources: HashMap::new(),
+        backup_jobs: HashMap::new(),
+        restore_jobs: HashMap::new(),
+        restore_testing_plans: HashMap::new(),
+        restore_testing_selection_types: HashMap::new(),
+        managed_instances: HashMap::new(),
+        inventory_entries: HashMap::new(),
+        compliance_items: HashMap::new(),
+        ssm_associations: HashMap::new(),
+        describe_ssm_association: HashMap::new(),
+        ssm_parameters: HashMap::new(),
+        log_groups: HashMap::new(),
+        has_log_events: HashMap::new(),
+        s3_buckets: HashMap::new(),
+        s3_object_lock: HashMap::new(),
+        security_hub_runtime_findings: HashMap::new(),
     };
+    essential_eight::healthy_account(&mut fake);
     for region in regions() {
         healthy_rds(&mut fake, &region);
         fake.trails
@@ -494,6 +561,7 @@ fn healthy() -> Fake {
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
         resources::healthy_region(&mut fake, &region);
         storage::healthy_region(&mut fake, &region);
+        essential_eight::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -766,6 +834,208 @@ impl Source for Fake {
             &(region.to_owned(), domain.to_owned()),
         )
     }
+    async fn ec2_instances(&self, region: &str, token: Option<String>) -> Answer<Page<Ec2Instance>> {
+        get(&self.ec2_instances, &(region.to_owned(), token))
+    }
+    async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
+        get(&self.inspector_account_status, &region.to_owned())
+    }
+    async fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorFinding>> {
+        get(&self.inspector_findings, &(region.to_owned(), token))
+    }
+    async fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorCoveredResource>> {
+        get(&self.inspector_coverage, &(region.to_owned(), token))
+    }
+    async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
+        get(&self.inspector_configuration, &region.to_owned())
+    }
+    async fn backup_vault_details(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<BackupVaultDetails> {
+        get(
+            &self.backup_vault_details,
+            &(region.to_owned(), vault.to_owned()),
+        )
+    }
+    async fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<Option<String>> {
+        get(
+            &self.backup_vault_access_policy,
+            &(region.to_owned(), vault.to_owned()),
+        )
+    }
+    async fn backup_plan_ids(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.backup_plan_ids, &(region.to_owned(), token))
+    }
+    async fn backup_plan(&self, region: &str, plan_id: &str) -> Answer<BackupPlan> {
+        get(&self.backup_plans, &(region.to_owned(), plan_id.to_owned()))
+    }
+    async fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.backup_selection_ids,
+            &(region.to_owned(), plan_id.to_owned(), token),
+        )
+    }
+    async fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> Answer<BackupSelection> {
+        get(
+            &self.backup_selections,
+            &(
+                region.to_owned(),
+                plan_id.to_owned(),
+                selection_id.to_owned(),
+            ),
+        )
+    }
+    async fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ProtectedResource>> {
+        get(&self.protected_resources, &(region.to_owned(), token))
+    }
+    async fn backup_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<BackupJob>> {
+        get(&self.backup_jobs, &(region.to_owned(), token))
+    }
+    async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
+        get(&self.restore_jobs, &(region.to_owned(), token))
+    }
+    async fn restore_testing_plans(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RestoreTestingPlan>> {
+        get(&self.restore_testing_plans, &(region.to_owned(), token))
+    }
+    async fn restore_testing_selection_types(
+        &self,
+        region: &str,
+        plan_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.restore_testing_selection_types,
+            &(region.to_owned(), plan_name.to_owned(), token),
+        )
+    }
+    async fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ManagedInstance>> {
+        get(&self.managed_instances, &(region.to_owned(), token))
+    }
+    async fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<BTreeMap<String, String>>> {
+        get(
+            &self.inventory_entries,
+            &(
+                region.to_owned(),
+                instance_id.to_owned(),
+                type_name.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmComplianceItem>> {
+        get(
+            &self.compliance_items,
+            &(region.to_owned(), compliance_type.to_owned(), token),
+        )
+    }
+    async fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmAssociation>> {
+        get(&self.ssm_associations, &(region.to_owned(), token))
+    }
+    async fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> Answer<SsmAssociation> {
+        get(
+            &self.describe_ssm_association,
+            &(region.to_owned(), association_id.to_owned()),
+        )
+    }
+    async fn ssm_parameter(&self, region: &str, name: &str) -> Answer<Option<String>> {
+        get(&self.ssm_parameters, &(region.to_owned(), name.to_owned()))
+    }
+    async fn log_groups(&self, region: &str, token: Option<String>) -> Answer<Page<LogGroup>> {
+        get(&self.log_groups, &(region.to_owned(), token))
+    }
+    async fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        _start_ms: i64,
+        _end_ms: i64,
+    ) -> Answer<bool> {
+        get(
+            &self.has_log_events,
+            &(region.to_owned(), log_group.to_owned()),
+        )
+    }
+    async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
+        get(&self.s3_buckets, &token)
+    }
+    async fn s3_object_lock(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3ObjectLockRead> {
+        get(&self.s3_object_lock, &bucket.to_owned())
+    }
+    async fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubRuntimeFinding>> {
+        get(
+            &self.security_hub_runtime_findings,
+            &(region.to_owned(), token),
+        )
+    }
+    fn account_id(&self) -> &str {
+        ACCOUNT
+    }
+    fn utc_now(&self) -> DateTime<Utc> {
+        self.now_utc
+    }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
     }
@@ -800,8 +1070,23 @@ fn settle(
 
 /// Runs every test and returns the settled outcome and coverage of one rule.
 async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    let evaluations =
-        collect::run_all(fake, &regions(), &PasswordStandard::default(), lease()).await;
+    settled_with(fake, rule, &essential_eight::healthy_params()).await
+}
+
+/// Runs every test with explicit Essential Eight operator parameters.
+async fn settled_with(
+    fake: &Fake,
+    rule: RuleIdentity,
+    params: &EssentialEightParameters,
+) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+    let evaluations = collect::run_all(
+        fake,
+        &regions(),
+        &PasswordStandard::default(),
+        params,
+        lease(),
+    )
+    .await;
     settle(evaluations, rule)
 }
 
@@ -1274,8 +1559,14 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
     fake.requested = Ok(false);
     fake.report_ready_after = usize::MAX;
     let regions = regions();
-    let evaluations =
-        collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+    let evaluations = collect::run_all(
+        &fake,
+        &regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     assert_eq!(evaluations.len(), rules::ALL.len());
     let now = Utc::now();
     for (rule, evaluation) in evaluations {
@@ -1327,12 +1618,18 @@ async fn evaluated(fake: &Fake, rule: RuleIdentity) -> collect::Evaluation {
 
 /// The evaluation of one rule in `regions` before the coverage rule settles it, with its facts.
 async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> collect::Evaluation {
-    collect::run_all(fake, regions, &PasswordStandard::default(), lease())
-        .await
-        .into_iter()
-        .find(|(identity, _)| identity.id == rule.id)
-        .unwrap()
-        .1
+    collect::run_all(
+        fake,
+        regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await
+    .into_iter()
+    .find(|(identity, _)| identity.id == rule.id)
+    .unwrap()
+    .1
 }
 
 fn details(evaluation: &collect::Evaluation) -> String {
@@ -3423,7 +3720,14 @@ async fn rds_snapshot_encryption_judges_db_cluster_snapshots() {
 #[tokio::test]
 async fn a_run_reads_each_rds_listing_of_a_region_once() {
     let fake = healthy();
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let mut read = fake.rds_reads.lock().unwrap().clone();
     read.sort();
     let mut expected = Vec::new();
@@ -3455,7 +3759,14 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
 #[tokio::test]
 async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
     let fake = healthy();
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let reads = fake.rds_reads.lock().unwrap().clone();
     let attribute = |call: &String| call.contains("Attributes");
     let first_attribute = reads
@@ -3493,7 +3804,14 @@ async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
         (EU.to_owned(), Snapshots::Manual, second()),
         page(vec![cluster]),
     );
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let reads = fake.rds_reads.lock().unwrap().clone();
     for call in [
         format!("DescribeDBSnapshotAttributes {EU} {MANUAL_SNAPSHOT}"),
@@ -3530,6 +3848,7 @@ async fn a_run_past_its_deadline_starts_no_rds_read() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
         Instant::now(),
     )
     .await;
@@ -3558,7 +3877,13 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let deadline = Instant::now() + Duration::from_millis(300);
     let evaluations = tokio::time::timeout(
         Duration::from_secs(3),
-        collect::run_all(&fake, &regions(), &PasswordStandard::default(), deadline),
+        collect::run_all(
+            &fake,
+            &regions(),
+            &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
+            deadline,
+        ),
     )
     .await
     .expect("the run ends by its deadline");
@@ -3608,8 +3933,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
 #[tokio::test]
 async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
     let regions = regions();
-    let evaluations =
-        collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+    let evaluations = collect::run_all(
+        &healthy(),
+        &regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     for (rule, evaluation) in evaluations {
         if rule.id != rules::CLOUDTRAIL.id && rule.id != rules::GUARDDUTY.id {
             continue;
@@ -3744,6 +4075,7 @@ fn failing() -> Fake {
     );
     resources::failing_account(&mut fake);
     storage::failing_account(&mut fake);
+    essential_eight::failing_account(&mut fake);
     fake
 }
 
@@ -3752,6 +4084,7 @@ fn denied() -> Fake {
     let mut fake = healthy();
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
+    essential_eight::denied_account(&mut fake);
     for region in regions() {
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
@@ -3779,6 +4112,7 @@ fn denied() -> Fake {
         }
         resources::denied_region(&mut fake, &region);
         storage::denied_region(&mut fake, &region);
+        essential_eight::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -3797,8 +4131,14 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         ("failing", failing()),
         ("denied", denied()),
     ] {
-        let evaluations =
-            collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+        let evaluations = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
+            lease(),
+        )
+        .await;
         for (rule, evaluation) in evaluations {
             let check = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
             let record = serde_json::to_value(&check).unwrap();
@@ -3843,6 +4183,19 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::REDSHIFT_NOT_PUBLIC,
         rules::REDSHIFT_PORT_NOT_OPEN,
         rules::REDSHIFT_SERVERLESS_NOT_PUBLIC,
+        rules::INSPECTOR_VULNERABILITY_SLA,
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+        rules::BACKUP_RESTORE_TESTING,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4085,6 +4438,179 @@ impl Source for Hanging {
     async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
         self.0.workgroups(region, token).await
     }
+    async fn ec2_instances(&self, region: &str, token: Option<String>) -> Answer<Page<Ec2Instance>> {
+        self.0.ec2_instances(region, token).await
+    }
+    async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
+        self.0.inspector_account_status(region).await
+    }
+    async fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorFinding>> {
+        self.0.inspector_findings(region, token).await
+    }
+    async fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorCoveredResource>> {
+        self.0.inspector_coverage(region, token).await
+    }
+    async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
+        self.0.inspector_configuration(region).await
+    }
+    async fn backup_vault_details(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<BackupVaultDetails> {
+        self.0.backup_vault_details(region, vault).await
+    }
+    async fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<Option<String>> {
+        self.0.backup_vault_access_policy(region, vault).await
+    }
+    async fn backup_plan_ids(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.backup_plan_ids(region, token).await
+    }
+    async fn backup_plan(&self, region: &str, plan_id: &str) -> Answer<BackupPlan> {
+        self.0.backup_plan(region, plan_id).await
+    }
+    async fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.backup_selection_ids(region, plan_id, token).await
+    }
+    async fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> Answer<BackupSelection> {
+        self.0.backup_selection(region, plan_id, selection_id).await
+    }
+    async fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ProtectedResource>> {
+        self.0.protected_resources(region, token).await
+    }
+    async fn backup_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<BackupJob>> {
+        self.0.backup_jobs(region, token).await
+    }
+    async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
+        self.0.restore_jobs(region, token).await
+    }
+    async fn restore_testing_plans(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<RestoreTestingPlan>> {
+        self.0.restore_testing_plans(region, token).await
+    }
+    async fn restore_testing_selection_types(
+        &self,
+        region: &str,
+        plan_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0
+            .restore_testing_selection_types(region, plan_name, token)
+            .await
+    }
+    async fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ManagedInstance>> {
+        self.0.managed_instances(region, token).await
+    }
+    async fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<BTreeMap<String, String>>> {
+        self.0
+            .inventory_entries(region, instance_id, type_name, token)
+            .await
+    }
+    async fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmComplianceItem>> {
+        self.0
+            .compliance_items(region, compliance_type, token)
+            .await
+    }
+    async fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmAssociation>> {
+        self.0.ssm_associations(region, token).await
+    }
+    async fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> Answer<SsmAssociation> {
+        self.0
+            .describe_ssm_association(region, association_id)
+            .await
+    }
+    async fn ssm_parameter(&self, region: &str, name: &str) -> Answer<Option<String>> {
+        self.0.ssm_parameter(region, name).await
+    }
+    async fn log_groups(&self, region: &str, token: Option<String>) -> Answer<Page<LogGroup>> {
+        self.0.log_groups(region, token).await
+    }
+    async fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Answer<bool> {
+        self.0
+            .has_log_events(region, log_group, start_ms, end_ms)
+            .await
+    }
+    async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
+        self.0.s3_buckets(token).await
+    }
+    async fn s3_object_lock(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3ObjectLockRead> {
+        self.0.s3_object_lock(bucket, bucket_region).await
+    }
+    async fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubRuntimeFinding>> {
+        self.0.security_hub_runtime_findings(region, token).await
+    }
+    fn account_id(&self) -> &str {
+        self.0.account_id()
+    }
+    fn utc_now(&self) -> DateTime<Utc> {
+        self.0.utc_now()
+    }
 }
 
 /// A credential report that never answers ends with the run's budget: its five tests are
@@ -4099,6 +4625,7 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
             &Hanging(healthy()),
             &regions,
             &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
             deadline,
         ),
     )
@@ -4383,8 +4910,14 @@ mod lease {
     /// What a run read on the healthy account, ready to store.
     async fn collected() -> Collected {
         let regions = regions();
-        let evaluations =
-            collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+        let evaluations = collect::run_all(
+            &healthy(),
+            &regions,
+            &PasswordStandard::default(),
+            &super::essential_eight::healthy_params(),
+            lease(),
+        )
+        .await;
         let now = Utc::now();
         Collected {
             started_at: now,
