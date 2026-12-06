@@ -147,7 +147,7 @@ async fn add_readiness(
                 framework: pack.framework.clone(),
                 edition: pack.edition.clone(),
             };
-            let judged = readiness::compute(connection, member, id, &path, window).await?;
+            let judged = readiness::compute(connection, member, id, &path, window, None).await?;
             pack.readiness = Some(judged.report.figure().clone());
         }
     }

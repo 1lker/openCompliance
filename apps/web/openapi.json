@@ -15977,15 +15977,34 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "A closed audit period's engagement ID, from `periods`: the figure as of that period's last day, from the records made by its end. Today's figure without it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing",
+            "description": "Requirements met out of those that apply, with controls with current evidence, checks passing, policies in force and evidence documents collected, each with what it is missing, judged today or as of a closed audit period's last day, and the framework's closed audit periods",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReadinessView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -16011,7 +16030,7 @@
             }
           },
           "404": {
-            "description": "Pack unavailable in this scope",
+            "description": "Pack unavailable in this scope, or `audit_period_unavailable`: the period is not a closed audit period of this framework",
             "content": {
               "application/json": {
                 "schema": {
@@ -29202,6 +29221,38 @@
           }
         }
       },
+      "AuditPeriod": {
+        "type": "object",
+        "description": "A closed audit period of the framework: an engagement judged against its pack, not revoked,\nwhose period ended before today. The figure can be read as of its last day.",
+        "required": [
+          "engagementId",
+          "title",
+          "startsOn",
+          "lastDay"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string",
+            "description": "The engagement's ID; send it as `period` to read the figure as of `lastDay`."
+          },
+          "lastDay": {
+            "type": "string",
+            "format": "date",
+            "description": "The period's last day (UTC), or a point-in-time engagement's as-of date."
+          },
+          "startsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day of an operating period (a Type 2 examination); absent for a point-in-time\nengagement, judged at `lastDay` only."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AuditReportEvidence": {
         "type": "object",
         "required": [
@@ -30662,7 +30713,8 @@
         "required": [
           "passed",
           "failed",
-          "insufficientEvidence"
+          "insufficientEvidence",
+          "notReported"
         ],
         "properties": {
           "failed": {
@@ -30672,6 +30724,11 @@
           "insufficientEvidence": {
             "type": "integer",
             "format": "int64"
+          },
+          "notReported": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Passed, but the custom rule behind it has no result within its cadence: not counted as\npassed."
           },
           "passed": {
             "type": "integer",
@@ -30917,7 +30974,7 @@
       },
       "CheckGap": {
         "type": "object",
-        "description": "A check pinned to an applicable control that failed or lacked evidence.",
+        "description": "A check pinned to an applicable control that failed or lacked evidence, or that passed while\nits custom rule is not reported (`notReported`).",
         "required": [
           "controlId",
           "controlTitle",
@@ -30925,7 +30982,8 @@
           "title",
           "result",
           "checkedAt",
-          "requirements"
+          "requirements",
+          "notReported"
         ],
         "properties": {
           "checkId": {
@@ -30940,6 +30998,10 @@
           },
           "controlTitle": {
             "type": "string"
+          },
+          "notReported": {
+            "type": "boolean",
+            "description": "The custom rule behind the check had no result within its cadence on the judged day, so\neven a passed result does not count."
           },
           "requirements": {
             "type": "array",
@@ -30977,7 +31039,7 @@
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Pinned checks that passed."
+            "description": "Pinned checks that passed, without those whose custom rule is not reported."
           },
           "missing": {
             "type": "array",
@@ -32481,6 +32543,29 @@
             "type": "integer",
             "format": "int64",
             "description": "Applicable controls mapped to the framework's requirements."
+          }
+        }
+      },
+      "ControlPeriods": {
+        "type": "object",
+        "description": "An applicable mapped control with recurring evidence, and its schedule periods that overlap\nthe audit period.",
+        "required": [
+          "controlId",
+          "title",
+          "periods"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchedulePeriod"
+            }
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -38037,6 +38122,7 @@
         "description": "An active framework's readiness: the figure, its parts and what each is missing.",
         "required": [
           "asOf",
+          "judgedOn",
           "figure",
           "controls",
           "checks",
@@ -38048,7 +38134,7 @@
           "asOf": {
             "type": "string",
             "format": "date-time",
-            "description": "When the server judged it; freshness is judged on this date in UTC."
+            "description": "When the server read it."
           },
           "checks": {
             "$ref": "#/components/schemas/CheckPart"
@@ -38061,6 +38147,11 @@
           },
           "figure": {
             "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC day the rule is applied on: today, or the last day of the closed audit period\nasked for. As of a past day, only the records made by its end count."
           },
           "policies": {
             "$ref": "#/components/schemas/PolicyPart"
@@ -38192,7 +38283,7 @@
           "checkNotPassing": {
             "type": "integer",
             "format": "int64",
-            "description": "Fresh controls held back from evidenced by a failed or incomplete pinned check."
+            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported pinned\ncheck."
           },
           "current": {
             "type": "integer",
@@ -38205,7 +38296,7 @@
           "evidenced": {
             "type": "integer",
             "format": "int64",
-            "description": "Controls counted as evidenced: fresh, with no failed or incomplete pinned check."
+            "description": "Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned\ncheck."
           },
           "neverProvided": {
             "type": "integer",
@@ -43757,6 +43848,16 @@
           }
         }
       },
+      "PeriodEvidence": {
+        "type": "string",
+        "description": "Whether a schedule period of a control had evidence, judged as of an audit period's last day.",
+        "enum": [
+          "covered",
+          "gap",
+          "open",
+          "not_required"
+        ]
+      },
       "PeriodPreview": {
         "type": "object",
         "required": [
@@ -46155,14 +46256,42 @@
         "required": [
           "access",
           "pack",
-          "readiness"
+          "readiness",
+          "period",
+          "periods",
+          "evidencePeriods"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "evidencePeriods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlPeriods"
+            },
+            "description": "For an operating period, each applicable mapped control with recurring evidence and its\nschedule periods inside it, with whether each had evidence by the period's last day.\nEmpty for today's figure and for a point-in-time engagement."
+          },
           "pack": {
             "$ref": "#/components/schemas/PackSummary"
+          },
+          "period": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditPeriod",
+                "description": "The closed audit period the figure is judged as of; absent for today's figure."
+              }
+            ]
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditPeriod"
+            },
+            "description": "Every closed audit period of the framework, latest first, to read the figure as of."
           },
           "readiness": {
             "$ref": "#/components/schemas/FrameworkReadiness"
@@ -49601,6 +49730,29 @@
         },
         "additionalProperties": false
       },
+      "SchedulePeriod": {
+        "type": "object",
+        "description": "One calendar period of a control's evidence schedule inside an audit period.",
+        "required": [
+          "start",
+          "end",
+          "state"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Its last day."
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PeriodEvidence"
+          }
+        }
+      },
       "ScheduleRequest": {
         "type": "object",
         "required": [
@@ -49888,7 +50040,8 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "notApplicable"
+          "notApplicable",
+          "notReported"
         ],
         "properties": {
           "failed": {
@@ -49903,6 +50056,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Pinned checks that were not applicable: listed, but never evidence and never a failure."
+          },
+          "notReported": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pinned checks that passed, but whose custom rule is not reported within its cadence: not\ncounted as passed, and they hold their control back from evidenced, as in a framework's\nreadiness."
           },
           "passed": {
             "type": "integer",
@@ -50147,7 +50305,7 @@
           },
           "evidenced": {
             "type": "boolean",
-            "description": "Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence."
+            "description": "Fresh (current or due soon) and no pinned check on the current revision failed, lacked\nevidence or passed for a custom rule that is not reported."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness",

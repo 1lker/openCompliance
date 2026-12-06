@@ -25,7 +25,7 @@ import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import { packKeys, readinessQuery } from "./queries";
-import { MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
+import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -41,6 +41,7 @@ import { Mark } from "../ui/marks/Mark";
 import { workspaceHref } from "../routes/paths";
 import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
+import { ControlApiError } from "../controls/transport";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -111,7 +112,7 @@ function ControlEvidenceText({ control, inline = false }: { control: MappedContr
   const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
   const checks = <PinnedChecksText {...evidence.checks} />;
   if (!inline) return <VStack gap={1}>{freshness}{documents}{checks}</VStack>;
-  const pinned = evidence.checks.passed + evidence.checks.failed + evidence.checks.insufficientEvidence > 0;
+  const pinned = evidence.checks.passed + evidence.checks.failed + evidence.checks.insufficientEvidence + evidence.checks.notReported > 0;
   return (
     <Text className="oc-facts-line">
       <Fact>{freshness}</Fact>
@@ -194,12 +195,14 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   );
 }
 
-export default function GapView({ access, pack, requirement, missing, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
+export default function GapView({ access, pack, requirement, missing, period, onNavigateSearch, onAccessChange, onAddStarter, additions }: {
   access: WorkspaceAccess;
   pack: PackKey;
   requirement: string | null;
   /** The readiness part whose missing items are listed in place of the requirements. */
   missing?: MissingPart;
+  /** The closed audit period whose last day the readiness is read as of; today's without one. */
+  period: string | null;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
   /** Opens the starter controls flow with this framework chosen. */
@@ -210,10 +213,10 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition, additions]);
   const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
   const queryClient = useQueryClient();
-  const readiness = useQuery(readinessQuery(access, pack));
+  const readiness = useQuery(readinessQuery(access, pack, period));
   // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
   const readAgain = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: packKeys.readiness(access, pack), exact: true });
+    void queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) });
     void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
   }, [queryClient, access, pack.origin, pack.framework, pack.edition]);
   const seenAdditions = useRef(additions);
@@ -232,8 +235,11 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const lastRequirement = useRef<string | null>(null);
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(packSearch(pack, id ?? undefined));
-  }, [onNavigateSearch, pack]);
+    onNavigateSearch(packSearch(pack, id ?? undefined, undefined, period));
+  }, [onNavigateSearch, pack, period]);
+  const readOn = useCallback((next: string | null) => {
+    onNavigateSearch(packSearch(pack, requirement ?? undefined, missing, next));
+  }, [onNavigateSearch, pack, requirement, missing]);
 
   const view = gaps.data?.value;
   const detailShown = Boolean(view?.requirements.some((item) => item.identifier === requirement));
@@ -258,7 +264,10 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
-  const readinessUnavailable = readinessFailure !== null && isScopeFailure(readinessFailure);
+  // A period that is not a closed audit period of this framework leaves the page as it is and offers today's figure.
+  const periodUnavailable = period !== null && readinessFailure instanceof ControlApiError
+    && (readinessFailure.status === 400 || (readinessFailure.status === 404 && readinessFailure.code === "audit_period_unavailable"));
+  const readinessUnavailable = readinessFailure !== null && !periodUnavailable && isScopeFailure(readinessFailure);
   const readinessInactive = readinessFailure instanceof ApiError && readinessFailure.status === 409
     && "code" in readinessFailure && readinessFailure.code === "pack_inactive";
 
@@ -284,21 +293,33 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const total = view.counts.noControl + view.counts.mapped;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
-  const readinessFailed = readiness.isError;
+  const readinessFailed = readiness.isError && !periodUnavailable;
+  // Another period's reading stands in only for its period list while this one is read; its figure is never shown.
+  // A period that is not available withdraws the last reading of it, its periods and its lists.
+  const reading = readiness.isPlaceholderData || periodUnavailable ? undefined : readiness.data;
+  const periods = periodUnavailable ? [] : readiness.data?.periods ?? [];
+  // The requirements and a requirement's detail are judged today, also while a closed audit period is read above.
+  const judgedToday = reading?.period ? (
+    <Text type="supporting" color="secondary">
+      Judged today, not as of <DateText value={reading.readiness.judgedOn} />.
+    </Text>
+  ) : undefined;
   // Refreshes that failed while the last result stays on screen share the page's one banner (DESIGN.md 4.5).
   const staleRequirements = gaps.status === "error";
-  const staleReadiness = readinessFailed && readiness.data !== undefined;
+  const staleReadiness = readinessFailed && reading !== undefined;
   const staleWhen = (
     <>
       {staleRequirements && <>results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} /></>}
       {staleRequirements && staleReadiness && " and "}
-      {staleReadiness && <>readiness as of <DateText value={readiness.data!.asOf} withTime /></>}
+      {staleReadiness && reading && (reading.period
+        ? <>readiness as of <DateText value={reading.readiness.judgedOn} />, loaded <DateText value={reading.readiness.asOf} withTime /></>
+        : <>readiness as of <DateText value={reading.readiness.asOf} withTime /></>)}
     </>
   );
   // A missing list waits for the readiness it lists in its own skeleton; if the readiness cannot be read, the tree shows.
   const missingList = !missing ? undefined
-    : readiness.data ? <MissingList pack={pack} part={missing} readiness={readiness.data} narrow={narrow} onClose={() => open(null)} />
-      : readiness.isPending ? <MissingListSkeleton part={missing} />
+    : reading ? <MissingList pack={pack} part={missing} readiness={reading.readiness} narrow={narrow} onClose={() => open(null)} />
+      : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
   return (
@@ -340,12 +361,19 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
             if (staleReadiness) void readiness.refetch();
           }} />} />
       )}
-      <ReadinessSummary pack={pack} readiness={readiness.data} failed={readinessFailed} active={missingList ? missing : undefined}
-        narrow={narrow} onRetry={() => void readiness.refetch()} />
+      <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
+        periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
+        narrow={narrow} onRetry={() => void readiness.refetch()} onReadOn={readOn} />
+      {reading?.period?.startsOn && (
+        <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} narrow={narrow} />
+      )}
       {missingList ?? (<>
       <HStack gap={4} className="framework-gap-layout">
         <VStack as="section" gap={2} aria-labelledby="framework-requirements-heading" className="framework-requirements">
-          <Heading id="framework-requirements-heading" level={3}>Requirements</Heading>
+          <VStack gap={1}>
+            <Heading id="framework-requirements-heading" level={3}>Requirements</Heading>
+            {judgedToday}
+          </VStack>
           <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
             <TextInput label="Search requirements" value={query} onChange={setQuery} />
             <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
@@ -375,6 +403,7 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
                 </Text>
               )}
               {selected.readiness && <ReadinessText state={selected.readiness} />}
+              {judgedToday}
               {selected.description && <Text as="p">{selected.description}</Text>}
               <RequirementLevels requirement={selected} />
             </VStack>

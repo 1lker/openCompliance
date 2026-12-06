@@ -921,6 +921,93 @@ pub(crate) async fn for_controls(
     Ok(by_control)
 }
 
+/// A policy's standing on a past day, for [`for_controls_on`].
+#[derive(FromRow)]
+struct StandingThen {
+    control_id: i64,
+    policy_id: String,
+    title: String,
+    state: PolicyLifecycleState,
+    current_revision: i32,
+    in_force_revision: Option<i32>,
+    next_review_on: Option<NaiveDate>,
+}
+
+/// [`for_controls`] as of the end of `day`: the links in place then, and each policy where it
+/// stood on `day` from the records made before `before` (the start of the next day), by the one
+/// lifecycle rule, `program_policy_revision_lifecycle_on`. A policy retired by then is left out,
+/// and so is one with no revision yet. Its review date is the one recorded by then, and it is due
+/// for review from the day after that date, as `program_policy_review_schedule` judges today.
+pub(crate) async fn for_controls_on(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+    day: NaiveDate,
+    before: DateTime<Utc>,
+) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+    if controls.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query_as::<_, StandingThen>(
+        "SELECT linked.control_id, policy.id::text AS policy_id, head.title, head_state.state,
+                head.revision AS current_revision, in_force.revision AS in_force_revision,
+                CASE WHEN in_force.revision IS NOT NULL
+                     THEN COALESCE(periodic.next_review_on, publication.next_review_on) END AS next_review_on
+         FROM (
+             SELECT DISTINCT link.control_id, link.policy_id FROM program_policy_control_links link
+             WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.linked_at < $4
+               AND (link.unlinked_at IS NULL OR link.unlinked_at >= $4)
+         ) linked
+         JOIN program_policies policy
+           ON (policy.workspace_id, policy.id) = ($1, linked.policy_id)
+          AND (policy.retired_at IS NULL OR policy.retired_at >= $4)
+         JOIN LATERAL (
+             SELECT revision, title FROM program_policy_revisions
+             WHERE (workspace_id, policy_id) = (policy.workspace_id, policy.id) AND created_at < $4
+             ORDER BY revision DESC LIMIT 1
+         ) head ON TRUE
+         JOIN program_policy_revision_lifecycle_on($3, $4) head_state
+           ON (head_state.workspace_id, head_state.policy_id, head_state.revision) = (policy.workspace_id, policy.id, head.revision)
+         LEFT JOIN program_policy_revision_lifecycle_on($3, $4) in_force
+           ON (in_force.workspace_id, in_force.policy_id) = (policy.workspace_id, policy.id)
+          AND in_force.state = 'in_force'
+         LEFT JOIN program_policy_publications publication
+           ON (publication.workspace_id, publication.policy_id, publication.revision)
+            = (policy.workspace_id, policy.id, in_force.revision)
+         LEFT JOIN LATERAL (
+             SELECT review.next_review_on FROM program_policy_periodic_reviews review
+             WHERE (review.workspace_id, review.policy_id, review.revision)
+                 = (policy.workspace_id, policy.id, in_force.revision)
+               AND review.reviewed_at < $4
+             ORDER BY review.id DESC LIMIT 1
+         ) periodic ON TRUE
+         ORDER BY linked.control_id, policy.id",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .bind(day)
+    .bind(before)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let mut by_control: HashMap<i64, Vec<PolicyStanding>> = HashMap::new();
+    for row in rows {
+        by_control
+            .entry(row.control_id)
+            .or_default()
+            .push(PolicyStanding {
+                policy_id: row.policy_id,
+                title: row.title,
+                state: row.state,
+                current_revision: row.current_revision,
+                in_force_revision: row.in_force_revision,
+                review_due: row.next_review_on.is_some_and(|next| next < day),
+                next_review_on: row.next_review_on,
+            });
+    }
+    Ok(by_control)
+}
+
 struct LinkPage {
     links: Vec<PolicyControlLink>,
     next_before: Option<String>,

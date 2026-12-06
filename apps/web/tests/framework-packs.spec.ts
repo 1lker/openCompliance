@@ -9,7 +9,7 @@ import { packAttributions } from "../src/framework-packs/packAttributions";
 import { scanAccessibility } from "./support/accessibility";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
-import { mockReadiness, type FrameworkReadiness } from "./support/readiness";
+import { mockReadiness, TODAY_READING, type FrameworkReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -106,6 +106,7 @@ function dayFromNow(days: number) {
 function isoReadiness(): FrameworkReadiness {
   return {
     asOf: recordedAt,
+    judgedOn: recordedAt.slice(0, 10),
     figure: { met: 1, applicable: 2, percent: 50, dueSoon: 0, notMet: 1, notApplicable: 0 },
     controls: { met: 1, total: 2, missing: [
       {
@@ -115,7 +116,7 @@ function isoReadiness(): FrameworkReadiness {
     ] },
     checks: { met: 2, total: 3, missing: [{
       controlId: control.id, controlTitle: control.title, checkId: "31", title: "Console users sign in with MFA",
-      result: "failed", checkedAt: recordedAt, requirements: ["A.5.15"],
+      result: "failed", checkedAt: recordedAt, requirements: ["A.5.15"], notReported: false,
     }] },
     policies: { met: 1, total: 1, missing: [] },
     evidenceDocuments: { met: 1, total: 3, missing: [
@@ -141,8 +142,8 @@ function judgedGaps(): Gaps {
     item.controls = item.controls.map((mapped) => ({
       ...mapped, owner,
       evidence: mapped.controlId === control.id
-        ? { freshness: { state: "never_provided", date: null }, checks: { passed: 1, failed: 1, insufficientEvidence: 0 }, documentsNotCollected: 2 }
-        : { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 }, documentsNotCollected: 0 },
+        ? { freshness: { state: "never_provided", date: null }, checks: { passed: 1, failed: 1, insufficientEvidence: 0, notReported: 0 }, documentsNotCollected: 2 }
+        : { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0, notReported: 0 }, documentsNotCollected: 0 },
     }));
   }
   return view;
@@ -373,7 +374,7 @@ test("a failed readiness read says so with Retry, and Retry reads it again", asy
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => {
     reads.push(route.request().url());
     return fail ? route.fulfill({ status: 500, json: { error: "unexpected" } })
-      : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness() } });
+      : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), ...TODAY_READING } });
   });
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
@@ -433,7 +434,7 @@ test("a refresh that fails keeps the last readiness under the page's one warning
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => {
     reads.readiness += 1;
     return fail ? route.fulfill({ status: 500, json: { error: "unexpected" } })
-      : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness() } });
+      : route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), ...TODAY_READING } });
   });
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
@@ -470,7 +471,7 @@ test("a framework whose readiness is not found says it is unavailable, never a l
 
 test("a readiness answer that is not a readiness says the framework is unavailable, never a lasting skeleton", async ({ page }) => {
   const { controls: _controls, ...malformed } = isoReadiness();
-  await refuseReadiness(page, 200, { access: operator, pack: iso, readiness: malformed });
+  await refuseReadiness(page, 200, { access: operator, pack: iso, readiness: malformed, ...TODAY_READING });
   await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
   await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
 });
@@ -496,7 +497,7 @@ for (const [part, patch] of [
   test(`a readiness whose ${part} are not items says the framework is unavailable, never a broken page`, async ({ page }) => {
     const readiness = isoReadiness();
     patch(readiness);
-    await refuseReadiness(page, 200, { access: operator, pack: iso, readiness }, `&missing=${part}`);
+    await refuseReadiness(page, 200, { access: operator, pack: iso, readiness, ...TODAY_READING }, `&missing=${part}`);
     await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
     await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
   });
@@ -544,7 +545,7 @@ test("a missing list's address waits for its readiness in the list's own place",
   const answered = new Promise<void>((resolve) => { answer = resolve; });
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", async (route) => {
     await answered;
-    return route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness() } });
+    return route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), ...TODAY_READING } });
   });
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   await expect(page.getByRole("heading", { name: "ISO/IEC 27001", level: 2 })).toBeVisible();
@@ -638,7 +639,7 @@ test("a check not passing that a script reported says it was self-reported, on a
   readiness.checks.total += 1;
   readiness.checks.missing.push({
     controlId: control.id, controlTitle: control.title, checkId: "custom-1", title: "Backup restore tested",
-    result: "insufficient_evidence", checkedAt: recordedAt, requirements: ["A.5.15"],
+    result: "insufficient_evidence", checkedAt: recordedAt, requirements: ["A.5.15"], notReported: false,
     selfReported: {
       ruleId: "backups.restore-tested", ruleTitle: "Backup restore tested", tokenName: "Backup script",
       coverage: "incomplete", coverageReason: "Two tables were skipped",
@@ -741,8 +742,8 @@ test("each mapped control names its owner or says it has none", { tag: "@matrix"
     const [mapped] = item.controls;
     const { owner: _owner, ...unowned } = mapped!;
     item.controls = [
-      { ...unowned, evidence: { freshness: { state: "never_provided", date: null }, checks: { passed: 0, failed: 1, insufficientEvidence: 0 }, documentsNotCollected: 0 } },
-      { ...mappedTo(inventory), owner, evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 }, documentsNotCollected: 0 } },
+      { ...unowned, evidence: { freshness: { state: "never_provided", date: null }, checks: { passed: 0, failed: 1, insufficientEvidence: 0, notReported: 0 }, documentsNotCollected: 0 } },
+      { ...mappedTo(inventory), owner, evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0, notReported: 0 }, documentsNotCollected: 0 } },
     ];
   }
   await openJudgedIso(page);
@@ -1414,4 +1415,235 @@ test("Undo of a deactivation keeps the person on the frameworks list", async ({ 
   await expect.poll(() => active).toBe(true);
   await expect(page.getByRole("button", { name: `Deactivate ${custom.name}` })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+});
+
+type AuditPeriod = components["schemas"]["AuditPeriod"];
+type ControlPeriods = components["schemas"]["ControlPeriods"];
+
+/** ISO/IEC 27001 as of a closed audit period's last day: nothing met, and the failed check not yet passing either. */
+function isoReadinessOn(day: string): FrameworkReadiness {
+  const readiness = isoReadiness();
+  return {
+    ...readiness, judgedOn: day,
+    figure: { met: 0, applicable: 2, percent: 0, dueSoon: 0, notMet: 2, notApplicable: 0 },
+    checks: { ...readiness.checks, met: 0 },
+    requirements: [{ identifier: "A.5.9", title: "Inventory of information and other assets", state: "not_met" }, ...readiness.requirements],
+  };
+}
+
+/**
+ * Answers ISO/IEC 27001's readiness today, and as of each closed audit period in `periods` with `evidencePeriods` for
+ * it; a period not among them is refused as the server refuses it. Returns the `period` of each read, `null` for today.
+ */
+async function openIsoWithPeriods(page: Page, periods: AuditPeriod[], evidencePeriods: (period: AuditPeriod) => ControlPeriods[] = () => []) {
+  await openJudgedIso(page);
+  const reads: (string | null)[] = [];
+  await page.route(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/, (route) => {
+    const asked = new URL(route.request().url()).searchParams.get("period");
+    reads.push(asked);
+    if (asked === null) {
+      return route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), period: null, periods, evidencePeriods: [] } });
+    }
+    const period = periods.find((entry) => entry.engagementId === asked);
+    if (!period) return route.fulfill({ status: 404, json: { error: "audit_period_unavailable" } });
+    return route.fulfill({
+      json: { access: operator, pack: iso, readiness: isoReadinessOn(period.lastDay), period, periods, evidencePeriods: evidencePeriods(period) },
+    });
+  });
+  return reads;
+}
+
+async function choosePeriod(page: Page, name: string | RegExp) {
+  await page.getByRole("region", { name: "Readiness", exact: true }).getByRole("combobox", { name: "Audit period" }).click();
+  await page.getByRole("option", { name }).click();
+}
+
+test("readiness is read as of a closed audit period's last day, labelled with that date, and Today reads today's again", { tag: "@matrix" }, async ({ page }) => {
+  const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const reads = await openIsoWithPeriods(page, [surveillance]);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+  await expect(readiness.locator(`time[datetime="${recordedAt}"]`)).toBeVisible();
+
+  await choosePeriod(page, /^ISO surveillance audit/);
+  await expect(page).toHaveURL(/period=41/);
+  await expect(readiness.getByRole("link", { name: "Checks passing: 0 of 3", exact: true })).toBeVisible();
+  await expect(readiness).toContainText("0 of 2");
+  await expect(readiness.locator(`time[datetime="${surveillance.lastDay}"]`)).toBeVisible();
+  await expect(readiness.locator(`time[datetime="${recordedAt}"]`)).toHaveCount(0);
+  expect(reads).toContain("41");
+
+  // What the period's figure is missing is read as of the same day.
+  await readiness.getByRole("link", { name: "Checks passing: 0 of 3", exact: true }).click();
+  await expect(page).toHaveURL(/missing=checks/);
+  await expect(page).toHaveURL(/period=41/);
+  await expect(page.getByRole("region", { name: "Requirements not met" })).toHaveCount(0);
+  await readiness.getByRole("link", { name: /^Requirements not met/ }).click();
+  await expect(page.getByRole("region", { name: "Requirements not met" }).getByRole("link", { name: /A\.5\.9/ })).toBeVisible();
+
+  await choosePeriod(page, "Today");
+  await expect(page).not.toHaveURL(/period=/);
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+  await expect(readiness.locator(`time[datetime="${surveillance.lastDay}"]`)).toHaveCount(0);
+});
+
+test("a framework with no closed audit period offers no period to read", async ({ page }) => {
+  await openIsoWithPeriods(page, []);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+  await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
+});
+
+test("a period that is not a closed audit period of the framework keeps the page and offers today's readiness", async ({ page }) => {
+  const reads = await openIsoWithPeriods(page, []);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=99");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  const today = readiness.getByRole("button", { name: "Show today's readiness" });
+  await expect(today).toBeVisible();
+  await expect(page.getByRole("tree")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Framework unavailable" })).toHaveCount(0);
+  // The period asked for is never silently replaced by today's figure.
+  expect(reads).toContain("99");
+  expect(reads).not.toContain(null);
+
+  await today.click();
+  await expect(page).not.toHaveURL(/period=/);
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+});
+
+test("a period that becomes unavailable withdraws its figure, its evidence by period and the period choice", async ({ page }) => {
+  const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-372), lastDay: dayFromNow(-5) };
+  const quarters = [{ start: dayFromNow(-99), end: dayFromNow(-10), state: "gap" }] satisfies ControlPeriods["periods"];
+  let revoked = false;
+  await openJudgedIso(page);
+  await page.route(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/, (route) => {
+    const asked = new URL(route.request().url()).searchParams.get("period");
+    if (asked === null) {
+      return route.fulfill({ json: { access: operator, pack: iso, readiness: isoReadiness(), period: null, periods: revoked ? [] : [examination], evidencePeriods: [] } });
+    }
+    if (revoked) return route.fulfill({ status: 404, json: { error: "audit_period_unavailable" } });
+    return route.fulfill({
+      json: {
+        access: operator, pack: iso, readiness: isoReadinessOn(examination.lastDay), period: examination, periods: [examination],
+        evidencePeriods: [{ controlId: control.id, title: control.title, periods: quarters }],
+      },
+    });
+  });
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=42&missing=checks");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Checks not passing" })).toBeVisible();
+
+  // The engagement is revoked, and the cached reading of it is read again.
+  revoked = true;
+  await choosePeriod(page, "Today");
+  await expect(page).not.toHaveURL(/period=/);
+  await page.goBack();
+  await expect(page).toHaveURL(/period=42/);
+  await expect(readiness.getByRole("button", { name: "Show today's readiness" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Checks not passing" })).toHaveCount(0);
+  await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
+  await expect(readiness.locator(`time[datetime="${examination.lastDay}"]`)).toHaveCount(0);
+});
+
+test("a period named today is not taken for today's figure", async ({ page }) => {
+  const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const reads = await openIsoWithPeriods(page, [surveillance]);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=today");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByRole("button", { name: "Show today's readiness" })).toBeVisible();
+  await expect(readiness.getByRole("combobox", { name: "Audit period" })).toHaveCount(0);
+  expect(reads).toContain("today");
+  expect(reads).not.toContain(null);
+});
+
+test("a requirement opened from a closed period's missing list is read today, and the tree says it is judged today", async ({ page }) => {
+  const surveillance: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const reads = await openIsoWithPeriods(page, [surveillance]);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=41");
+  const requirements = page.getByRole("region", { name: "Requirements", exact: true });
+  await expect(requirements.locator(`time[datetime="${surveillance.lastDay}"]`)).toBeVisible();
+
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await readiness.getByRole("link", { name: /^Requirements not met/ }).click();
+  await page.getByRole("region", { name: "Requirements not met" }).getByRole("link", { name: /A\.5\.9/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.9/);
+  await expect(page).not.toHaveURL(/period=/);
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toBeVisible();
+  expect(reads.at(-1)).toBeNull();
+});
+
+test("an operating period shows each control's schedule periods, a quarter with no evidence as not covered", { tag: "@matrix" }, async ({ page }) => {
+  const examination: AuditPeriod = { engagementId: "42", title: "SOC 2 Type 2 examination", startsOn: dayFromNow(-372), lastDay: dayFromNow(-5) };
+  const pointInTime: AuditPeriod = { engagementId: "41", title: "ISO surveillance audit", startsOn: null, lastDay: dayFromNow(-10) };
+  const quarters = [
+    { start: dayFromNow(-370), end: dayFromNow(-280), state: "covered" },
+    { start: dayFromNow(-279), end: dayFromNow(-190), state: "gap" },
+    { start: dayFromNow(-189), end: dayFromNow(-100), state: "covered" },
+    { start: dayFromNow(-99), end: dayFromNow(-10), state: "covered" },
+    { start: dayFromNow(-9), end: dayFromNow(80), state: "open" },
+  ] satisfies ControlPeriods["periods"];
+  await openIsoWithPeriods(page, [examination, pointInTime],
+    (period) => (period.startsOn ? [{ controlId: control.id, title: control.title, periods: quarters }] : []));
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
+
+  await choosePeriod(page, /^SOC 2 Type 2 examination/);
+  const periods = page.getByRole("region", { name: "Evidence by period" });
+  const row = periods.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
+  const quarter = (start: string) => row.getByRole("listitem").filter({ has: page.locator(`time[datetime="${start}"]`) });
+  await expect(row.getByRole("listitem")).toHaveCount(quarters.length);
+  await expect(quarter(quarters[1]!.start).getByText("Not covered", { exact: true })).toBeVisible();
+  await expect(quarter(quarters[0]!.start).getByText("Covered", { exact: true })).toBeVisible();
+  await expect(quarter(quarters[4]!.start).getByText("Not covered", { exact: true })).toHaveCount(0);
+  await expect(quarter(quarters[4]!.start).getByText("Not covered yet", { exact: true })).toBeVisible();
+  // The audit period's own first and last days head the region; no schedule period starts or ends on them.
+  await expect(periods.locator(`time[datetime="${examination.startsOn}"]`)).toBeVisible();
+  await expect(periods.locator(`time[datetime="${examination.lastDay}"]`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await choosePeriod(page, /^ISO surveillance audit/);
+  await expect(page.getByRole("region", { name: "Readiness", exact: true }).locator(`time[datetime="${pointInTime.lastDay}"]`)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Evidence by period" })).toHaveCount(0);
+});
+
+test("a passed check whose custom rule is not reported reads Not reported in readiness and on its requirement", { tag: "@matrix" }, async ({ page }) => {
+  const readiness = isoReadiness();
+  readiness.checks.total += 1;
+  readiness.checks.missing.push({
+    controlId: inventory.id, controlTitle: inventory.title, checkId: "custom-1", title: "Backup restore tested",
+    result: "passed", checkedAt: recordedAt, requirements: ["A.5.9"], notReported: true,
+    selfReported: {
+      ruleId: "backups.restore-tested", ruleTitle: "Backup restore tested", tokenName: "Backup script",
+      coverage: "complete", coverageReason: null,
+    },
+  });
+  await openJudgedIso(page, () => readiness);
+  const view = judgedGaps();
+  for (const item of view.requirements) {
+    item.controls = item.controls.map((mapped) => ({
+      ...mapped,
+      evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 0, failed: 0, insufficientEvidence: 0, notReported: 1 }, documentsNotCollected: 0 },
+    }));
+  }
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: view }));
+
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
+  const checks = page.getByRole("region", { name: "Checks not passing" });
+  const unreported = checks.getByRole("row").filter({ has: page.getByRole("link", { name: "Backup restore tested" }) });
+  await expect(unreported.getByText("Not reported", { exact: true })).toBeVisible();
+  await expect(unreported.getByText("Passed", { exact: true })).toBeVisible();
+  const failed = checks.getByRole("row").filter({ has: page.getByRole("link", { name: "Console users sign in with MFA" }) });
+  await expect(failed.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(failed.getByText("Not reported", { exact: true })).toHaveCount(0);
+
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.9");
+  const detail = page.getByRole("region", { name: /A\.5\.9 Inventory/ });
+  const mapped = detail.getByRole("row").filter({ has: page.getByRole("link", { name: inventory.title }) });
+  // The status carries its count beside the word: "Not reported" with how many of the pinned checks.
+  await expect(mapped.getByText(/^Not reported/)).toBeVisible();
+  await expect(mapped.getByText(/^Checks passed/)).toHaveCount(0);
 });

@@ -251,6 +251,34 @@ mod tests {
     }
 
     #[test]
+    fn every_starter_library_entry_has_at_least_one_shipped_evidence_item() {
+        let set = require_valid().unwrap();
+        let mut uncovered: Vec<&str> = library()
+            .entries
+            .iter()
+            .filter(|entry| set.of_entry(&entry.id).next().is_none())
+            .map(|entry| entry.id.as_str())
+            .collect();
+        uncovered.sort_unstable();
+        assert!(
+            uncovered.is_empty(),
+            "starter library entries without shipped evidence items: {}",
+            uncovered.join(", ")
+        );
+    }
+
+    #[test]
+    fn no_shipped_item_sets_a_collection_interval() {
+        for item in &require_valid().unwrap().items {
+            assert!(
+                item.interval.is_none(),
+                "evidence item {} must not set a collection interval",
+                item.id
+            );
+        }
+    }
+
+    #[test]
     fn an_item_naming_an_unknown_entry_or_rule_stops_startup_and_names_the_item() {
         let first = serde_json::from_str::<Value>(SHIPPED).unwrap()["items"][0]["id"]
             .as_str()

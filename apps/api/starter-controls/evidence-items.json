@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "version": 1,
+ "version": 2,
  "name": "Open Compliance starter evidence items",
  "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
  "items": [
@@ -182,6 +182,16 @@
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-assessment/operational-planning-records",
+   "entry": "risk-assessment",
+   "name": "Operational planning and process execution records",
+   "description": "Criteria, schedules and completion records showing planned security processes ran as intended, including oversight of externally provided processes.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
    "need": "suggested"
   },
   {
@@ -605,6 +615,16 @@
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "awareness-training/training-completion-records",
+   "entry": "awareness-training",
+   "name": "Security and privacy training completion per person",
+   "description": "Per person, which training was completed and when, at joining and on the organisation's repeat cycle.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
    "need": "suggested"
   },
   {
@@ -1078,6 +1098,16 @@
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "security-testing/penetration-test-report",
+   "entry": "security-testing",
+   "name": "Penetration test report with remediation status",
+   "description": "Independent penetration test report covering scope, method, findings by severity, and remediation or retest status.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
    "need": "suggested"
   },
   {
@@ -1805,6 +1835,17 @@
    "need": "suggested"
   },
   {
+   "id": "logging-and-monitoring/security-event-logs",
+   "entry": "logging-and-monitoring",
+   "name": "Retained security event logs",
+   "description": "Logs of user activity, exceptions, faults and security events from in-scope systems, kept for the set retention period and available for review.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Engineering",
+   "need": "required",
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+  },
+  {
    "id": "network-security/network-diagram",
    "entry": "network-security",
    "name": "Network diagram with segments and boundary controls",
@@ -1895,6 +1936,16 @@
    "need": "suggested"
   },
   {
+   "id": "cloud-services/cloud-assurance-review",
+   "entry": "cloud-services",
+   "name": "Review of each critical cloud provider's assurance report or certificate",
+   "description": "Assurance report or certificate (such as SOC 2 or ISO 27001) obtained and reviewed for each critical cloud provider, with exceptions noted and customer-side controls mapped.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
    "id": "supplier-security/supplier-security-policy",
    "entry": "supplier-security",
    "name": "Supplier security policy",
@@ -1949,6 +2000,16 @@
    "entry": "supplier-security",
    "name": "Assessment of significant supplier changes",
    "description": "Record of reviewing changes in a supplier's service, ownership or sub-suppliers for risk.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security/supplier-reviews",
+   "entry": "supplier-security",
+   "name": "Ongoing review of supplier security, service and assurance reports",
+   "description": "Dated review per in-scope supplier covering service performance, incidents, assurance reports or certificates, and follow-up actions by risk tier.",
    "type": "record",
    "cadence": "when_it_happens",
    "providingRole": "Security",
@@ -2092,6 +2153,16 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity/continuity-test-reports",
+   "entry": "business-continuity",
+   "name": "Business continuity and disaster recovery test reports",
+   "description": "Dated report of each continuity or disaster recovery exercise (failover, recovery or tabletop), showing results against recovery targets and follow-up fixes.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
    "need": "suggested"
   },
   {
@@ -2303,6 +2374,16 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Facilities",
+   "need": "suggested"
+  },
+  {
+   "id": "physical-access/provider-physical-assurance",
+   "entry": "physical-access",
+   "name": "Cloud or hosting provider's physical security assurance report",
+   "description": "For data centres run by a cloud or hosting provider, the provider's assurance report or certificate covering physical controls, with review notes.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
    "need": "suggested"
   },
   {
@@ -3046,6 +3127,217 @@
    "type": "record",
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-management-policy/risk-management-policy",
+   "entry": "risk-management-policy",
+   "name": "Approved risk management policy",
+   "description": "Leadership-approved policy setting scope, how risks (including fraud and change) are assessed and treated, acceptance criteria and risk-owner authority.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "risk-management-policy/policy-approval-history",
+   "entry": "risk-management-policy",
+   "name": "Risk management policy version history with approval and review",
+   "description": "Who approved each version of the risk management policy, when it was reviewed or updated and what changed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "risk-management-policy/policy-publication",
+   "entry": "risk-management-policy",
+   "name": "Evidence the risk management policy is published to risk owners and leadership",
+   "description": "Location (intranet, wiki, handbook) and access settings or distribution notice showing risk owners and decision makers can read the current policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "backup-policy/backup-policy",
+   "entry": "backup-policy",
+   "name": "Approved backup policy",
+   "description": "Written policy setting what is backed up, how often, retention, encryption, off-site or immutable storage, restore testing and failure follow-up.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "IT",
+   "need": "suggested"
+  },
+  {
+   "id": "backup-policy/policy-approval-history",
+   "entry": "backup-policy",
+   "name": "Backup policy version history with approval and review",
+   "description": "Who approved each version of the backup policy, when, what changed and when it was last reviewed against current systems and restore tests.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "backup-policy/policy-publication",
+   "entry": "backup-policy",
+   "name": "Evidence the backup policy is published to IT and engineering staff",
+   "description": "Location (intranet, wiki, handbook) and access settings or distribution notice showing teams responsible for backups can read the current policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "change-management-policy/change-management-policy",
+   "entry": "change-management-policy",
+   "name": "Approved change management policy",
+   "description": "Written policy covering change types, requests, impact review, testing, independent approval, separation of environments, rollback and emergency changes.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "suggested"
+  },
+  {
+   "id": "change-management-policy/policy-approval-history",
+   "entry": "change-management-policy",
+   "name": "Change management policy version history with approval and review",
+   "description": "Who approved each version of the change management policy, when, what changed and when it was last reviewed against current delivery workflows.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "change-management-policy/policy-publication",
+   "entry": "change-management-policy",
+   "name": "Evidence the change management policy is published to engineering and operations staff",
+   "description": "Location (intranet, wiki, handbook) and access settings or distribution notice showing staff who change production systems can read the current policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring-policy/logging-and-monitoring-policy",
+   "entry": "logging-and-monitoring-policy",
+   "name": "Approved logging and monitoring policy",
+   "description": "Written policy setting events to log, in-scope systems, clock synchronisation, tamper protection, retention, alert review and escalation.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring-policy/policy-approval-history",
+   "entry": "logging-and-monitoring-policy",
+   "name": "Logging and monitoring policy version history with approval and review",
+   "description": "Who approved each version of the logging and monitoring policy, when, what changed and when it was last reviewed against current telemetry and alerting.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "logging-and-monitoring-policy/policy-publication",
+   "entry": "logging-and-monitoring-policy",
+   "name": "Evidence the logging and monitoring policy is published to security and infrastructure staff",
+   "description": "Location (intranet, wiki, handbook) and access settings or distribution notice showing teams running logging and alerting can read the current policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity-policy/business-continuity-policy",
+   "entry": "business-continuity-policy",
+   "name": "Approved business continuity and disaster recovery policy",
+   "description": "Policy approved by leadership setting continuity scope, roles, business impact and recovery targets, plan maintenance rules and testing expectations.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity-policy/policy-approval-history",
+   "entry": "business-continuity-policy",
+   "name": "Business continuity policy version history with approval and review",
+   "description": "Who approved each version of the business continuity policy, when it was reviewed or updated after tests, incidents or change, and what changed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "business-continuity-policy/policy-publication",
+   "entry": "business-continuity-policy",
+   "name": "Evidence the business continuity policy is published to recovery owners and staff",
+   "description": "Location (intranet, wiki, handbook) and access settings or distribution notice showing recovery owners and operational staff can read the current policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security-policy/supplier-security-policy",
+   "entry": "supplier-security-policy",
+   "name": "Approved supplier security policy",
+   "description": "Written policy setting how suppliers and cloud services are tiered, assessed before engagement, bound by security terms, reviewed and offboarded.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security-policy/policy-approval-history",
+   "entry": "supplier-security-policy",
+   "name": "Supplier security policy version history with approval and review",
+   "description": "Who approved each version of the supplier security policy, when, what changed and when it was last reviewed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "supplier-security-policy/policy-publication",
+   "entry": "supplier-security-policy",
+   "name": "Evidence the supplier security policy is published to procurement and vendor owners",
+   "description": "Location (intranet, wiki, handbook) or distribution record showing procurement, legal and vendor owners can read the current supplier security policy.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "data-protection-policy/data-protection-policy",
+   "entry": "data-protection-policy",
+   "name": "Approved internal data protection policy",
+   "description": "Internal policy setting out how the organisation applies GDPR principles, lawful bases, rights handling, processors, transfers, breaches and accountability.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "appropriate data protection policies are proportionate in relation to processing activities (Art. 24(2))"
+  },
+  {
+   "id": "data-protection-policy/policy-approval-history",
+   "entry": "data-protection-policy",
+   "name": "Data protection policy version history with approval and review",
+   "description": "Who approved each version of the data protection policy, when, what changed, DPO involvement where applicable and when it was last reviewed.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "data-protection-policy/policy-distribution",
+   "entry": "data-protection-policy",
+   "name": "Staff distribution or acknowledgement of the data protection policy",
+   "description": "Records showing the current data protection policy is communicated to staff who handle personal data, such as distribution notices or acknowledgements.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
    "need": "suggested"
   }
  ]

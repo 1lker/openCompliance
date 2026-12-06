@@ -28,7 +28,7 @@ use crate::{
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
 };
 use open_compliance_controls::custom_rules::{
-    CustomRuleDefinition, definition_columns, valid_rule_id,
+    CustomRuleDefinition, definition_columns, reported_at, valid_rule_id,
 };
 
 /// The contract's tag of every custom rule route.
@@ -130,10 +130,7 @@ async fn entries(
         "SELECT seen.*, counts.*
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
-                    CASE WHEN latest.at IS NOT NULL
-                              AND EXTRACT(EPOCH FROM statement_timestamp() - latest.at)
-                                  <= rule.cadence_hours * 3600.0
-                         THEN 'reported' ELSE 'not_reported' END AS state
+                    CASE WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
              {seen}
                AND ($5::text IS NULL OR rule.id COLLATE \"C\" > $5)
              ORDER BY rule.id COLLATE \"C\"
@@ -157,6 +154,7 @@ async fn entries(
          ORDER BY seen.id COLLATE \"C\"",
         columns = definition_columns(),
         seen = seen_rules(),
+        reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
     ))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)

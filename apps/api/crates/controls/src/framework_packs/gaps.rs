@@ -237,7 +237,7 @@ pub async fn requirements(
     .map_err(access::unavailable)?;
     let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
     let window = window.map(|Extension(window)| window);
-    let judged = readiness::compute(&mut tx, &member, pack.id, &path, window).await?;
+    let judged = readiness::compute(&mut tx, &member, pack.id, &path, window, None).await?;
     let summary = packs::bare_summary(&mut tx, &member, &path)
         .await?
         .with_readiness(Some(judged.report.figure().clone()));
