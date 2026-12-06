@@ -29,7 +29,7 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     connector_contract::exception_coverage,
-    control_register::{PAGE_SIZE, positive_id},
+    control_register::{PAGE_SIZE, positive_id, program_risks::acceptances::RiskAcceptanceReason},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
@@ -123,6 +123,10 @@ pub struct CheckException {
     #[sqlx(json)]
     proposed_by: PersonRef,
     proposed_at: DateTime<Utc>,
+    /// Structured reason code matching risk acceptance; null for proposals recorded before reason
+    /// codes were added.
+    #[schema(required = true)]
+    reason_code: Option<RiskAcceptanceReason>,
     reason: String,
     expires_at: DateTime<Utc>,
     state: ExceptionState,
@@ -189,7 +193,7 @@ macro_rules! exception_select_from {
     () => {
         concat!(
             "SELECT p.id::text AS id, p.check_id, p.evidence_revision_digest, p.owner_member_id,
-       p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
+       p.proposed_by_member_id,p.proposed_at,p.reason_code,p.reason,p.expires_at,
        ",
     person_sql!("p.workspace_id", "p.owner_member_id"),
     " AS owner, ",
@@ -273,6 +277,7 @@ pub struct ProposeException {
     request_id: String,
     evidence_revision_digest: String,
     owner_member_id: String,
+    reason_code: RiskAcceptanceReason,
     reason: String,
     expires_at: DateTime<Utc>,
     compensating_control: Option<CompensatingControlInput>,
@@ -594,6 +599,7 @@ pub async fn propose(
     if let Some(saved) = previous {
         if saved.evidence_revision_digest != digest
             || saved.owner_member_id != input.owner_member_id
+            || saved.reason_code != Some(input.reason_code)
             || saved.reason != reason
             || saved.expires_at != expires_at
             || saved
@@ -664,11 +670,11 @@ pub async fn propose(
     }
     sqlx::query(
         "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
-             reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision,
+             reason_code,reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision,
              risk_id,renews_exception_id,renews_check_id,proposed_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)"
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)"
     ).bind(&member.workspace_id).bind(&id).bind(&digest).bind(&input.owner_member_id)
-      .bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
+      .bind(input.reason_code.as_str()).bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
       .bind(control_pin.map(|(control_id,_)|control_id)).bind(control_pin.map(|(_,revision)|revision))
       .bind(risk).bind(renews).bind(renews_check).bind(bounds.now)
       .execute(&mut *tx).await.map_err(database_error)?;

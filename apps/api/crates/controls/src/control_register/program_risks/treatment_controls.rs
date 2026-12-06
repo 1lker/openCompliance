@@ -18,6 +18,7 @@ use crate::{
     api_error,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
     people::{PersonRef, person_sql},
+    valid_id,
 };
 
 const FIELDS: &str = concat!(
@@ -25,6 +26,9 @@ const FIELDS: &str = concat!(
     link.control_revision, link.linked_at, link.linked_by_member_id, ",
     person_sql!("link.workspace_id", "link.linked_by_member_id"),
     " AS linked_by,
+    link.unlinked_at, link.unlinked_by_member_id, ",
+    person_sql!("link.workspace_id", "link.unlinked_by_member_id"),
+    " AS unlinked_by,
     CASE WHEN link.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title"
 );
 const CONTROL_JOIN: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(link.workspace_id,link.control_id)
@@ -57,6 +61,15 @@ impl LinkTreatmentControl {
     }
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UnlinkTreatmentControl {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct TreatmentControlLink {
@@ -69,6 +82,14 @@ struct TreatmentControlLink {
     linked_by_member_id: String,
     #[sqlx(json)]
     linked_by: PersonRef,
+    /// Set once the link is ended; the link is kept as history.
+    #[schema(required = true)]
+    unlinked_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    unlinked_by_member_id: Option<String>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    unlinked_by: Option<PersonRef>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -93,7 +114,7 @@ pub struct TreatmentControlPage {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Up to 30 treatment controls across risk revisions, newest links first", body = TreatmentControlPage),
+        (status = 200, description = "Up to 30 treatment controls across risk revisions, current and ended, newest links first", body = TreatmentControlPage),
         (status = 400, description = "Invalid risk ID or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Risk unavailable in this scope", body = ApiError),
@@ -181,7 +202,8 @@ pub async fn attach(
     let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
          WHERE link.workspace_id=$1 AND link.risk_id=$2 AND link.risk_revision=$3
-           AND link.control_id=$4 AND link.control_revision=$5"
+           AND link.control_id=$4 AND link.control_revision=$5
+           AND link.unlinked_at IS NULL"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -223,4 +245,114 @@ pub async fn attach(
             link,
         }),
     ))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/risks/{id}/treatment-controls/{link_id}/unlink",
+    operation_id = "unlinkRiskTreatmentControl",
+    params(
+        ("id" = String, Path, description = "Risk ID"),
+        ("link_id" = String, Path, description = "Treatment control link ID")
+    ),
+    request_body = UnlinkTreatmentControl,
+    responses(
+        (status = 200, description = "The treatment-control link is ended and kept as history", body = TreatmentControlResponse),
+        (status = 400, description = "Invalid risk, link or request identifier", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Risk or treatment-control link unavailable in this scope", body = ApiError),
+        (status = 409, description = "Link already ended, or request ID reused", body = ApiError),
+        (status = 500, description = "The treatment control could not be unlinked", body = ApiError)
+    )
+)]
+pub async fn unlink(
+    State(state): State<AppState>,
+    Path((id, link_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<UnlinkTreatmentControl>, JsonRejection>,
+) -> Result<Json<TreatmentControlResponse>, ApiFailure> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let link_id = positive_id(&link_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+    }
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    require_risk(&mut tx, &member, id, true).await?;
+    let (ended_by, ended_request) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT unlinked_by_member_id, unlink_request_id FROM risk_treatment_controls
+         WHERE workspace_id = $1 AND risk_id = $2 AND id = $3 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(link_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    match (ended_by, ended_request) {
+        (Some(by), Some(request)) => {
+            if by != member.member_id || request != input.request_id {
+                return Err(api_error(StatusCode::CONFLICT, "link_already_ended"));
+            }
+        }
+        _ => {
+            let reused = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM risk_treatment_controls
+                 WHERE workspace_id = $1 AND unlinked_by_member_id = $2 AND unlink_request_id = $3)",
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if reused {
+                return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            }
+            sqlx::query(
+                "UPDATE risk_treatment_controls
+                 SET unlinked_at = statement_timestamp(), unlinked_by_member_id = $4, unlink_request_id = $5
+                 WHERE workspace_id = $1 AND risk_id = $2 AND id = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(link_id)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| {
+                if error
+                    .as_database_error()
+                    .is_some_and(|db| db.is_unique_violation())
+                {
+                    api_error(StatusCode::CONFLICT, "request_id_reused")
+                } else {
+                    access::unavailable(error)
+                }
+            })?;
+        }
+    }
+    let link = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+        "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
+         WHERE link.workspace_id = $1 AND link.risk_id = $2 AND link.id = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(link_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(TreatmentControlResponse {
+        access: member,
+        link,
+    }))
 }

@@ -653,7 +653,7 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let bind = listener.local_addr().unwrap().to_string();
             let router = Router::new().route(
-                "/api/health",
+                "/api/health/ready",
                 get(move || async move {
                     (status, [("content-type", "application/json")], body).into_response()
                 }),
@@ -684,19 +684,27 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_container_healthcheck_follows_the_health_endpoint() {
     assert_eq!(
-        healthcheck(Some((StatusCode::OK, r#"{"status":"ok"}"#))).await,
+        healthcheck(Some((
+            StatusCode::OK,
+            r#"{"status":"ok","checks":{"database":"ok","migrations":"ok","evidenceDirectory":"not_configured"}}"#
+        )))
+        .await,
         0
     );
     assert_eq!(
         healthcheck(Some((
             StatusCode::SERVICE_UNAVAILABLE,
-            r#"{"error":"database_unavailable"}"#
+            r#"{"status":"not_ready","checks":{"database":"unavailable","migrations":"unavailable","evidenceDirectory":"not_configured"}}"#
         )))
         .await,
         1
     );
     assert_eq!(
-        healthcheck(Some((StatusCode::OK, r#"{"status":"starting"}"#))).await,
+        healthcheck(Some((
+            StatusCode::OK,
+            r#"{"status":"not_ready","checks":{"database":"ok","migrations":"pending","evidenceDirectory":"ok"}}"#
+        )))
+        .await,
         1
     );
     assert_eq!(healthcheck(None).await, 1);

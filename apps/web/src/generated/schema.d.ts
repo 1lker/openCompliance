@@ -2612,6 +2612,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2670,6 +2702,27 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via
+         *     `OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the
+         *     configured Bearer token and never accepts browser session cookies.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3300,6 +3353,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/owner-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptResidualRiskAsOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -3326,6 +3395,22 @@ export interface paths {
         get: operations["listRiskTreatmentControls"];
         put?: never;
         post: operations["attachRiskTreatmentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-controls/{link_id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkRiskTreatmentControl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4376,6 +4461,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptResidualRisk: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept" and the caller must own it.
+             */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         AcceptanceDecision: {
             /** Format: date-time */
             decidedAt: string;
@@ -5694,6 +5789,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -6481,6 +6577,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -6865,6 +6962,8 @@ export interface components {
                 [key: string]: components["schemas"]["Tier"];
             };
         };
+        /** @enum {string} */
+        DatabaseCheck: "ok" | "unavailable";
         DecideCheckDraft: components["schemas"]["DraftBinding"] & {
             decision: components["schemas"]["DraftDecision"];
             /** @description Required to edit; optional when approving with changes. */
@@ -7505,6 +7604,8 @@ export interface components {
              */
             validUntil?: string | null;
         };
+        /** @enum {string} */
+        EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -9268,6 +9369,8 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
         /** @description Record counts shared by previews and persisted import reports. */
         MigrationCounts: {
             /** Format: int64 */
@@ -10536,6 +10639,7 @@ export interface components {
             likelihood: null | components["schemas"]["RiskLevel"];
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
+            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
@@ -10571,6 +10675,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
             /** @description Decided or expired exception of this check that this proposal renews. */
             renewsExceptionId?: string | null;
             requestId: string;
@@ -10725,6 +10830,11 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        ReadinessChecks: {
+            database: components["schemas"]["DatabaseCheck"];
+            evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
+            migrations: components["schemas"]["MigrationCheck"];
+        };
         /** @description The one readiness figure of a framework: requirements met out of those that apply. */
         ReadinessFigure: {
             /**
@@ -10755,11 +10865,17 @@ export interface components {
              */
             percent: number | null;
         };
+        ReadinessResponse: {
+            checks: components["schemas"]["ReadinessChecks"];
+            status: components["schemas"]["ReadinessState"];
+        };
         ReadinessScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        /** @enum {string} */
+        ReadinessState: "ok" | "not_ready";
         ReadinessView: {
             access: components["schemas"]["Member"];
             /**
@@ -11756,6 +11872,18 @@ export interface components {
         };
         /** @enum {string} */
         RiskLevel: "low" | "medium" | "high";
+        /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
+        RiskOwnerAcceptance: {
+            /** Format: date-time */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["PersonRef"];
+            acceptedByMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk revision the risk owner accepted.
+             */
+            riskRevision: number;
+        };
         RiskScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
@@ -12292,6 +12420,10 @@ export interface components {
         SeverityScale: "cvss_v3" | "cvss_v4" | "qualitative";
         SignIn: {
             code: string;
+            /** @description Optional member target for per-member sign-in throttling. */
+            memberId?: string | null;
+            /** @description Optional workspace target for per-member sign-in throttling. */
+            workspaceId?: string | null;
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
@@ -12960,6 +13092,13 @@ export interface components {
             linkedByMemberId: string;
             /** Format: int32 */
             riskRevision: number;
+            /**
+             * Format: date-time
+             * @description Set once the link is ended; the link is kept as history.
+             */
+            unlinkedAt: string | null;
+            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
             access: components["schemas"]["Member"];
@@ -12991,6 +13130,11 @@ export interface components {
             scopes: components["schemas"]["TestScopeState"][];
         };
         UnlinkPolicyControl: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        UnlinkTreatmentControl: {
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -27200,7 +27344,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Application and database are ready */
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    getHealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application HTTP server is running */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27209,13 +27382,33 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description Database is unavailable */
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
         };
@@ -27600,6 +27793,53 @@ export interface operations {
             };
             /** @description Role could not be changed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A valid metrics bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics are disabled on the public listener */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics could not be collected */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31173,6 +31413,96 @@ export interface operations {
             };
         };
     };
+    acceptResidualRiskAsOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptResidualRisk"];
+            };
+        };
+        responses: {
+            /** @description The original owner acceptance for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Residual risk accepted by the risk owner for the current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid risk ID, revision or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, external role refused, or the caller is not the risk owner (not_risk_owner); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description revision_changed, treatment_not_accept, already_accepted or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner acceptance could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramRiskRevisions: {
         parameters: {
             query?: {
@@ -31349,7 +31679,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 treatment controls across risk revisions, newest links first */
+            /** @description Up to 30 treatment controls across risk revisions, current and ended, newest links first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31485,6 +31815,89 @@ export interface operations {
                 };
             };
             /** @description The treatment control could not be linked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkRiskTreatmentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment control link ID */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkTreatmentControl"];
+            };
+        };
+        responses: {
+            /** @description The treatment-control link is ended and kept as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlResponse"];
+                };
+            };
+            /** @description Invalid risk, link or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or treatment-control link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link already ended, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The treatment control could not be unlinked */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -33267,6 +33680,15 @@ export interface operations {
             };
             /** @description Access-code sign-in is unavailable in this mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

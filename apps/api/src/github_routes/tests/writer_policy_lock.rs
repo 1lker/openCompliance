@@ -26,11 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-<<<<<<< HEAD
-fn writers() -> [Writer; 36] {
-=======
-fn writers() -> [Writer; 34] {
->>>>>>> origin/main
+fn writers() -> [Writer; 39] {
     [
         Writer {
             name: "record a remediation fix",
@@ -335,6 +331,30 @@ fn writers() -> [Writer; 34] {
                 })
             },
             event: Some("vulnerability_imported"),
+        },
+        Writer {
+            name: "accept a residual risk as its owner",
+            method: Method::POST,
+            path: "/api/program/risks/1/owner-acceptance",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "owner-accept-1", "expectedRevision": 1,
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "unlink a treatment control",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-controls/1/unlink",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "unlink-1",
+                })
+            },
+            event: None,
         },
         Writer {
             name: "create a migration upload session",

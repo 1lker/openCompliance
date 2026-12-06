@@ -37,6 +37,7 @@ impl Fixture {
                 operator,
                 Some(json!({"workspaceId":w,"memberId":"operator","requestId":format!("propose-{risk}"),
                     "evidenceRevisionDigest":digest,"ownerMemberId":"owner","riskId":risk.to_string(),
+                    "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
                     "reason":"Hardware keys ship next month.",
                     "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})),
             )
