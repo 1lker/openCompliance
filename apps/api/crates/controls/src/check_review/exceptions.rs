@@ -778,8 +778,10 @@ pub async fn decide(
     ) {
         return Err(conflict("exception_expired"));
     }
-    // Who may decide is asked of a decision still to be made: an exact retry and a settled
-    // exception answer as they did, whatever has changed about the approver since.
+    require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
+    // Who may decide is asked only of a decision that can still be made: an exact retry, a
+    // settled exception and evidence that has moved answer first, whatever has changed about the
+    // approver since.
     match (
         not_independent(&mut tx, &member, &id, &target).await?,
         input.single_operator,
@@ -788,7 +790,6 @@ pub async fn decide(
         (None, true) => return Err(invalid("invalid_request")),
         _ => {}
     }
-    require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     reviews::receipt(&mut tx, &member, &id, &digest)
         .await
         .map_err(store_error)?;

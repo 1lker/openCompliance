@@ -976,6 +976,53 @@ async fn retries_and_settled_exceptions_answer_before_independence_and_no_confli
     assert_eq!(event["exceptionDecision"]["proposedBy"]["id"], "operator");
     assert_eq!(event["exceptionDecision"]["decidedAs"], "operator");
     assert_eq!(event["exceptionDecision"]["singleOperator"], false);
+
+    // Once the check's evidence has moved, the proposal can no longer be decided, and the proposer
+    // and an independent approver claiming the mark are told that before who may decide is asked.
+    let fourth = failed_check(&pool, &workspace, 24, false).await;
+    let fourth_digest = digest(&app, &operator, &fourth).await;
+    let moved = propose(
+        &app,
+        &operator,
+        &workspace,
+        &fourth,
+        &fourth_digest,
+        "owner",
+        json!({}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE checks SET description='Later local metadata' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(&fourth)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let moved_decision = format!("/api/checks/{fourth}/exceptions/{moved}/decision");
+    for (member, session, single) in [
+        ("operator", &operator, false),
+        ("independent", &independent, true),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &moved_decision,
+                session,
+                Some(decision_body(
+                    &workspace,
+                    member,
+                    "moved",
+                    &fourth_digest,
+                    "approved",
+                    single
+                ))
+            )
+            .await,
+            (StatusCode::CONFLICT, json!({"error":"revision_changed"})),
+            "{member}"
+        );
+    }
 }
 
 /// A control has the check as evidence without a pin of its own: its automated test is the check's
