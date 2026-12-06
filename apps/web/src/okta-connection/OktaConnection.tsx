@@ -571,7 +571,7 @@ export default function OktaConnection({ access, onHeaderAction }: {
         )}
         <Button label={runLabel} variant="secondary" isLoading={starting || running}
           isDisabled={starting || running || disconnected} onClick={runNow} />
-        <PageHeaderMenu label="Okta connection actions" items={[
+        <PageHeaderMenu size={undefined} label="Okta connection actions" items={[
           ...(scheduleOn ? [
             { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
