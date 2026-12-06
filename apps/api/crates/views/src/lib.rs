@@ -1,8 +1,9 @@
 //! Views across features: my work, notifications, workspace activity, connector coverage, the
-//! connector inventory routes, needs attention and the test catalogue routes and view. It uses
-//! `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`, `aws`, `controls`, `remediation`
-//! and `audit`; only the router uses it.
+//! connector inventory routes, needs attention, the test catalogue routes and view, and the status
+//! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
+//! `aws`, `controls`, `remediation` and `audit`; only the router uses it.
 
+pub mod api_status;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
 pub mod my_work;
@@ -18,8 +19,8 @@ use open_compliance_azure::azure;
 use open_compliance_connectors::{checks, connector_contract, connector_inventory};
 use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, capabilities, config, oidc_provider,
-    page_cursor, people, route_guard,
+    ApiError, ApiFailure, AppState, access, api_error, api_tokens, capabilities, config,
+    oidc_provider, page_cursor, people, route_guard,
 };
 use open_compliance_entra::entra;
 use open_compliance_github::{github_inventory, github_repositories, github_routes, github_tests};

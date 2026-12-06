@@ -150,6 +150,12 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
+mod api_tokens {
+    pub(crate) use open_compliance_identity::api_tokens::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::members`, with the member tests that use the GitHub test harness.
 pub mod members {
     pub use open_compliance_identity::members::*;
@@ -377,7 +383,9 @@ use open_compliance_connectors::collection_catch_up;
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
 use open_compliance_controls::connector_record;
-use open_compliance_core::{access, api_core, config, evidence_store, oidc_provider, route_guard};
+use open_compliance_core::{
+    access, api_core, api_tokens::Scope, config, evidence_store, oidc_provider, route_guard,
+};
 #[cfg(test)]
 use open_compliance_core::{capabilities, server_secret};
 use open_compliance_github::{github_inventory, github_store, portable_bundle};
@@ -400,7 +408,7 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
     ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
-    Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
+    Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
 };
 pub use route_guard_app::app;
 
@@ -424,6 +432,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         members::routes::reissue_code,
         members::routes::change_role,
         members::routes::deactivate,
+        api_tokens::list,
+        api_tokens::create,
+        api_tokens::revoke,
+        open_compliance_views::api_status::read,
         workspace_activity::list,
         control_register::list,
         control_register::policies::list,
@@ -847,6 +859,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let api_token_settings = if command.is_none() {
+        Some(open_compliance_core::api_tokens::configure()?)
+    } else {
+        None
+    };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = database_options()?;
@@ -1055,6 +1072,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if let Some(secret) = handoff_signing {
         router = router.layer(Extension(secret));
+    }
+    if let Some(settings) = api_token_settings {
+        router = router.layer(Extension(settings));
     }
     if let Some(config) = azure {
         router = router.layer(Extension(config));
@@ -2399,6 +2419,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             "/members/{member_id}/deactivate",
             route_guard::post(Members(ADMINISTER), members::routes::deactivate)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/api-tokens",
+            route_guard::get(Members(ADMINISTER), api_tokens::list)
+                .post(Members(ADMINISTER), api_tokens::create)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/api-tokens/{token_id}/revoke",
+            route_guard::post(Members(ADMINISTER), api_tokens::revoke)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/v1/status",
+            route_guard::get(
+                Token(Scope::ReadStatus),
+                open_compliance_views::api_status::read,
+            ),
         )
         .route(
             "/workspace/activity",

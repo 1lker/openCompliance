@@ -103,7 +103,19 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
                 route.method,
                 route.path
             ),
+            Requirement::Token(_) => assert!(
+                route.path.starts_with("/v1/"),
+                "{} {} takes an API token outside /api/v1",
+                route.method,
+                route.path
+            ),
             requirement => {
+                assert!(
+                    !route.path.starts_with("/v1/"),
+                    "{} {} takes a session inside /api/v1, where only API tokens are read",
+                    route.method,
+                    route.path
+                );
                 let admits = requirement.admits().unwrap();
                 assert!(
                     !admits.is_empty(),
@@ -383,6 +395,25 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
 
     let mut failures = Vec::new();
     for route in &routes {
+        if let Requirement::Token(_) = route.requirement {
+            // A token route reads only an API token: no session, of any member, opens it.
+            for (who, cookie) in std::iter::once(("nobody", None)).chain(
+                sessions
+                    .iter()
+                    .map(|(member, cookie)| (member.member_id.as_str(), Some(cookie.as_str()))),
+            ) {
+                let answer = call(&app, route, cookie).await;
+                if answer.status != StatusCode::UNAUTHORIZED
+                    || answer.body["error"] != "api_token_required"
+                {
+                    failures.push(format!(
+                        "{} {}: answered {} {} to {who} without an API token",
+                        route.method, route.path, answer.status, answer.body
+                    ));
+                }
+            }
+            continue;
+        }
         let Some(admits) = route.requirement.admits() else {
             continue;
         };

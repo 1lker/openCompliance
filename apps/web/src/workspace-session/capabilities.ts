@@ -41,6 +41,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
+  "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
   notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },

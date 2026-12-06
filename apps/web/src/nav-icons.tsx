@@ -68,6 +68,18 @@ export function MembersIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A key: a credential a script presents instead of signing in. */
+export function ApiTokensIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.7 12.3 9.3-9.3" />
+      <path d="m16 7 3 3" />
+      <path d="m18.5 4.5 2 2" />
+    </NavIcon>
+  );
+}
+
 /** A pulse line: the live health of this installation's setup. */
 export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
   return (

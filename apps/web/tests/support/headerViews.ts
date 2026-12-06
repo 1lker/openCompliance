@@ -262,6 +262,10 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/external-findings(?:\?|$)/, { findings: [], nextAfter: null }],
     [/\/api\/audit-engagements(?:\?|$)/, { engagements: [], nextAfter: null }],
     [/\/api\/members(?:\?|$)/, { signInMethod: "accessCode", members: [], nextAfter: null }],
+    [/\/api\/api-tokens(?:\?|$)/, {
+      tokens: [], nextAfter: null, requestsPerMinute: 60,
+      expiry: { defaultExpiresOn: "2027-01-02", earliestExpiresOn: "2026-12-04", latestExpiresOn: "2027-12-04" },
+    }],
     [/\/api\/framework-packs(?:\?|$)/, { packs: [] }],
     [/\/api\/workspace\/activity(?:\?|$)/, { events: [activityEvent], nextBefore: null }],
     [/\/api\/test-catalog(?:\?|$)/, { entries: [], unknown: [] }],

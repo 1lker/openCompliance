@@ -1,8 +1,9 @@
 //! Who may call each API route. A route states its requirement where it is registered, through
 //! [`ApiRoutes`] and the method builders below; `enforce` applies it before the handler runs, and
 //! `access::guard` applies it again inside the handler's transaction. The registered list is what
-//! the route matrix test walks. `route_guard_app::app` is the only place the application's router
-//! is built.
+//! the route matrix test walks. A token route requires an API token's scope instead of a member;
+//! `api_tokens` applies it the same way. `route_guard_app::app` is the only place the
+//! application's router is built.
 
 use std::path::Path;
 
@@ -24,6 +25,7 @@ use crate::{
     ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
 };
 
@@ -189,13 +191,17 @@ pub enum Requirement {
     /// `Members`, where the handler records a refused member's attempt before refusing it with
     /// [`WRONG_ROLE`]; it reads the outcome from `access::guard_recording_refusal`.
     MembersRecordingRefusals(Admits),
+    /// An API token of a private workspace that holds this scope. No session is read: a session
+    /// cookie does not reach a token route, and a token does not reach any other route.
+    Token(Scope),
 }
 
 impl Requirement {
-    /// Who the route admits, or `None` for a route that needs no session.
+    /// Who the route admits, or `None` for a route that admits no member: a public route, or a
+    /// token route.
     pub fn admits(self) -> Option<Admits> {
         match self {
-            Self::Public(_) => None,
+            Self::Public(_) | Self::Token(_) => None,
             Self::Members(admits)
             | Self::MembersOrPublicDemo(admits)
             | Self::MembersRecordingRefusals(admits) => Some(admits),
@@ -204,6 +210,9 @@ impl Requirement {
 
     /// What the contract publishes as the route's required capability.
     pub fn capability_label(self) -> String {
+        if let Self::Token(scope) = self {
+            return format!("api_token:{}", scope.as_str());
+        }
         let Some(admits) = self.admits() else {
             return "public".to_owned();
         };
@@ -278,6 +287,9 @@ pub fn writes(method: &Method) -> bool {
 }
 
 async fn enforce(requirement: Requirement, request: Request, next: Next) -> Response {
+    if let Requirement::Token(scope) = requirement {
+        return enforce_token(scope, request, next).await;
+    }
     let Some(admits) = requirement.admits() else {
         return next.run(request).await;
     };
@@ -304,6 +316,32 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
             response.extensions_mut().insert(refusal);
             response
         }
+    }
+}
+
+/// The guard of a token route: the token's checks in `api_tokens::admit`, under the deployment's
+/// token settings, or their interim values on a router built without them.
+async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
+    let Some(state) = request.extensions().get::<AppState>().cloned() else {
+        tracing::error!("A token route was served without the application state");
+        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable").into_response();
+    };
+    let settings = request
+        .extensions()
+        .get::<api_tokens::Settings>()
+        .copied()
+        .unwrap_or_default();
+    let admission = api_tokens::Admission {
+        scope,
+        write: writes(request.method()),
+    };
+    match api_tokens::admit(&state, request.headers(), scope, settings).await {
+        Ok(()) => {
+            api_tokens::ADMISSION
+                .scope(admission, next.run(request))
+                .await
+        }
+        Err(refusal) => refusal.into_response(),
     }
 }
 
@@ -567,11 +605,16 @@ pub const CAPABILITY_EXTENSION: &str = "x-required-capability";
 /// Adds to the contract, on each declared route, the capability it requires (`public` for a
 /// route that needs no session) and the refusals the guard gives: 401 without a current session
 /// and [`WRONG_ROLE`] for a member the route does not admit. A route that answers them as a page
-/// describes its answers itself.
+/// describes its answers itself. A token route names the API token scheme and its refusals: 401
+/// without a current token, 403 for a scope the token does not hold, and 429 past the rate limit.
 pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
     use utoipa::openapi::{
-        ContentBuilder, Ref, RefOr, ResponseBuilder, extensions::ExtensionsBuilder, path::Operation,
+        ContentBuilder, Ref, RefOr, ResponseBuilder,
+        extensions::ExtensionsBuilder,
+        path::Operation,
+        security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
     };
+    let mut token_routes = false;
     let refusal = |description: &str| {
         RefOr::T(
             ResponseBuilder::new()
@@ -643,5 +686,46 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
                 "The route does not admit the member's role",
             );
         }
+        if let Requirement::Token(_) = route.requirement {
+            add(
+                operation,
+                StatusCode::UNAUTHORIZED,
+                "A current API token is required: the token is missing, unknown, expired or revoked",
+            );
+            add(
+                operation,
+                api_tokens::SCOPE_NOT_GRANTED,
+                "The token's scopes do not include this route",
+            );
+            add(
+                operation,
+                StatusCode::TOO_MANY_REQUESTS,
+                "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            );
+            operation.security = Some(vec![SecurityRequirement::new(
+                API_TOKEN_SCHEME,
+                Vec::<String>::new(),
+            )]);
+            token_routes = true;
+        }
+    }
+    if token_routes {
+        contract
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                API_TOKEN_SCHEME,
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .description(Some(
+                            "An API token a workspace administrator created: `oct_`, its public part, `_` and its secret part",
+                        ))
+                        .build(),
+                ),
+            );
     }
 }
+
+/// The contract's name of the API token security scheme.
+pub const API_TOKEN_SCHEME: &str = "apiToken";

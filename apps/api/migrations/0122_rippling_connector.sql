@@ -82,5 +82,5 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'email_domain_schedule_changed', 'audit_engagement_assurance_set', 'azure_schedule_configured',
     'policy_control_linked', 'policy_control_unlinked', 'aws_schedule_configured',
     'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
-    'okta_schedule_configured',
-    'rippling_collected', 'rippling_schedule_configured'));
+    'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
+    'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured'));
