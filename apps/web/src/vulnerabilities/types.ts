@@ -1,190 +1,57 @@
 import type { ApiError, WorkspaceAccess } from "../api";
-import type { PersonRecord } from "../ui/Person";
+import type { components } from "../generated/schema";
 
-export type VulnerabilitySource = "scanner_import" | "penetration_test" | "manual";
-export type VulnerabilityImportSource = "scanner_import" | "penetration_test";
-export type VulnerabilitySeverity = "critical" | "high" | "medium" | "low";
-export type VulnerabilitySeverityScale = "cvss_v3" | "cvss_v4" | "qualitative";
-export type VulnerabilityStatus = "open" | "in_progress" | "fixed" | "accepted" | "false_positive";
-export type VulnerabilityEditableStatus = "open" | "in_progress";
-export type VulnerabilityTimeliness =
-  | "within_deadline"
-  | "due_soon"
-  | "open_past_due"
-  | "on_time"
-  | "late"
-  | "accepted"
-  | "false_positive";
-export type VulnerabilityClosedTimeliness = "on_time" | "late";
+type Schemas = components["schemas"];
 
-export type VulnerabilityAcceptanceState = "pending" | "approved" | "rejected" | "expired" | "lapsed";
-export type VulnerabilityAcceptanceDecisionKind = "approved" | "rejected";
-export type FalsePositiveProposalState = "pending" | "confirmed" | "rejected";
-export type FalsePositiveDecisionKind = "confirmed" | "rejected";
-export type VulnerabilityImportRowAction = "new" | "updated" | "unchanged" | "error";
+export type VulnerabilitySource = Schemas["VulnerabilitySource"];
+export type VulnerabilityImportSource = Schemas["ImportSource"];
+export type VulnerabilitySeverity = Schemas["VulnerabilitySeverity"];
+export type VulnerabilitySeverityScale = Schemas["SeverityScale"];
+export type VulnerabilityStatus = Schemas["VulnerabilityStatus"];
+export type VulnerabilityEditableStatus = Schemas["EditableVulnerabilityStatus"];
+export type VulnerabilityTimeliness = Schemas["VulnerabilityTimeliness"];
+export type VulnerabilityClosedTimeliness = Schemas["ClosedTimeliness"];
 
-export type ScopeEntryKind = "system" | "entity" | "environment";
+export type VulnerabilityAcceptanceState = Schemas["AcceptanceState"];
+export type VulnerabilityAcceptanceDecisionKind = Schemas["AcceptanceDecisionKind"];
+export type FalsePositiveProposalState = Schemas["FalsePositiveState"];
+export type FalsePositiveDecisionKind = Schemas["FalsePositiveDecisionKind"];
+export type VulnerabilityImportRowAction = Schemas["ImportRowAction"];
 
-export interface VulnerabilityScopeRef {
-  id: string;
-  kind: ScopeEntryKind;
-  name: string;
-}
+export type ScopeEntryKind = Schemas["VulnerabilityScopeKind"];
+export type VulnerabilityScopeRef = Schemas["VulnerabilityScopeRef"];
 
-export interface VulnerabilityAcceptanceDecision {
-  decision: VulnerabilityAcceptanceDecisionKind;
-  reason: string;
-  decidedAt: string;
-  decidedByMemberId: string;
-  decidedBy: PersonRecord;
-}
+export type VulnerabilityAcceptanceDecision = Schemas["AcceptanceDecision"];
+export type VulnerabilityAcceptance = Schemas["VulnerabilityAcceptance"];
+export type FalsePositiveDecision = Schemas["FalsePositiveDecision"];
+export type FalsePositiveProposal = Schemas["FalsePositiveProposal"];
+export type VulnerabilityHistoryEntry = Schemas["VulnerabilityHistoryEntry"];
+export type VulnerabilityReviewerSelection = Schemas["VulnerabilityReviewerSelection"];
 
-export interface VulnerabilityAcceptance {
-  id: string;
-  reason: string;
-  expiresOn: string;
-  proposedAt: string;
-  proposedByMemberId: string;
-  proposedBy: PersonRecord;
-  state: VulnerabilityAcceptanceState;
-  decision: VulnerabilityAcceptanceDecision | null;
-}
-
-export interface FalsePositiveDecision {
-  decision: FalsePositiveDecisionKind;
-  reason: string;
-  decidedAt: string;
-  decidedByMemberId: string;
-  decidedBy: PersonRecord;
-}
-
-export interface FalsePositiveProposal {
-  id: string;
-  reason: string;
-  proposedAt: string;
-  proposedByMemberId: string;
-  proposedBy: PersonRecord;
-  state: FalsePositiveProposalState;
-  decision: FalsePositiveDecision | null;
-}
-
-export interface VulnerabilityHistoryEntry {
-  id: string;
-  kind: string;
-  summary: string;
-  actorMemberId: string;
-  actor: PersonRecord;
-  recordedAt: string;
-}
-
-export interface VulnerabilityReviewerSelection {
-  engagementId: string;
-  engagementTitle: string;
-  selectedAt: string;
-  selectedByMemberId: string;
-  selectedBy: PersonRecord;
-}
-
-export type Vulnerability = {
-  id: string;
-  source: VulnerabilitySource;
-  title: string;
+export type Vulnerability = Omit<Schemas["Vulnerability"], "description"> & {
   description: string | null;
-  affectedScopeId: string | null;
-  affectedScope: VulnerabilityScopeRef | null;
-  severity: VulnerabilitySeverity;
-  severityScale: VulnerabilitySeverityScale;
-  cvssScore: number | null;
-  cvssVector: string | null;
-  foundAt: string;
-  dueDate: string;
-  policyDaysAtRecording: number;
-  ownerMemberId: string;
-  owner: PersonRecord;
-  ownerActive: boolean;
-  status: VulnerabilityStatus;
-  timeliness: VulnerabilityTimeliness;
-  closedTimeliness: VulnerabilityClosedTimeliness | null;
-  everClosedLate: boolean;
-  closedAt: string | null;
-  closedByMemberId: string | null;
-  closedBy: PersonRecord | null;
-  closureEvidenceNote: string | null;
-  closureEvidenceReference: string | null;
-  closureEvidenceDocumentId: string | null;
-  closureEvidenceDocumentTitle: string | null;
-  closureScanBatchId: string | null;
-  references: string[];
-  scannerName: string | null;
-  externalKey: string | null;
-  importBatchId: string | null;
-  acceptance: VulnerabilityAcceptance | null;
-  acceptanceExpired: boolean;
-  falsePositiveProposal: FalsePositiveProposal | null;
-  createdAt: string;
-  createdByMemberId: string;
-  createdBy: PersonRecord;
-  updatedAt: string;
-  updatedByMemberId: string;
-  updatedBy: PersonRecord;
 };
 
-export interface VulnerabilitySummary {
-  total: number;
-  open: number;
-  inProgress: number;
-  openPastDue: number;
-  fixedOnTime: number;
-  fixedLate: number;
-  accepted: number;
-  falsePositive: number;
-}
-
-export interface VulnerabilityListPage {
-  access: WorkspaceAccess;
+export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
+export type VulnerabilityListPage = Omit<Schemas["VulnerabilityPage"], "vulnerabilities"> & {
   vulnerabilities: Vulnerability[];
-  nextBefore: string | null;
-  summary: VulnerabilitySummary;
-}
-
-export interface VulnerabilityDetail {
-  access: WorkspaceAccess;
+};
+export type VulnerabilityDetail = Omit<Schemas["VulnerabilityDetail"], "vulnerability"> & {
   vulnerability: Vulnerability;
-  acceptances: VulnerabilityAcceptance[];
-  falsePositiveProposals: FalsePositiveProposal[];
-  history: VulnerabilityHistoryEntry[];
-  reviewerSelections: VulnerabilityReviewerSelection[];
-}
+};
+export type VulnerabilityPolicy = Schemas["VulnerabilityPolicy"];
+export type VulnerabilityPolicyResponse = Schemas["VulnerabilityPolicyResponse"];
 
-export interface VulnerabilityPolicy {
-  criticalDays: number;
-  highDays: number;
-  mediumDays: number;
-  lowDays: number;
-  defaultSeverityScale: VulnerabilitySeverityScale;
-  closeMissingOnCompleteScan: boolean;
-  isDefault: boolean;
-  defaultSourceCitation: string;
-  updatedAt: string | null;
-  updatedByMemberId: string | null;
-  updatedBy: PersonRecord | null;
-}
-
-export interface VulnerabilityPolicyResponse {
-  access: WorkspaceAccess;
-  policy: VulnerabilityPolicy;
-}
-
-export interface VulnerabilityWriteResult {
+export type VulnerabilityWriteResult = {
   status: 200 | 201;
   access: WorkspaceAccess;
   vulnerability: Vulnerability;
-}
+};
 
-export interface VulnerabilityDetailWriteResult {
+export type VulnerabilityDetailWriteResult = {
   status: 200 | 201;
   detail: VulnerabilityDetail;
-}
+};
 
 export interface VulnerabilityListFilters {
   q?: string;
@@ -198,143 +65,27 @@ export interface VulnerabilityListFilters {
   foundTo?: string;
 }
 
-export interface CreateVulnerabilityInput {
-  source: VulnerabilitySource;
-  title: string;
-  description?: string;
-  affectedScopeId?: string | null;
-  severity: VulnerabilitySeverity;
-  severityScale?: VulnerabilitySeverityScale;
-  cvssScore?: number | null;
-  cvssVector?: string | null;
-  foundAt: string;
-  ownerMemberId: string;
-  references?: string[];
-  scannerName?: string | null;
-  externalKey?: string | null;
-}
+type WriteEnvelope = "workspaceId" | "memberId" | "requestId";
 
-export interface UpdateVulnerabilityInput {
-  title: string;
-  description: string;
-  affectedScopeId: string | null;
-  ownerMemberId: string;
-  severityScale: VulnerabilitySeverityScale;
-  cvssScore: number | null;
-  cvssVector: string | null;
-  references: string[];
-  status: VulnerabilityEditableStatus;
-}
+export type CreateVulnerabilityInput = Omit<Schemas["CreateVulnerability"], WriteEnvelope>;
+export type UpdateVulnerabilityInput = Omit<Schemas["UpdateVulnerability"], WriteEnvelope>;
+export type FixVulnerabilityInput = Omit<Schemas["FixVulnerability"], WriteEnvelope>;
+export type ReopenVulnerabilityInput = Omit<Schemas["ReopenVulnerability"], WriteEnvelope>;
+export type ProposeAcceptanceInput = Omit<Schemas["ProposeVulnerabilityAcceptance"], WriteEnvelope>;
+export type DecideAcceptanceInput = Omit<Schemas["DecideVulnerabilityAcceptance"], WriteEnvelope>;
+export type ProposeFalsePositiveInput = Omit<Schemas["ProposeFalsePositive"], WriteEnvelope>;
+export type DecideFalsePositiveInput = Omit<Schemas["DecideFalsePositive"], WriteEnvelope>;
+export type UpdateVulnerabilityPolicyInput = Omit<Schemas["UpdateVulnerabilityPolicy"], WriteEnvelope>;
+export type VulnerabilityImportPreviewInput = Omit<Schemas["PreviewVulnerabilityImport"], "workspaceId" | "memberId">;
 
-export interface FixVulnerabilityInput {
-  evidenceNote?: string | null;
-  evidenceReference?: string | null;
-  evidenceDocumentId?: string | null;
-}
-
-export interface ReopenVulnerabilityInput {
-  reason: string;
-}
-
-export interface ProposeAcceptanceInput {
-  reason: string;
-  expiresOn: string;
-}
-
-export interface DecideAcceptanceInput {
-  decision: VulnerabilityAcceptanceDecisionKind;
-  reason: string;
-}
-
-export interface ProposeFalsePositiveInput {
-  reason: string;
-}
-
-export interface DecideFalsePositiveInput {
-  decision: FalsePositiveDecisionKind;
-  reason: string;
-}
-
-export interface UpdateVulnerabilityPolicyInput {
-  criticalDays: number;
-  highDays: number;
-  mediumDays: number;
-  lowDays: number;
-  defaultSeverityScale: VulnerabilitySeverityScale;
-  closeMissingOnCompleteScan: boolean;
-}
-
-export interface VulnerabilityImportPreviewInput {
-  source: VulnerabilityImportSource;
-  scannerName: string;
-  scanComplete: boolean;
-  defaultOwnerMemberId?: string | null;
-  csv: string;
-}
-
-export interface VulnerabilityImportPreviewSummary {
-  totalRows: number;
-  validRows: number;
-  newCount: number;
-  updatedCount: number;
-  unchangedCount: number;
-  errorCount: number;
-  missingFromScanCount: number;
-  willCloseCount: number;
-}
-
-export type VulnerabilityImportPreviewRow = {
-  rowNumber: number;
-  externalKey: string | null;
-  title: string | null;
-  severity: VulnerabilitySeverity | null;
-  foundAt: string | null;
-  computedDueDate: string | null;
-  action: VulnerabilityImportRowAction;
-  existingId: string | null;
-  errors: string[];
-};
-
-export type VulnerabilityImportMissingItem = {
-  id: string;
-  externalKey: string;
-  title: string;
-  severity: VulnerabilitySeverity;
-  status: VulnerabilityEditableStatus;
-  dueDate: string;
-  willCloseAsFixed: boolean;
-};
-
-export interface VulnerabilityImportPreview {
-  access: WorkspaceAccess;
-  source: VulnerabilityImportSource;
-  scannerName: string;
-  scanComplete: boolean;
-  closeMissingPolicyEnabled: boolean;
-  canApply: boolean;
-  summary: VulnerabilityImportPreviewSummary;
-  rows: VulnerabilityImportPreviewRow[];
-  missingFromScan: VulnerabilityImportMissingItem[];
-}
-
-export interface VulnerabilityImportApplySummary {
-  createdCount: number;
-  updatedCount: number;
-  unchangedCount: number;
-  closedAsFixedCount: number;
-}
-
-export interface VulnerabilityImportApplyResult {
+export type VulnerabilityImportPreviewSummary = Schemas["VulnerabilityImportPreviewSummary"];
+export type VulnerabilityImportPreviewRow = Schemas["VulnerabilityImportPreviewRow"];
+export type VulnerabilityImportMissingItem = Schemas["VulnerabilityImportMissingItem"];
+export type VulnerabilityImportPreview = Schemas["VulnerabilityImportPreview"];
+export type VulnerabilityImportApplySummary = Schemas["VulnerabilityImportApplySummary"];
+export type VulnerabilityImportApplyResult = Schemas["VulnerabilityImportResult"] & {
   status: 200 | 201;
-  access: WorkspaceAccess;
-  batchId: string;
-  source: VulnerabilityImportSource;
-  scannerName: string;
-  scanComplete: boolean;
-  closeMissingApplied: boolean;
-  summary: VulnerabilityImportApplySummary;
-  importedAt: string;
-}
+};
 
 /** Shared drawer/dialog prop contracts mounted by VulnerabilitiesView, VulnerabilityPeek, and VulnerabilityRecordPage. */
 

@@ -48,6 +48,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | reviewer" },
 };
 
 /** What creating a control requires: `POST /api/controls`. */
@@ -106,6 +107,9 @@ export const sectionRequirements = {
   proposeRiskAcceptance: { route: "POST /api/program/risks/{id}/acceptances", requires: "program_management:workspace" },
   decideRiskAcceptance: {
     route: "POST /api/program/risks/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
+  },
+  decideVulnerabilityAcceptance: {
+    route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   changeTestSettings: {
