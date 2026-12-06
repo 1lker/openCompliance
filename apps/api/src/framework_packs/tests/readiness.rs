@@ -1948,13 +1948,14 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
  {
     let f = fixture().await;
     let today = f.today().await;
-    f.import_pack(5).await;
+    f.import_pack(6).await;
     let retired = f.control("Retired policy control", "R1").await;
     let unlinked = f.control("Unlinked policy control", "R2").await;
     let future = f.control("Future policy control", "R3").await;
     let added = f.control("Item added later", "R4").await;
     let collected = f.control("Document collected later", "R5").await;
-    for control in [retired, unlinked, future, added, collected] {
+    let dropped = f.control("Item retired later", "R6").await;
+    for control in [retired, unlinked, future, added, collected, dropped] {
         f.evidence(control, 1).await;
     }
     // Three policies approved and linked twenty days ago, the third in force only from today.
@@ -1971,7 +1972,17 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
             f.link(&policy, &format!("link-{request}"), control).await,
         ));
     }
-    // F's required document has an item from twenty days ago.
+    // Two required documents have items from twenty days ago; neither is collected by the day.
+    let kept = f
+        .item(
+            dropped,
+            "item-dropped",
+            "Signed record",
+            "required",
+            "when_it_happens",
+            None,
+        )
+        .await;
     let item = f
         .item(
             collected,
@@ -2017,7 +2028,7 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
         )
         .await;
     // After the day: one policy is retired and one unlinked, a required item is added to a
-    // control that had none, and the other item's document is collected.
+    // control that had none, one item's document is collected and the other item is retired.
     f.retire(&links[0].0, "retire-policy").await;
     f.unlink(&links[1].0, &links[1].1, "unlink-policy").await;
     f.item(
@@ -2031,6 +2042,8 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
     .await;
     let document = f.upload("access-export").await;
     f.collect(collected, &item, "collect-later", &document, today)
+        .await;
+    f.revise_item(dropped, &kept, "retire-later", json!({"status":"retired"}))
         .await;
 
     let (status, then) = f.read_period(&closed).await;
@@ -2047,12 +2060,13 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
         report["policies"]["missing"][0]["policy"]["state"],
         "approved"
     );
-    // The item added later did not exist; the document collected later was missing.
+    // The item added later did not exist; the document collected later was missing; the item
+    // retired later was still required.
     let unmet: Vec<&str> = report["requirements"]
         .as_array()
         .unwrap()
         .iter()
         .map(|gap| gap["identifier"].as_str().unwrap())
         .collect();
-    assert_eq!(unmet, ["R3", "R5"], "{report}");
+    assert_eq!(unmet, ["R3", "R5", "R6"], "{report}");
 }
