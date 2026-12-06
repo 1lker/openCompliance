@@ -2771,15 +2771,15 @@ async fn p1_281_6_custom_sinks_filter_semantics_and_exclusions() {
             }] }),
         ),
         (
-            "empty inclusion filter with active windows_event_log exclusion",
+            "empty inclusion filter with active gce_instance exclusion",
             json!({ "sinks": [{
-                "name": "drop-win-events",
+                "name": "drop-gce-events",
                 "disabled": false,
                 "filter": "",
                 "exclusions": [{
-                    "name": "exclude-win",
+                    "name": "exclude-gce",
                     "disabled": false,
-                    "filter": "logName:\"logs/windows_event_log\""
+                    "filter": "resource.type=\"gce_instance\""
                 }]
             }] }),
         ),

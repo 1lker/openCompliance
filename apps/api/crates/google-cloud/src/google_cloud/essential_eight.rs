@@ -2562,29 +2562,18 @@ impl FilterParser {
         }
     }
 
-    fn parse_or(&mut self) -> Option<FilterExpr> {
-        self.enter()?;
-        let mut items = vec![self.parse_and()?];
-        while self.peek() == Some(&FilterToken::Or) {
-            self.pos += 1;
-            items.push(self.parse_and()?);
-        }
-        self.leave();
-        Some(if items.len() == 1 {
-            items.pop()?
-        } else {
-            FilterExpr::Or(items)
-        })
-    }
-
+    // Cloud Logging query language Boolean operator precedence (highest to lowest):
+    // `NOT` / `-`, then `OR`, then explicit or implicit `AND` (`a AND b OR c` means
+    // `a AND (b OR c)`).
+    // Reference: https://docs.cloud.google.com/logging/docs/view/logging-query-language#boolean_operators
     fn parse_and(&mut self) -> Option<FilterExpr> {
         self.enter()?;
-        let mut items = vec![self.parse_unary()?];
+        let mut items = vec![self.parse_or()?];
         loop {
             match self.peek() {
                 Some(FilterToken::And) => {
                     self.pos += 1;
-                    items.push(self.parse_unary()?);
+                    items.push(self.parse_or()?);
                 }
                 Some(
                     FilterToken::Not
@@ -2593,7 +2582,7 @@ impl FilterParser {
                     | FilterToken::Word(_)
                     | FilterToken::Quoted(_),
                 ) => {
-                    items.push(self.parse_unary()?);
+                    items.push(self.parse_or()?);
                 }
                 _ => break,
             }
@@ -2603,6 +2592,21 @@ impl FilterParser {
             items.pop()?
         } else {
             FilterExpr::And(items)
+        })
+    }
+
+    fn parse_or(&mut self) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_unary()?];
+        while self.peek() == Some(&FilterToken::Or) {
+            self.pos += 1;
+            items.push(self.parse_unary()?);
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::Or(items)
         })
     }
 
@@ -2623,7 +2627,7 @@ impl FilterParser {
         match self.peek()? {
             FilterToken::LParen => {
                 self.pos += 1;
-                let expr = self.parse_or()?;
+                let expr = self.parse_and()?;
                 if self.peek() != Some(&FilterToken::RParen) {
                     return None;
                 }
@@ -2663,7 +2667,7 @@ impl FilterParser {
                     self.pos += 1;
                     if self.peek() == Some(&FilterToken::LParen) {
                         self.pos += 1;
-                        let expr = self.parse_value_or(&field, op)?;
+                        let expr = self.parse_value_and(&field, op)?;
                         if self.peek() != Some(&FilterToken::RParen) {
                             return None;
                         }
@@ -2681,29 +2685,16 @@ impl FilterParser {
         }
     }
 
-    fn parse_value_or(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
-        self.enter()?;
-        let mut items = vec![self.parse_value_and(field, op)?];
-        while self.peek() == Some(&FilterToken::Or) {
-            self.pos += 1;
-            items.push(self.parse_value_and(field, op)?);
-        }
-        self.leave();
-        Some(if items.len() == 1 {
-            items.pop()?
-        } else {
-            FilterExpr::Or(items)
-        })
-    }
-
+    // Parenthesized value groups follow the same Cloud Logging precedence (`NOT` > `OR` >
+    // explicit/implicit `AND`).
     fn parse_value_and(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
         self.enter()?;
-        let mut items = vec![self.parse_value_unary(field, op)?];
+        let mut items = vec![self.parse_value_or(field, op)?];
         loop {
             match self.peek() {
                 Some(FilterToken::And) => {
                     self.pos += 1;
-                    items.push(self.parse_value_unary(field, op)?);
+                    items.push(self.parse_value_or(field, op)?);
                 }
                 Some(
                     FilterToken::Not
@@ -2712,7 +2703,7 @@ impl FilterParser {
                     | FilterToken::Word(_)
                     | FilterToken::Quoted(_),
                 ) => {
-                    items.push(self.parse_value_unary(field, op)?);
+                    items.push(self.parse_value_or(field, op)?);
                 }
                 _ => break,
             }
@@ -2725,6 +2716,21 @@ impl FilterParser {
         })
     }
 
+    fn parse_value_or(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
+        self.enter()?;
+        let mut items = vec![self.parse_value_unary(field, op)?];
+        while self.peek() == Some(&FilterToken::Or) {
+            self.pos += 1;
+            items.push(self.parse_value_unary(field, op)?);
+        }
+        self.leave();
+        Some(if items.len() == 1 {
+            items.pop()?
+        } else {
+            FilterExpr::Or(items)
+        })
+    }
+
     fn parse_value_unary(&mut self, field: &str, op: FilterOp) -> Option<FilterExpr> {
         self.enter()?;
         let expr = match self.peek()? {
@@ -2734,7 +2740,7 @@ impl FilterParser {
             }
             FilterToken::LParen => {
                 self.pos += 1;
-                let inner = self.parse_value_or(field, op)?;
+                let inner = self.parse_value_and(field, op)?;
                 if self.peek() != Some(&FilterToken::RParen) {
                     return None;
                 }
@@ -2766,7 +2772,7 @@ fn parse_log_filter(filter: &str) -> Option<FilterExpr> {
         pos: 0,
         depth: 0,
     };
-    let expr = parser.parse_or()?;
+    let expr = parser.parse_and()?;
     (parser.pos == parser.tokens.len()).then_some(expr)
 }
 
@@ -2891,58 +2897,122 @@ fn is_required_sink(sink: &Value) -> bool {
         .is_some_and(|leaf| leaf.eq_ignore_ascii_case("_required"))
 }
 
-fn sink_excludes_app_control(sink: &Value, project_id: &str) -> bool {
-    sink["exclusions"]
-        .as_array()
-        .into_iter()
-        .flatten()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SinkAppControlStatus {
+    Routes,
+    DoesNotRoute,
+    UndecidableExclusion,
+}
+
+enum ParsedSinkFilter {
+    MatchAll,
+    Expr(FilterExpr),
+}
+
+impl ParsedSinkFilter {
+    fn eval(&self, probe: &LogProbe, project_id: &str) -> Tri {
+        match self {
+            Self::MatchAll => Tri::True,
+            Self::Expr(expr) => eval_log_filter(expr, probe, project_id),
+        }
+    }
+}
+
+enum ParsedSinkExclusion {
+    MatchAll,
+    Expr(FilterExpr),
+    Unparseable,
+}
+
+impl ParsedSinkExclusion {
+    fn eval(&self, probe: &LogProbe, project_id: &str) -> Tri {
+        match self {
+            Self::MatchAll => Tri::True,
+            Self::Expr(expr) => eval_log_filter(expr, probe, project_id),
+            Self::Unparseable => Tri::Unknown,
+        }
+    }
+}
+
+fn parse_active_sink_exclusions(sink: &Value) -> Vec<ParsedSinkExclusion> {
+    let Some(raw_exclusions) = sink.get("exclusions") else {
+        return Vec::new();
+    };
+    if raw_exclusions.is_null() {
+        return Vec::new();
+    }
+    let Some(items) = raw_exclusions.as_array() else {
+        return vec![ParsedSinkExclusion::Unparseable];
+    };
+    items
+        .iter()
         .filter(|exclusion| exclusion["disabled"] != Value::Bool(true))
-        .any(|exclusion| {
+        .map(|exclusion| {
             let Some(filter) = exclusion["filter"].as_str() else {
-                return true;
+                return ParsedSinkExclusion::Unparseable;
             };
             let trimmed = filter.trim();
             if trimmed.is_empty() {
-                return true;
+                return ParsedSinkExclusion::MatchAll;
             }
-            let lower = trimmed.to_ascii_lowercase();
-            if lower.contains("codeintegrity")
-                || lower.contains("applocker")
-                || lower.contains("fapolicyd")
-                || lower.contains("auditd")
-                || lower.contains("windows_event_log")
-            {
-                return true;
+            match parse_log_filter(trimmed) {
+                Some(expr) => ParsedSinkExclusion::Expr(expr),
+                None => ParsedSinkExclusion::Unparseable,
             }
-            parse_log_filter(trimmed).is_some_and(|expr| {
-                APP_CONTROL_PROBES
-                    .iter()
-                    .all(|probe| eval_log_filter(&expr, probe, project_id) == Tri::True)
-            })
         })
+        .collect()
 }
 
-fn sink_routes_app_control(sink: &Value, project_id: &str) -> bool {
+fn sink_display_name(sink: &Value) -> String {
+    sink["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("unnamed sink")
+        .to_owned()
+}
+
+fn evaluate_sink_app_control(sink: &Value, project_id: &str) -> SinkAppControlStatus {
     if sink["disabled"] == Value::Bool(true) || is_required_sink(sink) {
-        return false;
+        return SinkAppControlStatus::DoesNotRoute;
     }
-    if sink_excludes_app_control(sink, project_id) {
-        return false;
-    }
-    let filter = match sink.get("filter") {
-        None | Some(Value::Null) => "",
-        Some(Value::String(raw)) => raw.trim(),
-        Some(_) => return false,
+    let inclusion = match sink.get("filter") {
+        None | Some(Value::Null) => ParsedSinkFilter::MatchAll,
+        Some(Value::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                ParsedSinkFilter::MatchAll
+            } else {
+                match parse_log_filter(trimmed) {
+                    Some(expr) => ParsedSinkFilter::Expr(expr),
+                    None => return SinkAppControlStatus::DoesNotRoute,
+                }
+            }
+        }
+        Some(_) => return SinkAppControlStatus::DoesNotRoute,
     };
-    if filter.is_empty() {
-        return true;
+
+    let exclusions = parse_active_sink_exclusions(sink);
+    let mut saw_undecidable_exclusion = false;
+    for probe in APP_CONTROL_PROBES {
+        if inclusion.eval(probe, project_id) != Tri::True {
+            continue;
+        }
+        let excluded = exclusions.iter().fold(Tri::False, |acc, exclusion| {
+            acc.or(exclusion.eval(probe, project_id))
+        });
+        match excluded {
+            Tri::False => return SinkAppControlStatus::Routes,
+            Tri::True => {}
+            Tri::Unknown => saw_undecidable_exclusion = true,
+        }
     }
-    let Some(expr) = parse_log_filter(filter) else {
-        return false;
-    };
-    APP_CONTROL_PROBES
-        .iter()
-        .any(|probe| eval_log_filter(&expr, probe, project_id) == Tri::True)
+
+    if saw_undecidable_exclusion {
+        SinkAppControlStatus::UndecidableExclusion
+    } else {
+        SinkAppControlStatus::DoesNotRoute
+    }
 }
 
 fn is_app_control_channel(channel: &str) -> bool {
@@ -3035,17 +3105,39 @@ fn cloud_logging_app_control_events(
         || !snapshot.logging_app_control_entries.items.is_empty();
 
     if snapshot.logging_sinks.gaps.is_empty() {
-        let active_sinks = listed(&snapshot.logging_sinks)
-            .filter(|sink| sink_routes_app_control(sink, &snapshot.project.id))
-            .count();
+        let mut active_sinks = 0usize;
+        let mut undecidable_sinks = Vec::new();
+        for sink in listed(&snapshot.logging_sinks) {
+            match evaluate_sink_app_control(sink, &snapshot.project.id) {
+                SinkAppControlStatus::Routes => active_sinks += 1,
+                SinkAppControlStatus::UndecidableExclusion => {
+                    undecidable_sinks.push(sink_display_name(sink));
+                }
+                SinkAppControlStatus::DoesNotRoute => {}
+            }
+        }
         if active_sinks == 0 {
-            failed = true;
-            facts.push(Fact {
-                key: "no-active-app-control-sink".to_owned(),
-                label: "No active log sink for application control",
-                detail: "No enabled non-_Required Cloud Logging sink includes application control logs without excluding them (ISM-1660).".to_owned(),
-                source: LOGGING_SOURCE,
-            });
+            if undecidable_sinks.is_empty() {
+                failed = true;
+                facts.push(Fact {
+                    key: "no-active-app-control-sink".to_owned(),
+                    label: "No active log sink for application control",
+                    detail: "No enabled non-_Required Cloud Logging sink includes application control logs without excluding them (ISM-1660).".to_owned(),
+                    source: LOGGING_SOURCE,
+                });
+            } else {
+                undecided = true;
+                for (index, sink_name) in undecidable_sinks.into_iter().enumerate() {
+                    facts.push(Fact {
+                        key: format!("undecidable-app-control-sink-exclusion-{index}"),
+                        label: "Log sink exclusion could not be evaluated",
+                        detail: format!(
+                            "Cloud Logging sink {sink_name} includes application control logs, but one or more active exclusions could not be parsed or decided (ISM-1660)."
+                        ),
+                        source: LOGGING_SOURCE,
+                    });
+                }
+            }
         }
     }
 
@@ -3064,12 +3156,13 @@ fn cloud_logging_app_control_events(
 
     let mut saw_allowed = false;
     let mut saw_blocked = false;
+    let mut entry_time_undecided = false;
     for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
         let Some(TimestampRelation::ElapsedSeconds(elapsed)) = entry["timestamp"]
             .as_str()
             .and_then(|ts| timestamp_relation(ts, now))
         else {
-            undecided = true;
+            entry_time_undecided = true;
             facts.push(Fact {
                 key: format!("log-entry-time-invalid-{index}"),
                 label: "Log entry timestamp unreadable",
@@ -3088,7 +3181,7 @@ fn cloud_logging_app_control_events(
         saw_blocked |= blocked;
     }
 
-    if snapshot.logging_app_control_entries.gaps.is_empty() && !undecided {
+    if snapshot.logging_app_control_entries.gaps.is_empty() && !entry_time_undecided {
         if !saw_allowed && !saw_blocked {
             failed = true;
             facts.push(Fact {
@@ -3122,7 +3215,7 @@ fn cloud_logging_app_control_events(
         }
     }
 
-    finalize(failed, undecided, observed_any, &gaps, facts)
+    finalize(failed, undecided || entry_time_undecided, observed_any, &gaps, facts)
 }
 
 fn storage_bucket_lock_immutability(
