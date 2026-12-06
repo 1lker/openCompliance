@@ -53,7 +53,6 @@
       "need": "required_when_applicable",
       "requirements": [
         "ART-13(14)",
-        "ANNEX-I.P1.2(c)",
         "ANNEX-I.P2.2",
         "ANNEX-I.P2.7"
       ],

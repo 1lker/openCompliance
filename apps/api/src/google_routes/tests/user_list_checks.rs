@@ -412,7 +412,6 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
         mapped_codes(&setup, ALL_USERS).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
-            ("eu-cra", "ANNEX-I.P1.2(d)"),
             ("eu-dora", "RTS-1774-ART-21"),
             ("eu-dora", "RTS-1774-ART-33"),
             ("eu-nis2", "ART-21(2)(j)"),
@@ -774,7 +773,6 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         mapped_codes(&setup, ENFORCEMENT).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
-            ("eu-cra", "ANNEX-I.P1.2(d)"),
             ("eu-dora", "RTS-1774-ART-21"),
             ("eu-dora", "RTS-1774-ART-33"),
             ("eu-gdpr", "ART-32"),
