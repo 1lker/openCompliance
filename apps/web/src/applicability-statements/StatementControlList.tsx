@@ -1,12 +1,10 @@
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { Fact } from "../ui/Fact";
 import { WrittenText } from "../ui/WrittenText";
 import { applicabilityLabels, implementationLabels, type StatementEntry } from "./transport";
-
-const NARROW_QUERY = "(width < 40rem)";
 
 function ImplementationText({ entry }: { entry: StatementEntry }) {
   return entry.implementationStatus
@@ -30,17 +28,12 @@ function RationaleCell({ entry }: { entry: StatementEntry }) {
   );
 }
 
-/**
- * Compact table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
- * Shows control names, revisions, applicability, implementation status and rationale with no raw ID chips.
- */
-export default function StatementControlList({ entries, total, showCount = true }: {
+function StatementControlTable({ entries, total, showCount, narrow }: {
   entries: readonly StatementEntry[];
   total: number;
-  /** Callers that place the count in a `Region` heading set this to false so the count is shown once. */
-  showCount?: boolean;
+  showCount: boolean;
+  narrow: boolean;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const columns: TableColumn<StatementEntry>[] = narrow
     ? [{
       key: "control",
@@ -56,9 +49,10 @@ export default function StatementControlList({ entries, total, showCount = true 
               <Fact>{applicabilityLabels[entry.applicability]}</Fact>
               <Fact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</Fact>
             </Text>
-            {rationaleText
-              ? <WrittenText>{rationaleText}</WrittenText>
-              : <WrittenText color="secondary">{entry.controlScope}</WrittenText>}
+            <VStack gap={0.5}>
+              <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
+              {rationaleText && <WrittenText>{rationaleText}</WrittenText>}
+            </VStack>
           </VStack>
         );
       },
@@ -115,4 +109,31 @@ export default function StatementControlList({ entries, total, showCount = true 
       />
     </VStack>
   );
+}
+
+function AutoNarrowStatementControlList({ entries, total, showCount }: {
+  entries: readonly StatementEntry[];
+  total: number;
+  showCount: boolean;
+}) {
+  const narrow = useIsNarrow();
+  return <StatementControlTable entries={entries} total={total} showCount={showCount} narrow={narrow} />;
+}
+
+/**
+ * Compact table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
+ * Shows control names, revisions, applicability, implementation status and rationale with no raw ID chips.
+ */
+export default function StatementControlList({ entries, total, showCount = true, narrow }: {
+  entries: readonly StatementEntry[];
+  total: number;
+  /** Callers that place the count in a `Region` heading set this to false so the count is shown once. */
+  showCount?: boolean;
+  /** Pass from a parent screen that already calls `useIsNarrow()`. */
+  narrow?: boolean;
+}) {
+  if (narrow === undefined) {
+    return <AutoNarrowStatementControlList entries={entries} total={total} showCount={showCount} />;
+  }
+  return <StatementControlTable entries={entries} total={total} showCount={showCount} narrow={narrow} />;
 }

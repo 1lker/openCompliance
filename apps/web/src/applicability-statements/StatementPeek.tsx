@@ -9,7 +9,6 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -19,8 +18,6 @@ import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
 import StatementExportAction from "./StatementExportAction";
 import { applicabilityLabels, implementationLabels, type Statement } from "./transport";
-
-const NARROW_QUERY = "(width < 40rem)";
 
 function PeekSkeleton() {
   return (
@@ -38,16 +35,16 @@ function PeekSkeleton() {
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, onClose, onAccessChange, onScopeError,
+  access, statementId, initialStatement, narrow, onClose, onAccessChange, onScopeError,
 }: {
   access: WorkspaceAccess;
   statementId: string;
   initialStatement?: Statement;
+  narrow: boolean;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
   onScopeError: (failure: unknown) => void;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const statement = detail.statement;
   const entries = detail.data?.items;

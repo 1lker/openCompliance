@@ -7,7 +7,6 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -22,8 +21,6 @@ import { statementListHref } from "./route";
 import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement } from "./transport";
-
-const NARROW_QUERY = "(width < 40rem)";
 
 function RecordSkeleton() {
   return (
@@ -45,14 +42,14 @@ function RecordSkeleton() {
  * `MetadataList` facts strip, and a compact controls `Table` with `Pagination`.
  */
 export default function StatementDetail({
-  access, statementId, initialStatement, onAccessChange,
+  access, statementId, initialStatement, narrow, onAccessChange,
 }: {
   access: WorkspaceAccess;
   statementId: string | null;
   initialStatement?: Statement;
+  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusedId = useRef<string | null>(null);
@@ -174,7 +171,7 @@ export default function StatementDetail({
             endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
           />
         )}
-        <StatementControlList entries={loaded.items} total={statement.entryCount} showCount={false} />
+        <StatementControlList entries={loaded.items} total={statement.entryCount} showCount={false} narrow={narrow} />
         {(detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null) && (
           <Pagination
             variant="none"

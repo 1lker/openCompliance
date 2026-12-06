@@ -34,6 +34,7 @@ function isNotFoundError(failure: unknown): boolean {
 export function useStatementRegister(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
+  enabled = true,
 ) {
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
@@ -57,7 +58,7 @@ export function useStatementRegister(
     queryKey: statementKeys.listPage(access, before),
     queryFn: ({ signal }) => listStatements(access, before, bounded(signal)),
     placeholderData: keepPreviousData,
-    enabled: !unavailable,
+    enabled: enabled && !unavailable,
   });
 
   if (!unavailable && query.data !== undefined && !query.isPlaceholderData) {
@@ -128,7 +129,7 @@ export function useStatementRegister(
       else if (target < cursors.length + 1) setCursors(cursors.slice(0, target - 1));
     },
     retry: () => {
-      if (!outOfScope) void query.refetch();
+      if (enabled && !outOfScope) void query.refetch();
     },
     rejectScope,
     mutationSignal: () => lifetime.current?.signal,

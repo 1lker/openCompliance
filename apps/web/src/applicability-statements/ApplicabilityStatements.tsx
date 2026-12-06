@@ -6,10 +6,10 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
@@ -27,8 +27,6 @@ import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
 import { createStatement, type Statement, type StatementInput } from "./transport";
 
-const NARROW_QUERY = "(width < 40rem)";
-
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
@@ -42,8 +40,8 @@ export default function ApplicabilityStatements({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
-  const register = useStatementRegister(access, onAccessChange);
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const register = useStatementRegister(access, onAccessChange, route.kind === "list");
+  const narrow = useIsNarrow();
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -59,6 +57,7 @@ export default function ApplicabilityStatements({
         access={access}
         statementId={route.statementId}
         initialStatement={cached}
+        narrow={narrow}
         onAccessChange={onAccessChange}
       />
     );
@@ -208,7 +207,7 @@ export default function ApplicabilityStatements({
         header: "Recorded",
         width: proportional(1),
         renderCell: (statement) => (
-          <Text className="oc-whole-times"><DateText value={statement.createdAt} withTime /></Text>
+          <Text><DateText value={statement.createdAt} withTime /></Text>
         ),
       },
     ];
@@ -231,7 +230,7 @@ export default function ApplicabilityStatements({
       )}
       {register.data && (
         items.length > 0 || register.page > 1 ? (
-          <VStack gap={3}>
+          <VStack gap={3} className="oc-whole-times">
             <Table
               aria-label="Applicability statements"
               data={items}
@@ -267,6 +266,7 @@ export default function ApplicabilityStatements({
           access={access}
           statementId={peekId}
           initialStatement={peekInitial}
+          narrow={narrow}
           onClose={closePeek}
           onAccessChange={onAccessChange}
           onScopeError={register.rejectScope}
