@@ -201,7 +201,7 @@ test("loading the latest revision on the control page withdraws a control that c
 test("a replayed save on the control page shows the control's current revision, not the revision the first request saved", async ({ page }) => {
   await signedIn(page);
   const receipt: Control = { ...control, title: "Approve production releases twice", revision: 3 };
-  const concurrent: Control = { ...receipt, title: "Approve production releases by two people", revision: 4, revisedByMemberId: "omar" };
+  const concurrent: Control = { ...receipt, title: "Approve production releases by two people", revision: 4, revisedByMemberId: "omar", revisedBy: person("omar", "Omar Haddad") };
   let current = control;
   const writes: components["schemas"]["ReviseControl"][] = [];
   await routeControl(page, () => current);
