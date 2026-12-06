@@ -275,7 +275,7 @@ export default function MigrationsView({
           <Panel layout="padded">
             <NotSetUp
               capability="Document storage"
-              consequence="Private document storage is not set up on this server, so evidence files from an archive cannot be stored yet. You can still rehearse archives and import controls and policies."
+              consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still rehearse exports and import controls and policies."
               access={access}
               headingLevel={2}
             />
@@ -315,7 +315,7 @@ export default function MigrationsView({
             <EmptyState
               headingLevel={3}
               title="No migrations yet"
-              description="Use New migration to upload a CISO Assistant backup archive, preview what survives, and confirm the import."
+              description="Use New migration to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
             />
           </Panel>
         </Region>

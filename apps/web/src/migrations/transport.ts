@@ -16,6 +16,7 @@ export type MigrationImportSummary = Omit<components["schemas"]["MigrationImport
 export type MigrationListPage = Omit<components["schemas"]["MigrationImportPage"], "imports"> & {
   imports: MigrationImportSummary[];
 };
+export type MigrationUploadSession = components["schemas"]["MigrationUploadSession"];
 export type MigrationPreviewPreservedItem = components["schemas"]["MigrationPreviewPreservedItem"];
 export type MigrationFindingItem = components["schemas"]["MigrationFindingItem"];
 export type MigrationPreviewResponse = components["schemas"]["MigrationPreviewResponse"];
@@ -24,6 +25,18 @@ export type MigrationUnresolvedItem = components["schemas"]["MigrationUnresolved
 export type MigrationReportResponse = Omit<components["schemas"]["MigrationReportResponse"], "import"> & {
   import: MigrationImportSummary;
 };
+
+export type MigrationUploadProgress = {
+  phase: "uploading" | "previewing" | "importing";
+  uploadedBytes: number;
+  totalBytes: number;
+  completedChunks: number;
+  totalChunks: number;
+};
+
+export type MigrationArchiveSource =
+  | { kind: "file"; file: File }
+  | { kind: "upload"; uploadId: string; fileName: string };
 
 export type MigrationOptions = {
   sourcePlatform: SourcePlatform;
@@ -46,6 +59,8 @@ export class MigrationApiError extends ApiError {
 const MIGRATIONS_PATH = "/api/migrations";
 const READ_TIMEOUT_MS = 10_000;
 const POSITIVE_ID = /^[1-9][0-9]*$/;
+const UPLOAD_ID = /^[0-9a-f]{32}$/;
+const SOURCE_PLATFORMS: ReadonlySet<string> = new Set(["ciso_assistant", "drata"]);
 const CLASSIFICATIONS: ReadonlySet<string> = new Set(["internal", "confidential", "restricted"]);
 const FINDING_CATEGORIES: ReadonlySet<string> = new Set([
   "missing_link",
@@ -60,12 +75,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function isSourcePlatform(value: unknown): value is SourcePlatform {
+  return typeof value === "string" && SOURCE_PLATFORMS.has(value);
+}
+
 function isId(value: unknown): value is string {
   return typeof value === "string" && POSITIVE_ID.test(value);
 }
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPositiveCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function isClassification(value: unknown): value is Classification {
@@ -149,7 +172,7 @@ function decodeImportSummary(value: unknown): MigrationImportSummary | undefined
   if (!isRecord(value)) return undefined;
   if (
     !isId(value.id)
-    || value.sourcePlatform !== "ciso_assistant"
+    || !isSourcePlatform(value.sourcePlatform)
     || typeof value.sourceWorkspaceId !== "string"
     || typeof value.archiveDigest !== "string"
     || typeof value.includeOutsidePeriodEvidence !== "boolean"
@@ -402,6 +425,46 @@ function decodeReportResponse(payload: unknown, access: WorkspaceAccess): Migrat
   };
 }
 
+function decodeUploadSession(payload: unknown, access: WorkspaceAccess): MigrationUploadSession {
+  requireOperatorScope(payload, access);
+  const fileName = optionalString(payload.fileName);
+  const maxStagedArchiveBytes = payload.maxStagedArchiveBytes === undefined || payload.maxStagedArchiveBytes === null
+    ? null
+    : isPositiveCount(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
+  if (
+    typeof payload.uploadId !== "string"
+    || !UPLOAD_ID.test(payload.uploadId)
+    || !isSourcePlatform(payload.sourcePlatform)
+    || fileName === undefined
+    || !isCount(payload.uploadedBytes)
+    || !isCount(payload.chunkCount)
+    || !isPositiveCount(payload.maxChunkBytes)
+    || maxStagedArchiveBytes === undefined
+  ) {
+    throw new Error("Invalid migration upload session");
+  }
+  return {
+    access,
+    uploadId: payload.uploadId,
+    sourcePlatform: payload.sourcePlatform,
+    fileName,
+    uploadedBytes: payload.uploadedBytes,
+    chunkCount: payload.chunkCount,
+    maxChunkBytes: payload.maxChunkBytes,
+    maxStagedArchiveBytes,
+  };
+}
+
+function uploadContentType(sourcePlatform: SourcePlatform, file: File): string {
+  if (
+    sourcePlatform === "drata"
+    && (file.name.trim().toLowerCase().endsWith(".json") || file.type === "application/json")
+  ) {
+    return "application/json";
+  }
+  return "application/gzip";
+}
+
 /** Generates a 32-hex client request ID accepted by `valid_id` on write retries. */
 export function newMigrationRequestId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -427,10 +490,18 @@ export async function listMigrations(
     && payload.allowedEvidenceTypes.every((item): item is string => typeof item === "string")
     ? payload.allowedEvidenceTypes
     : undefined;
+  const maxChunkBytes = payload.maxChunkBytes === undefined
+    ? (isPositiveCount(payload.maxArchiveBytes) ? payload.maxArchiveBytes : undefined)
+    : (isPositiveCount(payload.maxChunkBytes) ? payload.maxChunkBytes : undefined);
+  const maxStagedArchiveBytes = payload.maxStagedArchiveBytes === undefined || payload.maxStagedArchiveBytes === null
+    ? null
+    : isPositiveCount(payload.maxStagedArchiveBytes) ? payload.maxStagedArchiveBytes : undefined;
   if (
     typeof payload.documentStorageAvailable !== "boolean"
     || !isCount(payload.maxArchiveBytes)
     || !isCount(payload.maxEvidenceFileBytes)
+    || maxChunkBytes === undefined
+    || maxStagedArchiveBytes === undefined
     || !allowedEvidenceTypes
     || !imports
     || nextBefore === undefined
@@ -441,6 +512,8 @@ export async function listMigrations(
     access,
     documentStorageAvailable: payload.documentStorageAvailable,
     maxArchiveBytes: payload.maxArchiveBytes,
+    maxChunkBytes,
+    maxStagedArchiveBytes,
     maxEvidenceFileBytes: payload.maxEvidenceFileBytes,
     allowedEvidenceTypes,
     imports,
@@ -448,23 +521,147 @@ export async function listMigrations(
   };
 }
 
-/** Dry-run rehearsal: uploads raw `.tar.gz` bytes and previews what survives without mutating workspace records. */
-export async function previewMigration(
+/** Creates a chunked migration upload session for an export larger than one request chunk. */
+export async function createMigrationUpload(
+  access: WorkspaceAccess,
+  sourcePlatform: SourcePlatform,
+  fileName: string | null,
+  signal: AbortSignal,
+): Promise<MigrationUploadSession> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const { payload, status } = await requestJson(`${MIGRATIONS_PATH}/uploads`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sourcePlatform,
+      fileName: fileName?.trim() ? fileName.trim() : null,
+    }),
+    signal,
+  });
+  if (status !== 201) throw new Error("Unexpected upload creation status");
+  return decodeUploadSession(payload, access);
+}
+
+/** Appends one contiguous byte range to a staged migration upload session. */
+export async function appendMigrationUploadChunk(
+  access: WorkspaceAccess,
+  uploadId: string,
+  offset: number,
+  chunk: ArrayBuffer,
+  signal: AbortSignal,
+): Promise<MigrationUploadSession> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const params = new URLSearchParams({ offset: String(offset) });
+  const { payload } = await requestJson(
+    `${MIGRATIONS_PATH}/uploads/${encodeURIComponent(uploadId)}/chunks?${params}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: chunk,
+      signal,
+    },
+  );
+  return decodeUploadSession(payload, access);
+}
+
+/** Best-effort deletion of a staged upload session after import, cancellation, or file change. */
+export async function deleteMigrationUpload(
+  access: WorkspaceAccess,
+  uploadId: string,
+): Promise<void> {
+  if (access.role !== "operator") return;
+  try {
+    await fetch(`${MIGRATIONS_PATH}/uploads/${encodeURIComponent(uploadId)}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+  } catch {
+    // Cleanup is best-effort; server TTL also removes abandoned staged uploads.
+  }
+}
+
+/** Uploads a large migration export sequentially in server-bounded chunks and reports progress. */
+export async function stageMigrationUpload(
   access: WorkspaceAccess,
   file: File,
+  sourcePlatform: SourcePlatform,
+  preferredMaxChunkBytes: number,
+  signal: AbortSignal,
+  onProgress?: (progress: MigrationUploadProgress) => void,
+): Promise<MigrationUploadSession> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  if (file.size === 0) throw new MigrationApiError(400, "archive_empty");
+  const created = await createMigrationUpload(access, sourcePlatform, file.name, signal);
+  const chunkLimit = Math.max(1, Math.min(preferredMaxChunkBytes, created.maxChunkBytes));
+  if (created.maxStagedArchiveBytes !== null && file.size > created.maxStagedArchiveBytes) {
+    void deleteMigrationUpload(access, created.uploadId);
+    throw new MigrationApiError(413, "archive_too_large");
+  }
+  const totalChunks = Math.ceil(file.size / chunkLimit);
+  let session = created;
+  let offset = 0;
+  let completedChunks = 0;
+  onProgress?.({
+    phase: "uploading",
+    uploadedBytes: 0,
+    totalBytes: file.size,
+    completedChunks: 0,
+    totalChunks,
+  });
+  try {
+    while (offset < file.size) {
+      if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
+      const end = Math.min(offset + chunkLimit, file.size);
+      const slice = await file.slice(offset, end).arrayBuffer();
+      if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
+      session = await appendMigrationUploadChunk(access, created.uploadId, offset, slice, signal);
+      if (session.uploadedBytes !== end) {
+        throw new MigrationApiError(409, "upload_offset_mismatch");
+      }
+      offset = end;
+      completedChunks += 1;
+      onProgress?.({
+        phase: "uploading",
+        uploadedBytes: offset,
+        totalBytes: file.size,
+        completedChunks,
+        totalChunks,
+      });
+    }
+  } catch (error) {
+    const skipCleanup = error instanceof ApiError
+      && (error.status === 401 || error.status === 403 || error.status === 404);
+    if (!skipCleanup) void deleteMigrationUpload(access, created.uploadId);
+    throw error;
+  }
+  return session;
+}
+
+/** Dry-run rehearsal: previews what survives without mutating workspace records, from raw bytes or a staged uploadId. */
+export async function previewMigration(
+  access: WorkspaceAccess,
+  source: MigrationArchiveSource,
   options: MigrationOptions,
   signal: AbortSignal,
 ): Promise<MigrationPreviewResponse> {
   if (access.role !== "operator") throw new ControlScopeError();
-  const bytes = await file.arrayBuffer();
   const params = new URLSearchParams();
-  appendMigrationParams(params, options, file.name);
-  const { payload } = await requestJson(`${MIGRATIONS_PATH}/preview?${params}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/gzip" },
-    body: bytes,
-    signal,
-  });
+  let requestInit: RequestInit;
+  if (source.kind === "upload") {
+    appendMigrationParams(params, options, source.fileName);
+    params.set("uploadId", source.uploadId);
+    requestInit = { method: "POST", signal };
+  } else {
+    const bytes = await source.file.arrayBuffer();
+    appendMigrationParams(params, options, source.file.name);
+    requestInit = {
+      method: "POST",
+      headers: { "Content-Type": uploadContentType(options.sourcePlatform, source.file) },
+      body: bytes,
+      signal,
+    };
+  }
+  const { payload } = await requestJson(`${MIGRATIONS_PATH}/preview?${params}`, requestInit);
   requireOperatorScope(payload, access);
   const sourceWorkspaceName = optionalString(payload.sourceWorkspaceName);
   const archiveFileName = optionalString(payload.archiveFileName);
@@ -479,7 +676,7 @@ export async function previewMigration(
   const outsidePeriodEvidence = decodeArray(payload.outsidePeriodEvidence, decodeFindingItem);
   const provenanceOnlyItems = decodeArray(payload.provenanceOnlyItems, decodeFindingItem);
   if (
-    payload.sourcePlatform !== "ciso_assistant"
+    !isSourcePlatform(payload.sourcePlatform)
     || typeof payload.sourceWorkspaceId !== "string"
     || sourceWorkspaceName === undefined
     || archiveFileName === undefined
@@ -524,27 +721,35 @@ export async function previewMigration(
 /** Confirms and runs the migration, persisting migrated records, source links, and unresolved items. */
 export async function runMigration(
   access: WorkspaceAccess,
-  file: File,
+  source: MigrationArchiveSource,
   options: MigrationOptions,
   expectedArchiveDigest: string,
   requestId: string,
   signal: AbortSignal,
 ): Promise<{ status: 200 | 201; report: MigrationReportResponse }> {
   if (access.role !== "operator") throw new ControlScopeError();
-  const bytes = await file.arrayBuffer();
   const params = new URLSearchParams({
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     requestId,
     expectedArchiveDigest,
   });
-  appendMigrationParams(params, options, file.name);
-  const { payload, status } = await requestJson(`${MIGRATIONS_PATH}?${params}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/gzip" },
-    body: bytes,
-    signal,
-  });
+  let requestInit: RequestInit;
+  if (source.kind === "upload") {
+    appendMigrationParams(params, options, source.fileName);
+    params.set("uploadId", source.uploadId);
+    requestInit = { method: "POST", signal };
+  } else {
+    const bytes = await source.file.arrayBuffer();
+    appendMigrationParams(params, options, source.file.name);
+    requestInit = {
+      method: "POST",
+      headers: { "Content-Type": uploadContentType(options.sourcePlatform, source.file) },
+      body: bytes,
+      signal,
+    };
+  }
+  const { payload, status } = await requestJson(`${MIGRATIONS_PATH}?${params}`, requestInit);
   if (status !== 200 && status !== 201) throw new Error("Unexpected migration status");
   return { status, report: decodeReportResponse(payload, access) };
 }

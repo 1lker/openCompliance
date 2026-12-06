@@ -11,15 +11,24 @@ import type {
   MigrationReportResponse,
   MigrationSourceLink,
   MigrationUnresolvedItem,
+  MigrationUploadSession,
   ObservationPeriod,
+  SourcePlatform,
 } from "../src/migrations/transport";
 import { frameworkMarks, markAssets } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
 import {
+  buildLargeSyntheticCisoAssistantArchive,
   buildSyntheticCisoAssistantArchive,
   CISO_FIXTURE_IDS,
   CISO_FIXTURE_PERIOD,
 } from "./support/cisoAssistantFixture";
+import {
+  buildSyntheticDrataArchive,
+  buildSyntheticDrataJson,
+  DRATA_FIXTURE_IDS,
+  DRATA_FIXTURE_PERIOD,
+} from "./support/drataFixture";
 import { manifestForm } from "./support/marks";
 import { person } from "./support/people";
 import { expectOneToastOnly, notifications } from "./support/toast";
@@ -50,6 +59,8 @@ const priya = person("priya-shah", "Priya Shah");
 const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"];
 const MAX_BYTES = 8 * 1024 * 1024;
 const syntheticArchive = buildSyntheticCisoAssistantArchive();
+const syntheticDrataArchive = buildSyntheticDrataArchive();
+const syntheticDrataJson = buildSyntheticDrataJson();
 
 function sha256Prefixed(bytes: Buffer): string {
   return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -345,6 +356,308 @@ const sampleUnresolvedItems: MigrationUnresolvedItem[] = [
   ...provenanceOnlyItems,
 ].map((item, index) => ({ ...item, id: String(200 + index) }));
 
+const drataCounts: MigrationCounts = {
+  controlsCreated: 2,
+  controlsReused: 0,
+  evidenceDocumentsCreated: 1,
+  evidenceDocumentsReused: 0,
+  evidenceVersionsCreated: 1,
+  evidenceVersionsReused: 0,
+  controlDocumentPinsCreated: 1,
+  controlDocumentPinsReused: 0,
+  policiesCreated: 1,
+  policiesReused: 0,
+  requirementMappingsCreated: 2,
+  requirementMappingsReused: 0,
+  policyControlLinksCreated: 1,
+  policyControlLinksReused: 0,
+  missingLinks: 3,
+  unsupportedItems: 4,
+  outsidePeriodEvidence: 2,
+  provenanceOnlyItems: 4,
+};
+
+const drataPreservedRecords: MigrationPreviewPreservedItem[] = [
+  {
+    sourceEntityType: "control",
+    sourceId: String(DRATA_FIXTURE_IDS.controls.accessReview),
+    sourceVersion: null,
+    sourceCode: "DCF-1002",
+    label: "Quarterly production access review",
+    targetEntityType: "program_control",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: null,
+  },
+  {
+    sourceEntityType: "control",
+    sourceId: String(DRATA_FIXTURE_IDS.controls.archivedVpn),
+    sourceVersion: null,
+    sourceCode: "DCF-1099",
+    label: "Legacy VPN token rotation",
+    targetEntityType: "program_control",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: "Archived Drata control maps to excluded applicability.",
+  },
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.validInPeriod),
+    sourceVersion: "1",
+    sourceCode: null,
+    label: "Q3 production access review sign-off",
+    targetEntityType: "evidence_document_version",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: null,
+    governingDate: "2026-08-15",
+    contentDigest: syntheticDrataArchive.validEvidencePdfDigest,
+    detail: "q3-access-review.pdf",
+  },
+  {
+    sourceEntityType: "policy",
+    sourceId: String(DRATA_FIXTURE_IDS.policies.builderPolicy),
+    sourceVersion: "1.0",
+    sourceCode: null,
+    label: "Access Control Policy",
+    targetEntityType: "program_policy",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: "Converted Drata BUILDER HTML to plain text within the 16,000-character limit.",
+  },
+  {
+    sourceEntityType: "requirement_mapping",
+    sourceId: `${DRATA_FIXTURE_IDS.controls.accessReview}:1001`,
+    sourceVersion: null,
+    sourceCode: "CC6.1",
+    label: "Quarterly production access review · CC6.1",
+    targetEntityType: "framework_requirement_mapping",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: "aicpa-soc2-security",
+    governingDate: null,
+    contentDigest: null,
+    detail: "SOC 2 (2017)",
+  },
+  {
+    sourceEntityType: "requirement_mapping",
+    sourceId: `${DRATA_FIXTURE_IDS.controls.accessReview}:1101`,
+    sourceVersion: null,
+    sourceCode: "A.5.15",
+    label: "Quarterly production access review · A.5.15",
+    targetEntityType: "framework_requirement_mapping",
+    action: "create",
+    existingTargetId: null,
+    frameworkKey: "iso-iec-27001",
+    governingDate: null,
+    contentDigest: null,
+    detail: "ISO/IEC 27001 (2022)",
+  },
+];
+
+const drataMissingLinks: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "framework",
+    sourceId: "12",
+    sourceLabel: "HIPAA",
+    category: "missing_link",
+    reasonCode: "unmapped_framework",
+    detail: "No matching shipped pack for Drata tag HIPAA.",
+    frameworkKey: null,
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "requirement_mapping",
+    sourceId: "1002",
+    sourceLabel: "SOC 2 section CC6",
+    category: "missing_link",
+    reasonCode: "requirement_is_section",
+    detail: "Section headings cannot hold direct control mappings.",
+    frameworkKey: "aicpa-soc2-security",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.missingFile),
+    sourceLabel: "missing-signoff.pdf",
+    category: "missing_link",
+    reasonCode: "missing_attachment_file",
+    detail: "Bundled file files/evidence/706/8006_v1_missing-signoff.pdf is absent.",
+    frameworkKey: null,
+    governingDate: "2026-08-21",
+  },
+];
+
+const drataUnsupportedItems: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.externalUrlArtifact),
+    sourceLabel: "jira-access-ticket",
+    category: "unsupported_entity",
+    reasonCode: "unsupported_artifact_type",
+    detail: "Artifact type URL is not a downloadable file.",
+    frameworkKey: null,
+    governingDate: "2026-08-18",
+  },
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.disallowedXlsx),
+    sourceLabel: "access-matrix.xlsx",
+    category: "validation_rejected",
+    reasonCode: "unsupported_file_type",
+    detail: "Only PDF, PNG, JPEG, TXT, and CSV files are accepted.",
+    frameworkKey: null,
+    governingDate: "2026-08-19",
+  },
+  {
+    sourceEntityType: "policy",
+    sourceId: String(DRATA_FIXTURE_IDS.policies.uploadedPolicy),
+    sourceLabel: "Uploaded Security Handbook",
+    category: "validation_rejected",
+    reasonCode: "binary_only_policy",
+    detail: "UPLOADED binary policy security-handbook.pdf has no plain-text body.",
+    frameworkKey: null,
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "vendor",
+    sourceId: DRATA_FIXTURE_IDS.vendor,
+    sourceLabel: "Acme Cloud Infrastructure",
+    category: "unsupported_entity",
+    reasonCode: "unsupported_source_entity",
+    detail: "Drata vendor register records are outside v1 migration scope.",
+    frameworkKey: null,
+    governingDate: null,
+  },
+];
+
+const drataOutsidePeriodEvidence: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.outsideBeforePeriod),
+    sourceLabel: "Q1 historical access review",
+    category: "outside_period",
+    reasonCode: "outside_observation_period",
+    detail: "Filed 10 Mar 2026 (outside 1 Jul 2026 – 1 Oct 2026).",
+    frameworkKey: null,
+    governingDate: "2026-03-10",
+  },
+  {
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.outsideOnUntilBoundary),
+    sourceLabel: "Q4 access review boundary check",
+    category: "outside_period",
+    reasonCode: "outside_observation_period",
+    detail: "Filed 1 Oct 2026 (outside 1 Jul 2026 – 1 Oct 2026).",
+    frameworkKey: null,
+    governingDate: "2026-10-01",
+  },
+];
+
+const drataProvenanceOnlyItems: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "monitoring_test",
+    sourceId: String(DRATA_FIXTURE_IDS.monitoringTests.passedMfa),
+    sourceLabel: "MFA enabled on production IdP accounts",
+    category: "no_inferred_pass",
+    reasonCode: "source_monitoring_test_not_imported",
+    detail: "Drata PASSED monitoring test recorded as provenance only.",
+    frameworkKey: null,
+    governingDate: "2026-09-14",
+  },
+  {
+    sourceEntityType: "monitoring_test",
+    sourceId: String(DRATA_FIXTURE_IDS.monitoringTests.failedDbEncryption),
+    sourceLabel: "Production database encryption at rest",
+    category: "no_inferred_pass",
+    reasonCode: "source_monitoring_test_not_imported",
+    detail: "Drata FAILED monitoring test recorded as provenance only.",
+    frameworkKey: null,
+    governingDate: "2026-09-10",
+  },
+  {
+    sourceEntityType: "framework_readiness",
+    sourceId: "10",
+    sourceLabel: "SOC 2",
+    category: "no_inferred_pass",
+    reasonCode: "source_readiness_flag_not_imported",
+    detail: "Drata framework isReady flag kept as provenance only.",
+    frameworkKey: "aicpa-soc2-security",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "audit",
+    sourceId: DRATA_FIXTURE_IDS.audit,
+    sourceLabel: "SOC 2 Type 2 Audit",
+    category: "no_inferred_pass",
+    reasonCode: "source_audit_status_not_imported",
+    detail: "Drata ACTIVE audit status kept as provenance only.",
+    frameworkKey: "aicpa-soc2-security",
+    governingDate: null,
+  },
+];
+
+const drataSourceLinks: MigrationSourceLink[] = [
+  {
+    id: "401",
+    sourceEntityType: "control",
+    sourceId: String(DRATA_FIXTURE_IDS.controls.accessReview),
+    sourceVersion: null,
+    sourceCode: "DCF-1002",
+    sourceLabel: "Quarterly production access review",
+    targetEntityType: "program_control",
+    targetId: "51",
+    targetVersionOrRevision: "1",
+    contentDigest: null,
+    frameworkKey: null,
+    disposition: "created",
+  },
+  {
+    id: "402",
+    sourceEntityType: "evidence_artifact",
+    sourceId: String(DRATA_FIXTURE_IDS.artifacts.validInPeriod),
+    sourceVersion: "1",
+    sourceCode: null,
+    sourceLabel: "Q3 production access review sign-off",
+    targetEntityType: "evidence_document_version",
+    targetId: "22",
+    targetVersionOrRevision: "1",
+    contentDigest: syntheticDrataArchive.validEvidencePdfDigest,
+    frameworkKey: null,
+    disposition: "created",
+  },
+  {
+    id: "403",
+    sourceEntityType: "policy",
+    sourceId: String(DRATA_FIXTURE_IDS.policies.builderPolicy),
+    sourceVersion: "1.0",
+    sourceCode: null,
+    sourceLabel: "Access Control Policy",
+    targetEntityType: "program_policy",
+    targetId: "17",
+    targetVersionOrRevision: "1",
+    contentDigest: policyContentDigest,
+    frameworkKey: null,
+    disposition: "created",
+  },
+];
+
+const drataUnresolvedItems: MigrationUnresolvedItem[] = [
+  ...drataMissingLinks,
+  ...drataUnsupportedItems,
+  ...drataOutsidePeriodEvidence,
+  ...drataProvenanceOnlyItems,
+].map((item, index) => ({ ...item, id: String(500 + index) }));
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -359,36 +672,212 @@ function parsePeriod(params: URLSearchParams): ObservationPeriod | null {
   return null;
 }
 
-/** Stateful migration API mock that checks uploaded archive digests, idempotency, and requestIds. */
+type StagedMockUpload = {
+  uploadId: string;
+  sourcePlatform: SourcePlatform;
+  fileName: string | null;
+  chunks: Buffer[];
+  uploadedBytes: number;
+};
+
+/** Stateful migration API mock that checks uploaded archive digests, chunked uploads, Drata snapshots, idempotency, and requestIds. */
 function installStatefulMigrationApi(
   page: Page,
-  options?: { documentStorageAvailable?: boolean; failFirstConfirm?: boolean },
+  options?: {
+    documentStorageAvailable?: boolean;
+    failFirstConfirm?: boolean;
+    maxChunkBytes?: number;
+    maxStagedArchiveBytes?: number | null;
+    failChunkNumberOnce?: number;
+    forbidChunkNumber?: number;
+    holdChunkNumber?: number;
+    onChunkHeld?: () => void;
+    releaseHeldChunk?: Promise<void>;
+  },
 ) {
   const documentStorageAvailable = options?.documentStorageAvailable ?? true;
+  const maxChunkBytes = options?.maxChunkBytes ?? MAX_BYTES;
+  const maxStagedArchiveBytes = options?.maxStagedArchiveBytes ?? null;
   let failNextConfirm = options?.failFirstConfirm ?? false;
+  let failChunkNumberOnce = options?.failChunkNumberOnce ?? null;
+  let heldOnce = false;
+  let uploadCounter = 0;
+
   const imports: MigrationImportSummary[] = [];
   const reports = new Map<string, MigrationReportResponse>();
-  const previewCalls: Array<{ params: URLSearchParams; digest: string; byteLength: number }> = [];
-  const confirmCalls: Array<{ params: URLSearchParams; digest: string; byteLength: number }> = [];
+  const uploads = new Map<string, StagedMockUpload>();
+  const uploadCreates: Array<{ uploadId: string; sourcePlatform: SourcePlatform; fileName: string | null }> = [];
+  const chunkAppends: Array<{ uploadId: string; offset: number; byteLength: number }> = [];
+  const deletedUploadIds: string[] = [];
+  const previewCalls: Array<{
+    params: URLSearchParams;
+    digest: string;
+    byteLength: number;
+    uploadId: string | null;
+    contentType: string | null;
+    rawBodyLength: number;
+  }> = [];
+  const confirmCalls: Array<{
+    params: URLSearchParams;
+    digest: string;
+    byteLength: number;
+    uploadId: string | null;
+    contentType: string | null;
+    rawBodyLength: number;
+  }> = [];
+
+  function fixtureForPlatform(platform: SourcePlatform) {
+    if (platform === "drata") {
+      return {
+        sourceWorkspaceId: String(DRATA_FIXTURE_IDS.workspace),
+        sourceWorkspaceName: "Northwind Drata Program",
+        counts: drataCounts,
+        preservedRecords: drataPreservedRecords,
+        missingLinks: drataMissingLinks,
+        unsupportedItems: drataUnsupportedItems,
+        outsidePeriodEvidence: drataOutsidePeriodEvidence,
+        provenanceOnlyItems: drataProvenanceOnlyItems,
+        sourceLinks: drataSourceLinks,
+        unresolvedItems: drataUnresolvedItems,
+      };
+    }
+    return {
+      sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+      sourceWorkspaceName: "Northwind Security Program",
+      counts: sampleCounts,
+      preservedRecords,
+      missingLinks,
+      unsupportedItems,
+      outsidePeriodEvidence,
+      provenanceOnlyItems,
+      sourceLinks: sampleSourceLinks,
+      unresolvedItems: sampleUnresolvedItems,
+    };
+  }
 
   return {
     imports,
+    uploads,
+    uploadCreates,
+    chunkAppends,
+    deletedUploadIds,
     previewCalls,
     confirmCalls,
     async install() {
+      await page.route(/\/api\/migrations\/uploads\/([0-9a-f]{32})\/chunks(?:\?|$)/, async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const uploadId = /\/api\/migrations\/uploads\/([0-9a-f]{32})\/chunks/.exec(url.pathname)?.[1] ?? "";
+        const staged = uploads.get(uploadId);
+        if (!staged) return route.fulfill({ status: 404, json: { error: "not_found" } });
+        const offset = Number(url.searchParams.get("offset"));
+        const chunkBytes = request.postDataBuffer() ?? Buffer.alloc(0);
+        const chunkNumber = chunkAppends.length + 1;
+        chunkAppends.push({ uploadId, offset, byteLength: chunkBytes.length });
+
+        if (options?.forbidChunkNumber === chunkNumber) {
+          return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+        }
+        if (options?.holdChunkNumber === chunkNumber && !heldOnce && options.releaseHeldChunk) {
+          heldOnce = true;
+          options.onChunkHeld?.();
+          await options.releaseHeldChunk;
+        }
+        if (failChunkNumberOnce === chunkNumber) {
+          failChunkNumberOnce = null;
+          return route.fulfill({ status: 503, json: { error: "unavailable" } });
+        }
+        if (chunkBytes.length === 0) {
+          return route.fulfill({ status: 400, json: { error: "archive_empty" } });
+        }
+        if (chunkBytes.length > maxChunkBytes) {
+          return route.fulfill({ status: 413, json: { error: "archive_too_large" } });
+        }
+        if (offset !== staged.uploadedBytes) {
+          return route.fulfill({ status: 409, json: { error: "upload_offset_mismatch" } });
+        }
+        if (maxStagedArchiveBytes !== null && staged.uploadedBytes + chunkBytes.length > maxStagedArchiveBytes) {
+          return route.fulfill({ status: 413, json: { error: "archive_too_large" } });
+        }
+        staged.chunks.push(chunkBytes);
+        staged.uploadedBytes += chunkBytes.length;
+        const session: MigrationUploadSession = {
+          access: operator,
+          uploadId: staged.uploadId,
+          sourcePlatform: staged.sourcePlatform,
+          fileName: staged.fileName,
+          uploadedBytes: staged.uploadedBytes,
+          chunkCount: staged.chunks.length,
+          maxChunkBytes,
+          maxStagedArchiveBytes,
+        };
+        return route.fulfill({ status: 200, json: session });
+      });
+
+      await page.route(/\/api\/migrations\/uploads\/([0-9a-f]{32})(?:\?|$)/, (route) => {
+        const uploadId = /\/api\/migrations\/uploads\/([0-9a-f]{32})/.exec(route.request().url())?.[1] ?? "";
+        deletedUploadIds.push(uploadId);
+        if (!uploads.delete(uploadId)) {
+          return route.fulfill({ status: 404, json: { error: "not_found" } });
+        }
+        return route.fulfill({ status: 204 });
+      });
+
+      await page.route(/\/api\/migrations\/uploads(?:\?|$)/, (route) => {
+        const body = route.request().postDataJSON() as { sourcePlatform?: SourcePlatform; fileName?: string | null };
+        const sourcePlatform: SourcePlatform = body.sourcePlatform === "drata" ? "drata" : "ciso_assistant";
+        uploadCounter += 1;
+        const uploadId = uploadCounter.toString(16).padStart(32, "a");
+        const fileName = body.fileName ?? null;
+        uploads.set(uploadId, { uploadId, sourcePlatform, fileName, chunks: [], uploadedBytes: 0 });
+        uploadCreates.push({ uploadId, sourcePlatform, fileName });
+        const session: MigrationUploadSession = {
+          access: operator,
+          uploadId,
+          sourcePlatform,
+          fileName,
+          uploadedBytes: 0,
+          chunkCount: 0,
+          maxChunkBytes,
+          maxStagedArchiveBytes,
+        };
+        return route.fulfill({ status: 201, json: session });
+      });
+
       await page.route(/\/api\/migrations\/preview(?:\?|$)/, (route) => {
-        const url = new URL(route.request().url());
-        const bytes = route.request().postDataBuffer() ?? Buffer.alloc(0);
+        const request = route.request();
+        const url = new URL(request.url());
+        const sourcePlatform: SourcePlatform = url.searchParams.get("sourcePlatform") === "drata" ? "drata" : "ciso_assistant";
+        const uploadId = url.searchParams.get("uploadId");
+        const rawBody = request.postDataBuffer() ?? Buffer.alloc(0);
+        let bytes = rawBody;
+        let fileName = url.searchParams.get("fileName");
+        if (uploadId) {
+          if (rawBody.length > 0) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+          const staged = uploads.get(uploadId);
+          if (!staged) return route.fulfill({ status: 404, json: { error: "not_found" } });
+          if (staged.sourcePlatform !== sourcePlatform) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+          bytes = Buffer.concat(staged.chunks);
+          fileName = fileName ?? staged.fileName;
+        }
         const digest = sha256Prefixed(bytes);
-        previewCalls.push({ params: url.searchParams, digest, byteLength: bytes.length });
-        const existing = imports.find((item) => item.archiveDigest === digest);
+        previewCalls.push({
+          params: url.searchParams,
+          digest,
+          byteLength: bytes.length,
+          uploadId,
+          contentType: request.headers()["content-type"] ?? null,
+          rawBodyLength: rawBody.length,
+        });
+        const fixture = fixtureForPlatform(sourcePlatform);
+        const existing = imports.find((item) => item.archiveDigest === digest && item.sourcePlatform === sourcePlatform);
         const observationPeriod = parsePeriod(url.searchParams);
         const response: MigrationPreviewResponse = {
           access: operator,
-          sourcePlatform: "ciso_assistant",
-          sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
-          sourceWorkspaceName: "Northwind Security Program",
-          archiveFileName: url.searchParams.get("fileName"),
+          sourcePlatform,
+          sourceWorkspaceId: fixture.sourceWorkspaceId,
+          sourceWorkspaceName: fixture.sourceWorkspaceName,
+          archiveFileName: fileName,
           archiveDigest: digest,
           alreadyImported: Boolean(existing),
           existingImportId: existing?.id ?? null,
@@ -398,7 +887,7 @@ function installStatefulMigrationApi(
           defaultNextReviewOn: url.searchParams.get("defaultNextReviewOn") ?? "2027-03-01",
           counts: existing
             ? {
-                ...sampleCounts,
+                ...fixture.counts,
                 controlsCreated: 0,
                 controlsReused: 2,
                 evidenceDocumentsCreated: 0,
@@ -410,14 +899,14 @@ function installStatefulMigrationApi(
                 policiesCreated: 0,
                 policiesReused: 1,
               }
-            : sampleCounts,
-          preservedRecords: preservedRecords.map((item) =>
+            : fixture.counts,
+          preservedRecords: fixture.preservedRecords.map((item) =>
             existing ? { ...item, action: "reuse", existingTargetId: "41" } : item,
           ),
-          missingLinks,
-          unsupportedItems,
-          outsidePeriodEvidence,
-          provenanceOnlyItems,
+          missingLinks: fixture.missingLinks,
+          unsupportedItems: fixture.unsupportedItems,
+          outsidePeriodEvidence: fixture.outsidePeriodEvidence,
+          provenanceOnlyItems: fixture.provenanceOnlyItems,
         };
         return route.fulfill({ status: 200, json: response });
       });
@@ -438,6 +927,8 @@ function installStatefulMigrationApi(
               access: operator,
               documentStorageAvailable,
               maxArchiveBytes: MAX_BYTES,
+              maxChunkBytes,
+              maxStagedArchiveBytes,
               maxEvidenceFileBytes: MAX_BYTES,
               allowedEvidenceTypes: ALLOWED_TYPES,
               imports,
@@ -446,9 +937,28 @@ function installStatefulMigrationApi(
           });
         }
         const url = new URL(request.url());
-        const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+        const sourcePlatform: SourcePlatform = url.searchParams.get("sourcePlatform") === "drata" ? "drata" : "ciso_assistant";
+        const uploadId = url.searchParams.get("uploadId");
+        const rawBody = request.postDataBuffer() ?? Buffer.alloc(0);
+        let bytes = rawBody;
+        let fileName = url.searchParams.get("fileName");
+        if (uploadId) {
+          if (rawBody.length > 0) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+          const staged = uploads.get(uploadId);
+          if (!staged) return route.fulfill({ status: 404, json: { error: "not_found" } });
+          if (staged.sourcePlatform !== sourcePlatform) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+          bytes = Buffer.concat(staged.chunks);
+          fileName = fileName ?? staged.fileName;
+        }
         const digest = sha256Prefixed(bytes);
-        confirmCalls.push({ params: url.searchParams, digest, byteLength: bytes.length });
+        confirmCalls.push({
+          params: url.searchParams,
+          digest,
+          byteLength: bytes.length,
+          uploadId,
+          contentType: request.headers()["content-type"] ?? null,
+          rawBodyLength: rawBody.length,
+        });
         if (failNextConfirm) {
           failNextConfirm = false;
           return route.fulfill({ status: 503, json: { error: "unavailable" } });
@@ -457,7 +967,7 @@ function installStatefulMigrationApi(
         if (expectedDigest && expectedDigest !== digest) {
           return route.fulfill({ status: 409, json: { error: "archive_digest_mismatch" } });
         }
-        const existing = imports.find((item) => item.archiveDigest === digest);
+        const existing = imports.find((item) => item.archiveDigest === digest && item.sourcePlatform === sourcePlatform);
         if (existing) {
           const existingReport = reports.get(existing.id)!;
           return route.fulfill({
@@ -465,13 +975,14 @@ function installStatefulMigrationApi(
             json: { ...existingReport, alreadyImported: true },
           });
         }
+        const fixture = fixtureForPlatform(sourcePlatform);
         const id = String(imports.length + 1);
         const summary: MigrationImportSummary = {
           id,
-          sourcePlatform: "ciso_assistant",
-          sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
-          sourceWorkspaceName: "Northwind Security Program",
-          archiveFileName: url.searchParams.get("fileName"),
+          sourcePlatform,
+          sourceWorkspaceId: fixture.sourceWorkspaceId,
+          sourceWorkspaceName: fixture.sourceWorkspaceName,
+          archiveFileName: fileName,
           archiveDigest: digest,
           observationPeriod: parsePeriod(url.searchParams),
           includeOutsidePeriodEvidence: url.searchParams.get("includeOutsidePeriodEvidence") === "true",
@@ -481,16 +992,16 @@ function installStatefulMigrationApi(
           importedAt: "2026-12-06T12:00:00Z",
           importedByMemberId: operator.memberId,
           importedBy: priya,
-          counts: sampleCounts,
+          counts: fixture.counts,
         };
         imports.unshift(summary);
         const report: MigrationReportResponse = {
           access: operator,
           alreadyImported: false,
           import: summary,
-          sourceLinks: sampleSourceLinks,
+          sourceLinks: fixture.sourceLinks,
           nextAfterLinkId: null,
-          unresolvedItems: sampleUnresolvedItems,
+          unresolvedItems: fixture.unresolvedItems,
           nextAfterUnresolvedId: null,
         };
         reports.set(id, report);
@@ -1348,4 +1859,374 @@ test("shows an error banner with Retry without downloading when an export page f
   await expect(detailsDrawer.getByRole("alert")).toHaveCount(0);
   await expect(retryButton).toHaveCount(0);
   expect(downloads).toBe(1);
+});
+
+test("rehearses and imports a > 8 MiB CISO Assistant archive via chunked upload with progress, uploadId reuse, cleanup, and idempotent re-import", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+  expect(largeArchive.bytes.length).toBeGreaterThan(MAX_BYTES);
+
+  let markChunk2Held = () => {};
+  const chunk2Held = new Promise<void>((resolve) => { markChunk2Held = resolve; });
+  let releaseChunk2 = () => {};
+  const chunk2Released = new Promise<void>((resolve) => { releaseChunk2 = resolve; });
+
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: MAX_BYTES,
+    holdChunkNumber: 2,
+    onChunkHeld: markChunk2Held,
+    releaseHeldChunk: chunk2Released,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+
+  try {
+    await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+    await chunk2Held;
+    const progressStatus = page.getByRole("status").filter({ hasText: /1 of 2/i });
+    await expect(progressStatus).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel upload", exact: true })).toBeVisible();
+  } finally {
+    releaseChunk2();
+  }
+
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.uploadCreates).toHaveLength(1);
+  expect(api.uploadCreates[0]!.sourcePlatform).toBe("ciso_assistant");
+  expect(api.chunkAppends).toHaveLength(2);
+  expect(api.chunkAppends[0]!.offset).toBe(0);
+  expect(api.chunkAppends[0]!.byteLength).toBe(MAX_BYTES);
+  expect(api.chunkAppends[1]!.offset).toBe(MAX_BYTES);
+  expect(api.chunkAppends[1]!.byteLength).toBe(largeArchive.bytes.length - MAX_BYTES);
+  expect(api.previewCalls).toHaveLength(1);
+  expect(api.previewCalls[0]!.uploadId).toBe(api.uploadCreates[0]!.uploadId);
+  expect(api.previewCalls[0]!.rawBodyLength).toBe(0);
+  expect(api.previewCalls[0]!.digest).toBe(largeArchive.archiveDigest);
+  expect(api.confirmCalls).toHaveLength(0);
+
+  // Confirm reuses the staged uploadId without re-uploading chunks, then deletes the staged upload.
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expectOneToastOnly(page);
+  expect(api.uploadCreates).toHaveLength(1);
+  expect(api.chunkAppends).toHaveLength(2);
+  expect(api.confirmCalls).toHaveLength(1);
+  expect(api.confirmCalls[0]!.uploadId).toBe(api.uploadCreates[0]!.uploadId);
+  expect(api.confirmCalls[0]!.rawBodyLength).toBe(0);
+  expect(api.confirmCalls[0]!.params.get("expectedArchiveDigest")).toBe(largeArchive.archiveDigest);
+  await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
+
+  // Re-importing the exact same > 8 MiB archive reuses existing records with zero duplicates.
+  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  expect(api.imports).toHaveLength(1);
+});
+
+test("cancels an in-flight chunked upload, cleans up the staged session, and allows retrying without losing form state", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+
+  let markChunk2Held = () => {};
+  const chunk2Held = new Promise<void>((resolve) => { markChunk2Held = resolve; });
+  let releaseChunk2 = () => {};
+  const chunk2Released = new Promise<void>((resolve) => { releaseChunk2 = resolve; });
+
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: MAX_BYTES,
+    holdChunkNumber: 2,
+    onChunkHeld: markChunk2Held,
+    releaseHeldChunk: chunk2Released,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+
+  try {
+    await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+    await chunk2Held;
+    const cancelUpload = page.getByRole("button", { name: "Cancel upload", exact: true });
+    await expect(cancelUpload).toBeVisible();
+    await cancelUpload.click();
+  } finally {
+    releaseChunk2();
+  }
+
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
+  await expect(page.getByRole("button", { name: "Preview migration", exact: true })).toBeEnabled();
+
+  // Retrying with the already selected file starts a new staged upload and succeeds.
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.uploadCreates).toHaveLength(2);
+  expect(api.previewCalls).toHaveLength(1);
+  expect(api.previewCalls[0]!.uploadId).toBe(api.uploadCreates[1]!.uploadId);
+});
+
+test("retries a failed chunked upload after cleaning up the partial session", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: MAX_BYTES,
+    failChunkNumberOnce: 2,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
+
+  const retryButton = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+  await retryButton.click();
+
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.uploadCreates).toHaveLength(2);
+  expect(api.previewCalls).toHaveLength(1);
+});
+
+test("refuses an archive exceeding server-configured maxStagedArchiveBytes without sending upload requests", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: 4 * 1024 * 1024,
+    maxStagedArchiveBytes: 6 * 1024 * 1024,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await expect(page.getByRole("main")).toContainText("6.0 MiB");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  await expect(page.getByRole("main")).toContainText("6.0 MiB");
+  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  expect(api.uploadCreates).toHaveLength(0);
+  expect(api.chunkAppends).toHaveLength(0);
+  expect(api.previewCalls).toHaveLength(0);
+});
+
+test("handles 403 refusal during chunked upload without issuing DELETE cleanup or automatic retries", async ({ page }) => {
+  await mockSession(page, operator);
+  const largeArchive = buildLargeSyntheticCisoAssistantArchive();
+  const api = installStatefulMigrationApi(page, {
+    maxChunkBytes: MAX_BYTES,
+    forbidChunkNumber: 1,
+  });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: largeArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: largeArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  expect(api.chunkAppends).toHaveLength(1);
+  expect(api.deletedUploadIds).toHaveLength(0);
+});
+
+test("rehearses and imports a recorded Drata API v2 snapshot, renders platform labels and framework marks, and re-imports idempotently", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.getByRole("radio", { name: /Drata/i }).check();
+
+  const fileInput = page.locator('input[type="file"]');
+  await expect(fileInput).toHaveAttribute("accept", /\.json/);
+  await fileInput.setInputFiles({
+    name: syntheticDrataArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticDrataArchive.bytes,
+  });
+  await page.getByRole("radio", { name: "Date range (UTC)", exact: true }).check();
+  await page.getByLabel("Period start (UTC)").fill(DRATA_FIXTURE_PERIOD.periodFrom);
+  await page.getByLabel("Period end (UTC)").fill(DRATA_FIXTURE_PERIOD.periodUntil);
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.previewCalls).toHaveLength(1);
+  expect(api.previewCalls[0]!.params.get("sourcePlatform")).toBe("drata");
+  expect(api.previewCalls[0]!.contentType).toBe("application/gzip");
+  expect(api.previewCalls[0]!.digest).toBe(syntheticDrataArchive.archiveDigest);
+  expect(api.confirmCalls).toHaveLength(0);
+
+  await expect(page.getByRole("main")).toContainText("Drata · Northwind Drata Program");
+
+  const preservedTable = page.getByRole("table", { name: "Preserved records" });
+  await expect(preservedTable).toContainText("DCF-1002");
+  await expect(preservedTable).toContainText("DCF-1099");
+  await expect(preservedTable).toContainText("Quarterly production access review");
+  await expect(preservedTable).toContainText("Q3 production access review sign-off");
+  await expect(preservedTable).toContainText("Access Control Policy");
+  await expect(preservedTable).toContainText("CC6.1");
+  await expect(preservedTable).toContainText("A.5.15");
+
+  const missingTable = page.getByRole("table", { name: "Missing links" });
+  await expect(missingTable).toContainText("HIPAA");
+  await expect(missingTable.getByRole("row", { name: /HIPAA/ }).locator('[data-mark="fallback"]')).toHaveCount(1);
+  await expect(missingTable).toContainText("CC6");
+  await expect(missingTable).toContainText("missing-signoff.pdf");
+
+  const unsupportedTable = page.getByRole("table", { name: "Unsupported fields and files" });
+  await expect(unsupportedTable).toContainText("jira-access-ticket");
+  await expect(unsupportedTable).toContainText("access-matrix.xlsx");
+  await expect(unsupportedTable).toContainText("Uploaded Security Handbook");
+  await expect(unsupportedTable).toContainText("Acme Cloud Infrastructure");
+  await expect(unsupportedTable).toContainText("Vendor");
+
+  const outsideTable = page.getByRole("table", { name: "Evidence outside the observation period" });
+  await expect(outsideTable).toContainText("Q1 historical access review");
+  await expect(outsideTable).toContainText("Q4 access review boundary check");
+
+  const provenanceTable = page.getByRole("table", { name: "Provenance only items" });
+  await expect(provenanceTable).toContainText("MFA enabled on production IdP accounts");
+  await expect(provenanceTable).toContainText("Production database encryption at rest");
+  await expect(provenanceTable).toContainText("SOC 2 Type 2 Audit");
+  const soc2ReadinessRow = provenanceTable.getByRole("row", { name: /Framework readiness/ });
+  await expect(soc2ReadinessRow.locator("[data-mark]")).toHaveCount(1);
+
+  // Confirm Drata import -> persisted report displays Drata labels and links source IDs.
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expectOneToastOnly(page);
+  expect(api.confirmCalls).toHaveLength(1);
+  expect(api.confirmCalls[0]!.params.get("sourcePlatform")).toBe("drata");
+  expect(api.confirmCalls[0]!.params.get("expectedArchiveDigest")).toBe(syntheticDrataArchive.archiveDigest);
+
+  const migratedTable = page.getByRole("table", { name: "Migrated records" });
+  await expect(migratedTable.getByRole("columnheader", { name: "Drata source ID", exact: true })).toBeVisible();
+  await expect(migratedTable).not.toContainText("CISO Assistant");
+  await expect(migratedTable).toContainText("DCF-1002");
+  await expect(migratedTable).toContainText("File fingerprint");
+  await expect(migratedTable.getByRole("button", { name: /Copy/i })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  const detailsDrawer = page.getByRole("dialog", { name: "Report details" });
+  await expect(detailsDrawer).toBeVisible();
+  await expect(detailsDrawer).toContainText("Drata");
+  await expect(detailsDrawer).toContainText("Northwind Drata Program");
+  await expect(detailsDrawer.getByRole("button", { name: "Copy source ID" })).toHaveCount(
+    drataSourceLinks.length + drataUnresolvedItems.length,
+  );
+  await page.keyboard.press("Escape");
+  await expect(detailsDrawer).toHaveCount(0);
+
+  // Idempotent re-run of the same Drata snapshot reuses existing records and leaves one history entry.
+  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.getByRole("radio", { name: /Drata/i }).check();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticDrataArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticDrataArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  expect(api.imports).toHaveLength(1);
+
+  await page.goto("/migrations");
+  const historyTable = page.getByRole("table", { name: "Past migrations" });
+  await expect(historyTable.getByRole("row")).toHaveCount(2);
+  await expect(historyTable).toContainText("Drata");
+  await expect(historyTable).not.toContainText("CISO Assistant");
+});
+
+test("uploads a standalone Drata API v2 JSON snapshot with application/json content type", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.getByRole("radio", { name: /Drata/i }).check();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticDrataJson.fileName,
+    mimeType: "application/json",
+    buffer: syntheticDrataJson.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.previewCalls).toHaveLength(1);
+  expect(api.previewCalls[0]!.params.get("sourcePlatform")).toBe("drata");
+  expect(api.previewCalls[0]!.contentType).toBe("application/json");
+  expect(api.previewCalls[0]!.digest).toBe(syntheticDrataJson.archiveDigest);
+
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  expect(api.confirmCalls).toHaveLength(1);
+  expect(api.confirmCalls[0]!.contentType).toBe("application/json");
+});
+
+test("Drata migration upload, preview, and report screens meet WCAG AA accessibility across viewports", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  const checkA11y = async () => {
+    const scan = await scanAccessibility(page, (axe) =>
+      axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]),
+    );
+    expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  };
+
+  await page.goto("/migrations?new=1");
+  await page.getByRole("radio", { name: /Drata/i }).check();
+  await checkA11y();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticDrataArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticDrataArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await checkA11y();
+
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+  await checkA11y();
+
+  await page.getByRole("button", { name: "Report details", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Report details" })).toBeVisible();
+  await checkA11y();
 });

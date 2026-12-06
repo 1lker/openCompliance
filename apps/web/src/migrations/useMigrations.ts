@@ -1,27 +1,38 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
+import type { MigrationLimitSettings } from "./labels";
 import { migrationKeys } from "./queries";
 import {
+  deleteMigrationUpload,
   getMigrationReport,
   listMigrations,
   MigrationApiError,
   newMigrationRequestId,
   previewMigration,
   runMigration,
+  stageMigrationUpload,
+  type MigrationArchiveSource,
   type MigrationImportSummary,
+  type MigrationListPage,
   type MigrationOptions,
   type MigrationPreviewResponse,
   type MigrationReportResponse,
   type MigrationSourceLink,
   type MigrationUnresolvedItem,
+  type MigrationUploadProgress,
+  type SourcePlatform,
 } from "./transport";
 
 function isAccessDenied(failure: unknown): boolean {
   return failure instanceof ControlScopeError
     || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+}
+
+export function isAbortFailure(failure: unknown): boolean {
+  return (failure instanceof DOMException || failure instanceof Error) && failure.name === "AbortError";
 }
 
 /** Cursor-paged list of past workspace migrations (newest first) plus server storage limits. */
@@ -77,9 +88,11 @@ export function useMigrationList(access: WorkspaceAccess, onAccessChange: (error
     settings: firstPage ? {
       documentStorageAvailable: firstPage.documentStorageAvailable,
       maxArchiveBytes: firstPage.maxArchiveBytes,
+      maxChunkBytes: firstPage.maxChunkBytes,
+      maxStagedArchiveBytes: firstPage.maxStagedArchiveBytes,
       maxEvidenceFileBytes: firstPage.maxEvidenceFileBytes,
       allowedEvidenceTypes: firstPage.allowedEvidenceTypes,
-    } : undefined,
+    } satisfies MigrationLimitSettings : undefined,
     retry: () => {
       if (!query.isFetching && !unavailable) void query.refetch();
     },
@@ -377,29 +390,179 @@ export function useMigrationReport(
   } as const;
 }
 
-/** Manages dry-run rehearsal preview and confirmed import execution with stable retry request IDs. */
+type StagedUpload = {
+  uploadId: string;
+  file: File;
+  sourcePlatform: SourcePlatform;
+};
+
+/** Manages dry-run rehearsal preview, chunked upload staging/cancellation, and confirmed import with stable retry request IDs. */
 export function useMigrationRehearsal(
   access: WorkspaceAccess,
+  settings: MigrationLimitSettings | undefined,
   onAccessChange: (error?: ApiError) => void,
 ) {
   const queryClient = useQueryClient();
   const lifetime = useRef<AbortController | null>(null);
+  const activeOperation = useRef<AbortController | null>(null);
   const requestIdRef = useRef<string>(newMigrationRequestId());
+  const stagedUploadRef = useRef<StagedUpload | null>(null);
+  const settingsRef = useRef<MigrationLimitSettings | undefined>(settings);
+  settingsRef.current = settings;
+  const [uploadProgress, setUploadProgress] = useState<MigrationUploadProgress | null>(null);
+
+  const clearStagedUpload = useCallback(() => {
+    const staged = stagedUploadRef.current;
+    if (!staged) return;
+    stagedUploadRef.current = null;
+    void deleteMigrationUpload(access, staged.uploadId);
+  }, [access]);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     requestIdRef.current = newMigrationRequestId();
-    return () => controller.abort();
+    setUploadProgress(null);
+    return () => {
+      activeOperation.current?.abort();
+      activeOperation.current = null;
+      controller.abort();
+      const staged = stagedUploadRef.current;
+      stagedUploadRef.current = null;
+      if (staged) void deleteMigrationUpload(access, staged.uploadId);
+    };
   }, [access]);
 
+  const startOperation = useCallback((): { controller: AbortController; signal: AbortSignal } => {
+    activeOperation.current?.abort();
+    const controller = new AbortController();
+    activeOperation.current = controller;
+    const baseSignal = lifetime.current?.signal;
+    const signal = baseSignal ? AbortSignal.any([baseSignal, controller.signal]) : controller.signal;
+    return { controller, signal };
+  }, []);
+
+  const finishOperation = useCallback((controller: AbortController) => {
+    if (activeOperation.current === controller) {
+      activeOperation.current = null;
+      setUploadProgress(null);
+    }
+  }, []);
+
+  const resolveChunkLimits = useCallback(async (signal: AbortSignal): Promise<{
+    maxChunkBytes: number;
+    maxStagedArchiveBytes: number | null;
+  }> => {
+    const current = settingsRef.current;
+    if (current) {
+      return {
+        maxChunkBytes: current.maxChunkBytes,
+        maxStagedArchiveBytes: current.maxStagedArchiveBytes,
+      };
+    }
+    const cached = queryClient.getQueryData<InfiniteData<MigrationListPage>>(migrationKeys.list(access));
+    const cachedPage = cached?.pages[0];
+    if (cachedPage) {
+      return {
+        maxChunkBytes: cachedPage.maxChunkBytes,
+        maxStagedArchiveBytes: cachedPage.maxStagedArchiveBytes,
+      };
+    }
+    const fetched = await listMigrations(access, null, signal);
+    return {
+      maxChunkBytes: fetched.maxChunkBytes,
+      maxStagedArchiveBytes: fetched.maxStagedArchiveBytes,
+    };
+  }, [access, queryClient]);
+
+  const prepareArchiveSource = useCallback(async (
+    file: File,
+    sourcePlatform: SourcePlatform,
+    finalPhase: "previewing" | "importing",
+    signal: AbortSignal,
+  ): Promise<{ source: MigrationArchiveSource; reusedStaged: boolean }> => {
+    const { maxChunkBytes, maxStagedArchiveBytes } = await resolveChunkLimits(signal);
+    if (maxStagedArchiveBytes !== null && file.size > maxStagedArchiveBytes) {
+      throw new MigrationApiError(413, "archive_too_large");
+    }
+    if (file.size <= maxChunkBytes) {
+      return { source: { kind: "file", file }, reusedStaged: false };
+    }
+    const totalChunks = Math.ceil(file.size / maxChunkBytes);
+    const existing = stagedUploadRef.current;
+    if (existing && existing.file === file && existing.sourcePlatform === sourcePlatform) {
+      setUploadProgress({
+        phase: finalPhase,
+        uploadedBytes: file.size,
+        totalBytes: file.size,
+        completedChunks: totalChunks,
+        totalChunks,
+      });
+      return {
+        source: { kind: "upload", uploadId: existing.uploadId, fileName: file.name },
+        reusedStaged: true,
+      };
+    }
+    clearStagedUpload();
+    const session = await stageMigrationUpload(
+      access,
+      file,
+      sourcePlatform,
+      maxChunkBytes,
+      signal,
+      setUploadProgress,
+    );
+    stagedUploadRef.current = { uploadId: session.uploadId, file, sourcePlatform };
+    setUploadProgress({
+      phase: finalPhase,
+      uploadedBytes: file.size,
+      totalBytes: file.size,
+      completedChunks: session.chunkCount,
+      totalChunks: session.chunkCount,
+    });
+    return {
+      source: { kind: "upload", uploadId: session.uploadId, fileName: file.name },
+      reusedStaged: false,
+    };
+  }, [access, clearStagedUpload, resolveChunkLimits]);
+
   const previewMutation = useMutation<MigrationPreviewResponse, unknown, { file: File; options: MigrationOptions }>({
-    mutationFn: ({ file, options }) => previewMigration(access, file, options, lifetime.current?.signal ?? new AbortController().signal),
+    mutationFn: async ({ file, options }) => {
+      const { controller, signal } = startOperation();
+      try {
+        const prepared = await prepareArchiveSource(file, options.sourcePlatform, "previewing", signal);
+        try {
+          return await previewMigration(access, prepared.source, options, signal);
+        } catch (failure) {
+          if (
+            prepared.reusedStaged
+            && failure instanceof MigrationApiError
+            && failure.status === 404
+            && !signal.aborted
+          ) {
+            stagedUploadRef.current = null;
+            const restaged = await prepareArchiveSource(file, options.sourcePlatform, "previewing", signal);
+            return await previewMigration(access, restaged.source, options, signal);
+          }
+          throw failure;
+        }
+      } finally {
+        finishOperation(controller);
+      }
+    },
     onSuccess: () => {
       requestIdRef.current = newMigrationRequestId();
     },
     onError: (failure) => {
-      if (isAccessDenied(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
+      if (isAbortFailure(failure)) return;
+      if (isAccessDenied(failure)) {
+        stagedUploadRef.current = null;
+        onAccessChange(failure instanceof ApiError ? failure : undefined);
+        return;
+      }
+      if (failure instanceof MigrationApiError && failure.status === 404) {
+        stagedUploadRef.current = null;
+      }
     },
   });
 
@@ -408,29 +571,50 @@ export function useMigrationRehearsal(
     unknown,
     { file: File; options: MigrationOptions; expectedArchiveDigest: string }
   >({
-    mutationFn: ({ file, options, expectedArchiveDigest }) => runMigration(
-      access,
-      file,
-      options,
-      expectedArchiveDigest,
-      requestIdRef.current,
-      lifetime.current?.signal ?? new AbortController().signal,
-    ),
+    mutationFn: async ({ file, options, expectedArchiveDigest }) => {
+      const { controller, signal } = startOperation();
+      try {
+        const prepared = await prepareArchiveSource(file, options.sourcePlatform, "importing", signal);
+        return await runMigration(
+          access,
+          prepared.source,
+          options,
+          expectedArchiveDigest,
+          requestIdRef.current,
+          signal,
+        );
+      } finally {
+        finishOperation(controller);
+      }
+    },
     onSuccess: ({ report }) => {
+      clearStagedUpload();
       requestIdRef.current = newMigrationRequestId();
       queryClient.setQueryData(migrationKeys.report(access, report.import.id), report);
       void queryClient.invalidateQueries({ queryKey: migrationKeys.list(access), exact: true });
     },
     onError: (failure) => {
+      if (isAbortFailure(failure)) return;
       if (isAccessDenied(failure)) {
+        stagedUploadRef.current = null;
         onAccessChange(failure instanceof ApiError ? failure : undefined);
         return;
+      }
+      if (failure instanceof MigrationApiError && failure.status === 404) {
+        stagedUploadRef.current = null;
       }
       if (failure instanceof MigrationApiError && (failure.code === "request_id_reused" || failure.code === "archive_digest_mismatch")) {
         requestIdRef.current = newMigrationRequestId();
       }
     },
   });
+
+  const cancelActiveUpload = useCallback(() => {
+    activeOperation.current?.abort();
+    activeOperation.current = null;
+    setUploadProgress(null);
+    clearStagedUpload();
+  }, [clearStagedUpload]);
 
   const resetRequestId = useCallback(() => {
     requestIdRef.current = newMigrationRequestId();
@@ -439,6 +623,9 @@ export function useMigrationRehearsal(
   return {
     previewMutation,
     confirmMutation,
+    uploadProgress,
+    cancelActiveUpload,
+    clearStagedUpload,
     resetRequestId,
   } as const;
 }

@@ -19,6 +19,7 @@ import {
   frameworkMarkId,
   isFileContentLink,
   reasonCodeLabel,
+  sourcePlatformLabels,
   targetRecordHref,
 } from "./labels";
 import type {
@@ -26,6 +27,7 @@ import type {
   MigrationPreviewPreservedItem,
   MigrationSourceLink,
   MigrationUnresolvedItem,
+  SourcePlatform,
 } from "./transport";
 
 /** DESIGN.md 4.8: stacked rows below 640 px, full columns at 1024 px and up. */
@@ -282,8 +284,14 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
   );
 }
 
-/** Responsive table of persisted migrated records linked to their CISO Assistant source IDs (<= 3 layers stacked, zero copy buttons). */
-export function SourceLinksTable({ links }: { links: readonly MigrationSourceLink[] }) {
+/** Responsive table of persisted migrated records linked to their source platform IDs (<= 3 layers stacked, zero copy buttons). */
+export function SourceLinksTable({
+  links,
+  sourcePlatform,
+}: {
+  links: readonly MigrationSourceLink[];
+  sourcePlatform: SourcePlatform;
+}) {
   const stacked = useMediaQuery(STACKED_QUERY);
   const wide = useMediaQuery(WIDE_QUERY);
 
@@ -334,7 +342,7 @@ export function SourceLinksTable({ links }: { links: readonly MigrationSourceLin
     },
     {
       key: "sourceId",
-      header: "CISO Assistant source ID",
+      header: `${sourcePlatformLabels[sourcePlatform]} source ID`,
       width: pixel(192),
       renderCell: (link) => (
         <VStack gap={0.5}>

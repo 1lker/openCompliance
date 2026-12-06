@@ -1,3 +1,4 @@
+import { formatBytes } from "../evidence-documents/transport";
 import { workspaceHref } from "../routes/paths";
 import { formatDate } from "../ui/format";
 import type {
@@ -8,6 +9,15 @@ import type {
   SourcePlatform,
 } from "./transport";
 
+export type MigrationLimitSettings = {
+  documentStorageAvailable: boolean;
+  maxArchiveBytes: number;
+  maxChunkBytes: number;
+  maxStagedArchiveBytes: number | null;
+  maxEvidenceFileBytes: number;
+  allowedEvidenceTypes: string[];
+};
+
 export const MIGRATIONS_DESCRIPTION =
   "Rehearse and run imports from another compliance platform, and review past reports.";
 
@@ -16,13 +26,50 @@ export const PROVENANCE_BOUNDARY_NOTE =
 
 export const sourcePlatformLabels: Record<SourcePlatform, string> = {
   ciso_assistant: "CISO Assistant",
+  drata: "Drata",
 };
+
+export const sourcePlatformFileAccept: Record<SourcePlatform, string> = {
+  ciso_assistant: ".tar.gz,.tgz,application/gzip,application/x-gzip",
+  drata: ".tar.gz,.tgz,.json,application/gzip,application/x-gzip,application/json",
+};
+
+export const sourcePlatformFileLabel: Record<SourcePlatform, string> = {
+  ciso_assistant: "Backup archive",
+  drata: "Drata snapshot",
+};
+
+export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform): string {
+  return sourcePlatform === "drata"
+    ? "Choose a Drata API v2 snapshot (.tar.gz or .json)."
+    : "Choose a CISO Assistant backup-full (.tar.gz) archive.";
+}
+
+/** Builds file-input guidance from live server settings without hardcoding byte limits. */
+export function fileInputDescription(
+  sourcePlatform: SourcePlatform,
+  settings?: MigrationLimitSettings,
+): string {
+  const formatIntro = sourcePlatform === "drata"
+    ? "Recorded Drata API v2 snapshot (.tar.gz bundle or .json file)."
+    : "CISO Assistant backup-full (.tar.gz) archive.";
+  if (!settings) {
+    return `${formatIntro} Evidence files in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
+  }
+  const chunkLabel = formatBytes(settings.maxChunkBytes);
+  const uploadGuidance = settings.maxStagedArchiveBytes !== null
+    ? `Exports up to ${formatBytes(settings.maxStagedArchiveBytes)} are accepted; files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`
+    : `Files larger than ${chunkLabel} upload automatically in ${chunkLabel} parts.`;
+  const evidenceGuidance = `Evidence files up to ${formatBytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`;
+  return `${formatIntro} ${uploadGuidance} ${evidenceGuidance}`;
+}
 
 const entityTypeLabels: Record<string, string> = {
   applied_control: "Control",
   control: "Control",
   program_control: "Control",
   evidence: "Evidence",
+  evidence_artifact: "Evidence artifact",
   evidence_document: "Evidence document",
   evidence_revision: "Evidence file",
   evidence_version: "Evidence file",
@@ -35,6 +82,7 @@ const entityTypeLabels: Record<string, string> = {
   policy: "Policy",
   program_policy: "Policy",
   policy_revision: "Policy revision",
+  policy_version: "Policy version",
   policy_control_link: "Policy-control link",
   program_policy_control_link: "Policy-control link",
   requirement_mapping: "Requirement mapping",
@@ -43,8 +91,20 @@ const entityTypeLabels: Record<string, string> = {
   requirement_assessment: "Requirement assessment",
   compliance_assessment: "Compliance assessment",
   framework: "Framework",
+  framework_readiness: "Framework readiness",
+  control_readiness: "Control readiness",
+  monitoring_test: "Monitoring test",
+  audit: "Audit",
+  audit_request: "Audit request",
+  access_review: "Access review",
+  task: "Task",
   task_node: "Task",
   task_template: "Task template",
+  vendor: "Vendor",
+  risk: "Risk",
+  asset: "Asset",
+  personnel: "Personnel",
+  device: "Device",
   user: "User",
   folder: "Folder",
   "core.riskscenario": "Risk scenario",
@@ -98,10 +158,20 @@ const reasonCodeLabels: Record<string, string> = {
   policy_embedded_images_stripped: "Embedded images were removed when converting HTML policy to plain text",
   unsupported_field: "Source field has no equivalent field in Open Compliance",
   unsupported_source_model: "Source entity type is outside the supported migration scope",
+  unsupported_source_entity: "Source entity type is outside the supported migration scope",
+  unsupported_artifact_type: "Evidence artifact is not a downloadable file",
+  external_policy_not_supported: "External policy link has no plain-text content to import",
+  discarded_policy_version: "Discarded policy version was skipped",
+  expand_truncation_detected: "Source subcollection hit the 10-item expansion cap without companion pagination",
+  missing_policy_control_expand: "Policy was exported without expanded control links",
+  unmigrated_monitoring_test_link: "Control references a source monitoring test; no live check link was created",
   outside_observation_period: "Evidence date falls outside the selected observation period",
   source_assessment_status_not_imported: "Source compliance assessment status kept as provenance only; never creates a passing check",
   source_assessment_verdict_not_imported: "Source assessment verdict kept as provenance only; never creates a passing check",
   source_task_result_not_imported: "Source task completion kept as provenance only; never creates a passing check",
+  source_monitoring_test_not_imported: "Source monitoring test verdict kept as provenance only; never creates a passing check",
+  source_readiness_flag_not_imported: "Source readiness flag kept as provenance only; never creates a passing check",
+  source_audit_status_not_imported: "Source audit status kept as provenance only; never creates a passing check",
 };
 
 const categoryLabels: Record<MigrationFindingCategory, string> = {
@@ -142,6 +212,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
 
 const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "framework",
+  "framework_readiness",
   "requirement_mapping",
   "framework_requirement_mapping",
   "requirement_node",
@@ -150,6 +221,7 @@ const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const FILE_ENTITY_TYPES: ReadonlySet<string> = new Set([
+  "evidence_artifact",
   "evidence_document",
   "evidence_document_version",
   "evidence_version",
@@ -262,25 +334,37 @@ export function formatDetailText(text: string): string {
 }
 
 /** Maps a migration API error into a clear operator-facing message. */
-export function migrationErrorMessage(code: string | undefined, action: "preview" | "import"): string {
+export function migrationErrorMessage(
+  code: string | undefined,
+  action: "preview" | "import",
+  sourcePlatform: SourcePlatform = "ciso_assistant",
+): string {
   switch (code) {
     case "archive_empty":
-      return "The uploaded archive is empty. Choose a CISO Assistant backup-full (.tar.gz) archive.";
+      return sourcePlatform === "drata"
+        ? "The uploaded snapshot is empty. Choose a recorded Drata API v2 snapshot (.tar.gz or .json)."
+        : "The uploaded archive is empty. Choose a CISO Assistant backup-full (.tar.gz) archive.";
     case "archive_too_large":
-      return "The archive exceeds the server size limit.";
+      return "The file exceeds the server size limit.";
     case "archive_invalid":
-      return "The archive could not be read as a valid CISO Assistant backup-full (.tar.gz) export.";
+      return sourcePlatform === "drata"
+        ? "The file could not be read as a valid Drata API v2 snapshot (.tar.gz or .json)."
+        : "The archive could not be read as a valid CISO Assistant backup-full (.tar.gz) export.";
     case "archive_digest_mismatch":
-      return "The archive changed after the preview was generated. Preview the archive again before confirming.";
+      return "The file changed after the preview was generated. Preview again before confirming.";
+    case "upload_offset_mismatch":
+      return "The chunked upload fell out of order. Try uploading the file again.";
+    case "not_found":
+      return "The staged upload session expired or could not be found. Try uploading the file again.";
     case "document_storage_unavailable":
-      return "Private document storage is not set up on this server, so evidence files from this archive cannot be stored yet.";
+      return "Private document storage is not set up on this server, so evidence files from this export cannot be stored yet.";
     case "request_id_reused":
       return "This import request conflicted with a previous request. Preview again and retry.";
     case "invalid_request":
-      return "Check the observation period and default review date, then try again.";
+      return "Check the source platform, observation period, and default review date, then try again.";
     default:
       return action === "preview"
-        ? "Could not preview the archive. Try again."
+        ? "Could not preview the export. Try again."
         : "Could not run the migration. Try again.";
   }
 }
