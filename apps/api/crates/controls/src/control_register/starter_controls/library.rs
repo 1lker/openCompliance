@@ -334,7 +334,7 @@ mod tests {
     /// Control, framework and requirement of a mapping a starter control must not have: the
     /// control's own text, or the policy it asks for, does not meet what the requirement asks
     /// of its maker, importer, distributor or deployer, so the requirement stays a visible gap.
-    const TEXT_DOES_NOT_MEET: [(&str, &str, &str); 21] = [
+    const TEXT_DOES_NOT_MEET: [(&str, &str, &str); 33] = [
         (
             "logging-and-monitoring-policy",
             "eu-ai-act",
@@ -360,6 +360,18 @@ mod tests {
         ("customer-communication", "eu-cra", "ANNEX-I.P2.8"),
         ("privileged-access", "uk-cyber-essentials", "CE-1.3"),
         ("remote-working", "uk-cyber-essentials", "CE-1.7"),
+        ("external-contacts", "eu-ai-act", "ART-52(1)"),
+        ("security-testing", "eu-ai-act", "ART-17(1)(d)"),
+        ("incident-response", "eu-ai-act", "ART-20(1)"),
+        ("vulnerability-management", "eu-cra", "ART-13(7)"),
+        ("vulnerability-management", "eu-cra", "ART-13(8)"),
+        ("customer-communication", "eu-cra", "ART-13(19)"),
+        ("customer-communication", "eu-cra", "ANNEX-II.7"),
+        ("customer-communication", "eu-cra", "ANNEX-I.P2.4"),
+        ("customer-communication", "eu-cra", "ANNEX-I.P2.5"),
+        ("vulnerability-management", "uk-cyber-essentials", "CE-3.1"),
+        ("vulnerability-management", "uk-cyber-essentials", "CE-3.2"),
+        ("access-control-rules", "eu-nis2", "ART-21(2)(j)"),
     ];
 
     #[test]
@@ -431,10 +443,10 @@ mod tests {
             [
                 ("eu-nis2", 246, 258),
                 ("eu-dora", 117, 174),
-                ("eu-ai-act", 51, 178),
-                ("eu-cra", 43, 116),
+                ("eu-ai-act", 49, 178),
+                ("eu-cra", 37, 116),
                 ("uk-gdpr", 53, 60),
-                ("uk-cyber-essentials", 38, 40),
+                ("uk-cyber-essentials", 36, 40),
             ]
         );
     }
