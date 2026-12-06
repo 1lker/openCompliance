@@ -11941,6 +11941,8 @@ export interface components {
          */
         SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
         StartLogin: {
+            /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
+            returnTo?: string | null;
             workspaceId: string;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
@@ -27460,7 +27462,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
             303: {
                 headers: {
                     [name: string]: unknown;
