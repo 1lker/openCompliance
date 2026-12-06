@@ -11,12 +11,18 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 | `aicpa-soc2-security-2017.json` | SOC 2 Security (Common Criteria) | 2017 | Sections CC1 to CC9 and criteria CC1.1 to CC9.2 |
 | `iso-iec-27001-2022.json` | ISO/IEC 27001 | 2022 | Clauses 4 to 10 and the 93 Annex A controls A.5.1 to A.8.34 |
 | `eu-gdpr-2016-679.json` | GDPR | 2016-679 | Articles on principles, data subject rights, controller and processor duties, and transfers, grouped into project sections |
+| `eu-nis2-2022-2555-2024-2690.json` | NIS2 Directive and Implementing Regulation (EU) 2024/2690 | 2022-2555-2024-2690 | The obligations of Directive (EU) 2022/2555 that fall on operating entities, and the Implementing Regulation's articles and Annex sections 1 to 13 with their sub-points |
+| `eu-dora-2022-2554-l2-2024-2025.json` | DORA and Level 2 technical standards | 2022-2554-l2-2024-2025 | Regulation (EU) 2022/2554 and the operational delegated and implementing regulations published by December 2026 |
+| `eu-ai-act-2024-1689-2026-07-27.json` | EU AI Act | 2024-1689-2026-07-27 | Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744: the obligations, the annexes and the dates each applies from |
+| `eu-cra-2024-2847.json` | Cyber Resilience Act | 2024-2847 | Regulation (EU) 2024/2847: the obligations of manufacturers, importers, distributors and stewards, reporting, and Annexes I to VIII |
+| `uk-gdpr-2016-679-uk-2026-09-30.json` | UK GDPR | 2016-679-uk-2026-09-30 | The Articles and Annexes of the retained regulation as amended to 30 September 2026, and section 164A of the Data Protection Act 2018 |
+| `uk-cyber-essentials-v3.3.json` | UK Cyber Essentials and Cyber Essentials Plus | v3.3 | The scoping rules and five control themes of the NCSC requirements and the Cyber Essentials Plus test cases, with identifiers assigned by this project |
 
-Packs carry identifiers and short titles written for this project only. They do not reproduce requirement text, criteria wording or control descriptions, which belong to their publishers. Every pack says so in its source note; consult the official source for the wording.
+Packs carry identifiers and short titles written for this project only. They do not reproduce requirement text, criteria wording or control descriptions, which belong to their publishers. Every pack says so in its source note; consult the official source for the wording. A pack's licence note carries the attribution its source's licence asks for. `sourceEdition` gives the edition as the source names it where `edition` is a shorter key for it.
 
 ## File format
 
-A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 holds identifiers, titles and parents; version 2 adds the source's own edition, what the source says about each requirement, and the mark that tells a parent requirement from a section. A file may use only the fields of the version it states, and the shipped packs are version 1 files.
+A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 holds identifiers, titles and parents; version 2 adds the source's own edition, what the source says about each requirement, and the mark that tells a parent requirement from a section. A file may use only the fields of the version it states. SOC 2, ISO/IEC 27001 and GDPR are version 1 files; the packs added since are version 2 files.
 
 ```json
 {
@@ -88,7 +94,7 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 
 ## Required policies
 
-- Each shipped pack file carries a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 December 2026; it does not change a pack's content digest. An imported pack lists no required policies: importing a shipped pack file ignores its list, as it ignores `legacyFramework`. A shipped list with any problem refuses its whole pack, which stops the API at startup and fails the catalogue's unit test. A `null` list is no list. Each problem names the policy's position in the list, the policy or the requirement it names, and its field (`requiredPolicies.need` and so on): an unknown `need` (`unknown_policy_need`), a missing or extra field, an empty or too long `policy` (64 characters) or `title` (160 characters) (`invalid_field`), an empty requirement list, a requirement the pack does not hold (`unknown_policy_requirement`) or a section (`policy_names_section`), a starter control the library does not hold (`unknown_starter_control`), or a policy or starter control named twice (`duplicate_policy`). A policy may answer a parent the pack marks as a requirement with `"section": false`.
+- Each shipped pack file carries a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 and 5 December 2026; it does not change a pack's content digest. An imported pack lists no required policies: importing a shipped pack file ignores its list, as it ignores `legacyFramework`. A shipped list with any problem refuses its whole pack, which stops the API at startup and fails the catalogue's unit test. A `null` list is no list. Each problem names the policy's position in the list, the policy or the requirement it names, and its field (`requiredPolicies.need` and so on): an unknown `need` (`unknown_policy_need`), a missing or extra field, an empty or too long `policy` (64 characters) or `title` (160 characters) (`invalid_field`), an empty requirement list, a requirement the pack does not hold (`unknown_policy_requirement`) or a section (`policy_names_section`), a starter control the library does not hold (`unknown_starter_control`), or a policy or starter control named twice (`duplicate_policy`). A policy may answer a parent the pack marks as a requirement with `"section": false`.
 
   | Framework | Policies | Need |
   | --- | --- | --- |
@@ -96,6 +102,17 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
   | ISO/IEC 27001:2022 | Acceptable use; access control; backup; incident response | `required_when_applicable`: required while the Annex A control is applicable |
   | SOC 2 | Information security; risk management; access control; change management; logging and monitoring; business continuity; incident response; supplier security | `expected_by_auditors`: the criteria name no policy; at least two audit firms' public guidance lists it |
   | GDPR | Data protection | `required_when_proportionate`: Art. 24(2) |
+  | NIS2 | Information security; risk management; incident response; business continuity; backup; supplier security; change management; cryptography; access control | `required`: the Implementing Regulation's Annex demands them |
+  | NIS2 | Acceptable use (asset handling and removable media) | `required_when_applicable`: the Annex asks it of the digital entities it names |
+  | DORA | Information security; risk management; business continuity; backup; incident response; change management; access control; logging and monitoring | `required`: the Regulation and its technical standards demand them |
+  | DORA | Supplier security (ICT third-party policy) | `required_when_applicable`: asked of entities that are not micro-enterprises, for the services that support critical or important functions |
+  | EU AI Act | Risk management; logging and monitoring; incident response; supplier security; data protection | `required_when_applicable`: asked of the providers and deployers of high-risk systems |
+  | Cyber Resilience Act | Incident response | `required`: Art. 14 |
+  | Cyber Resilience Act | Risk management; supplier security; change management | `required_when_applicable`: asked of the manufacturers of products in scope |
+  | UK GDPR | Data protection | `required_when_proportionate`: Art. 24(2) |
+  | UK Cyber Essentials | None | The NCSC requirements name no policy, so the pack lists none |
+
+- A listed policy's `policy` key is the id of the starter policy template that starts it, so two packs that ask for the same policy share one template, and the template's framework mappings name each pack's requirements for it. The policy templates file carries the pack, the need and the requirements of every listed policy; a unit test fails when one is missing.
 
 - The Required policies list has one row for each listed policy of an active shipped pack. A policy two packs list (for example information security, in SOC 2 and ISO/IEC 27001) is one row with each pack's need. A row shows, for each pack that still has a need on it, the requirements that pack's list gives the policy.
 - A listed policy whose starter control the workspace has not adopted, or declined when it was offered, is missing; its action opens the starter controls on that entry alone, and adding it records nothing about any other starter control: the request names the entry shown (`shownEntryIds`), and only shown entries that were not selected are recorded as not adopted. A request without that list decides every entry offered for the packs, as the full flow does. Once adopted, it is linked like any other row.
