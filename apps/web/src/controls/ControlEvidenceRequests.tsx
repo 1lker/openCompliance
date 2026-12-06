@@ -390,12 +390,15 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
                 </Fact>
               </Text>
               <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>{request.controlTitle} · Revision {request.controlRevision}</Fact>
+                <Fact>{request.controlTitle}</Fact>
+                <Fact>Revision {request.controlRevision}</Fact>
                 {request.period && (
                   <Fact>
                     Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-                    {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
                   </Fact>
+                )}
+                {request.period?.reassignedFromMemberId && (
+                  <Fact>Asked of the control owner because the named assignee is no longer an active operator</Fact>
                 )}
               </Text>
             </VStack>

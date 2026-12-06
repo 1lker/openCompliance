@@ -178,7 +178,8 @@ test("submits a past request with an exact historical custody record and recogni
   });
   const panel = await openRequests(page, changed);
   await expect(panel.locator('[data-status-form="attention"]')).toContainText("Overdue");
-  await expect(panel).toContainText(`${control.title} · Revision 1`);
+  await expect(panel).toContainText(control.title);
+  await expect(panel).toContainText("Revision 1");
   const initialReads = pages.length;
   await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   const section = page.getByRole("dialog", { name: "Submit evidence", exact: true });
@@ -271,7 +272,8 @@ test("a stale create requires a deliberate current revision reload and keeps ear
   expect(reloads).toBe(0);
   await reload.press("Enter");
   await expect(page.getByRole("heading", { name: changed.title, exact: true })).toBeFocused();
-  await expect(panel).toContainText(`${control.title} · Revision 1`);
+  await expect(panel).toContainText(control.title);
+  await expect(panel).toContainText("Revision 1");
   await panel.getByRole("button", { name: "Request evidence", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toContainText(`${changed.title} · Revision 2`);
   expect(writes.map(({ expectedRevision }) => expectedRevision)).toEqual([1]);
@@ -521,7 +523,8 @@ test("requests a historical follow-up and visits and submits its exact linked de
   const linked = panel.getByRole("region", { name: "Linked evidence request", exact: true });
   await expect(linked.getByRole("heading", { name: "Linked evidence request", exact: true })).toBeFocused();
   await expect(linked).toContainText(child.prompt);
-  await expect(linked).toContainText(`${control.title} · Revision 1`);
+  await expect(linked).toContainText(control.title);
+  await expect(linked).toContainText("Revision 1");
   const form = await chooseNewSubmission(linked);
   await form.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
