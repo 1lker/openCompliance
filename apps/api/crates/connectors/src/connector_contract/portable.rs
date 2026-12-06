@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome, Provider, settle};
+use crate::test_settings::{Setting, Settings};
 
 pub const FORMAT: &str = "open-compliance.connector-check.v1";
 
@@ -33,6 +34,10 @@ struct Record {
     coverage: RecordedCoverage,
     outcome: Outcome,
     observations: Vec<RecordedObservation>,
+    #[serde(default)]
+    settings: Vec<Setting>,
+    #[serde(default)]
+    judged: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +91,27 @@ pub struct Verification {
     pub(crate) rule_version: &'static str,
     pub(crate) coverage: CoverageState,
     pub outcome: Outcome,
+    /// The operator settings the record says the rule judged with, which replay used.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Setting>,
+}
+
+/// What a rule's replay judges: the recorded settings and the recorded inputs, as of the run's
+/// end. Never the live settings.
+pub struct Judged<'a> {
+    pub settings: Settings,
+    pub judged: &'a serde_json::Value,
+    pub finished_at: DateTime<Utc>,
+}
+
+/// A rule version whose record carries what it judged, and the function that judges it again.
+/// `None` when the recorded inputs cannot be read. A judge reads one version's record shape
+/// only: a record of another version of the same rule never reaches it.
+#[derive(Clone, Copy)]
+pub struct Judge {
+    pub rule_id: &'static str,
+    pub rule_version: &'static str,
+    pub judge: fn(&Judged<'_>) -> Option<Outcome>,
 }
 
 /// A record-addressed check ID is the rule prefix and the record's digest; a
@@ -117,6 +143,17 @@ impl Bundle {
     pub fn replay(
         &self,
         rules: impl IntoIterator<Item = super::RuleIdentity>,
+    ) -> io::Result<Verification> {
+        self.replay_judged(rules, &[])
+    }
+
+    /// [`Self::replay`], and for a rule of `judges` also judges the recorded inputs again with
+    /// the recorded settings: the outcome must be the recorded one. A record that carries
+    /// inputs or settings no judge reads does not replay.
+    pub fn replay_judged(
+        &self,
+        rules: impl IntoIterator<Item = super::RuleIdentity>,
+        judges: &[Judge],
     ) -> io::Result<Verification> {
         let record: Record = serde_json::from_value(self.record.clone()).map_err(|_| invalid())?;
         let rule = rules
@@ -161,30 +198,68 @@ impl Bundle {
             || !observed_in_run
             || (coverage.state == CoverageState::Complete) != coverage.reasons.is_empty()
             || settle(&coverage, record.outcome) != record.outcome
+            || !settings_recorded(&record.settings)
         {
             return Err(invalid());
+        }
+        let judge = judges
+            .iter()
+            .find(|judge| judge.rule_id == rule.id && judge.rule_version == rule.version);
+        match (judge, &record.judged) {
+            (None, None) if record.settings.is_empty() => {}
+            (Some(judge), Some(judged)) => {
+                let evaluated = (judge.judge)(&Judged {
+                    settings: Settings::new(record.settings.clone()),
+                    judged,
+                    finished_at: record.run.finished_at,
+                })
+                .ok_or_else(invalid)?;
+                if settle(&coverage, evaluated) != record.outcome {
+                    return Err(invalid());
+                }
+            }
+            // A judged rule's record without its inputs cannot be judged again, and inputs or
+            // settings nothing reads prove nothing.
+            _ => return Err(invalid()),
         }
         Ok(Verification {
             check_id: self.check_id.clone(),
             rule_version: rule.version,
             coverage: coverage.state,
             outcome: record.outcome,
+            settings: record.settings,
         })
     }
 }
 
-/// Whether the export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record`
-/// builds it once the result is recorded, stays within the size [`verify`] reads.
+/// Each recorded setting names its parameter once, with a label.
+fn settings_recorded(settings: &[Setting]) -> bool {
+    let keys: std::collections::BTreeSet<&str> = settings
+        .iter()
+        .map(|setting| setting.key.as_str())
+        .collect();
+    keys.len() == settings.len()
+        && settings
+            .iter()
+            .all(|setting| !setting.key.is_empty() && !setting.label.is_empty())
+}
+
+/// The export of `result` for `workspace_id`, as `POST /api/checks/{id}/connector-record` builds
+/// it once the result is recorded.
+pub fn export(workspace_id: &str, result: &CheckResult) -> Result<Bundle, serde_json::Error> {
+    Ok(Bundle {
+        format: FORMAT.into(),
+        workspace_id: workspace_id.to_owned(),
+        check_id: result.check_id()?,
+        record: result.document()?,
+    })
+}
+
+/// Whether the export of `result` for `workspace_id` stays within the size [`verify`] reads.
 pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
-    let bundle = || -> Result<Vec<u8>, serde_json::Error> {
-        serde_json::to_vec(&Bundle {
-            format: FORMAT.into(),
-            workspace_id: workspace_id.to_owned(),
-            check_id: result.check_id()?,
-            record: result.document()?,
-        })
-    };
-    bundle().is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
+    export(workspace_id, result)
+        .and_then(|bundle| serde_json::to_vec(&bundle))
+        .is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
 }
 
 /// Verifies a downloaded export against the digest the server returned with it; `rules` are
@@ -194,6 +269,16 @@ pub fn verify(
     expected: &str,
     rules: impl IntoIterator<Item = super::RuleIdentity>,
 ) -> io::Result<Verification> {
+    verify_judged(reader, expected, rules, &[])
+}
+
+/// [`verify`], judging the recorded inputs of the rules of `judges` again.
+pub fn verify_judged(
+    reader: impl Read,
+    expected: &str,
+    rules: impl IntoIterator<Item = super::RuleIdentity>,
+    judges: &[Judge],
+) -> io::Result<Verification> {
     let mut bytes = Vec::new();
     reader.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > MAX_BYTES || digest(&bytes) != expected {
@@ -201,5 +286,5 @@ pub fn verify(
     }
     serde_json::from_slice::<Bundle>(&bytes)
         .map_err(|_| invalid())?
-        .replay(rules)
+        .replay_judged(rules, judges)
 }

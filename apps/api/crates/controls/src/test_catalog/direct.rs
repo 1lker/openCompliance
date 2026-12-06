@@ -430,6 +430,19 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_left_open_in_a_repository_supports_the_guide_measure_against_credentials_in_code() {
+        // The guide's 3.2.1.7 keeps credentials out of source code and its repositories. Secret
+        // scanning being on and every alert it raises being closed in time both read that.
+        let guide = ("tr-big-rehberi".to_owned(), "3.2.1.7".to_owned());
+        for rule in [
+            "github.secret-scanning-enabled",
+            "github.secret-alerts-resolved",
+        ] {
+            assert!(direct_codes(rule).contains(&guide), "{rule}");
+        }
+    }
+
+    #[test]
     fn requirements_follow_pack_order_whatever_order_the_file_lists_them_in() {
         let rule = "github.secret-scanning-enabled";
         let shuffled = file_with(|file| {
