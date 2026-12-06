@@ -140,11 +140,18 @@ impl<R: Read> HashingReader<R> {
 
 impl<R: Read> Read for HashingReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let count = self.inner.read(buf)?;
-        if count > 0 {
-            self.hasher.update(&buf[..count]);
+        loop {
+            match self.inner.read(buf) {
+                Ok(count) => {
+                    if count > 0 {
+                        self.hasher.update(&buf[..count]);
+                    }
+                    return Ok(count);
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
         }
-        Ok(count)
     }
 }
 
