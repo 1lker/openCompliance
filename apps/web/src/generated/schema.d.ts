@@ -26905,7 +26905,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Migrations unavailable in this scope, or staged uploadId not found */
+            /** @description Migrations unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -17213,7 +17213,7 @@
             }
           },
           "404": {
-            "description": "Migrations unavailable in this scope, or staged uploadId not found",
+            "description": "Migrations unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -35279,7 +35279,8 @@
           "sourcePlatform": {
             "$ref": "#/components/schemas/MigrationSourcePlatform"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreatePolicy": {
         "type": "object",

@@ -209,7 +209,11 @@ fn rejects_empty_corrupt_traversal_symlink_duplicate_and_bomb_archives() {
     let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
     let tar_entry_bomb = build_raw_ustar_gz(&[
         ("backup.json.gz", b'0', &valid_dump),
-        ("attachments/evidence-revisions/ev1_v1_bomb.txt", b'0', &giant_entry),
+        (
+            "attachments/evidence-revisions/ev1_v1_bomb.txt",
+            b'0',
+            &giant_entry,
+        ),
     ]);
     assert!(tar_entry_bomb.len() < 1024 * 1024);
     assert_eq!(
@@ -565,9 +569,18 @@ fn streams_large_ciso_backup_exceeding_8_mib_compressed_and_16_mib_decompressed(
     );
     assert_eq!(from_file.attachments_by_path.len(), 3);
     for (name, expected_len) in [
-        ("attachments/evidence-revisions/ev1_v1_part1.pdf", pdf1.len()),
-        ("attachments/evidence-revisions/ev2_v1_part2.pdf", pdf2.len()),
-        ("attachments/evidence-revisions/ev3_v1_part3.pdf", pdf3.len()),
+        (
+            "attachments/evidence-revisions/ev1_v1_part1.pdf",
+            pdf1.len(),
+        ),
+        (
+            "attachments/evidence-revisions/ev2_v1_part2.pdf",
+            pdf2.len(),
+        ),
+        (
+            "attachments/evidence-revisions/ev3_v1_part3.pdf",
+            pdf3.len(),
+        ),
     ] {
         let attachment = from_file.attachments_by_path.get(name).unwrap();
         assert!(matches!(

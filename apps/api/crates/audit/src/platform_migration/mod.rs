@@ -13,9 +13,7 @@ pub mod routes;
 pub mod types;
 pub mod uploads;
 
-pub use routes::{
-    append_upload_chunk, create_upload, delete_upload, detail, list, preview, run,
-};
+pub use routes::{append_upload_chunk, create_upload, delete_upload, detail, list, preview, run};
 pub use types::{
     CreateMigrationUploadRequest, MigrationCounts, MigrationFindingCategory, MigrationFindingItem,
     MigrationImportPage, MigrationImportStatus, MigrationImportSummary, MigrationLinkDisposition,

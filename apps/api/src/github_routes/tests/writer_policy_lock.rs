@@ -884,10 +884,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                         req = req.header(header::CONTENT_TYPE, "application/octet-stream");
                         Body::from(b"chunk-bytes".to_vec())
                     };
-                    app.oneshot(req.body(body).unwrap())
-                        .await
-                        .unwrap()
-                        .status()
+                    app.oneshot(req.body(body).unwrap()).await.unwrap().status()
                 }
             });
             let waiting = tokio::time::timeout(Duration::from_secs(5), async {

@@ -2602,7 +2602,10 @@ async fn chunked_upload_rehearses_and_imports_ciso_backup_larger_than_8_mib_idem
     let report: Value = serde_json::from_slice(&run_bytes).unwrap();
     assert_eq!(report["alreadyImported"], false);
     assert_eq!(report["import"]["archiveDigest"], expected_archive_digest);
-    assert_eq!(report["import"]["archiveFileName"], "large-backup-full.tar.gz");
+    assert_eq!(
+        report["import"]["archiveFileName"],
+        "large-backup-full.tar.gz"
+    );
     assert_eq!(report["import"]["counts"]["controlsCreated"], 1);
     assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 3);
     assert_eq!(report["import"]["counts"]["evidenceVersionsCreated"], 3);
@@ -2750,8 +2753,7 @@ async fn chunked_upload_enforces_roles_cross_workspace_404_limits_and_validation
 
     // Non-operator roles receive 403 role_not_allowed on chunk append and delete.
     for cookie in [&reviewer_a, &tester_a, &participant_a] {
-        let (status, bytes) =
-            put_upload_chunk(&app, cookie, &upload_id, 512, b"x".to_vec()).await;
+        let (status, bytes) = put_upload_chunk(&app, cookie, &upload_id, 512, b"x".to_vec()).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(
             serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
@@ -2888,8 +2890,8 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     let pool = db_pool().await;
     let (_store_root, store) = temp_store();
     let (_upload_dir, upload_config) = temp_upload_config(None);
-    let app = app_with(pool.clone(), Some(store.clone()), false)
-        .layer(axum::Extension(upload_config));
+    let app =
+        app_with(pool.clone(), Some(store.clone()), false).layer(axum::Extension(upload_config));
     let ws = access::random_token().unwrap();
     let ws_other = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &ws, "priya", Role::Operator, &[]).await;
@@ -2905,8 +2907,14 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
          &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
          &defaultNextReviewOn=2027-01-15"
     );
-    let (status, preview) =
-        post_archive(&app, &preview_uri, Some(&operator), "application/gzip", bundle.clone()).await;
+    let (status, preview) = post_archive(
+        &app,
+        &preview_uri,
+        Some(&operator),
+        "application/gzip",
+        bundle.clone(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(preview["sourcePlatform"], "drata");
     assert_eq!(preview["sourceWorkspaceId"], "101");
@@ -2919,7 +2927,12 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 1);
     assert_eq!(preview["counts"]["policiesCreated"], 1);
     assert_eq!(preview["counts"]["policyControlLinksCreated"], 1);
-    assert!(preview["counts"]["requirementMappingsCreated"].as_i64().unwrap() >= 2);
+    assert!(
+        preview["counts"]["requirementMappingsCreated"]
+            .as_i64()
+            .unwrap()
+            >= 2
+    );
     assert!(preview["counts"]["missingLinks"].as_i64().unwrap() > 0);
     assert!(preview["counts"]["unsupportedItems"].as_i64().unwrap() > 0);
     assert_eq!(preview["counts"]["outsidePeriodEvidence"], 2);
@@ -2944,8 +2957,14 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     let mid = bundle.len() / 2;
     let (s1, _) = put_upload_chunk(&app, &operator, &upload_id, 0, bundle[..mid].to_vec()).await;
     assert_eq!(s1, StatusCode::OK);
-    let (s2, _) =
-        put_upload_chunk(&app, &operator, &upload_id, mid as u64, bundle[mid..].to_vec()).await;
+    let (s2, _) = put_upload_chunk(
+        &app,
+        &operator,
+        &upload_id,
+        mid as u64,
+        bundle[mid..].to_vec(),
+    )
+    .await;
     assert_eq!(s2, StatusCode::OK);
 
     let run_uri = format!(
@@ -2954,8 +2973,15 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
          &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
          &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
     );
-    let (status, run_bytes) =
-        send_raw(&app, Method::POST, &run_uri, Some(&operator), None, Vec::new()).await;
+    let (status, run_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &run_uri,
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
     let report: Value = serde_json::from_slice(&run_bytes).unwrap();
     assert_eq!(report["alreadyImported"], false);
@@ -2978,13 +3004,12 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     .unwrap();
     assert!(ext_codes.contains(&"DCF-1002".to_owned()));
 
-    let pin_dates: Vec<chrono::NaiveDate> = sqlx::query_scalar(
-        "SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1",
-    )
-    .bind(&ws)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let pin_dates: Vec<chrono::NaiveDate> =
+        sqlx::query_scalar("SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     assert_eq!(
         pin_dates,
         vec![chrono::NaiveDate::from_ymd_opt(2026, 8, 15).unwrap()]
@@ -3000,12 +3025,13 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
         "program_policy_reviews",
         "program_policy_publications",
     ] {
-        let count: i64 =
-            sqlx::query_scalar(&format!("SELECT count(*) FROM {table} WHERE workspace_id = $1"))
-                .bind(&ws)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&ws)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!(count, 0, "Drata migration must never insert into {table}");
     }
 
@@ -3016,8 +3042,15 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
          &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
          &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
     );
-    let (status, rerun_bytes) =
-        send_raw(&app, Method::POST, &rerun_uri, Some(&operator), None, Vec::new()).await;
+    let (status, rerun_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &rerun_uri,
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let rerun: Value = serde_json::from_slice(&rerun_bytes).unwrap();
     assert_eq!(rerun["alreadyImported"], true);
@@ -3036,8 +3069,18 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     assert_eq!(del_status, StatusCode::NO_CONTENT);
 
     // 4. Cross-workspace GET /api/migrations/{id} returns 404 byte-identical to missing import.
-    let (s_other, b_other) = get_raw(&app, &format!("{MIGRATIONS}/{import_id}"), Some(&other_operator)).await;
-    let (s_missing, b_missing) = get_raw(&app, &format!("{MIGRATIONS}/999999999"), Some(&other_operator)).await;
+    let (s_other, b_other) = get_raw(
+        &app,
+        &format!("{MIGRATIONS}/{import_id}"),
+        Some(&other_operator),
+    )
+    .await;
+    let (s_missing, b_missing) = get_raw(
+        &app,
+        &format!("{MIGRATIONS}/999999999"),
+        Some(&other_operator),
+    )
+    .await;
     assert_eq!(s_other, StatusCode::NOT_FOUND);
     assert_eq!(s_missing, StatusCode::NOT_FOUND);
     assert_eq!(b_other, b_missing);
@@ -3059,12 +3102,30 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(update_report["import"]["counts"]["controlsCreated"], 0);
     assert_eq!(update_report["import"]["counts"]["controlsReused"], 1);
-    assert_eq!(update_report["import"]["counts"]["evidenceDocumentsCreated"], 0);
-    assert_eq!(update_report["import"]["counts"]["evidenceDocumentsReused"], 1);
-    assert_eq!(update_report["import"]["counts"]["evidenceVersionsCreated"], 1);
-    assert_eq!(update_report["import"]["counts"]["evidenceVersionsReused"], 1);
-    assert_eq!(update_report["import"]["counts"]["controlDocumentPinsCreated"], 1);
-    assert_eq!(update_report["import"]["counts"]["controlDocumentPinsReused"], 1);
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceDocumentsCreated"],
+        0
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceDocumentsReused"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceVersionsCreated"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceVersionsReused"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["controlDocumentPinsCreated"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["controlDocumentPinsReused"],
+        1
+    );
     assert_eq!(update_report["import"]["counts"]["policiesCreated"], 0);
     assert_eq!(update_report["import"]["counts"]["policiesReused"], 1);
 
@@ -3083,5 +3144,10 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
     assert_eq!(json_preview["sourcePlatform"], "drata");
     assert_eq!(json_preview["counts"]["controlsCreated"], 1);
     assert_eq!(json_preview["counts"]["policiesCreated"], 1);
-    assert!(json_preview["counts"]["provenanceOnlyItems"].as_i64().unwrap() > 0);
+    assert!(
+        json_preview["counts"]["provenanceOnlyItems"]
+            .as_i64()
+            .unwrap()
+            > 0
+    );
 }

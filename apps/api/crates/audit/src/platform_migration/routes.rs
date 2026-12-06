@@ -187,10 +187,11 @@ pub async fn create_upload(
 
     let create_config = upload_config.clone();
     let create_id = upload_id.clone();
-    let created_on_disk =
-        tokio::task::spawn_blocking(move || uploads::create_staged_file(&create_config, &create_id))
-            .await
-            .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?;
+    let created_on_disk = tokio::task::spawn_blocking(move || {
+        uploads::create_staged_file(&create_config, &create_id)
+    })
+    .await
+    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?;
     if created_on_disk.is_err() {
         let _ = tx.rollback().await;
         return Err(api_error(
@@ -219,7 +220,10 @@ pub async fn create_upload(
         .await;
     }
 
-    Ok((StatusCode::CREATED, Json(row.into_dto(member, &upload_config)?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(row.into_dto(member, &upload_config)?),
+    ))
 }
 
 #[utoipa::path(
@@ -410,9 +414,9 @@ pub async fn preview(
     )?;
     let upload_config = uploads::configured(upload_config);
     let staged_input = match query.upload_id.as_deref() {
-        Some(upload_id) => Some(
-            resolve_staged_session(&mut tx, &initial_member, upload_id, &mut options).await?,
-        ),
+        Some(upload_id) => {
+            Some(resolve_staged_session(&mut tx, &initial_member, upload_id, &mut options).await?)
+        }
         None => None,
     };
     drop(tx);
@@ -513,9 +517,9 @@ pub async fn run(
     )?;
     let upload_config = uploads::configured(upload_config);
     let staged_input = match query.upload_id.as_deref() {
-        Some(upload_id) => Some(
-            resolve_staged_session(&mut tx, &initial_member, upload_id, &mut options).await?,
-        ),
+        Some(upload_id) => {
+            Some(resolve_staged_session(&mut tx, &initial_member, upload_id, &mut options).await?)
+        }
         None => None,
     };
     tx.commit().await.map_err(access::unavailable)?;
@@ -764,15 +768,14 @@ async fn parse_staged_source(
     let config = upload_config.clone();
     let id = upload_id.to_owned();
     tokio::task::spawn_blocking(move || {
-        let file = uploads::open_staged_file_for_read(&config, &id, expected_bytes).map_err(
-            |error| {
+        let file =
+            uploads::open_staged_file_for_read(&config, &id, expected_bytes).map_err(|error| {
                 if error.kind() == ErrorKind::NotFound {
                     not_found()
                 } else {
                     api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed")
                 }
-            },
-        )?;
+            })?;
         match platform {
             MigrationSourcePlatform::CisoAssistant => {
                 parse_ciso_backup_reader(BufReader::new(file), expected_bytes)
