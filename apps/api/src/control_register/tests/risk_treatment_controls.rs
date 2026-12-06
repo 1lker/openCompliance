@@ -459,9 +459,7 @@ async fn unlinking_treatment_controls_keeps_history_is_idempotent_and_refuses_ot
 
     let unlink_a = format!("{RISKS}/{risk_a}/treatment-controls/{link_a_id}/unlink");
     let unlink_b = format!("{RISKS}/{risk_b}/treatment-controls/{link_b_id}/unlink");
-    let body = |workspace: &str, member: &str, request: &str| {
-        json!({"workspaceId": workspace, "memberId": member, "requestId": request})
-    };
+    let body = |workspace: &str, member: &str, request: &str| json!({"workspaceId": workspace, "memberId": member, "requestId": request});
     let wrong_role = (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}));
     for (cookie, member) in [
         (&control_owner, "control-owner"),
@@ -575,10 +573,7 @@ async fn unlinking_treatment_controls_keeps_history_is_idempotent_and_refuses_ot
             Some(body(&workspace, "operator", "unlink-a-second"))
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error": "link_already_ended"})
-        )
+        (StatusCode::CONFLICT, json!({"error": "link_already_ended"}))
     );
     assert_eq!(
         call(
@@ -588,10 +583,7 @@ async fn unlinking_treatment_controls_keeps_history_is_idempotent_and_refuses_ot
             Some(body(&workspace, "peer", "unlink-a"))
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error": "link_already_ended"})
-        )
+        (StatusCode::CONFLICT, json!({"error": "link_already_ended"}))
     );
 
     // Reusing the actor's unlink request ID on another link is refused (sequentially and concurrently).
@@ -669,11 +661,16 @@ async fn unlinking_treatment_controls_keeps_history_is_idempotent_and_refuses_ot
     .await;
     assert_eq!(status, StatusCode::OK, "{history}");
     let links = history["links"].as_array().unwrap();
-    assert!(links.iter().any(|item| item["id"] == reattached["link"]["id"]
-        && item["unlinkedAt"].is_null()));
-    assert!(links
-        .iter()
-        .any(|item| item["id"] == link_a_id && item["unlinkedAt"].is_string()));
+    assert!(
+        links
+            .iter()
+            .any(|item| item["id"] == reattached["link"]["id"] && item["unlinkedAt"].is_null())
+    );
+    assert!(
+        links
+            .iter()
+            .any(|item| item["id"] == link_a_id && item["unlinkedAt"].is_string())
+    );
 
     // Database constraints enforce all-or-none unlink metadata, timestamp order, and single active link.
     let reattached_id = reattached["link"]["id"]

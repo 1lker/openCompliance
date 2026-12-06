@@ -476,10 +476,12 @@ async fn a_reviewer_of_a_renewal_sees_the_renewed_exception_but_not_its_runs() {
         .call(
             &route,
             &operator,
-            Some(json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
                 "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
                 "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"The keys are late.",
-                "expiresAt":expires,"renewsExceptionId":exception})),
+                "expiresAt":expires,"renewsExceptionId":exception}),
+            ),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{renewal}");

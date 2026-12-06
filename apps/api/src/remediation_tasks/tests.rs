@@ -237,10 +237,16 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
     assert_eq!(read["eligible"], true);
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let (status, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"propose",
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"propose",
             "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
             "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Hardware keys ship next month.",
-            "expiresAt":expires})))
+            "expiresAt":expires}),
+            ),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
     let exception = proposed["exception"]["id"].as_str().unwrap().to_owned();
@@ -401,10 +407,16 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
     let route = format!("/api/checks/{failed}/exceptions");
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let (_, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"first",
             "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
             "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix scheduled.",
-            "expiresAt":expires})))
+            "expiresAt":expires}),
+            ),
+        )
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let decide = |request: &str| {
@@ -781,10 +793,16 @@ async fn expired_exception_leaves_attention_only_after_a_later_complete_pass() {
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let (_, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"first",
             "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
             "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix scheduled.",
-            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})))
+            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()}),
+            ),
+        )
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let (status, _) = f

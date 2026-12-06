@@ -4088,6 +4088,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptResidualRisk: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept" and the caller must own it.
+             */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -4111,16 +4121,6 @@ export interface components {
             accessEnded: components["schemas"]["AccessEnded"];
             /** @description Always `access_ended`. */
             error: string;
-        };
-        AcceptResidualRisk: {
-            /**
-             * Format: int32
-             * @description The risk's current revision; its treatment must be "accept" and the caller must own it.
-             */
-            expectedRevision: number;
-            memberId: string;
-            requestId: string;
-            workspaceId: string;
         };
         AcknowledgePolicy: {
             memberId: string;
@@ -7521,7 +7521,6 @@ export interface components {
              *     `owner.active`; `ownerActive` is whether they are still an operator.
              */
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance?: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
@@ -11270,7 +11269,6 @@ export interface components {
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance?: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: int32 */
