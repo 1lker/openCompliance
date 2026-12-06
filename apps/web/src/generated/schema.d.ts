@@ -17537,7 +17537,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17587,7 +17587,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17637,7 +17637,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17709,7 +17709,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -17790,7 +17790,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra or okta */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;

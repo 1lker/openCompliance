@@ -7775,7 +7775,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7837,7 +7837,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7899,7 +7899,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -7991,7 +7991,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
@@ -8093,7 +8093,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra or okta",
+            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
             "required": true,
             "schema": {
               "type": "string"
