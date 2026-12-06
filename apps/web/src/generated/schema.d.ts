@@ -3412,6 +3412,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/custom-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog/{ruleId}": {
         parameters: {
             query?: never;
@@ -4906,6 +4922,7 @@ export interface components {
             id: string;
             provider?: null | components["schemas"]["ConnectorProvider"];
             repository: string;
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -5681,10 +5698,23 @@ export interface components {
              * @description When the latest result was observed; null before the first.
              */
             latestReportedAt: string | null;
+            /** @description Each subject's latest result, counted by outcome. */
+            results: components["schemas"]["CustomResultCounts"];
             rule: components["schemas"]["CustomRuleDefinition"];
             state: components["schemas"]["CustomRuleState"];
-            /** @description The latest result per subject, by subject. */
-            subjects: components["schemas"]["CustomSubjectResult"][];
+        };
+        /** @description The workspace's custom rules in the catalog, a page at a time. */
+        CustomCatalogPage: {
+            access: components["schemas"]["Member"];
+            /** @description Pass as `after` to read the next page. */
+            nextAfter: string | null;
+            /** @description By identifier. */
+            rules: components["schemas"]["CustomCatalogEntry"][];
+            /**
+             * Format: int64
+             * @description How many rules match the search, of those this viewer may see.
+             */
+            total: number;
         };
         /** @description Whether the script read everything the rule covers for the subject. */
         CustomCoverageStatement: {
@@ -5701,7 +5731,26 @@ export interface components {
          */
         CustomReportedOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         /**
-         * @description The coverage a stored result carries.
+         * @description How many subjects a rule has results for, and how many of their latest results have each
+         *     outcome.
+         */
+        CustomResultCounts: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /** Format: int64 */
+            notApplicable: number;
+            /** Format: int64 */
+            passed: number;
+            /**
+             * Format: int64
+             * @description Subjects with a result.
+             */
+            subjects: number;
+        };
+        /**
+         * @description The coverage a self-reported result carries.
          * @enum {string}
          */
         CustomResultCoverage: "complete" | "incomplete" | "not_stated";
@@ -5764,19 +5813,6 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported";
-        /** @description The latest self-reported result for one subject. */
-        CustomSubjectResult: {
-            checkId: string;
-            /** Format: date-time */
-            checkedAt: string;
-            coverage: components["schemas"]["CustomResultCoverage"];
-            coverageReason: string | null;
-            /** @description The stored outcome, after the coverage rule. */
-            result: components["schemas"]["CheckStatus"];
-            subject: string;
-            /** @description The API token that pushed it. */
-            tokenName: string;
-        };
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
         /** @enum {string} */
@@ -6483,6 +6519,7 @@ export interface components {
             linkedByMemberId: string;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
         };
         EvidenceLinkPage: {
             access: components["schemas"]["Member"];
@@ -8422,7 +8459,8 @@ export interface components {
             recentChecks: components["schemas"]["CheckSummary"][];
             /**
              * Format: int64
-             * @description Distinct repositories among checks whose source is not a Google Workspace tenant.
+             * @description Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
+             *     custom rule's self-reported subject.
              */
             repositoryCount: number;
             /**
@@ -8614,6 +8652,7 @@ export interface components {
             evidenceRevisionDigest: string;
             /** @enum {string} */
             kind: "check";
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
             /** @description The check's title in the pinned revision. */
             title: string;
         } | {
@@ -9038,8 +9077,8 @@ export interface components {
             observations?: components["schemas"]["PushedObservation"][];
             /**
              * Format: date-time
-             * @description When the script observed the result. A time after the server received it counts as the
-             *     time it was received.
+             * @description When the script observed the result, in a year from 1 to 9999. A time after the server
+             *     received it counts as the time it was received.
              */
             observedAt: string;
             outcome: components["schemas"]["CustomReportedOutcome"];
@@ -10091,8 +10130,7 @@ export interface components {
          *     stated.
          */
         SelfReportedSource: {
-            /** @description complete, incomplete or not_stated. */
-            coverage: string;
+            coverage: components["schemas"]["CustomResultCoverage"];
             coverageReason: string | null;
             ruleId: string;
             ruleTitle: string;
@@ -10516,8 +10554,6 @@ export interface components {
         };
         TestCatalog: {
             access?: null | components["schemas"]["Member"];
-            /** @description The workspace's custom rules, whose results are self-reported. */
-            custom: components["schemas"]["CustomCatalogEntry"][];
             entries: components["schemas"]["TestCatalogEntry"][];
             unknown: components["schemas"]["UnknownTestRule"][];
         };
@@ -21716,7 +21752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Unknown rule, or no result of it selected for this reviewer */
+            /** @description Unknown rule, no result of it selected for this reviewer, or unavailable in the public demo */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29644,7 +29680,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, stored results of unknown rules, and the workspace's custom rules with their self-reported results */
+            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules. The workspace's custom rules page through /api/test-catalog/custom-rules */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29681,6 +29717,76 @@ export interface operations {
                 };
             };
             /** @description The catalog could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listCustomCatalog: {
+        parameters: {
+            query?: {
+                /** @description The nextAfter value of the previous page */
+                after?: string;
+                /** @description Text the rule's title or identifier contains, ignoring case; at most 160 characters */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomCatalogPage"];
+                };
+            };
+            /** @description Invalid page cursor or search */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or reviewer access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rules could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -29799,7 +29905,7 @@ export interface operations {
                     "application/json": components["schemas"]["PushedResult"];
                 };
             };
-            /** @description Missing or invalid idempotency key, or an invalid result */
+            /** @description Missing, repeated or invalid idempotency key, or an invalid result */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29817,7 +29923,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The token's scopes do not include this route */
+            /** @description scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
