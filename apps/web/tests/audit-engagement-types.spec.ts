@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
-  engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, reviewerEngagements,
+  check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { changePolicy, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
 
@@ -507,4 +507,38 @@ test("an audit team whose access has no end shows no year 9999 in the list or on
   await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
   await expect(page.locator(".engagements-detail-sheet").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText("9999");
+});
+
+test("the review summary counts change when the reviewer accepts an item", { tag: "@matrix" }, async ({ page }) => {
+  const [engagement] = reviewerEngagements(1);
+  await mockReviewerWorld(page, [engagement!]);
+  let summary = { accepted: 0, flagged: 0, waitingForReview: 1 };
+  await page.route(/\/api\/audit-engagements\/eng-1$/, (route) => route.fulfill({
+    json: {
+      access: priya, engagement, reviewers: [],
+      selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digest, title: check.title }],
+      reviewSummary: summary,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    summary = { accepted: 1, flagged: 0, waitingForReview: 0 };
+    return route.fulfill({
+      status: 201,
+      json: {
+        id: "21", kind: "disposition", selection: body.selection, followUpId: null, disposition: body.disposition,
+        message: body.rationale, authorMemberId: priya.memberId, authorRole: "reviewer", recordedAt: "2026-12-04T10:00:00Z",
+      },
+    });
+  });
+  await page.goto("/?view=engagements&engagement=eng-1");
+  const review = page.getByLabel("Review of checks and reports");
+  await expect(review).toContainText(/Accepted\s*0/);
+  await expect(review).toContainText(/Waiting for review\s*1/);
+  await page.getByRole("radio", { name: "Accepted" }).check();
+  await page.getByLabel("Disposition rationale").fill("Reviewed the pinned evidence.");
+  await page.getByRole("button", { name: "Record disposition" }).click();
+  await expect(review).toContainText(/Accepted\s*1/);
+  await expect(review).toContainText(/Waiting for review\s*0/);
 });

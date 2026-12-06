@@ -2026,3 +2026,74 @@ async fn continuity_lists_an_upgrade_selection_only_when_it_was_in_scope_during_
     assert_eq!(listed, ["47"], "{continuity}");
     assert_eq!(checks[0]["gaps"], 1, "{continuity}");
 }
+
+/// Both sides read the selected checks by their latest disposition, and the counts follow each one
+/// the reviewer records.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_review_summary_follows_each_disposition_the_reviewer_records() {
+    let w = Workspace::new().await;
+    let mut selections = Vec::new();
+    for id in ["first-change", "second-change", "third-change"] {
+        selections.push(w.check(id, "2026-03-10T12:00:00Z").await);
+    }
+    let (status, created) = w
+        .create(
+            "summary",
+            json!({"assuranceType": "soc2_type2", "periodFrom": "2026-01-01", "periodUntil": "2026-07-01",
+                "selections": selections}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    release(&w.app, &w.operator, &created).await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    let detail = format!("{ENGAGEMENTS}/{id}");
+    let summary = |cookie: &str| {
+        let detail = detail.clone();
+        let cookie = cookie.to_owned();
+        let app = w.app.clone();
+        async move {
+            let (status, body) = call(&app, &detail, &cookie, None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body["reviewSummary"].clone()
+        }
+    };
+    assert_eq!(
+        summary(&w.auditor).await,
+        json!({"accepted": 0, "flagged": 0, "waitingForReview": 3})
+    );
+    let feedback = format!("{detail}/feedback");
+    for (request, selection, disposition) in [
+        ("accept", &selections[0], "accepted"),
+        ("flag", &selections[1], "exception_noted"),
+    ] {
+        let (status, body) = w
+            .post(
+                &w.auditor,
+                "auditor",
+                &feedback,
+                json!({"requestId": request, "action": "disposition", "selection": selection,
+                    "disposition": disposition, "rationale": "Reviewed the pinned evidence."}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let expected = json!({"accepted": 1, "flagged": 1, "waitingForReview": 1});
+    assert_eq!(summary(&w.auditor).await, expected);
+    assert_eq!(summary(&w.operator).await, expected);
+    // A later disposition replaces the earlier one for the same item.
+    let (status, body) = w
+        .post(
+            &w.auditor,
+            "auditor",
+            &feedback,
+            json!({"requestId": "accept-after-all", "action": "disposition", "selection": &selections[1],
+                "disposition": "accepted", "rationale": "The exception was cleared."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        summary(&w.auditor).await,
+        json!({"accepted": 2, "flagged": 0, "waitingForReview": 1})
+    );
+}

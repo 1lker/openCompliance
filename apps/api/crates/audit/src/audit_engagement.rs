@@ -415,6 +415,48 @@ pub struct AuditEngagementDetail {
     /// Policy revisions in force on the as-of date or during the period.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     policies: Vec<policies::SelectedPolicy>,
+    review_summary: ReviewSummary,
+}
+
+/// The selected checks and external reports by the latest disposition the audit team recorded on
+/// each: `accepted`, `flagged` (follow-up requested or exception noted) or `waitingForReview` (none
+/// yet). Other kinds carry no disposition, so they are not counted.
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSummary {
+    accepted: i64,
+    flagged: i64,
+    waiting_for_review: i64,
+}
+
+async fn review_summary(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<ReviewSummary, ApiFailure> {
+    sqlx::query_as(
+        "WITH latest AS (
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = c.workspace_id AND f.engagement_id = c.engagement_id
+                       AND f.kind = 'disposition' AND f.check_id = c.check_id
+                       AND f.evidence_revision_digest = c.evidence_revision_digest
+                     ORDER BY f.id DESC LIMIT 1) AS disposition
+             FROM audit_engagement_checks c WHERE c.workspace_id = $1 AND c.engagement_id = $2
+             UNION ALL
+             SELECT (SELECT f.disposition FROM audit_engagement_feedback f
+                     WHERE f.workspace_id = r.workspace_id AND f.engagement_id = r.engagement_id
+                       AND f.kind = 'disposition' AND f.finding_id = r.finding_id AND f.report_id = r.report_id
+                     ORDER BY f.id DESC LIMIT 1)
+             FROM audit_engagement_reports r WHERE r.workspace_id = $1 AND r.engagement_id = $2)
+         SELECT count(*) FILTER (WHERE disposition = 'accepted') AS accepted,
+                count(*) FILTER (WHERE disposition IN ('follow_up_requested', 'exception_noted')) AS flagged,
+                count(*) FILTER (WHERE disposition IS NULL) AS waiting_for_review
+         FROM latest",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -696,6 +738,7 @@ pub async fn read(
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     let policies = policies::selected(&mut tx, &engagement, false).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
+    let review_summary = review_summary(&mut tx, &engagement).await?;
     if selections.len()
         + vendor_ids.len()
         + manual_evidence_selections.len()
@@ -732,6 +775,7 @@ pub async fn read(
         vendor_ids,
         document_versions,
         policies,
+        review_summary,
     }))
 }
 

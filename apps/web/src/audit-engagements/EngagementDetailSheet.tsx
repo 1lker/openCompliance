@@ -456,6 +456,15 @@ export function EngagementDetailSheet({
         <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
           Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
         </Heading>
+        {selections.length > 0 && detail.reviewSummary && (
+          <MetadataList label={{ position: "top" }} orientation="horizontal" aria-label="Review of checks and reports">
+            <MetadataListItem label="Accepted"><Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text></MetadataListItem>
+            <MetadataListItem label="Waiting for review">
+              <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
+            </MetadataListItem>
+            <MetadataListItem label="Flagged"><Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text></MetadataListItem>
+          </MetadataList>
+        )}
         {selections.length > 0 && (
           <div className="engagements-selection-list">
             {selections.map((selection) => {
@@ -497,7 +506,7 @@ export function EngagementDetailSheet({
             access={access}
             engagementId={engagement.id}
             selection={activeSelection}
-            onCommitted={refreshLedger}
+            onCommitted={() => { refreshLedger(); refreshDetail(); }}
             onEngagementMissing={refreshDetail}
             onAuthFailure={onAuthFailure}
           />
