@@ -3460,6 +3460,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyRemediationFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -3980,6 +3996,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getSetupCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/setup-checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSetupChecklist"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8212,7 +8244,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "verified";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -9101,6 +9133,11 @@ export interface components {
         PackSummary: {
             activation: null | components["schemas"]["Activation"];
             active: boolean;
+            /**
+             * @description `true` for a shipped pack whose identifiers this project assigned, because its source does
+             *     not number its requirements; left out when the identifiers are the source's own.
+             */
+            assignedIdentifiers?: boolean;
             edition: string;
             framework: string;
             licenceNote: string;
@@ -10089,6 +10126,17 @@ export interface components {
             /** Format: date-time */
             failedAt: string;
             fixDocument?: null | components["schemas"]["FixDocument"];
+            /**
+             * Format: date-time
+             * @description When the assignee recorded the fix with its document; absent until then.
+             */
+            fixedAt?: string | null;
+            fixedBy?: null | components["schemas"]["RemediationPerson"];
+            /**
+             * @description Whether the member who recorded the fix may verify it, because no other member holds
+             *     program management; false before a fix is recorded.
+             */
+            fixerMayVerify: boolean;
             /** @description Assignments, owner changes and recorded closures, oldest first. */
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
@@ -10099,13 +10147,20 @@ export interface components {
             proofCheckedAt?: string | null;
             /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
             provider?: string | null;
+            /**
+             * @description Whether the member who recorded the fix also verified it: allowed only while no other
+             *     member held program management. A fix closed in one step before fixes were verified
+             *     separately reads the same way.
+             */
+            selfVerified: boolean;
             severity?: null | components["schemas"]["Severity"];
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
             /**
-             * @description Verified once a later complete passing run of the subject exists (automated sources)
-             *     or an operator recorded the fix with evidence (other sources).
+             * @description Verified once a later complete passing run of the subject exists (automated sources), once
+             *     program management verified the fix its assignee recorded with evidence (findings and noted
+             *     exceptions; `fixed` in between), or once program management closed it by decision.
              */
             status: components["schemas"]["RemediationTaskStatus"];
             targetName?: string | null;
@@ -10123,7 +10178,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -11134,6 +11189,60 @@ export interface components {
             /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
             ready: boolean;
         };
+        SetupChecklist: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: date-time
+             * @description When the server counted the records.
+             */
+            asOf: string;
+            /** @description Every step that is available is done. */
+            complete: boolean;
+            stages: components["schemas"]["SetupChecklistStage"][];
+        };
+        /** @description One count of a step: `done` out of `total`, for the workspace or for one active framework. */
+        SetupChecklistCount: {
+            /** Format: int64 */
+            done: number;
+            framework?: null | components["schemas"]["SetupChecklistFramework"];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description An active framework a count belongs to. */
+        SetupChecklistFramework: {
+            edition: string;
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+        };
+        SetupChecklistStage: {
+            key: components["schemas"]["SetupChecklistStageKey"];
+            steps: components["schemas"]["SetupChecklistStep"][];
+        };
+        /**
+         * @description The stages of the checklist, in the order a first audit takes them.
+         * @enum {string}
+         */
+        SetupChecklistStageKey: "frameworks_and_scope" | "controls_and_owners" | "policies" | "evidence" | "people" | "systems" | "vendors" | "risks" | "audit";
+        SetupChecklistStep: {
+            /**
+             * @description One count for a step over the workspace, one per active framework for a step a framework
+             *     judges (none while no framework is active), and none for a step that is not available.
+             */
+            counts: components["schemas"]["SetupChecklistCount"][];
+            key: components["schemas"]["SetupChecklistStepKey"];
+            state: components["schemas"]["SetupChecklistStepState"];
+        };
+        /**
+         * @description One step of a stage.
+         * @enum {string}
+         */
+        SetupChecklistStepKey: "frameworks_active" | "scope_recorded" | "applicability_recorded" | "requirements_mapped" | "owners_assigned" | "reviews_scheduled" | "policies_in_force" | "evidence_collected" | "policies_acknowledged" | "training_completed" | "connectors_working" | "vendors_tiered" | "risks_assessed" | "risks_approved" | "auditor_invited" | "auditor_request_list_ready";
+        /**
+         * @description Where a step stands. It comes from the records, never from a tick.
+         * @enum {string}
+         */
+        SetupChecklistStepState: "done" | "to_do" | "not_available";
         /**
          * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
          *     task; it sets the default due date and is fixed with the task.
@@ -12151,6 +12260,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        VerifyRemediationFix: {
+            memberId: string;
+            workspaceId: string;
+        };
         VerifyRequest: {
             memberId: string;
             proofCheckId: string;
@@ -12199,7 +12312,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -30156,7 +30269,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, severity or due date fixed, or request reused */
+            /** @description Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30717,7 +30830,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload */
+            /** @description The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30780,7 +30893,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed with the evidence document of the fix */
+            /** @description Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30825,7 +30938,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, or the task closed with other evidence */
+            /** @description The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30835,6 +30948,87 @@ export interface operations {
                 };
             };
             /** @description Fix could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyRemediationFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRemediationFix"];
+            };
+        };
+        responses: {
+            /** @description The recorded fix verified, which closes the task, or the task already verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No fix is recorded yet, the source closes by a passing run or a decision, or the member recorded the fix while another member holds program management */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Verification could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -33835,6 +34029,62 @@ export interface operations {
                 };
             };
             /** @description The session could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readSetupChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupChecklist"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The checklist could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

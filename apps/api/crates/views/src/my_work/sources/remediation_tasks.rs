@@ -1,9 +1,15 @@
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{needs_attention::open_remediations, route_guard::ASSIGNED_WORK};
+use crate::{
+    needs_attention::open_remediations,
+    remediation_tasks::store::{another_verifier, fixed_on_time},
+    route_guard::{ASSIGNED_WORK, MANAGE_PROGRAM},
+};
 
-/// Remediation tasks the member owns that no passing check has verified yet, with the due date
-/// fixed when the task was recorded (none on GitHub tasks recorded before due dates). A task whose
-/// owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who reassign it.
+/// Remediation tasks the member owns that no passing check has verified yet and whose fix they
+/// have not recorded, with the due date fixed when the task was recorded (none on GitHub tasks
+/// recorded before due dates). A recorded fix is `VERIFICATIONS`, for the members who verify it. A
+/// task whose owner may no longer own one is `missing_owners::REMEDIATIONS`, for the members who
+/// reassign it.
 /// A vendor finding's task names its vendor as parent and detail; a control review's task names its
 /// control as parent, with the control's current revision for the link.
 pub(super) const SOURCE: Source = Source {
@@ -15,7 +21,36 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn items() -> String {
-    open("task.owner_member_id=$2")
+    open("task.owner_member_id=$2 AND task.fixed_at IS NULL")
+}
+
+/// Fixes an assignee recorded that no one has verified yet: the separate step that closes the
+/// task, asked of the members whom `POST /api/remediations/{id}/verify` admits, other than the
+/// member who recorded the fix while another of them may verify it. A fix recorded by its due
+/// date waits from the day it was recorded, so it is not overdue; a later fix keeps its due date.
+pub(super) const VERIFICATIONS: Source = Source {
+    kind: WorkKind::RemediationTask,
+    action: WorkAction::VerifyFix,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: verifications,
+};
+
+fn verifications() -> String {
+    let on_time = fixed_on_time("task.fixed_at", "task.due_on");
+    format!(
+        "SELECT task.id::text AS id,COALESCE(task.vendor_id,task.control_id) AS parent_id,
+                task.control_revision AS revision,
+                task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
+                task.title AS title,task.vendor_name AS detail,
+                CASE WHEN {on_time} THEN NULL ELSE task.due_on END AS due_on,
+                CASE WHEN {on_time} THEN (task.fixed_at AT TIME ZONE 'UTC')::date END AS waiting_since
+         FROM ({open_remediations}) task
+         WHERE task.fixed_at IS NOT NULL
+           AND (task.fixed_by IS DISTINCT FROM $2 OR NOT {another})",
+        open_remediations = open_remediations(),
+        another = another_verifier("$2"),
+    )
 }
 
 /// Open remediation tasks of the workspace that match `filter`, a predicate on `task`.

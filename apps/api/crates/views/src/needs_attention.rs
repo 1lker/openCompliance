@@ -147,7 +147,7 @@ pub(crate) fn open_remediations() -> String {
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
              AS failure_check_id,
            COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},task.source_id) AS title,
-           task.due_on,
+           task.due_on,task.fixed_at,task.fixed_by,
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
             WHERE (revision.workspace_id,revision.vendor_id)=(vendor_review.workspace_id,vendor_review.vendor_id)
@@ -299,9 +299,15 @@ pub async fn list(
     );
     let remediation_owner = member_admitted(REMEDIATION_OWNERS);
     let open_remediations = open_remediations();
+    // A fix recorded by the due date waits for verification and is not overdue.
+    let overdue = format!(
+        "{} AND NOT {}",
+        date_overdue("due_on"),
+        remediation_tasks::store::fixed_on_time("fixed_at", "due_on")
+    );
     let overdue_remediations = group(
         &format!(
-            "(SELECT {}, due_on, id FROM ({open_remediations}) remediations WHERE {}) source",
+            "(SELECT {}, due_on, id FROM ({open_remediations}) remediations WHERE {overdue}) source",
             row(
                 "remediation",
                 &format!(
@@ -310,7 +316,6 @@ pub async fn list(
                      'vendorId',vendor_id,'controlId',control_id,'revision',control_revision"
                 )
             ),
-            date_overdue("due_on"),
         ),
         "due_on, id",
     );
@@ -332,7 +337,7 @@ pub async fn list(
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
               SELECT {}, 2, id FROM ({open_remediations}) remediations
-              WHERE owner_member_id IS NULL OR NOT {remediation_owner}
+              WHERE (owner_member_id IS NULL OR NOT {remediation_owner}) AND fixed_at IS NULL
               UNION ALL
               SELECT {}, 3, id FROM (
                   SELECT request.id,request.control_id,request.assignee_member_id,

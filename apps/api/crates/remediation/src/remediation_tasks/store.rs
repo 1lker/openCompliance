@@ -11,7 +11,7 @@ use crate::{
     access::{self, Member},
     control_register::{LATEST_CONTROL_REVISION, TODAY_UTC, date_overdue, member_admitted},
     people::{NamesPeople, PersonRef, person_json},
-    route_guard::{ASSIGNED_WORK, Admits},
+    route_guard::{ASSIGNED_WORK, Admits, MANAGE_PROGRAM},
 };
 
 /// Members who may own a remediation task: those the fix route admits. A task whose owner no
@@ -32,6 +32,15 @@ pub(crate) enum Error {
     InvalidDueDate,
     DueReasonRequired,
     Conflict,
+    /// Verification asked of a task whose fix is not recorded yet.
+    NotFixed,
+    /// A fix recorded by a member who is not the task's assignee: only the assignee records one.
+    NotAssignee,
+    /// A new owner asked for a task whose fix is recorded: it waits for verification instead.
+    FixRecorded,
+    /// Verification asked of the member who recorded the fix while another member holds program
+    /// management and verifies it.
+    SelfVerification,
     Storage(sqlx::Error),
 }
 
@@ -151,6 +160,9 @@ pub(crate) enum Filter<'a> {
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub(crate) enum RemediationTaskStatus {
     Open,
+    /// The assignee recorded the fix with its document; a member with program management has not
+    /// verified it yet, so the task is still open.
+    Fixed,
     Verified,
 }
 
@@ -160,7 +172,8 @@ pub(crate) enum RemediationTaskStatus {
 pub(crate) enum ClosedBy {
     /// A later complete passing run of the same subject.
     Run,
-    /// An operator recorded the fix with an evidence document.
+    /// The assignee recorded the fix with an evidence document, and a member with program
+    /// management verified it.
     Evidence,
     /// An operator recorded the decision to close with a note.
     Decision,
@@ -194,14 +207,27 @@ pub struct RemediationTask {
     /// Why the due date differs from the default, when it does.
     due_reason: Option<String>,
     overdue: bool,
-    /// Verified once a later complete passing run of the subject exists (automated sources)
-    /// or an operator recorded the fix with evidence (other sources).
+    /// Verified once a later complete passing run of the subject exists (automated sources), once
+    /// program management verified the fix its assignee recorded with evidence (findings and noted
+    /// exceptions; `fixed` in between), or once program management closed it by decision.
     status: RemediationTaskStatus,
     closed_by: Option<ClosedBy>,
     proof_check_id: Option<String>,
     proof_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
     fix_document: Option<FixDocument>,
+    /// When the assignee recorded the fix with its document; absent until then.
+    fixed_at: Option<DateTime<Utc>>,
+    /// The member who recorded the fix.
+    #[sqlx(json)]
+    fixed_by: Option<RemediationPerson>,
+    /// Whether the member who recorded the fix also verified it: allowed only while no other
+    /// member held program management. A fix closed in one step before fixes were verified
+    /// separately reads the same way.
+    self_verified: bool,
+    /// Whether the member who recorded the fix may verify it, because no other member holds
+    /// program management; false before a fix is recorded.
+    fixer_may_verify: bool,
     /// The check the task names, read through the task: its result, what it requires and what it
     /// observed, so the assignee reads why the task exists without opening the check views.
     /// Absent for findings.
@@ -215,7 +241,7 @@ pub struct RemediationTask {
     #[sqlx(json(nullable))]
     vendor: Option<VendorSource>,
     verified_at: Option<DateTime<Utc>>,
-    /// The operator who recorded the closure; absent when a run closed the task.
+    /// The member who verified the fix or recorded the closure; absent when a run closed the task.
     #[sqlx(json)]
     verified_by: Option<RemediationPerson>,
     /// Assignments, owner changes and recorded closures, oldest first.
@@ -308,6 +334,8 @@ impl NamesPeople for FindingRemediation {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HistoryKind {
     Assigned,
+    /// The assignee recorded the fix with its document.
+    Fixed,
     Verified,
 }
 
@@ -346,19 +374,22 @@ pub(crate) struct RemediationPerson {
 const FIXED_BY: &str = "CASE WHEN task.source_kind = 'connector_check'
     THEN connector_check_fixed_by(task.workspace_id, task.failure_check_id) END";
 
-/// SQL: whether the task `task` is still open; connector tasks close at their proving run.
-pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
-    OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
+pub use crate::checks::{TASK_OPEN, follows_check};
 
-/// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
-/// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
-/// target. `$1` is the workspace.
-pub fn follows_check(check: &str) -> String {
+/// SQL: whether a member of the workspace `$1` other than `member` holds program management, and
+/// so verifies a fix `member` recorded.
+pub fn another_verifier(member: &str) -> String {
     format!(
-        "(task.failure_check_id = {check}
-          OR (task.source_kind = 'review_disposition' AND task.source_id = {check})
-          OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check})))"
+        "EXISTS (SELECT 1 FROM workspace_members verifier
+                 WHERE verifier.workspace_id=$1 AND verifier.member_id<>{member} AND {})",
+        MANAGE_PROGRAM.member_sql("verifier")
     )
+}
+
+/// SQL: whether a fix recorded at `fixed_at` came on or before the due date `due_on`, by the UTC
+/// calendar the overdue rule uses. Such a fix waits for verification without reading overdue.
+pub fn fixed_on_time(fixed_at: &str, due_on: &str) -> String {
+    format!("({fixed_at} IS NOT NULL AND ({fixed_at} AT TIME ZONE 'UTC')::date <= {due_on})")
 }
 
 /// SQL: serializes the tasks of one subject. `$1` is the workspace, `$2` the source kind and `$3`
@@ -413,10 +444,12 @@ fn task_select() -> String {
                          task.opened_at) AS failed_at,
                 COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
-                COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
-                CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
+                COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}
+                         AND NOT {on_time}, false) AS overdue,
+                CASE WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
+                     WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
                 CASE WHEN task.closure_note IS NOT NULL THEN 'decision'
-                     WHEN task.fix_document_id IS NOT NULL THEN 'evidence'
+                     WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
                 proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
                 COALESCE((
@@ -433,6 +466,9 @@ fn task_select() -> String {
                        = (task.workspace_id, task.fix_document_id, task.fix_document_version)
                     WHERE (document.workspace_id, document.id) = (task.workspace_id, task.fix_document_id)
                 ), 'null'::jsonb) AS fix_document,
+                task.fixed_at, COALESCE({fixer}, 'null'::jsonb) AS fixed_by,
+                COALESCE(task.verified_at IS NOT NULL AND task.verified_by = task.fixed_by, false) AS self_verified,
+                COALESCE(task.fixed_by IS NOT NULL AND NOT {another_verifier}, false) AS fixer_may_verify,
                 CASE WHEN subject.id IS NOT NULL THEN jsonb_build_object(
                     'result', subject.status, 'description', subject.description,
                     'observations', COALESCE((
@@ -490,9 +526,12 @@ fn task_select() -> String {
         owner = person_json("$1", "task.owner_member_id"),
         owned = member_admitted(REMEDIATION_OWNERS),
         verifier = person_json("$1", "task.verified_by"),
+        fixer = person_json("$1", "task.fixed_by"),
         actor = person_json("$1", "entry.actor_member_id"),
         entry_owner = person_json("$1", "entry.owner_member_id"),
         overdue = date_overdue("task.due_on"),
+        on_time = fixed_on_time("task.fixed_at", "task.due_on"),
+        another_verifier = another_verifier("task.fixed_by"),
         control_title = reviewed_control_title("control_review"),
     )
 }
@@ -794,9 +833,11 @@ pub(crate) async fn open(
             Option<NaiveDate>,
             Option<String>,
             Option<String>,
+            bool,
         ),
     >(&format!(
-        "SELECT task.id, task.severity, task.due_on, task.due_reason, task.owner_member_id
+        "SELECT task.id, task.severity, task.due_on, task.due_reason, task.owner_member_id,
+                task.fixed_at IS NOT NULL
          FROM remediation_tasks task
          WHERE task.workspace_id = $1 AND task.source_kind = $2 AND task.source_id = $3 AND {TASK_OPEN}
          ORDER BY task.id DESC LIMIT 1 FOR UPDATE"
@@ -878,10 +919,10 @@ pub(crate) async fn open(
             .await?;
             id
         }
-        Some((_, severity, _, _, _)) if severity != Some(input.severity) => {
+        Some((_, severity, _, _, _, _)) if severity != Some(input.severity) => {
             return Err(Error::SeverityFixed);
         }
-        Some((_, _, due_on, due_reason, _))
+        Some((_, _, due_on, due_reason, _, _))
             if input.due_on.is_some_and(|due| due_on != Some(due))
                 || input
                     .due_reason
@@ -890,8 +931,13 @@ pub(crate) async fn open(
         {
             return Err(Error::DueDateFixed);
         }
-        Some((id, _, _, _, owner)) => {
+        Some((id, _, _, _, owner, fixed)) => {
             if owner.as_deref() != Some(input.owner_member_id.as_str()) {
+                // The assignee's recorded fix waits for verification; a new owner would take
+                // over the check it names with no work left to do.
+                if fixed {
+                    return Err(Error::FixRecorded);
+                }
                 sqlx::query(
                     "UPDATE remediation_tasks SET owner_member_id = $3, assigned_by = $4,
                          assigned_at = statement_timestamp()
@@ -957,7 +1003,8 @@ pub(crate) async fn read(
     id: i64,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
-    let owner = sqlx::query_scalar::<_, String>(
+    // A task whose assignee left has no owner: only a member who reads every task reads it.
+    let owner = sqlx::query_scalar::<_, Option<String>>(
         "SELECT owner_member_id FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace)
@@ -967,22 +1014,42 @@ pub(crate) async fn read(
     .ok_or(Error::NotFound)?;
     if member
         .contribution_scope()
-        .is_some_and(|own| own != owner.as_str())
+        .is_some_and(|own| owner.as_deref() != Some(own))
     {
         return Err(Error::NotAssigned);
     }
     task(tx, workspace, id).await
 }
 
+/// Refuses a fix step on a task of the source `kind` by a member other than its assignee (`owner`,
+/// none once the assignee left). Another member's task reads as not found to a member whose
+/// contribution reaches only their own work. A source no fix closes is refused as such; on any
+/// other, a member who reads every task is told only the assignee records the fix, and reassigns
+/// the task to themselves first.
+fn require_assignee(member: &Member, owner: Option<&str>, kind: SourceKind) -> Result<(), Error> {
+    if member
+        .contribution_scope()
+        .is_some_and(|own| owner != Some(own))
+    {
+        Err(Error::NotAssigned)
+    } else if kind.closed_by() != ClosedBy::Evidence {
+        Err(Error::NotEligible)
+    } else if owner != Some(member.member_id.as_str()) {
+        Err(Error::NotAssignee)
+    } else {
+        Ok(())
+    }
+}
+
 /// Who owns a fix document `member` uploads for task `id`: the member who assigned the task. The
-/// task must be one they may fix, of a source that closes by a fix document, with no fix yet.
+/// task must be assigned to them, of a source that closes by a fix document, with no fix yet.
 pub(crate) async fn fix_document_owner(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
 ) -> Result<String, Error> {
     let (kind, owner, assigned_by, fixed) =
-        sqlx::query_as::<_, (SourceKind, String, String, bool)>(
+        sqlx::query_as::<_, (SourceKind, Option<String>, String, bool)>(
             "SELECT source_kind, owner_member_id, assigned_by,
                     fix_document_id IS NOT NULL OR verified_at IS NOT NULL OR closure_note IS NOT NULL
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
@@ -992,24 +1059,18 @@ pub(crate) async fn fix_document_owner(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    if member
-        .contribution_scope()
-        .is_some_and(|own| own != owner.as_str())
-    {
-        return Err(Error::NotAssigned);
-    }
-    if kind.closed_by() != ClosedBy::Evidence {
-        return Err(Error::NotEligible);
-    }
+    require_assignee(member, owner.as_deref(), kind)?;
     if fixed {
         return Err(Error::Conflict);
     }
     Ok(assigned_by)
 }
 
-/// Closes a task of a source no run can verify, with the evidence document of the fix. An
-/// automated source closes only by a later complete passing run, never by a recorded fix. A
-/// member whose contribution reaches only their own work names a version they uploaded.
+/// Records the fix of a task whose source no run can verify, with its evidence document. The task
+/// stays open until a member with program management verifies the fix ([`verify`]). An automated
+/// source closes only by a later complete passing run, never by a recorded fix. Only the task's
+/// assignee records it; a member whose contribution reaches only their own work names a version
+/// they uploaded.
 pub(crate) async fn fix(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -1019,7 +1080,7 @@ pub(crate) async fn fix(
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     let (kind, recorded_id, recorded_version, owner) =
-        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, String)>(
+        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, Option<String>)>(
             "SELECT source_kind, fix_document_id, fix_document_version, owner_member_id
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
@@ -1028,21 +1089,13 @@ pub(crate) async fn fix(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    if member
-        .contribution_scope()
-        .is_some_and(|own| own != owner.as_str())
-    {
-        return Err(Error::NotAssigned);
-    }
+    require_assignee(member, owner.as_deref(), kind)?;
     if let Some(recorded) = recorded_id.zip(recorded_version) {
         return if recorded == (document_id, document_version) {
             task(tx, workspace, id).await
         } else {
             Err(Error::Conflict)
         };
-    }
-    if kind.closed_by() != ClosedBy::Evidence {
-        return Err(Error::NotEligible);
     }
     sqlx::query_scalar::<_, i32>(
         "SELECT version FROM evidence_document_versions
@@ -1058,8 +1111,8 @@ pub(crate) async fn fix(
     .await?
     .ok_or(Error::NotFound)?;
     sqlx::query(
-        "UPDATE remediation_tasks SET fix_document_id = $3, fix_document_version = $4, verified_by = $5,
-             verified_at = statement_timestamp()
+        "UPDATE remediation_tasks SET fix_document_id = $3, fix_document_version = $4, fixed_by = $5,
+             fixed_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace)
@@ -1072,13 +1125,76 @@ pub(crate) async fn fix(
     sqlx::query(
         "INSERT INTO remediation_task_history
              (workspace_id, task_id, kind, actor_member_id, fix_document_id, fix_document_version)
-         VALUES ($1, $2, 'verified', $3, $4, $5)",
+         VALUES ($1, $2, 'fixed', $3, $4, $5)",
     )
     .bind(workspace)
     .bind(id)
     .bind(&member.member_id)
     .bind(document_id)
     .bind(document_version)
+    .execute(&mut **tx)
+    .await?;
+    task(tx, workspace, id).await
+}
+
+/// Verifies the fix recorded on a task, which closes it: the separate step after its assignee
+/// recorded the fix, by another member than the one who recorded it. The member who recorded it
+/// verifies it only while no other member holds program management, and the task then reads as
+/// self-verified. A task already verified is returned as it is; a task whose fix is not recorded
+/// yet, or of a source that closes by a run or a decision, is refused.
+pub(crate) async fn verify(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+) -> Result<RemediationTask, Error> {
+    let workspace = member.workspace_id.as_str();
+    let (kind, document, version, verified, fixer) =
+        sqlx::query_as::<_, (SourceKind, Option<i64>, Option<i32>, bool, Option<String>)>(
+            "SELECT source_kind, fix_document_id, fix_document_version, verified_at IS NOT NULL, fixed_by
+             FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if kind.closed_by() != ClosedBy::Evidence {
+        return Err(Error::NotEligible);
+    }
+    if verified {
+        return task(tx, workspace, id).await;
+    }
+    let (Some(document), Some(version)) = (document, version) else {
+        return Err(Error::NotFixed);
+    };
+    if fixer.as_deref() == Some(member.member_id.as_str())
+        && sqlx::query_scalar::<_, bool>(&format!("SELECT {}", another_verifier("$2")))
+            .bind(workspace)
+            .bind(&member.member_id)
+            .fetch_one(&mut **tx)
+            .await?
+    {
+        return Err(Error::SelfVerification);
+    }
+    sqlx::query(
+        "UPDATE remediation_tasks SET verified_by = $3, verified_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(&member.member_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, fix_document_id, fix_document_version)
+         VALUES ($1, $2, 'verified', $3, $4, $5)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(document)
+    .bind(version)
     .execute(&mut **tx)
     .await?;
     task(tx, workspace, id).await

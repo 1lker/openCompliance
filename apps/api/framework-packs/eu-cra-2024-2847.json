@@ -1,0 +1,1073 @@
+{
+  "formatVersion": 2,
+  "framework": "eu-cra",
+  "name": "Cyber Resilience Act",
+  "edition": "2024-2847",
+  "sourceEdition": "2024-2847 (as amended by Reg. (EU) 2025/327 Art. 104)",
+  "sourceNote": "Identifiers follow Regulation (EU) 2024/2847 (OJ L, 20.11.2024), including the amendments made by Article 104 of Regulation (EU) 2025/327, grouped into project-defined sections. Each item carries the role it applies to, its risk class and the date it applies from: 11 September 2026 for the reporting duties of Article 14 and 11 December 2027 for the rest. Chapter IV, on notifying conformity assessment bodies (from 11 June 2026), binds Member States and those bodies, not the operators this pack is for, and is not included. Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the titles in this pack are changed, shortened summaries of that material. This pack contains identifiers and titles written for this project. The titles summarise the law in this project's own words, keeping only its defined terms and the names of its acts; only the texts published in the Official Journal are authentic.",
+  "requiredPolicies": [
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-13(2)",
+        "ART-13(3)"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required",
+      "requirements": [
+        "ART-14(1)",
+        "ART-14(2)(a)",
+        "ART-14(2)(b)",
+        "ART-14(2)(c)",
+        "ART-14(3)",
+        "ART-14(4)(a)",
+        "ART-14(4)(b)",
+        "ART-14(4)(c)",
+        "ART-14(8)"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-13(5)"
+      ],
+      "starterControl": "supplier-security-policy"
+    },
+    {
+      "policy": "change-management-policy",
+      "title": "Change management policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ANNEX-I.P2.2"
+      ],
+      "starterControl": "change-management-policy"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "General market placement and product classification (Chapter I: Articles 4, 6-8, 12)",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-4(2)-(3)",
+      "title": "Display a visible non-compliance sign when presenting non-compliant prototypes at trade fairs/demos or making unfinished software available for limited testing",
+      "parent": "S1",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-6",
+      "title": "Products meet the Annex I requirements to be made available",
+      "parent": "S1",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-7(1)",
+      "title": "Classification of important products",
+      "parent": "S1",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i,important_class_ii"
+    },
+    {
+      "identifier": "ART-8(1)",
+      "title": "Classification of critical products",
+      "parent": "S1",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "critical"
+    },
+    {
+      "identifier": "ART-12(1)-(3)",
+      "title": "High-risk AI systems within the Act's scope",
+      "parent": "S1",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S2",
+      "title": "Obligations of manufacturers (Chapter II: Article 13)",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(1)",
+      "title": "Design, build and produce products with digital elements so they meet the essential requirements of Annex I Part I",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(2)",
+      "title": "Assess cybersecurity risk and use the result in every phase from planning and design to production, delivery and upkeep",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(3)",
+      "title": "Keeping the risk assessment up to date over the support period",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(4)",
+      "title": "Risk assessment and justifications in the technical documentation",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "amendedBy": "32025R0327",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(5)",
+      "title": "Due diligence on third-party and open-source components",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(6)",
+      "title": "Reporting and fixing vulnerabilities in third-party components",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(7)",
+      "title": "Recording cybersecurity aspects and vulnerabilities",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(8)",
+      "title": "Support period and vulnerability handling during it",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(9)",
+      "title": "Security updates stay available after issue",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(10)-(11)",
+      "title": "Upgrades for the latest version and notices for archives",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(12)",
+      "title": "Technical documentation, conformity assessment, declaration and CE marking",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(13)",
+      "title": "Keeping documentation available to authorities",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(14)",
+      "title": "Series production stays in conformity",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(15)",
+      "title": "Ensure products bear a type, batch, serial number or other identification element (or provide it on packaging or accompanying document)",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(16)",
+      "title": "Manufacturer identification on the product",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(17)",
+      "title": "Single point of contact for users and vulnerability reports",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(18)",
+      "title": "User information and instructions (Annex II)",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(19)",
+      "title": "Support period end date shown to users",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(20)",
+      "title": "Declaration of conformity supplied with the product",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(21)",
+      "title": "Corrective measures for non-conforming products",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(22)",
+      "title": "Conformity information for authorities",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-13(23)",
+      "title": "Before ceasing operations and becoming unable to comply, tell market surveillance authorities, and users where possible",
+      "parent": "S2",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S3",
+      "title": "Mandatory vulnerability and severe incident reporting (Chapter II: Article 14)",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(1)",
+      "title": "Notifying actively exploited vulnerabilities",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(2)(a)",
+      "title": "Early warning of an exploited vulnerability",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(2)(b)",
+      "title": "Vulnerability notification",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(2)(c)",
+      "title": "Final vulnerability report",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(3)",
+      "title": "Notifying severe incidents",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(4)(a)",
+      "title": "Early warning of a severe incident",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(4)(b)",
+      "title": "Severe incident notification",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(4)(c)",
+      "title": "Final severe incident report",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(6)",
+      "title": "Provide intermediate status update reports upon request of the receiving CSIRT designated as coordinator",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(7)",
+      "title": "Which national reporting endpoint to use",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-14(8)",
+      "title": "Informing users of exploited vulnerabilities and incidents",
+      "parent": "S3",
+      "appliesFrom": "2026-09-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S4",
+      "title": "Authorised representatives, importers, distributors, substantial modifications and open-source stewards (Chapter II: Articles 18-24)",
+      "appliesFrom": "2027-12-11",
+      "role": "authorized_representative,importer,distributor,open_source_steward",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-18(1)-(3)",
+      "title": "Authorised representative mandate",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,authorized_representative",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(1)-(2)",
+      "title": "Importer checks before placing on the market",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(3)",
+      "title": "Importer holds back non-conforming products and informs",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(4)",
+      "title": "Importer identification on the product",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(5)",
+      "title": "Importer corrective measures and notifications",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(6)-(7)",
+      "title": "Importer retention of declaration and documents",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-19(8)",
+      "title": "Importer duty to inform market surveillance authorities and users upon becoming aware that the manufacturer has ceased operations",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-20(1)-(2)",
+      "title": "Distributor's due care: before supply, check CE marking, manufacturer duties under Art. 13(15)-(16) and (18)-(20), and importer details (Art. 19(4))",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-20(3)",
+      "title": "Distributor holds back non-conforming products and informs",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-20(4)",
+      "title": "Distributor corrective action and notifications",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-20(5)-(6)",
+      "title": "Distributor documentation and cooperation",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-21",
+      "title": "Importer or distributor takes over manufacturer duties",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-22(1)-(2)",
+      "title": "Substantial modification brings manufacturer duties",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "all",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-23(1)-(2)",
+      "title": "Traceability of supplying and supplied operators",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-24(1)",
+      "title": "Open-source steward cybersecurity policy",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "open_source_steward",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-24(2)",
+      "title": "Open-source steward cooperation with authorities",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "open_source_steward",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-24(3)",
+      "title": "Open-source steward reporting duties",
+      "parent": "S4",
+      "appliesFrom": "2027-12-11",
+      "role": "open_source_steward",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S5",
+      "title": "Conformity assessment, EU declaration, CE marking and technical documentation (Chapter III: Articles 28, 30-33)",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-28(1)-(4)",
+      "title": "Preparing the EU declaration of conformity",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-30(1)-(5)",
+      "title": "CE marking",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-31(1)-(4)",
+      "title": "Technical documentation drawn up and kept current",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "amendedBy": "32025R0327",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-32(1)",
+      "title": "Conformity assessment for default products",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "default"
+    },
+    {
+      "identifier": "ART-32(2)",
+      "title": "Conformity assessment for Class I important products",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i"
+    },
+    {
+      "identifier": "ART-32(3)",
+      "title": "Third-party assessment for Class II important products",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_ii"
+    },
+    {
+      "identifier": "ART-32(4)",
+      "title": "Conformity assessment for critical products",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "critical"
+    },
+    {
+      "identifier": "ART-32(5)",
+      "title": "Conformity assessment for commercial open-source software",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i,important_class_ii"
+    },
+    {
+      "identifier": "ART-32(5a)",
+      "title": "Conformity assessment for health record systems",
+      "parent": "S5",
+      "appliesFrom": "2027-12-11",
+      "amendedBy": "32025R0327",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S6",
+      "title": "Market surveillance cooperation, corrective actions and confidentiality (Chapters V & VII: Articles 52-58, 63)",
+      "appliesFrom": "2027-12-11",
+      "role": "all",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-52(3)",
+      "title": "Open-source steward corrective action when required",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "open_source_steward",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-53",
+      "title": "Access for authorities to documentation and data",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-54(1)&(4)",
+      "title": "Cooperation with national market surveillance",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-56(3)&(5)",
+      "title": "Cooperation with Union-level evaluations",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-57(1)-(2)",
+      "title": "Corrective action across the Union for compliant but risky products",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer,importer,distributor",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-58(1)",
+      "title": "Ending formal non-compliance on request",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ART-63(1)",
+      "title": "Confidentiality of information obtained",
+      "parent": "S6",
+      "appliesFrom": "2027-12-11",
+      "role": "all",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S7",
+      "title": "Annex I, Part I: security properties of the product itself",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.1",
+      "title": "Design, build and produce the product so its cybersecurity fits the risks",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(a)",
+      "title": "Products reach the market with no known exploitable vulnerabilities",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(b)",
+      "title": "Secure default configuration, with a reset to the original settings",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(c)",
+      "title": "Security updates, with automatic updates and user control",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(d)",
+      "title": "Protection against unauthorised access",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(e)",
+      "title": "Confidentiality of data, including encryption",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(f)",
+      "title": "Integrity of data, commands, programs and configuration",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(g)",
+      "title": "Data minimisation for the product's purpose",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(h)",
+      "title": "Keep essential and basic functions available, also after an incident, through resilience against and mitigation of DoS attacks",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(i)",
+      "title": "Limit the harm the product or connected devices do to the availability of services that other devices or networks provide",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(j)",
+      "title": "Design, build and produce the product with limited attack surfaces, external interfaces included",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(k)",
+      "title": "Design, build and produce the product to limit the impact of incidents, with suitable mechanisms and techniques that mitigate exploitation",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(l)",
+      "title": "Security-relevant activity recording and monitoring",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P1.2(m)",
+      "title": "Secure removal and transfer of user data",
+      "parent": "S7",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S8",
+      "title": "Annex I, Part II: Essential vulnerability handling requirements",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.1",
+      "title": "Identify and document the product's vulnerabilities and components, with a software bill of materials",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.2",
+      "title": "Prompt remediation and security updates",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.3",
+      "title": "Test and review the product's security effectively and regularly",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.4",
+      "title": "Public disclosure of fixed vulnerabilities",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.5",
+      "title": "Have and enforce a coordinated vulnerability disclosure policy",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.6",
+      "title": "Facilitating vulnerability reports",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.7",
+      "title": "Distributing updates securely",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-I.P2.8",
+      "title": "Free, prompt dissemination of security updates",
+      "parent": "S8",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S9",
+      "title": "Annex II: what users must be told",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.1",
+      "title": "Provide manufacturer name, registered trade name/trademark, postal address, email/digital contact and website",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.2",
+      "title": "A single contact point for reporting vulnerabilities, and where to find the policy for coordinated vulnerability disclosure",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.3",
+      "title": "Provide product name, type and additional unique identification information",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.4",
+      "title": "Provide intended purpose, manufacturer-provided security environment, essential functionalities and security properties",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.5",
+      "title": "Known or foreseeable situations, in intended use or foreseeable misuse, that could cause significant cybersecurity risk",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.6",
+      "title": "Where the EU declaration of conformity can be found online, if applicable",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.7",
+      "title": "What technical security support is offered and when the support period ends",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.8",
+      "title": "Detailed instructions for secure use over the product's life",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-II.9",
+      "title": "Where users can get the SBOM, if the manufacturer chooses to share it",
+      "parent": "S9",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S10",
+      "title": "Annexes V and VI: the full and simplified EU declarations of conformity",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-V.1-8",
+      "title": "What the EU declaration of conformity must say",
+      "parent": "S10",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VI",
+      "title": "EU declaration of conformity, short form",
+      "parent": "S10",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S11",
+      "title": "Annex VII: Content of technical documentation (Article 31)",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.1",
+      "title": "Technical file: general product description",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.2",
+      "title": "Technical file: design, development and vulnerability handling",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.3",
+      "title": "Cybersecurity risk assessment under Article 13, including applicability of Annex I Part I essential cybersecurity requirements",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.4",
+      "title": "What was considered in setting the Article 13(8) support period",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.5",
+      "title": "Technical file: standards and certification schemes applied",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.6",
+      "title": "Test reports showing the product and its vulnerability handling meet Annex I Parts I and II",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.7",
+      "title": "EU declaration of conformity (copy)",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VII.8",
+      "title": "The software bill of materials, given to a market surveillance authority on reasoned request where needed to check Annex I",
+      "parent": "S11",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "S12",
+      "title": "Annex VIII: Conformity assessment procedures (Modules A, B, C, H)",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "all"
+    },
+    {
+      "identifier": "ANNEX-VIII.P1",
+      "title": "Conformity procedure Module A",
+      "parent": "S12",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "default,important_class_i"
+    },
+    {
+      "identifier": "ANNEX-VIII.P2",
+      "title": "Conformity procedure Module B",
+      "parent": "S12",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i,important_class_ii,critical"
+    },
+    {
+      "identifier": "ANNEX-VIII.P3",
+      "title": "Conformity procedure Module C",
+      "parent": "S12",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i,important_class_ii,critical"
+    },
+    {
+      "identifier": "ANNEX-VIII.P4",
+      "title": "Conformity procedure Module H",
+      "parent": "S12",
+      "appliesFrom": "2027-12-11",
+      "role": "manufacturer",
+      "riskClass": "important_class_i,important_class_ii,critical"
+    }
+  ]
+}

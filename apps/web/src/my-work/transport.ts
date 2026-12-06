@@ -33,6 +33,7 @@ const workActions: readonly WorkAction[] = [
   "review_policy",
   "assign_owner",
   "open_connection",
+  "verify_fix",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];

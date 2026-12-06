@@ -254,6 +254,15 @@ fn startup_check(catalogue: &Catalogue) -> io::Result<()> {
     }
 }
 
+/// Shipped frameworks whose source does not number its individual requirements, so the pack's
+/// identifiers are ones this project assigned.
+const ASSIGNED_IDENTIFIERS: [&str; 1] = ["uk-cyber-essentials"];
+
+/// Whether a shipped framework's identifiers were assigned by this project rather than its source.
+pub(crate) fn assigns_identifiers(framework: &str) -> bool {
+    ASSIGNED_IDENTIFIERS.contains(&framework)
+}
+
 /// Policies the shipped pack lists; empty for an imported or unknown pack.
 pub fn required_policies(framework: &str, edition: &str) -> &'static [RequiredPolicyItem] {
     shipped()
@@ -278,13 +287,19 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 6] = [
+const SHIPPED: [(&str, &str); 12] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
     shipped_pack!("tr-kvkk-6698-2024.json"),
     shipped_pack!("tr-big-rehberi-1.1-2026-03.json"),
     shipped_pack!("au-essential-eight-2023-11-ism-2026.09.4.json"),
+    shipped_pack!("eu-nis2-2022-2555-2024-2690.json"),
+    shipped_pack!("eu-dora-2022-2554-l2-2024-2025.json"),
+    shipped_pack!("eu-ai-act-2024-1689-2026-07-27.json"),
+    shipped_pack!("eu-cra-2024-2847.json"),
+    shipped_pack!("uk-gdpr-2016-679-uk-2026-09-30.json"),
+    shipped_pack!("uk-cyber-essentials-v3.3.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -310,7 +325,8 @@ mod tests {
     use super::*;
 
     /// Packs none of whose requirements asks for a policy document: they list no required policies.
-    const PACKS_ASKING_FOR_NO_POLICY: [&str; 1] = ["au-essential-eight"];
+    /// The NCSC Cyber Essentials requirements describe what to do, not which documents to hold.
+    const PACKS_ASKING_FOR_NO_POLICY: [&str; 2] = ["au-essential-eight", "uk-cyber-essentials"];
 
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
@@ -403,8 +419,9 @@ mod tests {
         }
     }
 
-    /// The shipped packs read exactly as they did before format version 2: the same content
-    /// digest, which workspaces recorded on activation, and the same requirement count.
+    /// The shipped packs read exactly as they did when they shipped: the same content digest,
+    /// which workspaces recorded on activation, and the same requirement count. The first three
+    /// read the same as before format version 2.
     #[test]
     fn shipped_packs_keep_their_digests_and_requirement_counts() {
         let read: Vec<(&str, &str, &str, i64)> = all()
@@ -457,8 +474,57 @@ mod tests {
                     "fd96f471cdf9ef479ecb953106092f83db40c29224c28dde8bc97743cb312fb7",
                     126
                 ),
+                (
+                    "eu-nis2",
+                    "2022-2555-2024-2690",
+                    "80aeef9822e64ae45f48c4bf079bee893e0b549556174f52d9c92214a02359ad",
+                    258
+                ),
+                (
+                    "eu-dora",
+                    "2022-2554-l2-2024-2025",
+                    "4ecdeadba3c38ba3551da2da422eb38eedce9ee8ae425639a98a995476a38274",
+                    174
+                ),
+                (
+                    "eu-ai-act",
+                    "2024-1689-2026-07-27",
+                    "c7dca772a7d8b10beaff1e77c9386ebd5797c09b69fbc8399ce8b7284fab14e7",
+                    178
+                ),
+                (
+                    "eu-cra",
+                    "2024-2847",
+                    "aa2dac46915123bc731a215b228766a926ff2008238455fef2b8aeb3f793d65c",
+                    116
+                ),
+                (
+                    "uk-gdpr",
+                    "2016-679-uk-2026-09-30",
+                    "a77c74d247e9ee25d8d74466de48ed2a7e3607a00910c628acc9a577dfa2090d",
+                    60
+                ),
+                (
+                    "uk-cyber-essentials",
+                    "v3.3",
+                    "a03c7b82cbe11943f657fd616f11cbaac53a5cd3bba2a4cf3b5c35cab5b4fda7",
+                    40
+                ),
             ]
         );
+    }
+
+    /// The file name is the key an operator finds a pack by, so it says the same as the pack.
+    #[test]
+    fn a_shipped_pack_file_is_named_after_its_framework_and_edition() {
+        for pack in all() {
+            let name = format!("{}-{}.json", pack.file.framework, pack.file.edition);
+            assert!(
+                SHIPPED.iter().any(|(file, _)| *file == name),
+                "no shipped file {name}"
+            );
+        }
+        assert_eq!(all().len(), SHIPPED.len());
     }
 
     fn pack_of(framework: &str) -> &'static ValidPack {
