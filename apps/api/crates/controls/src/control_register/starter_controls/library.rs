@@ -331,6 +331,48 @@ mod tests {
         println!("starter library coverage: {}", report.join("; "));
     }
 
+    /// A control is mapped to a requirement only where its objective does what the requirement
+    /// asks; a requirement no control fits stays a visible gap. A new link changes this pin.
+    #[test]
+    fn the_turkish_and_australian_packs_keep_their_reviewed_links_and_gaps() {
+        let library = parse(SHIPPED).unwrap();
+        for (framework, edition, covered, total, links) in [
+            ("tr-kvkk", "6698-2024", 42, 61, 67),
+            ("tr-big-rehberi", "1.1-2026-03", 486, 661, 641),
+            ("au-essential-eight", "2023-11-ism-2026.09.4", 71, 126, 90),
+        ] {
+            let pack = catalogue::find(framework, edition).unwrap();
+            let linked: usize = library
+                .entries
+                .iter()
+                .map(|entry| entry.codes(framework, edition).len())
+                .sum();
+            assert_eq!(
+                (coverage(&library, pack, ""), linked),
+                ((covered, total), links),
+                "{framework}"
+            );
+        }
+        for (entry, code) in [
+            ("privacy-notices", "4.1.7.5"),
+            ("leavers-and-movers", "5.1.1.18"),
+            ("remote-working", "4.5.2.5"),
+            ("source-code-access", "3.2.4.7"),
+            ("security-in-projects", "3.1.4.13"),
+            ("network-security", "4.5.2.11"),
+            ("network-security", "5.3.2.5"),
+            ("equipment-protection", "3.4.5.4"),
+            ("encryption", "4.4.1.4"),
+            ("information-transfer", "4.2.1.1"),
+            ("cloud-services", "4.3.1.1"),
+            ("access-control-rules", "3.1.7.9"),
+        ] {
+            let found = library.entries.iter().find(|item| item.id == entry);
+            let codes = found.unwrap().codes("tr-big-rehberi", "1.1-2026-03");
+            assert!(!codes.iter().any(|c| c == code), "{entry}: {code}");
+        }
+    }
+
     #[test]
     fn a_code_missing_from_its_pack_or_a_section_fails_validation() {
         let library = parse(SHIPPED).unwrap();
