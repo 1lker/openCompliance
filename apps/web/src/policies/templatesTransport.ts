@@ -16,14 +16,27 @@ function isTexts(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isText);
 }
 
+type TemplateNeed = components["schemas"]["TemplateNeed"];
+const needs: readonly TemplateNeed[] = [
+  "required", "required_when_applicable", "expected_by_auditors", "required_when_proportionate", "supporting_operational",
+];
+
 function isMapping(value: unknown) {
-  return isRecord(value) && isText(value.framework) && isText(value.edition) && isTexts(value.requirements);
+  return isRecord(value) && isText(value.framework) && isText(value.edition) && needs.includes(value.need as TemplateNeed)
+    && typeof value.inShippedPack === "boolean" && isText(value.basis) && isTexts(value.requirements);
+}
+
+function isSource(value: unknown) {
+  return isRecord(value) && isText(value.title) && isText(value.url) && isText(value.publisher) && isText(value.licence)
+    && isText(value.dateRead);
 }
 
 function isTemplate(value: unknown): value is PolicyTemplate {
   return isRecord(value) && isText(value.id) && isText(value.title) && isText(value.purpose) && isText(value.content)
-    && isTexts(value.starterControls) && isTexts(value.placeholders)
+    && isText(value.scope) && isText(value.ownerRole) && typeof value.inShippedRequiredPolicies === "boolean"
+    && isTexts(value.sectionOutline) && isTexts(value.starterControls) && isTexts(value.placeholders)
     && (value.shippedPrimaryStarterControl === null || isText(value.shippedPrimaryStarterControl))
+    && Array.isArray(value.sources) && value.sources.every(isSource)
     && Array.isArray(value.frameworkMappings) && value.frameworkMappings.every(isMapping);
 }
 
