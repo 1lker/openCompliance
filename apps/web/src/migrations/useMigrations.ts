@@ -449,6 +449,8 @@ export function useMigrationRehearsal(
     if (activeOperation.current === controller) {
       activeOperation.current = null;
       setUploadProgress(null);
+    } else if (activeOperation.current === null) {
+      setUploadProgress(null);
     }
   }, []);
 
@@ -513,8 +515,14 @@ export function useMigrationRehearsal(
       sourcePlatform,
       maxChunkBytes,
       signal,
-      setUploadProgress,
+      (progress) => {
+        if (!signal.aborted) setUploadProgress(progress);
+      },
     );
+    if (signal.aborted) {
+      void deleteMigrationUpload(access, session.uploadId);
+      throw new DOMException("Upload cancelled", "AbortError");
+    }
     stagedUploadRef.current = { uploadId: session.uploadId, file, sourcePlatform };
     setUploadProgress({
       phase: finalPhase,
@@ -535,7 +543,9 @@ export function useMigrationRehearsal(
       try {
         const prepared = await prepareArchiveSource(file, options.sourcePlatform, "previewing", signal);
         try {
-          return await previewMigration(access, prepared.source, options, signal);
+          const result = await previewMigration(access, prepared.source, options, signal);
+          if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
+          return result;
         } catch (failure) {
           if (
             prepared.reusedStaged
@@ -545,7 +555,9 @@ export function useMigrationRehearsal(
           ) {
             stagedUploadRef.current = null;
             const restaged = await prepareArchiveSource(file, options.sourcePlatform, "previewing", signal);
-            return await previewMigration(access, restaged.source, options, signal);
+            const result = await previewMigration(access, restaged.source, options, signal);
+            if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
+            return result;
           }
           throw failure;
         }

@@ -293,7 +293,13 @@ export default function MigrationRehearsal({
         {stepper}
 
         {uploadProgress ? (
-          <UploadProgressBanner progress={uploadProgress} onCancel={cancelActiveUpload} />
+          <UploadProgressBanner
+            progress={uploadProgress}
+            onCancel={() => {
+              cancelActiveUpload();
+              setServerError("");
+            }}
+          />
         ) : serverError ? (
           <Banner
             status="error"

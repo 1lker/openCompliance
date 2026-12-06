@@ -1968,14 +1968,15 @@ test("cancels an in-flight chunked upload, cleans up the staged session, and all
     const cancelUpload = page.getByRole("button", { name: "Cancel upload", exact: true });
     await expect(cancelUpload).toBeVisible();
     await cancelUpload.click();
+    await expect(cancelUpload).toHaveCount(0);
+    await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
   } finally {
     releaseChunk2();
   }
 
   const main = page.getByRole("main");
-  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveText([]);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await expect.poll(() => api.deletedUploadIds).toContain(api.uploadCreates[0]!.uploadId);
   await expect(page.getByRole("button", { name: "Preview migration", exact: true })).toBeEnabled();
 
   // Retrying with the already selected file starts a new staged upload and succeeds.

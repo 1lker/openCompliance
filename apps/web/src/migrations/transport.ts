@@ -615,6 +615,7 @@ export async function stageMigrationUpload(
       const slice = await file.slice(offset, end).arrayBuffer();
       if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       session = await appendMigrationUploadChunk(access, created.uploadId, offset, slice, signal);
+      if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
       if (session.uploadedBytes !== end) {
         throw new MigrationApiError(409, "upload_offset_mismatch");
       }
@@ -628,6 +629,7 @@ export async function stageMigrationUpload(
         totalChunks,
       });
     }
+    if (signal.aborted) throw new DOMException("Upload cancelled", "AbortError");
   } catch (error) {
     const skipCleanup = error instanceof ApiError
       && (error.status === 401 || error.status === 403 || error.status === 404);
