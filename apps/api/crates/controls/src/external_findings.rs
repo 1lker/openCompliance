@@ -347,10 +347,8 @@ pub async fn create(
     if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
         return Err(invalid_request());
     }
-    let finding = sqlx::query_as::<_, Finding>(concat!(
-        "SELECT f.*, ",
-        finding_people!(),
-        ", NULL::external_report_outcome AS latest_outcome FROM external_findings f
+    let finding = sqlx::query_as::<_, Finding>(&format!(
+        "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
     ))
     .bind(&member.workspace_id)
@@ -389,10 +387,8 @@ pub async fn create(
     .await
     .map_err(access::unavailable)?;
     let Some(finding) = finding else {
-        let committed = sqlx::query_as::<_, Finding>(concat!(
-            "SELECT f.*, ",
-            finding_people!(),
-            ", NULL::external_report_outcome AS latest_outcome FROM external_findings f
+        let committed = sqlx::query_as::<_, Finding>(&format!(
+            "SELECT f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME} FROM external_findings f
              WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
         ))
         .bind(&member.workspace_id)
