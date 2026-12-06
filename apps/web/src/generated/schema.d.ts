@@ -6621,7 +6621,7 @@ export interface components {
             /** @description Counts over the whole pack, independent of the filters. */
             counts: components["schemas"]["StateCounts"];
             pack: components["schemas"]["PackSummary"];
-            /** @description Requirements in pack order after filters; sections are kept for context. */
+            /** @description Requirements in pack order after filters; the ancestors of each match are kept for context. */
             requirements: components["schemas"]["Requirement"][];
             unmappedCitations: components["schemas"]["UnmappedCitation"][];
         };

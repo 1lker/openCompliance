@@ -34303,7 +34303,7 @@
             "items": {
               "$ref": "#/components/schemas/Requirement"
             },
-            "description": "Requirements in pack order after filters; sections are kept for context."
+            "description": "Requirements in pack order after filters; the ancestors of each match are kept for context."
           },
           "unmappedCitations": {
             "type": "array",

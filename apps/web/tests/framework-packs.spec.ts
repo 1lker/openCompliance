@@ -233,6 +233,48 @@ test("filters to requirements with no control", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: /A\.5\.1 / })).toBeVisible();
 });
 
+/** An SP 800-53 shaped pack: AC-2 is a requirement with an enhancement under it, AC and AT only group. */
+function markedParentGaps(): Gaps {
+  const accountManagement = requirement("AC-2", "Account management", "AC", "mapped");
+  accountManagement.controls = [mappedTo(control)];
+  const requirements = [
+    requirement("AC", "Access control", null, "section"),
+    accountManagement,
+    requirement("AC-2(1)", "Automated account management", "AC-2", "no_control"),
+    requirement("AT", "Awareness and training", null, "section"),
+    requirement("AT-2", "Literacy training", "AT", "no_control"),
+  ];
+  return {
+    access: operator,
+    pack: { ...custom, framework: "nist-sp-800-53", edition: "r5", name: "NIST SP 800-53", requirementCount: 3, mappedRequirementCount: 1 },
+    counts: { noControl: 2, mapped: 1 },
+    requirements,
+    unmappedCitations: [],
+  };
+}
+
+test("a filtered count leaves out a parent requirement kept only to show its matching children", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/framework-packs/custom/nist-sp-800-53/r5/requirements", (route) => route.fulfill({ json: markedParentGaps() }));
+  await page.goto("/?view=frameworks&pack=custom%2Fnist-sp-800-53%2Fr5");
+  const count = page.getByRole("status").filter({ hasText: "requirements" });
+  await expect(count).toHaveText("3 requirements");
+
+  await page.getByRole("radio", { name: "No control" }).click();
+  await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /AT-2/ })).toBeVisible();
+  await expect(count).toHaveText("2 of 3 requirements");
+
+  await page.getByRole("radio", { name: "Mapped" }).click();
+  await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toHaveCount(0);
+  await expect(count).toHaveText("1 of 3 requirements");
+
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("Automated");
+  await expect(page.getByRole("treeitem", { name: /AT-2/ })).toHaveCount(0);
+  await expect(count).toHaveText("1 of 3 requirements");
+});
+
 test("reports malformed rows by line and imports nothing", async ({ page }) => {
   await mockSession(page);
   const imports: string[] = [];

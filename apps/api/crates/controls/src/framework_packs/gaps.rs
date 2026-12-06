@@ -126,7 +126,7 @@ pub struct GapView {
     pack: packs::PackSummary,
     /// Counts over the whole pack, independent of the filters.
     counts: StateCounts,
-    /// Requirements in pack order after filters; sections are kept for context.
+    /// Requirements in pack order after filters; the ancestors of each match are kept for context.
     requirements: Vec<Requirement>,
     unmapped_citations: Vec<UnmappedCitation>,
 }
