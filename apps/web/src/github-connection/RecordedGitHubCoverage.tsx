@@ -318,6 +318,7 @@ export default function RecordedGitHubCoverage({
       variant="secondary"
       width={narrow ? "100%" : undefined}
       isLoading={state.kind === "loading" && Boolean(coverage)}
+      isDisabled={state.kind === "loading"}
       onClick={() => load(true)}
     />
   );
