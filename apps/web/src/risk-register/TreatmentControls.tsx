@@ -1,6 +1,7 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -142,7 +143,7 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
   }
 
   return (
-    <VStack gap={5}>
+    <VStack gap={6}>
       <ActionRegion
         title="Treatment controls"
         meta={links.page ? String(active.length) : undefined}
@@ -208,32 +209,35 @@ export default function TreatmentControls({ access, risk, needsReload, onAccessE
       </ActionRegion>
 
       {ended.length > 0 && (
-        <Region title="Earlier links" level={3} meta={String(ended.length)}>
-          <List aria-label="Unlinked treatment controls" hasDividers edge="flush">
-            {ended.map((link) => (
-              <ListItem
-                key={link.id}
-                label={(
-                  <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
-                    {link.controlTitle}
-                  </Link>
-                )}
-                description={(
-                  <Text type="supporting" color="secondary" className="oc-facts-line">
-                    <Fact>
-                      Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
-                      <DateText value={link.linkedAt} withTime />
-                    </Fact>
-                    <Fact>
-                      Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
-                      {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
-                    </Fact>
-                  </Text>
-                )}
-              />
-            ))}
-          </List>
-        </Region>
+        <>
+          <Divider />
+          <Region title="Earlier links" level={3} meta={String(ended.length)}>
+            <List aria-label="Unlinked treatment controls" hasDividers edge="flush">
+              {ended.map((link) => (
+                <ListItem
+                  key={link.id}
+                  label={(
+                    <Link href={controlHref(link.controlId, link.controlRevision)} hasUnderline>
+                      {link.controlTitle}
+                    </Link>
+                  )}
+                  description={(
+                    <Text type="supporting" color="secondary" className="oc-facts-line">
+                      <Fact>
+                        Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                        <DateText value={link.linkedAt} withTime />
+                      </Fact>
+                      <Fact>
+                        Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
+                        {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
+                      </Fact>
+                    </Text>
+                  )}
+                />
+              ))}
+            </List>
+          </Region>
+        </>
       )}
 
       {!needsReload && formOpen && (

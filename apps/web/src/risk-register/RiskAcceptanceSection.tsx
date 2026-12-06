@@ -1,5 +1,6 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,15 +26,15 @@ import { useRiskAcceptance, type AcceptanceHost } from "./useRiskAcceptance";
 
 const INDEPENDENT_APPROVER = "Independent approver";
 
-/** The acceptance's facts in one row, then the proposal and decision rationales as written. */
-function AcceptanceRecord({ acceptance, narrow }: { acceptance: RiskAcceptance; narrow: boolean }) {
+/** The acceptance's facts in a multi-column strip, then the proposal and decision rationales as written. */
+function AcceptanceRecord({ acceptance }: { acceptance: RiskAcceptance }) {
   const { decision } = acceptance;
   const dateLabel = riskReviewDateLabel(acceptance.state);
   return (
-    <VStack gap={3}>
+    <VStack gap={4}>
       <MetadataList
-        orientation={narrow ? "vertical" : "horizontal"}
-        columns={narrow ? undefined : "multi"}
+        columns="multi"
+        orientation="vertical"
         label={{ position: "top" }}
       >
         <MetadataListItem label="Reason">{riskAcceptanceReasons[acceptance.reasonCode].label}</MetadataListItem>
@@ -57,12 +58,12 @@ function AcceptanceRecord({ acceptance, narrow }: { acceptance: RiskAcceptance; 
         )}
       </MetadataList>
       {decision?.singleOperator && <Text as="p" type="supporting">{riskSingleOperatorText(acceptance)}</Text>}
-      <VStack gap={0.5}>
+      <VStack gap={1}>
         <Text type="label">Proposal rationale</Text>
         <WrittenText as="p">{acceptance.reason}</WrittenText>
       </VStack>
       {decision && (
-        <VStack gap={0.5}>
+        <VStack gap={1}>
           <Text type="label">Decision rationale</Text>
           <WrittenText as="p">{decision.reason}</WrittenText>
         </VStack>
@@ -72,11 +73,11 @@ function AcceptanceRecord({ acceptance, narrow }: { acceptance: RiskAcceptance; 
 }
 
 /** Recorded risk-owner sign-off on the residual risk for the current revision. */
-function OwnerAcceptanceRecord({ ownerAcceptance, narrow }: { ownerAcceptance: RiskOwnerAcceptance; narrow: boolean }) {
+function OwnerAcceptanceRecord({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAcceptance }) {
   return (
     <MetadataList
-      orientation={narrow ? "vertical" : "horizontal"}
-      columns={narrow ? undefined : "multi"}
+      columns="multi"
+      orientation="vertical"
       label={{ position: "top" }}
     >
       <MetadataListItem label="Accepted by">
@@ -128,14 +129,14 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
   const ownerName = personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive);
 
   return (
-    <VStack gap={5}>
+    <VStack gap={6}>
       <ActionRegion
         title="Residual risk acceptance"
         description="Owner sign-off on the residual risk for this revision."
         actions={ownerActionButton || undefined}
       >
         {vm.ownerAcceptance ? (
-          <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} narrow={narrow} />
+          <OwnerAcceptanceRecord ownerAcceptance={vm.ownerAcceptance} />
         ) : vm.isOwner ? (
           <Text as="p" color="secondary">
             Accept the residual risk for revision {risk.revision} to record your owner sign-off.
@@ -147,6 +148,8 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
         )}
       </ActionRegion>
 
+      <Divider />
+
       <ActionRegion
         title="Acceptance"
         description="Independent governance approval with a review date."
@@ -156,7 +159,7 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
         {acceptanceOpen(acceptance) && (
           <Text as="p" color="secondary">An independent approver must approve this risk, with a date to review it again.</Text>
         )}
-        {acceptance && <AcceptanceRecord acceptance={acceptance} narrow={narrow} />}
+        {acceptance && <AcceptanceRecord acceptance={acceptance} />}
       </ActionRegion>
 
       {vm.drawer === "propose" && (

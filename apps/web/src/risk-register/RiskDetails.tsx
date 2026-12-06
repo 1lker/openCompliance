@@ -1,9 +1,9 @@
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
@@ -16,12 +16,12 @@ import { treatmentStrategies, type Risk } from "./transport";
  * linked scope entries by name (no raw IDs), and record authorship metadata.
  */
 export default function RiskDetails({ risk }: { risk: Risk }) {
-  const narrow = useIsNarrow();
   return (
-    <VStack gap={5}>
+    <VStack gap={6}>
       <Region title="Risk statement">
         <WrittenText as="p">{risk.riskStatement}</WrittenText>
       </Region>
+      <Divider />
       <Region title="Treatment plan" meta={risk.treatment ? treatmentStrategies[risk.treatment.strategy] : undefined}>
         {risk.treatment ? (
           <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
@@ -30,6 +30,7 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
             description="Reassess this risk to record a treatment strategy and rationale." />
         )}
       </Region>
+      <Divider />
       <Region title="Scope entries" meta={risk.scopeEntries.length > 0 ? String(risk.scopeEntries.length) : undefined}>
         {risk.scopeEntries.length > 0 ? (
           <List aria-label="Scope entries" hasDividers edge="flush">
@@ -42,8 +43,9 @@ export default function RiskDetails({ risk }: { risk: Risk }) {
             description="Reassess this risk to link systems, entities or environments in scope." />
         )}
       </Region>
+      <Divider />
       <Region title="Record details">
-        <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
           <MetadataListItem label="Revision">
             <Text hasTabularNumbers>Revision {risk.revision}</Text>
           </MetadataListItem>
