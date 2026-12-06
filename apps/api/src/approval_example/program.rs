@@ -99,7 +99,7 @@ pub(super) async fn seed(
         .await?;
     }
 
-    engagement_feedback(
+    let engagement_id = engagement_feedback(
         app,
         state,
         operator,
@@ -109,6 +109,16 @@ pub(super) async fn seed(
     .await?;
     finding_report(app, state, tester, first_day).await?;
     applicability_statement(app, operator, &controls).await?;
+    governance(
+        app,
+        state,
+        operator,
+        &engagement_id,
+        (change_control, access_control),
+        &[&service, &production, &entity],
+        first_day,
+    )
+    .await?;
 
     // Evidence requests may not be due before today, so this one is due on the day the program
     // is completed, normally its first day, and is overdue from the next.
@@ -275,6 +285,11 @@ fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
 
+fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+    day.checked_add_days(Days::new(days))
+        .ok_or_else(|| io::Error::other("the example program date is out of range"))
+}
+
 /// Adopts every starter entry the framework maps to that is not adopted yet, owned by the
 /// operator, and returns the control of each adopted entry.
 async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>, Box<dyn Error>> {
@@ -428,7 +443,7 @@ async fn engagement_feedback(
     operator: &Actor,
     reviewer: &Actor,
     (change_control, change_revision): (&str, i64),
-) -> Result<(), Box<dyn Error>> {
+) -> Result<String, Box<dyn Error>> {
     let (engagement, follow_up, follow_up_check) = sqlx::query_as::<_, (String, String, String)>(
         "SELECT e.id, f.id::text, f.check_id FROM audit_engagements e
          JOIN audit_engagement_feedback f
@@ -468,6 +483,7 @@ async fn engagement_feedback(
         .collect();
     selections.sort_by_key(|selection| selection["checkId"].as_str());
     let feedback = format!("/api/audit-engagements/{engagement}/feedback");
+    let mut follow_up_selection: Option<&Value> = None;
     for (position, selection) in selections.into_iter().enumerate() {
         let check = string(selection, "checkId")?;
         send(
@@ -481,7 +497,11 @@ async fn engagement_feedback(
             }),
         )
         .await?;
-        if check == follow_up_check || decided.iter().any(|decided| decided == check) {
+        if check == follow_up_check {
+            follow_up_selection = Some(selection);
+            continue;
+        }
+        if decided.iter().any(|decided| decided == check) {
             continue;
         }
         let recorded = request(
@@ -524,6 +544,34 @@ async fn engagement_feedback(
     .fetch_one(&state.pool)
     .await?;
     if !handled {
+        if let Some(selection) = follow_up_selection
+            && !decided.iter().any(|decided| decided == &follow_up_check)
+        {
+            let recorded = request(
+                app,
+                operator,
+                Method::GET,
+                &format!("/api/checks/{follow_up_check}"),
+                None,
+            )
+            .await?;
+            if string(&recorded["check"], "status")? == "failed" {
+                send(
+                    app,
+                    reviewer,
+                    &feedback,
+                    write(
+                        reviewer,
+                        text::EXCEPTION_DISPOSITION_REQUEST,
+                        json!({
+                            "action": "disposition", "selection": selection,
+                            "disposition": "exception_noted", "rationale": text::EXCEPTION_RATIONALE,
+                        }),
+                    ),
+                )
+                .await?;
+            }
+        }
         send(
             app,
             operator,
@@ -536,7 +584,7 @@ async fn engagement_feedback(
         )
         .await?;
     }
-    Ok(())
+    Ok(engagement)
 }
 
 /// The tester's original report on the example finding, unless the finding has a report already.
@@ -611,5 +659,249 @@ async fn applicability_statement(
         ),
     )
     .await?;
+    Ok(())
+}
+
+/// Seeds realistic synthetic ISO 27001 clause 9.2/9.3/10.2 governance records: one completed
+/// internal audit with a finding, one planned internal audit, one overdue corrective action linked
+/// to that finding, one completed management review listing both, one overdue draft management
+/// review, and pins the completed audit, completed review and corrective action to the example
+/// engagement when it is still changeable.
+async fn governance(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+    engagement_id: &str,
+    (change_control, access_control): (&str, &str),
+    scope: &[&String],
+    first_day: NaiveDate,
+) -> Result<(), Box<dyn Error>> {
+    let completed_audit = send(
+        app,
+        operator,
+        "/api/internal-audits",
+        write(
+            operator,
+            text::COMPLETED_AUDIT_REQUEST,
+            json!({
+                "title": "Annual change and access internal audit (synthetic)",
+                "scope": "Synthetic scope: change approval workflow and periodic access reviews for the example service.",
+                "criteria": "ISO/IEC 27001:2022 clauses 9.2, A.8.32 and A.5.18",
+                "frameworkCodes": ["iso-iec-27001:2022"],
+                "scopeEntryIds": [&scope[0], &scope[1]],
+                "plannedDate": days_before(first_day, 21)?,
+                "status": "completed",
+                "auditorName": "Nadia Okafor (synthetic external auditor)",
+                "auditorAffiliation": "Synthetic Assurance Advisory",
+                "independenceNote": "Synthetic independence note: auditor has no operational ownership over change approval or access review controls.",
+                "auditedControlIds": [change_control, access_control],
+                "testingGuardrails": "Synthetic guardrails: read-only review of pull request logs and access review registers.",
+                "auditDate": days_before(first_day, 18)?,
+                "areasCovered": "Synthetic areas: production pull request approvals and quarterly user access reviews.",
+                "evidenceReviewed": "Synthetic evidence: GitHub approval receipts and the access review register.",
+                "summary": "Synthetic summary: change approval operates consistently; quarterly access review missed its review deadline."
+            }),
+        ),
+    )
+    .await?;
+    let completed_audit_id = string(&completed_audit["audit"], "id")?.to_owned();
+
+    let finding = send(
+        app,
+        operator,
+        &format!("/api/internal-audits/{completed_audit_id}/findings"),
+        write(
+            operator,
+            text::COMPLETED_AUDIT_FINDING_REQUEST,
+            json!({
+                "grade": "minor_nonconformity",
+                "title": "Quarterly access review completed after scheduled date (synthetic)",
+                "description": "Synthetic finding: the example service access review passed its due date before management sign-off.",
+                "controlId": access_control,
+                "clauseRef": "A.5.18"
+            }),
+        ),
+    )
+    .await?;
+    let finding_id = finding["audit"]["findings"]
+        .as_array()
+        .and_then(|rows| rows.first())
+        .and_then(|row| row["id"].as_str())
+        .ok_or_else(|| io::Error::other("seeded internal audit finding has no id"))?
+        .to_owned();
+
+    send(
+        app,
+        operator,
+        "/api/internal-audits",
+        write(
+            operator,
+            text::PLANNED_AUDIT_REQUEST,
+            json!({
+                "title": "Q2 infrastructure and supplier internal audit (synthetic)",
+                "scope": "Synthetic scope: entity governance and supplier oversight controls.",
+                "criteria": "ISO/IEC 27001:2022 clauses 9.2 and A.5.19",
+                "frameworkCodes": ["iso-iec-27001:2022"],
+                "scopeEntryIds": [&scope[2]],
+                "plannedDate": days_after(first_day, 45)?,
+                "status": "planned",
+                "auditorName": "Nadia Okafor (synthetic external auditor)",
+                "auditorAffiliation": "Synthetic Assurance Advisory",
+                "independenceNote": "Synthetic independence note: independent internal auditor with no operational control ownership.",
+                "auditedControlIds": [access_control]
+            }),
+        ),
+    )
+    .await?;
+
+    let nonconformity = send(
+        app,
+        operator,
+        "/api/nonconformities",
+        write(
+            operator,
+            text::OVERDUE_NONCONFORMITY_REQUEST,
+            json!({
+                "sourceKind": "internal_audit",
+                "internalAuditId": &completed_audit_id,
+                "internalAuditFindingId": &finding_id,
+                "controlId": access_control,
+                "title": "Automate quarterly access review reminders (synthetic)",
+                "description": "Synthetic nonconformity: quarterly access review missed its scheduled completion window during the internal audit period.",
+                "correction": "Synthetic correction: completed ad-hoc review of current production accounts.",
+                "rootCause": "Synthetic root cause: review reminders relied on manual calendar entries without escalation.",
+                "correctiveAction": "Synthetic corrective action: enable recurring evidence requests and escalation reminders 14 days before review due dates.",
+                "severity": "high",
+                "ownerMemberId": roster::OPERATOR,
+                "discoveredOn": days_before(first_day, 40)?
+            }),
+        ),
+    )
+    .await?;
+    let nonconformity_id = string(&nonconformity["nonconformity"], "id")?.to_owned();
+
+    let completed_review = send(
+        app,
+        operator,
+        "/api/management-reviews",
+        write(
+            operator,
+            text::COMPLETED_REVIEW_REQUEST,
+            json!({
+                "title": "Q1 ISMS management review (synthetic)",
+                "reviewDate": days_before(first_day, 14)?,
+                "attendees": [
+                    { "memberId": roster::OPERATOR, "name": "Priya Shah", "roleTitle": "ISMS Manager" },
+                    { "name": "Marcus Reed (synthetic)", "roleTitle": "Executive Sponsor" },
+                    { "name": "Elena Park (synthetic)", "roleTitle": "Engineering Lead" },
+                    { "name": "David Patel (synthetic)", "roleTitle": "Legal and Privacy Lead" }
+                ],
+                "inputs": [
+                    { "key": "prior_actions", "status": "addressed", "summary": "Synthetic input: all prior-quarter review actions completed on schedule." },
+                    { "key": "context_and_scope_changes", "status": "addressed", "summary": "Synthetic input: production scope unchanged for the example change approval service." },
+                    { "key": "performance_and_control_health", "status": "addressed", "summary": "Synthetic input: change approval checks active; quarterly access review flagged overdue." },
+                    { "key": "incidents_and_exercises", "status": "addressed", "summary": "Synthetic input: zero production security incidents recorded during the period." },
+                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "Synthetic input: annual internal audit completed with one minor nonconformity tracked for remediation." },
+                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Synthetic input: two program risks actively treated; no expired risk acceptances." },
+                    { "key": "supplier_security", "status": "not_applicable", "notApplicableReason": "Synthetic reason: no external sub-processors onboarded in this example period." },
+                    { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Synthetic input: approved automation investment for recurring access review reminders." }
+                ],
+                "decisions": [
+                    { "category": "continual_improvement", "summary": "Synthetic output: automate quarterly access review reminders ahead of the next review window." },
+                    { "category": "isms_changes", "summary": "Synthetic output: maintain current ISMS scope and policy baseline through Q2." },
+                    { "category": "resource_allocation", "summary": "Synthetic output: allocate engineering capacity to complete corrective action automation." },
+                    { "category": "general", "summary": "Synthetic output: schedule Q2 management review following corrective action effectiveness check." }
+                ],
+                "summary": "Synthetic review minutes: leadership reviewed internal audit findings, corrective actions, and risk posture.",
+                "internalAuditIds": [&completed_audit_id],
+                "nonconformityIds": [&nonconformity_id]
+            }),
+        ),
+    )
+    .await?;
+    let completed_review_id = string(&completed_review["review"], "id")?.to_owned();
+
+    send(
+        app,
+        operator,
+        &format!("/api/management-reviews/{completed_review_id}/actions"),
+        write(
+            operator,
+            text::COMPLETED_REVIEW_ACTION_REQUEST,
+            json!({
+                "title": "Verify automated access review reminder rollout (synthetic)",
+                "description": "Synthetic action: confirm recurring reminders trigger prior to the next quarterly access review.",
+                "ownerMemberId": roster::OPERATOR,
+                "dueOn": days_after(first_day, 21)?
+            }),
+        ),
+    )
+    .await?;
+
+    if completed_review["review"]["status"] != "completed" {
+        send(
+            app,
+            operator,
+            &format!("/api/management-reviews/{completed_review_id}/complete"),
+            write(
+                operator,
+                text::COMPLETED_REVIEW_COMPLETE_REQUEST,
+                json!({ "expectedRevision": 1 }),
+            ),
+        )
+        .await?;
+    }
+
+    send(
+        app,
+        operator,
+        "/api/management-reviews",
+        write(
+            operator,
+            text::OVERDUE_REVIEW_DRAFT_REQUEST,
+            json!({
+                "title": "Q2 ISMS management review (synthetic)",
+                "reviewDate": days_before(first_day, 5)?,
+                "attendees": [
+                    { "memberId": roster::OPERATOR, "name": "Priya Shah", "roleTitle": "ISMS Manager" },
+                    { "name": "Marcus Reed (synthetic)", "roleTitle": "Executive Sponsor" }
+                ],
+                "inputs": [
+                    { "key": "prior_actions", "status": "addressed", "summary": "Synthetic input: reminder rollout action remains in progress." },
+                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "Synthetic input: reviewing open access review corrective action." },
+                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Synthetic input: no new critical risks identified." }
+                ],
+                "internalAuditIds": [&completed_audit_id],
+                "nonconformityIds": [&nonconformity_id]
+            }),
+        ),
+    )
+    .await?;
+
+    let changeable: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM audit_engagements
+                        WHERE workspace_id = $1 AND id = $2
+                          AND revoked_at IS NULL AND completed_at IS NULL)",
+    )
+    .bind(WORKSPACE)
+    .bind(engagement_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if changeable {
+        send(
+            app,
+            operator,
+            &format!("/api/audit-engagements/{engagement_id}/evidence"),
+            json!({
+                "workspaceId": WORKSPACE,
+                "memberId": operator.member_id,
+                "internalAuditIds": [&completed_audit_id],
+                "managementReviewIds": [&completed_review_id],
+                "nonconformityIds": [&nonconformity_id]
+            }),
+        )
+        .await?;
+    }
+
     Ok(())
 }

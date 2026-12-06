@@ -647,7 +647,7 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 27] = [
+const SEEDED_TABLES: [&str; 39] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -675,6 +675,18 @@ const SEEDED_TABLES: [&str; 27] = [
     "program_applicability_statements",
     "applicability_statement_entries",
     "applicability_statement_receipt_links",
+    "internal_audits",
+    "internal_audit_revisions",
+    "internal_audit_findings",
+    "management_reviews",
+    "management_review_revisions",
+    "management_review_actions",
+    "nonconformities",
+    "nonconformity_revisions",
+    "remediation_tasks",
+    "audit_engagement_internal_audits",
+    "audit_engagement_management_reviews",
+    "audit_engagement_nonconformities",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
