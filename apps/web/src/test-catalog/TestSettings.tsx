@@ -7,7 +7,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Table } from "@astryxdesign/core/Table";
+import { pixel, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -254,7 +254,7 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
         columns={[
           { key: "label", header: "Setting", renderCell: settingCell },
           ...(narrow ? [] : [{ key: "value", header: "Value", renderCell: valueCell }]),
-          ...(changes ? [{ key: "actions", header: "", renderCell: actionsCell }] : []),
+          ...(changes ? [{ key: "actions", header: "Actions", width: pixel(72), renderCell: actionsCell }] : []),
         ]}
       />
       {editing && (
