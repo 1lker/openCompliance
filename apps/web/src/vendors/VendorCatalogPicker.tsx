@@ -18,7 +18,10 @@ const EVERY_RESULT = Number.POSITIVE_INFINITY;
 
 const toItem = (vendor: CatalogVendor): CatalogItem => ({ id: vendor.id, label: vendor.name });
 
-/** The server refuses the catalog to this member, or has none to give: nothing to offer, and the form works without it. */
+/**
+ * A 404 means the server has no catalog to give: nothing to offer, and the form works without it. A 403 hands the
+ * view to the shared refusal ("View unavailable"); it is counted here too, so the picker never offers a Retry first.
+ */
 function isRefused(failure: unknown): boolean {
   return failure instanceof ApiError && (failure.status === 403 || failure.status === 404);
 }
