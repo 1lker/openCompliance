@@ -17,9 +17,13 @@ import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, type ApiTokenScope, type ExpiryChoice, type NewApiToken } from "./transport";
+import {
+  API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, listUploadControls, listUploadEvidenceRequests,
+  type ApiTokenScope, type ExpiryChoice, type NewApiToken,
+} from "./transport";
+import { noUploadTargetToChoose, UploadTargetChoices, useUploadTargets } from "./UploadTargetChoices";
 
-type Field = "name" | "scopes" | "customRules" | "expiresOn";
+type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
 
 const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
 /** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
@@ -61,7 +65,10 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(DEFAULT_SCOPES);
   const [customRules, setCustomRules] = useState<string[]>([]);
+  const [evidenceRequests, setEvidenceRequests] = useState<string[]>([]);
+  const [controls, setControls] = useState<string[]>([]);
   const pushes = scopes.includes("push_results");
+  const uploads = scopes.includes("upload_evidence");
   const queryClient = useQueryClient();
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
@@ -92,6 +99,16 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
     : rules.isPending ? "Wait for the custom rules to load."
       : !rules.data ? "Retry loading the custom rules to choose one."
         : "A token that pushes results needs at least one custom rule.";
+  const requestTargets = useUploadTargets({
+    name: "evidence-requests", access, enabled: uploads, read: listUploadEvidenceRequests,
+    onWithdrawn: () => setEvidenceRequests([]), onAccessChange,
+  });
+  const controlTargets = useUploadTargets({
+    name: "controls", access, enabled: uploads, read: listUploadControls,
+    onWithdrawn: () => setControls([]), onAccessChange,
+  });
+  // A token that uploads evidence names the requests and controls it uploads to: with none to choose, the footer says why.
+  const noUploadTarget = uploads ? noUploadTargetToChoose([requestTargets, controlTargets]) : undefined;
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
@@ -111,6 +128,8 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
     const next = nameProblem(name)
       ?? (scopes.length ? null : { field: "scopes" as const, message: "Choose at least one scope." })
       ?? (!pushes || customRules.length ? null : { field: "customRules" as const, message: "Choose at least one custom rule." })
+      ?? (!uploads || evidenceRequests.length || controls.length ? null
+        : { field: "uploadTargets" as const, message: "Choose at least one evidence request or control." })
       ?? expiryProblem(expiresOn, dateRejected, expiry);
     setProblem(next);
     if (next || !expiresOn) {
@@ -118,15 +137,18 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
       return;
     }
     serverError.submitted();
-    onSubmit({ name: name.trim(), scopes, ...(pushes ? { customRules } : {}), expiresOn });
+    onSubmit({
+      name: name.trim(), scopes, ...(pushes ? { customRules } : {}), ...(uploads ? { evidenceRequests, controls } : {}), expiresOn,
+    });
   }
 
   return (
     <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
+        || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
-      disabledReason={noRuleToChoose} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
@@ -174,6 +196,30 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
           )}
         </>
       ))}
+      {uploads && (
+        <>
+          <UploadTargetChoices label="Evidence requests" subject="evidence requests" targets={requestTargets}
+            description="The token uploads files to the requests chosen here, and to no other request."
+            emptyTitle="No evidence requests waiting"
+            emptyDescription="Use Request evidence on a control, then create a token that uploads to it."
+            loadMoreLabel="Load more evidence requests"
+            choices={requestTargets.choices.map((request) => ({
+              value: request.id, label: request.controlTitle, description: request.prompt,
+            }))}
+            value={evidenceRequests} isDisabled={busy}
+            status={requestTargets.choices.length ? fieldStatus(shown, "uploadTargets") : undefined}
+            onChange={(next) => { setEvidenceRequests(next); if (problem?.field === "uploadTargets") setProblem(null); }} />
+          <UploadTargetChoices label="Controls" subject="controls" targets={controlTargets}
+            description="The token uploads files to the controls chosen here, and to no other control."
+            emptyTitle="No controls yet"
+            emptyDescription="Create a control on Controls, then create a token that uploads to it."
+            loadMoreLabel="Load more controls"
+            choices={controlTargets.choices.map((control) => ({ value: control.id, label: control.title }))}
+            value={controls} isDisabled={busy}
+            status={requestTargets.choices.length ? undefined : fieldStatus(shown, "uploadTargets")}
+            onChange={(next) => { setControls(next); if (problem?.field === "uploadTargets") setProblem(null); }} />
+        </>
+      )}
       <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
         description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}

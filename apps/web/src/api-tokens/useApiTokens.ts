@@ -17,11 +17,13 @@ const refusals: Record<string, ApiTokenFailure> = {
   request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
   invalid_custom_rules: { message: "Choose the custom rules a token with the push scope reports for." },
   unknown_custom_rule: { message: "A chosen custom rule no longer exists. Close the form and try again." },
+  invalid_evidence_targets: { message: "Choose the evidence requests or controls a token with the upload scope uploads to." },
+  unknown_evidence_target: { message: "A chosen evidence request or control no longer exists. Close the form and try again." },
 };
-/** What the server answers before the request reaches the token code: the body is over its limit when many rules are chosen. */
+/** What the server answers before the request reaches the token code: the body is over its limit when many choices are made. */
 const statusRefusals: Record<number, ApiTokenFailure> = {
   413: {
-    message: "A token cannot be created with this many custom rules. Choose fewer rules for this token, then create another token for the rest.",
+    message: "A token cannot be created with this many custom rules, evidence requests or controls. Choose fewer for this token, then create another token for the rest.",
   },
 };
 const TOKEN_CHANGED = "This API token was changed by another administrator. The list now shows the current state.";
