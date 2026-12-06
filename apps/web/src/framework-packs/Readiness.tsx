@@ -246,10 +246,12 @@ function SchedulePeriods({ periods }: { periods: ControlPeriods["periods"] }) {
   return (
     <VStack as="ul" gap={1} className="framework-schedule-periods">
       {periods.map((entry) => (
-        <Text as="li" key={entry.start} type="body" className="oc-facts-line">
-          <Fact><span><DateText value={entry.start} /> – <DateText value={entry.end} /></span></Fact>
-          <Fact><PeriodCoverageText state={entry.state} /></Fact>
-        </Text>
+        <li key={entry.start}>
+          <Text type="body" className="oc-facts-line">
+            <Fact><span><DateText value={entry.start} /> – <DateText value={entry.end} /></span></Fact>
+            <Fact><PeriodCoverageText state={entry.state} /></Fact>
+          </Text>
+        </li>
       ))}
     </VStack>
   );

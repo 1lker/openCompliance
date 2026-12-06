@@ -18,7 +18,7 @@ export type AuditPeriod = components["schemas"]["AuditPeriod"];
 export type ControlPeriods = components["schemas"]["ControlPeriods"];
 type ReadinessView = components["schemas"]["ReadinessView"];
 /** One reading of a framework's readiness: today's, or a closed audit period's with the periods it had evidence for. */
-export type ReadinessReading = Pick<ReadinessView, "pack" | "readiness" | "period" | "periods" | "evidencePeriods">;
+export type ReadinessReading = Pick<ReadinessView, "readiness" | "period" | "periods" | "evidencePeriods">;
 type ImportSource =
   | { format: "json"; content: string }
   | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
@@ -183,7 +183,7 @@ export async function readReadiness(
 ): Promise<ReadinessReading> {
   const query = period === null ? "" : `?${new URLSearchParams({ period })}`;
   const { payload, status } = await requestControlResponse(packPath(pack, `readiness${query}`), access, { signal });
-  if (status !== 200 || !isPack(payload.pack) || !isFrameworkReadiness(payload.readiness)
+  if (status !== 200 || !isFrameworkReadiness(payload.readiness)
     || !(payload.period === null || isAuditPeriod(payload.period))
     || (isAuditPeriod(payload.period) ? payload.period.engagementId : null) !== period
     || !Array.isArray(payload.periods) || !payload.periods.every(isAuditPeriod)

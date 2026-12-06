@@ -350,7 +350,7 @@ export default function GapView({ access, pack, requirement, missing, period, on
         periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
         narrow={narrow} onRetry={() => void readiness.refetch()} onReadOn={readOn} />
       {reading?.period?.startsOn && (
-        <EvidencePeriods pack={pack} period={reading.period} controls={reading.evidencePeriods} narrow={narrow} />
+        <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} narrow={narrow} />
       )}
       {missingList ?? (<>
       <HStack gap={4} className="framework-gap-layout">

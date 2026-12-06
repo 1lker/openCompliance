@@ -25,16 +25,19 @@ export function packsQuery(access: WorkspaceAccess) {
   });
 }
 
+type ReadinessKey = ReturnType<typeof packKeys.readiness>;
+
 /**
  * One active framework's readiness with what each part is missing: today's, or as of a closed audit period's last
- * day. While another period of the same framework is read, the last reading stays as a placeholder so its period
- * list stays in place; it is never shown as the new period's figure.
+ * day. While another period of the same framework is read for the same session, the last reading stays as a
+ * placeholder so its period list stays in place; it is never shown as the new period's figure.
  */
 export function readinessQuery(access: WorkspaceAccess, pack: PackKey, period: string | null) {
-  return queryOptions({
+  const readings = JSON.stringify(packKeys.readinessReadings(access, pack));
+  return queryOptions<ReadinessReading, Error, ReadinessReading, ReadinessKey>({
     queryKey: packKeys.readiness(access, pack, period),
     queryFn: ({ signal }) => readReadiness(access, pack, period, bounded(signal)),
-    placeholderData: (previous: ReadinessReading | undefined) =>
-      previous && packKey(previous.pack) === packKey(pack) ? previous : undefined,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, -1)) === readings ? previous : undefined,
   });
 }
