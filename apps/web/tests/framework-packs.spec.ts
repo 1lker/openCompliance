@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { packAttributions } from "../src/framework-packs/PackLicence";
+import { packAttributions } from "../src/framework-packs/packAttributions";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import { notifications } from "./support/toast";
@@ -216,11 +216,11 @@ test("a requirement names the connectors whose tests would provide its evidence,
   expect(results.violations).toEqual([]);
 });
 
+const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };
+const levelledGuide: Pack = { ...iso, framework: "tr-big-rehberi", edition: "1.1-2026-03", name: "Bilgi ve İletişim Güvenliği Rehberi" };
 const levelCases = [
-  { pack: { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" }, details: { maturityLevels: ["ML1", "ML3"] },
-    label: "Maturity levels", value: "ML1, ML3" },
-  { pack: { ...iso, framework: "tr-big-rehberi", edition: "1.1-2026-03", name: "Bilgi ve İletişim Güvenliği Rehberi" }, details: { criticalityLevel: "1,2,3" },
-    label: "Criticality level", value: "1, 2, 3" },
+  { pack: levelledEssentialEight, details: { maturityLevels: ["ML1", "ML3"] }, label: "Maturity levels", value: "ML1, ML3" },
+  { pack: levelledGuide, details: { criticalityLevel: "1,2,3" }, label: "Criticality level", value: "1, 2, 3" },
 ] satisfies { pack: Pack; details: NonNullable<Requirement["details"]>; label: string; value: string }[];
 
 /** Serves `pack` active with a section, a requirement whose source says `details` and one that says nothing. */
@@ -261,12 +261,12 @@ for (const { pack, details, label, value } of levelCases) {
 }
 
 test("a level of another shape or an empty one shows no levels line, and the requirement still opens", async ({ page }) => {
-  const open = await mockLevelledPack(page, levelCases[1].pack, { criticalityLevel: 1, maturityLevels: "ML1" });
+  const open = await mockLevelledPack(page, levelledGuide, { criticalityLevel: 1, maturityLevels: "ML1" });
   await open("R-1");
   await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
   await expect(page.getByLabel("Requirement levels")).toHaveCount(0);
 
-  const blank = await mockLevelledPack(page, levelCases[0].pack, { criticalityLevel: " , ", maturityLevels: ["", 3] });
+  const blank = await mockLevelledPack(page, levelledEssentialEight, { criticalityLevel: " , ", maturityLevels: ["", 3] });
   await blank("R-1");
   await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
   await expect(page.getByLabel("Requirement levels")).toHaveCount(0);

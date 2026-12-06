@@ -480,7 +480,7 @@ mod tests {
                     pack.file.framework
                 );
                 assert_eq!(
-                    serde_json::to_value(&mapping.need).unwrap(),
+                    serde_json::to_value(mapping.need).unwrap(),
                     serde_json::to_value(item.need).unwrap(),
                     "{}: {} need",
                     item.policy,

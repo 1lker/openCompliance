@@ -442,19 +442,19 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "7b999f436de5390442dd59ee5afe27a577c7c4bca21d17c445f8254739eb6772",
+                    "241559065ad989aada64e56588562307d79751a130513223bd5e98e8cb3ac989",
                     61
                 ),
                 (
                     "tr-big-rehberi",
                     "1.1-2026-03",
-                    "4483661104e5214d4c028cc395eb5cedeccff971d7a61aa6541cb93f69db06a5",
+                    "2d14fecbf8a3fa9123199a2a0a90bb8f7c922bcc8a292eeb99b34b93a478820d",
                     661
                 ),
                 (
                     "au-essential-eight",
                     "2023-11-ism-2026.09.4",
-                    "57d8b6996a22dba9bc8c500da73b364d75b3e8bed8c0ab8a528a1ce8ef920161",
+                    "fd96f471cdf9ef479ecb953106092f83db40c29224c28dde8bc97743cb312fb7",
                     126
                 ),
             ]
