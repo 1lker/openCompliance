@@ -425,19 +425,19 @@ mod tests {
                 (
                     "eu-nis2",
                     "2022-2555-2024-2690",
-                    "20460c943428a5002aed6086707557c97402deb727fef7f40697e9d2dd284959",
+                    "80aeef9822e64ae45f48c4bf079bee893e0b549556174f52d9c92214a02359ad",
                     258
                 ),
                 (
                     "eu-dora",
                     "2022-2554-l2-2024-2025",
-                    "51ca5d6e9b4a2651993c54f950d8e9df27c7fbe29918e14554e590664d874ed5",
+                    "4ecdeadba3c38ba3551da2da422eb38eedce9ee8ae425639a98a995476a38274",
                     174
                 ),
                 (
                     "eu-ai-act",
                     "2024-1689-2026-07-27",
-                    "d3d7265a226b40827755e97a79ca5f4c8e55085e8b7a36e9d559cc7d030e237f",
+                    "761a4300636e648eb73df3d8d9bc819641ed3030a97ccfbae06c200502cc164c",
                     178
                 ),
                 (
@@ -449,13 +449,13 @@ mod tests {
                 (
                     "uk-gdpr",
                     "2016-679-uk-2026-09-30",
-                    "d8855de5b83619e35eb567b637babc539c930766bb5f852ef7e8a2f8e5ec2315",
+                    "a77c74d247e9ee25d8d74466de48ed2a7e3607a00910c628acc9a577dfa2090d",
                     60
                 ),
                 (
                     "uk-cyber-essentials",
                     "v3.3",
-                    "e4f65d32c90165cc002c6eac4d8b46771b5a6ffc2ac5efb009dfd46156bab92a",
+                    "a03c7b82cbe11943f657fd616f11cbaac53a5cd3bba2a4cf3b5c35cab5b4fda7",
                     40
                 ),
             ]

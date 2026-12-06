@@ -4,7 +4,7 @@
   "name": "EU AI Act",
   "edition": "2024-1689-2026-07-27",
   "sourceEdition": "2024-1689 (consolidated 2026-07-27, amended by Reg. (EU) 2026/1744)",
-  "sourceNote": "Identifiers follow Regulation (EU) 2024/1689 (OJ L, 12.7.2024) as amended by Regulation (EU) 2026/1744 and its consolidated text of 27 July 2026, grouped into project-defined sections. Each item carries the role it applies to, its risk class, the date it applies from and, where they differ, the later dates for products under Annex I. Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
+  "sourceNote": "Identifiers follow Regulation (EU) 2024/1689 (OJ L, 12.7.2024) as amended by Regulation (EU) 2026/1744 and its consolidated text of 27 July 2026, grouped into project-defined sections. Each item carries the role it applies to, its risk class and the date it applies from. Where Regulation (EU) 2026/1744 postpones the obligations for high-risk systems, an item also carries the later date for products under Annex I (appliesFromAnnexI) and the date from which it becomes mandatory (effectiveMandatoryFrom). Titles are written for this project. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
   "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); the titles in this pack are changed, shortened summaries of that material. This pack contains identifiers and titles written for this project. The titles summarise the law in this project's own words, keeping only its defined terms and the names of its acts; only the texts published in the Official Journal are authentic.",
   "requiredPolicies": [
     {
@@ -111,7 +111,7 @@
     },
     {
       "identifier": "ART-5(1)(a)",
-      "title": "Ban on AI using subliminal, manipulative or deceptive techniques to distort behaviour in a way that causes, or may well cause, significant harm",
+      "title": "Ban on AI deploying purposefully manipulative or deceptive tactics, or subliminal ones, to distort behaviour where significant harm results or is likely",
       "parent": "S2",
       "appliesFrom": "2025-02-02",
       "role": "provider,deployer",
@@ -1213,7 +1213,7 @@
     },
     {
       "identifier": "ART-53(1)(d)",
-      "title": "Publish a summary of training content, detailed enough, on the AI Office template",
+      "title": "Publish a sufficiently detailed summary of the content used to train the general-purpose model, on the AI Office template",
       "parent": "S10",
       "appliesFrom": "2025-08-02",
       "role": "gpai_provider",

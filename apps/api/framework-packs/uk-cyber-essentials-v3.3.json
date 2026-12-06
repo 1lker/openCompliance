@@ -125,7 +125,7 @@
     },
     {
       "identifier": "CE-3.4",
-      "title": "Fix critical or high-risk issues no more than 14 days after release: CVSS v3 score 7.0 or above, or updates whose vendor gives no severity",
+      "title": "Install updates no more than 14 days after release if any one applies: vendor says critical or high risk, CVSS v3 is 7 or above, or no severity given",
       "parent": "CE-3"
     },
     {

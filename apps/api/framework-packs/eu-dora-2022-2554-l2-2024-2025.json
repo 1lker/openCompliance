@@ -496,7 +496,7 @@
     },
     {
       "identifier": "RTS-1774-ART-14",
-      "title": "Protecting information sent over internal and external networks: availability, authenticity, integrity, confidentiality, leaks, email",
+      "title": "Securing information in transit: availability, authenticity, integrity, confidentiality, preventing and detecting leaks, and secure transfer to outside parties",
       "parent": "RTS-2024-1774-STD",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity_standard",
@@ -802,7 +802,7 @@
     },
     {
       "identifier": "RTS-1772-ART-5",
-      "title": "Assess lost data by whether it stays available, authentic, intact and confidential",
+      "title": "Assess data losses from an incident: whether data confidentiality, integrity, authenticity or availability was affected",
       "parent": "RTS-2024-1772",
       "appliesFrom": "2025-01-17",
       "role": "financial_entity",

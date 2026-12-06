@@ -303,7 +303,7 @@
     },
     {
       "identifier": "ART-23(4)(e)",
-      "title": "For an incident still ongoing, a progress report when the month is up and a final report a month after it is handled",
+      "title": "For an incident still ongoing, a progress report when the month is up, then a final report within a month of handling it",
       "parent": "ART-23",
       "appliesFrom": "2024-10-18",
       "entityScope": "essential_and_important"
@@ -567,7 +567,7 @@
     },
     {
       "identifier": "CIR-1.1.2",
-      "title": "Management bodies review the security policy at least yearly and after major incidents or changes, and record the outcome",
+      "title": "Management bodies review the security policy at least yearly and after any significant incident or change, and record the outcome",
       "parent": "CIR-1.1",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -617,7 +617,7 @@
     },
     {
       "identifier": "CIR-1.2.6",
-      "title": "Management bodies review security roles and authority on a set schedule and after major incidents or changes",
+      "title": "Management bodies review security roles and authority on a set schedule and after any significant incident or change",
       "parent": "CIR-1.2",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -689,7 +689,7 @@
     },
     {
       "identifier": "CIR-2.2.3",
-      "title": "Monitor compliance on a set schedule and after major incidents or changes in operations or risk",
+      "title": "Monitor compliance on a set schedule and after any significant incident or change in operations or risk",
       "parent": "CIR-2.2",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -725,7 +725,7 @@
     },
     {
       "identifier": "CIR-2.3.4",
-      "title": "Run independent reviews on a set schedule and after major incidents or changes in operations or risk",
+      "title": "Run independent reviews on a set schedule and after any significant incident or change in operations or risk",
       "parent": "CIR-2.3",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -761,7 +761,7 @@
     },
     {
       "identifier": "CIR-3.1.3",
-      "title": "Test and revise incident roles, duties and procedures on a set schedule and after major incidents or changes",
+      "title": "Test and revise incident roles, duties and procedures on a set schedule and after any significant incident or change",
       "parent": "CIR-3.1",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1063,7 +1063,7 @@
     },
     {
       "identifier": "CIR-4.3.4",
-      "title": "Test and revise the crisis plan regularly or after major incidents or changes",
+      "title": "Test and revise the crisis plan regularly or after any significant incident or change",
       "parent": "CIR-4.3",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1170,7 +1170,7 @@
     },
     {
       "identifier": "CIR-6.1.3",
-      "title": "Revise the security processes for buying ICT on a set schedule and after major incidents",
+      "title": "Revise the security processes for buying ICT on a set schedule and after any significant incident",
       "parent": "CIR-6.1",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1235,7 +1235,7 @@
     },
     {
       "identifier": "CIR-6.3.3",
-      "title": "Revise system configurations on a set schedule or after major incidents or changes",
+      "title": "Revise system configurations on a set schedule or after any significant incident or change",
       "parent": "CIR-6.3",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1271,7 +1271,7 @@
     },
     {
       "identifier": "CIR-6.4.4",
-      "title": "Revise the change procedures on a set schedule and after major incidents or changes",
+      "title": "Revise the change procedures on a set schedule and after any significant incident or change",
       "parent": "CIR-6.4",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1351,7 +1351,7 @@
     },
     {
       "identifier": "CIR-6.7.3",
-      "title": "Revise network security measures on a set schedule and after major incidents or changes",
+      "title": "Revise network security measures on a set schedule and after any significant incident or change",
       "parent": "CIR-6.7",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1380,7 +1380,7 @@
     },
     {
       "identifier": "CIR-6.8.3",
-      "title": "Revise network segmentation on a set schedule and after major incidents or changes",
+      "title": "Revise network segmentation on a set schedule and after any significant incident or change",
       "parent": "CIR-6.8",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1466,7 +1466,7 @@
     },
     {
       "identifier": "CIR-7.3",
-      "title": "Revise the effectiveness assessment policy on a set schedule and after major incidents or changes",
+      "title": "Revise the effectiveness assessment policy on a set schedule and after any significant incident or change",
       "parent": "CIR-7",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1718,7 +1718,7 @@
     },
     {
       "identifier": "CIR-11.1.3",
-      "title": "Revise the access rules on a set schedule and after major incidents or changes",
+      "title": "Revise the access rules on a set schedule and after any significant incident or change",
       "parent": "CIR-11.1",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1957,7 +1957,7 @@
     },
     {
       "identifier": "CIR-12.2.3",
-      "title": "Revise the asset handling policy on a set schedule and after major incidents or changes",
+      "title": "Revise the asset handling policy on a set schedule and after any significant incident or change",
       "parent": "CIR-12.2",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
@@ -1986,7 +1986,7 @@
     },
     {
       "identifier": "CIR-12.3.3",
-      "title": "Revise the policy on removable media on a set schedule and after major incidents or changes",
+      "title": "Revise the policy on removable media on a set schedule and after any significant incident or change",
       "parent": "CIR-12.3",
       "appliesFrom": "2024-11-07",
       "entityScope": "relevant_digital_entities"
