@@ -219,6 +219,84 @@ pub(crate) enum Snapshots {
     Manual,
 }
 
+/// An EFS file system as DescribeFileSystems lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileSystem {
+    pub(crate) id: String,
+    /// The value of its Name tag; none when it has none.
+    pub(crate) name: Option<String>,
+    /// `Encrypted`; None when EFS did not say.
+    pub(crate) encrypted: Option<bool>,
+}
+
+/// An ElastiCache replication group as DescribeReplicationGroups lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReplicationGroup {
+    pub(crate) id: String,
+    /// `Engine`, valkey or redis; none when ElastiCache did not say.
+    pub(crate) engine: Option<String>,
+    /// `StorageEncryptionType`: `none`, `sse-elasticache`, `sse-kms`, or a value ElastiCache adds
+    /// later; none when it did not say.
+    pub(crate) encryption_type: Option<String>,
+    /// `AtRestEncryptionEnabled`; none when ElastiCache did not say.
+    pub(crate) at_rest_enabled: Option<bool>,
+}
+
+/// An OpenSearch Service domain as ListDomainNames lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Domain {
+    pub(crate) name: String,
+    /// `EngineType`, OpenSearch or Elasticsearch; none when the service did not say.
+    pub(crate) engine: Option<String>,
+}
+
+/// A provisioned Redshift cluster as DescribeClusters lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RedshiftCluster {
+    pub(crate) id: String,
+    /// `Encrypted`; None when Redshift did not say.
+    pub(crate) encrypted: Option<bool>,
+    /// `PubliclyAccessible`; None when Redshift did not say.
+    pub(crate) public: Option<bool>,
+    /// `Endpoint.Port`; None when Redshift did not say, as for a cluster still being created.
+    pub(crate) port: Option<i32>,
+    /// The IDs of its VPC security groups; None when Redshift listed a membership without
+    /// the ID of its group, so the groups cannot all be checked.
+    pub(crate) security_groups: Option<Vec<String>>,
+}
+
+/// An AWS Backup recovery point as ListRecoveryPointsByBackupVault lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecoveryPoint {
+    /// The last segment of its ARN, which names it without the account.
+    pub(crate) id: String,
+    /// `ResourceType`, such as EBS or RDS; None when Backup did not say.
+    pub(crate) resource_type: Option<String>,
+    /// `IsEncrypted`. The field is a plain boolean in the SDK, which reads a missing value as
+    /// false.
+    pub(crate) encrypted: bool,
+}
+
+/// A Redshift Serverless workgroup as ListWorkgroups lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Workgroup {
+    pub(crate) name: String,
+    /// `publiclyAccessible`; None when Redshift Serverless did not say.
+    pub(crate) public: Option<bool>,
+}
+
+/// A DAX cluster as DescribeClusters lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DaxCluster {
+    pub(crate) name: String,
+    /// `SSEDescription.Status`: `ENABLING`, `ENABLED`, `DISABLING`, `DISABLED`, or a value DAX
+    /// adds later; None when DAX did not say.
+    pub(crate) at_rest: Option<String>,
+    /// `ClusterEndpointEncryptionType`: `NONE`, `TLS`, or a value DAX adds later; None when
+    /// DAX did not say.
+    pub(crate) endpoint: Option<String>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -558,6 +636,62 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
     ) -> impl Future<Output = Result<Option<String>, CallError>> + Send;
+    /// One page of the account's EFS file systems (EFS DescribeFileSystems).
+    fn file_systems(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FileSystem>, CallError>> + Send;
+    /// One page of the account's ElastiCache replication groups (ElastiCache
+    /// DescribeReplicationGroups).
+    fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ReplicationGroup>, CallError>> + Send;
+    /// The account's OpenSearch Service domains of both engines in one Region (OpenSearch
+    /// ListDomainNames, which answers every domain at once).
+    fn domains(&self, region: &str) -> impl Future<Output = Result<Vec<Domain>, CallError>> + Send;
+    /// `EncryptionAtRestOptions.Enabled` of one domain (OpenSearch DescribeDomain); None when
+    /// the service did not say.
+    fn domain_encrypted(
+        &self,
+        region: &str,
+        domain: &str,
+    ) -> impl Future<Output = Result<Option<bool>, CallError>> + Send;
+    /// One page of the account's provisioned Redshift clusters (Redshift DescribeClusters).
+    fn redshift_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<RedshiftCluster>, CallError>> + Send;
+    /// One page of the account's DAX clusters (DAX DescribeClusters).
+    fn dax_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DaxCluster>, CallError>> + Send;
+    /// One page of the names of the account's backup vaults (Backup ListBackupVaults).
+    fn backup_vaults(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the recovery points in one backup vault (Backup
+    /// ListRecoveryPointsByBackupVault).
+    fn recovery_points(
+        &self,
+        region: &str,
+        vault: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<RecoveryPoint>, CallError>> + Send;
+    /// One page of the account's Redshift Serverless workgroups (Redshift Serverless
+    /// ListWorkgroups).
+    fn workgroups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Workgroup>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
