@@ -147,18 +147,19 @@ pub fn shipped() -> Result<&'static PolicyTemplateLibrary, ApiFailure> {
     })
 }
 
-/// The placeholders of the shipped starter templates that `content` still carries, in the order
-/// they first appear. Text the operator typed in square brackets is not a placeholder: only the
-/// strings a template declares are.
-pub fn unfilled_placeholders(content: &str) -> Result<Vec<String>, ApiFailure> {
-    let mut found: Vec<(usize, &str)> = shipped()?
+/// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
+/// content) still carry, in the order they first appear. Text the operator typed in square brackets
+/// is not a placeholder: only the strings a template declares are.
+pub fn unfilled_placeholders(texts: &[&str]) -> Result<Vec<String>, ApiFailure> {
+    let mut found: Vec<((usize, usize), &str)> = shipped()?
         .templates
         .iter()
         .flat_map(|template| &template.placeholders)
         .filter_map(|placeholder| {
-            content
-                .find(placeholder.as_str())
-                .map(|at| (at, placeholder.as_str()))
+            texts.iter().enumerate().find_map(|(index, text)| {
+                text.find(placeholder.as_str())
+                    .map(|at| ((index, at), placeholder.as_str()))
+            })
         })
         .collect();
     found.sort_unstable();
@@ -950,7 +951,11 @@ mod tests {
     }
 
     fn unfilled(content: &str) -> Vec<String> {
-        let Ok(found) = unfilled_placeholders(content) else {
+        unfilled_in(&[content])
+    }
+
+    fn unfilled_in(texts: &[&str]) -> Vec<String> {
+        let Ok(found) = unfilled_placeholders(texts) else {
             panic!("the shipped templates must load");
         };
         found
@@ -985,6 +990,30 @@ mod tests {
                 "[Effective Date]",
                 "[Review Interval - set by the operator]"
             ]
+        );
+    }
+
+    #[test]
+    fn unfilled_placeholders_reads_the_title_before_the_content_and_lists_each_once() {
+        let title = "[Organization Name] Incident Response Policy";
+        let content =
+            "Acme Ltd, effective [Effective Date]. [Organization Name] reports every incident.";
+        assert_eq!(
+            unfilled_in(&[title, content]),
+            ["[Organization Name]", "[Effective Date]"],
+            "a placeholder in the title is listed, first, and once"
+        );
+        assert_eq!(
+            unfilled_in(&["Incident Response Policy", content]),
+            ["[Effective Date]", "[Organization Name]"],
+            "with the title filled in, the content alone decides the list"
+        );
+        assert_eq!(
+            unfilled_in(&[
+                "Incident Response Policy",
+                "Acme Ltd reports every incident."
+            ]),
+            Vec::<String>::new()
         );
     }
 

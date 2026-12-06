@@ -346,4 +346,51 @@ async fn a_draft_with_template_placeholders_is_saved_but_neither_submitted_nor_a
     .await;
     assert_eq!(status, StatusCode::CREATED, "{approved}");
     assert_eq!(approved["revision"]["state"], "approved");
+
+    let titled = format!("[Organization Name] {title}");
+    let create = json!({"workspaceId": workspace, "memberId": "operator", "requestId": "titled-draft",
+        "title": titled, "content": fill(content, &listed)});
+    let (status, created) = call(&app, POLICIES, Some(&operator), Some(create)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap();
+    let history = format!("{POLICIES}/{id}/revisions");
+    let action = |revision: u32, action: &str| format!("{history}/{revision}/{action}");
+    let in_title = (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        json!({"error": "policy_has_placeholders", "placeholders": ["[Organization Name]"]}),
+    );
+    assert_eq!(
+        call(
+            &app,
+            &action(1, "submit"),
+            Some(&operator),
+            Some(submission("submit-titled"))
+        )
+        .await,
+        in_title,
+        "a placeholder left in the title is refused at submit"
+    );
+    assert_eq!(
+        call(
+            &app,
+            &action(1, "review"),
+            Some(&operator),
+            Some(approval("approve-titled", "approved"))
+        )
+        .await,
+        in_title,
+        "and at approval"
+    );
+    let retitled = json!({"workspaceId": workspace, "memberId": "operator", "requestId": "titled-two",
+        "expectedRevision": 1, "title": title, "content": fill(content, &listed), "changeClass": "material"});
+    let (status, second) = call(&app, &history, Some(&operator), Some(retitled)).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let (status, submitted) = call(
+        &app,
+        &action(2, "submit"),
+        Some(&operator),
+        Some(submission("submit-titled-two")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
 }

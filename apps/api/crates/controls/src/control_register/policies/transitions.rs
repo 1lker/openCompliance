@@ -31,8 +31,8 @@ pub(crate) struct PlaceholdersNotFilled {
 
 /// A draft with a placeholder left can be saved, but it is neither submitted nor approved: the
 /// answer names the placeholders so the author can fill them.
-fn refuse_placeholders(content: &str) -> Result<Option<Response>, ApiFailure> {
-    let placeholders = policy_templates::unfilled_placeholders(content)?;
+fn refuse_placeholders(title: &str, content: &str) -> Result<Option<Response>, ApiFailure> {
+    let placeholders = policy_templates::unfilled_placeholders(&[title, content])?;
     Ok((!placeholders.is_empty()).then(|| {
         (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -159,7 +159,7 @@ pub async fn submit(
         if draft.state != PolicyLifecycleState::Draft {
             return Err(conflict("revision_not_draft"));
         }
-        if let Some(refusal) = refuse_placeholders(&draft.content)? {
+        if let Some(refusal) = refuse_placeholders(&draft.title, &draft.content)? {
             return Ok(refusal);
         }
         sqlx::query(
@@ -254,7 +254,7 @@ pub async fn review(
             return Err(conflict("revision_already_reviewed"));
         }
         if input.decision == PolicyReviewDecision::Approved {
-            if let Some(refusal) = refuse_placeholders(&current.content)? {
+            if let Some(refusal) = refuse_placeholders(&current.title, &current.content)? {
                 return Ok(refusal);
             }
             let own = current.created_by_member_id == member.member_id;
