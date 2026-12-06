@@ -739,9 +739,10 @@ test("closing an incident with two follow-up actions submits and renders two own
     { title: "Add secret-scanning gate to build pipeline", ownerMemberId: "omar-haddad", dueOn: null },
   ]);
 
-  await expect(page.getByText("Migrate CI jobs to OIDC tokens", { exact: true })).toBeVisible();
-  await expect(page.getByText("Add secret-scanning gate to build pipeline", { exact: true })).toBeVisible();
-  await expect(page.getByText("Omar Haddad", { exact: true })).toBeVisible();
+  const followUpList = page.getByRole("list", { name: "Follow-up items" });
+  await expect(followUpList.getByText("Migrate CI jobs to OIDC tokens", { exact: true })).toBeVisible();
+  await expect(followUpList.getByText("Add secret-scanning gate to build pipeline", { exact: true })).toBeVisible();
+  await expect(followUpList.getByText(/Omar Haddad/)).toBeVisible();
 });
 
 test("records an exercise separately so real incident totals stay excluded", async ({ page }) => {
