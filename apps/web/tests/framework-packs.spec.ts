@@ -323,11 +323,18 @@ test("tests of mapped controls that cannot be read say so with Retry, and a fail
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
   await mockConnectorCoverage(page);
-  const answers: (ControlTest[] | number)[] = [500, [codeScanning], 500];
-  await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
+  // A test that names no control it checks is not an answer the page can show.
+  const unreadable = [{ ...codeScanning, controls: [] }];
+  const answers: (ControlTest[] | number)[] = [unreadable, 500, [codeScanning], 500];
+  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
+  await expect(ofControls.getByRole("alert")).toBeVisible();
+  await expect(listed).toHaveCount(0);
+
+  await ofControls.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => reads.length).toBe(2);
   await expect(ofControls.getByRole("alert")).toBeVisible();
   await expect(listed).toHaveCount(0);
 
