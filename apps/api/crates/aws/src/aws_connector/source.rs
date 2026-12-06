@@ -275,6 +275,7 @@ pub(crate) enum StandardStatus {
 pub(crate) enum PolicyResource {
     Queue,
     Topic,
+    Key,
 }
 
 impl PolicyResource {
@@ -283,6 +284,7 @@ impl PolicyResource {
         match self {
             Self::Queue => "SQS ListQueues",
             Self::Topic => "SNS ListTopics",
+            Self::Key => "KMS ListKeys",
         }
     }
 
@@ -291,6 +293,7 @@ impl PolicyResource {
         match self {
             Self::Queue => "SQS GetQueueAttributes",
             Self::Topic => "SNS GetTopicAttributes",
+            Self::Key => "KMS GetKeyPolicy",
         }
     }
 }
@@ -301,6 +304,8 @@ pub(crate) enum PolicyRead {
     /// The resource has no policy.
     NoPolicy,
     Policy(String),
+    /// The resource is not one the test judges, such as an AWS managed KMS key.
+    OutOfScope,
     /// A call that returned no usable answer.
     Failed(&'static str, CallError),
     /// A call that answered with something the test cannot read: the call, and what it was.

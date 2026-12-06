@@ -295,6 +295,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-kms"
+version = "1.134.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5715759a5e5c323213f1889dc7f7e4347d6aca039146260d7376a05e1f1811fb"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-s3control"
 version = "1.143.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2687,6 +2710,7 @@ dependencies = [
  "aws-sdk-ec2",
  "aws-sdk-guardduty",
  "aws-sdk-iam",
+ "aws-sdk-kms",
  "aws-sdk-s3control",
  "aws-sdk-securityhub",
  "aws-sdk-sns",

@@ -6,7 +6,15 @@ use super::{
 };
 
 /// Every kind of resource whose policy a test reads.
-const KINDS: [PolicyResource; 2] = [PolicyResource::Queue, PolicyResource::Topic];
+const KINDS: [PolicyResource; 3] = [
+    PolicyResource::Queue,
+    PolicyResource::Topic,
+    PolicyResource::Key,
+];
+/// A customer managed key with the default key policy, and an AWS managed key.
+const OWN_KEY: &str = "1234abcd-12ab-34cd-56ef-1234567890ab";
+const AWS_KEY: &str = "0aaaaaaa-1bbb-2ccc-3ddd-4eeeeeeeeeee";
+const OPEN_KEY: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
 
 fn queue(region: &str, name: &str) -> String {
     format!("https://sqs.{region}.amazonaws.com/{ACCOUNT}/{name}")
@@ -20,6 +28,13 @@ fn topic(region: &str, name: &str) -> String {
 fn default_topic_policy(region: &str, name: &str) -> String {
     format!(
         r#"{{"Version":"2008-10-17","Id":"__default_policy_ID","Statement":[{{"Sid":"__default_statement_ID","Effect":"Allow","Principal":{{"AWS":"*"}},"Action":["SNS:GetTopicAttributes","SNS:Publish","SNS:Subscribe"],"Resource":"arn:aws:sns:{region}:{ACCOUNT}:{name}","Condition":{{"StringEquals":{{"AWS:SourceOwner":"{ACCOUNT}"}}}}}}]}}"#
+    )
+}
+
+/// The policy KMS gives a key by default: the account's own principals, through IAM.
+fn default_key_policy() -> String {
+    format!(
+        r#"{{"Version":"2012-10-17","Id":"key-default-1","Statement":[{{"Sid":"Enable IAM User Permissions","Effect":"Allow","Principal":{{"AWS":"arn:aws:iam::{ACCOUNT}:root"}},"Action":"kms:*","Resource":"*"}}]}}"#
     )
 }
 
@@ -83,10 +98,30 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         &topic(region, "alerts"),
         PolicyRead::Policy(default_topic_policy(region, "alerts")),
     );
+    listed(
+        fake,
+        PolicyResource::Key,
+        region,
+        &[OWN_KEY.to_owned(), AWS_KEY.to_owned()],
+    );
+    read(
+        fake,
+        PolicyResource::Key,
+        region,
+        OWN_KEY,
+        PolicyRead::Policy(default_key_policy()),
+    );
+    read(
+        fake,
+        PolicyResource::Key,
+        region,
+        AWS_KEY,
+        PolicyRead::OutOfScope,
+    );
 }
 
-/// The healthy account, with a queue in us-east-1 and a topic in eu-west-1 that everyone may
-/// use.
+/// The healthy account, with a queue and a key in us-east-1 and a topic in eu-west-1 that
+/// everyone may use.
 pub(super) fn failing_account(fake: &mut Fake) {
     let intake = queue(US, "public-intake");
     listed(
@@ -116,6 +151,21 @@ pub(super) fn failing_account(fake: &mut Fake) {
         &feed,
         PolicyRead::Policy(
             r#"{"Statement":[{"Sid":"AnyoneSubscribes","Effect":"Allow","Principal":{"AWS":"*"},"Action":"SNS:Subscribe"}]}"#.to_owned(),
+        ),
+    );
+    listed(
+        fake,
+        PolicyResource::Key,
+        US,
+        &[OWN_KEY.to_owned(), AWS_KEY.to_owned(), OPEN_KEY.to_owned()],
+    );
+    read(
+        fake,
+        PolicyResource::Key,
+        US,
+        OPEN_KEY,
+        PolicyRead::Policy(
+            r#"{"Statement":[{"Sid":"AnyoneDecrypts","Effect":"Allow","Principal":{"AWS":"*"},"Action":"kms:Decrypt","Resource":"*"}]}"#.to_owned(),
         ),
     );
 }
@@ -287,4 +337,61 @@ async fn a_topic_policy_open_to_everyone_fails_and_the_default_policy_passes() {
     assert!(!eu.contains("topic alerts"), "{eu}");
     assert!(!eu.contains("arn:"), "{eu}");
     assert!(region_fact(&evaluation, US).contains("Read 1 topic;"));
+}
+
+/// A key policy that allows everyone fails and names the key ID; `kms:CallerAccount` with a
+/// fixed account limits such a statement; AWS managed keys are not judged or counted; a key
+/// policy KMS refuses to return is a gap that names the error and the key.
+#[tokio::test]
+async fn a_key_policy_open_to_everyone_fails_and_caller_account_limits_it() {
+    let healthy_account = healthy();
+    assert_eq!(
+        outcome(&healthy_account, rules::KEY_POLICY).await,
+        Outcome::Passed
+    );
+    assert!(
+        region_fact(&evaluated(&healthy_account, rules::KEY_POLICY).await, EU)
+            .contains("Read 1 key;")
+    );
+    let mut fake = super::failing();
+    assert_eq!(
+        settled(&fake, rules::KEY_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::KEY_POLICY).await, US).to_owned();
+    assert!(us.contains(&format!("key {OPEN_KEY}")), "{us}");
+    assert!(us.contains("statement 1 (AnyoneDecrypts)"), "{us}");
+
+    read(
+        &mut fake,
+        PolicyResource::Key,
+        US,
+        OPEN_KEY,
+        PolicyRead::Policy(format!(
+            r#"{{"Statement":[{{"Effect":"Allow","Principal":{{"AWS":"*"}},"Action":"kms:Decrypt","Resource":"*","Condition":{{"StringEquals":{{"kms:CallerAccount":"{ACCOUNT}","kms:ViaService":"ec2.us-east-1.amazonaws.com"}}}}}}]}}"#
+        )),
+    );
+    assert_eq!(outcome(&fake, rules::KEY_POLICY).await, Outcome::Passed);
+
+    read(
+        &mut fake,
+        PolicyResource::Key,
+        US,
+        OPEN_KEY,
+        PolicyRead::Unreadable(
+            "KMS GetKeyPolicy",
+            "the error KMSInvalidStateException".to_owned(),
+        ),
+    );
+    assert_eq!(
+        settled(&fake, rules::KEY_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let us = region_fact(&evaluated(&fake, rules::KEY_POLICY).await, US).to_owned();
+    assert!(us.contains("KMSInvalidStateException"), "{us}");
+    assert!(us.contains(OPEN_KEY), "{us}");
 }

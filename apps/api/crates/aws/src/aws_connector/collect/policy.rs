@@ -337,6 +337,7 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
     for (resource, read) in reads {
         let name = (test.name)(&resource);
         let document = match read {
+            PolicyRead::OutOfScope => continue,
             PolicyRead::NoPolicy => {
                 judged += 1;
                 continue;
@@ -373,7 +374,7 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
     let unproven = (!unjudged.is_empty()).then(|| format!("Not judged: {}.", unjudged.join(", ")));
     if failure.is_none() && unproven.is_none() && gaps.is_empty() {
         return RegionVerdict::Pass(if judged == 0 {
-            format!("No {noun} in this Region.")
+            format!("No {} to judge in this Region.", test.noun.1)
         } else {
             format!(
                 "Read {}; no policy allows everyone.",

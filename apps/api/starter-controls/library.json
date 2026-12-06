@@ -1033,7 +1033,8 @@
         "azure-storage-min-tls@1",
         "azure-keyvault-recoverable@1",
         "aws-ec2-ebs-default-encryption@1",
-        "aws-ec2-ebs-volumes-encrypted@1"
+        "aws-ec2-ebs-volumes-encrypted@1",
+        "aws-kms-keys-not-public@1"
       ],
       "mappings": [
         {
@@ -1109,7 +1110,8 @@
         "aws-ec2-ebs-snapshots-not-public@1",
         "aws-ec2-no-public-amis@1",
         "aws-sqs-queue-policy-not-public@1",
-        "aws-sns-topic-policy-not-public@1"
+        "aws-sns-topic-policy-not-public@1",
+        "aws-kms-keys-not-public@1"
       ],
       "mappings": [
         {

@@ -901,6 +901,7 @@ pub(crate) async fn run_all<S: Source>(
     let images = test_by(deadline, ec2::public_images(source, regions)).await;
     let queues = test_by(deadline, public::queues(source, regions)).await;
     let topics = test_by(deadline, public::topics(source, regions)).await;
+    let keys = test_by(deadline, public::keys(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -941,6 +942,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::PUBLIC_IMAGES, images),
         (rules::QUEUE_POLICY, queues),
         (rules::TOPIC_POLICY, topics),
+        (rules::KEY_POLICY, keys),
     ]
 }
 

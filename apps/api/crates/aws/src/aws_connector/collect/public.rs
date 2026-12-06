@@ -3,7 +3,10 @@
 
 use super::{
     Evaluation,
-    policy::{PolicyTest, global_exposure, last_part, resource_policies},
+    policy::{
+        Exposure, PolicyTest, ServiceKeys, Statement, exposure, global_exposure, last_part,
+        resource_policies,
+    },
 };
 use crate::aws_connector::source::{PolicyResource, Source};
 
@@ -43,4 +46,34 @@ const TOPICS: PolicyTest = PolicyTest {
 
 pub(crate) async fn topics<S: Source>(source: &S, regions: &[String]) -> Evaluation {
     resource_policies(source, &TOPICS, regions).await
+}
+
+/// `kms:CallerAccount` with a fixed account limits a statement that allows everyone to the
+/// identities of that account, as KMS documents for its own key policies.
+/// https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-caller-account
+const KMS_KEYS: ServiceKeys = ServiceKeys {
+    narrowing: &["kms:calleraccount"],
+    open: &[],
+};
+
+fn key_exposure(statements: &[Statement]) -> Exposure {
+    exposure(statements, &KMS_KEYS)
+}
+
+/// ListKeys lists key IDs, which hold no account ID.
+fn key_name(id: &str) -> String {
+    id.to_owned()
+}
+
+const KEYS: PolicyTest = PolicyTest {
+    kind: PolicyResource::Key,
+    label: "KMS key policies",
+    source: "AWS KMS ListKeys, DescribeKey and GetKeyPolicy",
+    noun: ("key", "keys"),
+    name: key_name,
+    judge: key_exposure,
+};
+
+pub(crate) async fn keys<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    resource_policies(source, &KEYS, regions).await
 }

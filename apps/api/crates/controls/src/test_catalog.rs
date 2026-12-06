@@ -267,6 +267,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_PUBLIC_IMAGES,
     aws::CATALOG_QUEUE_POLICY,
     aws::CATALOG_TOPIC_POLICY,
+    aws::CATALOG_KEY_POLICY,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];

@@ -2014,6 +2014,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::PUBLIC_IMAGES,
         rules::QUEUE_POLICY,
         rules::TOPIC_POLICY,
+        rules::KEY_POLICY,
     ] {
         assert_eq!(
             recorded[rule.id],

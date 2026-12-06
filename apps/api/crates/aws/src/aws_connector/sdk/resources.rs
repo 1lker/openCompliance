@@ -2,6 +2,7 @@
 //! resource, and the permission probes of those calls.
 
 use aws_config::SdkConfig;
+use aws_sdk_kms::{operation::list_keys::builders::ListKeysFluentBuilder, types::KeyManagerType};
 use aws_sdk_sqs::{
     operation::list_queues::builders::ListQueuesFluentBuilder, types::QueueAttributeName,
 };
@@ -17,6 +18,15 @@ use crate::aws_connector::source::{CallError, Page, PolicyRead, PolicyResource};
 const QUEUES_PAGE: i32 = 1000;
 /// The smallest page a listing probe asks for, inside every documented range it uses.
 const PROBE_PAGE: i32 = 1;
+/// The largest page ListKeys documents for Limit ("between 1 and 1000").
+/// https://docs.aws.amazon.com/kms/latest/APIReference/API_ListKeys.html
+const KEYS_PAGE: i32 = 1000;
+/// The only name a key policy has.
+/// https://docs.aws.amazon.com/kms/latest/APIReference/API_GetKeyPolicy.html
+const KEY_POLICY_NAME: &str = "default";
+/// A key ID in the KMS format that no key carries, for the probes of reads of one key.
+const PROBE_KEY: &str = "00000000-0000-0000-0000-000000000000";
+const DESCRIBE_KEY: &str = "KMS DescribeKey";
 /// The topic attribute that holds its access policy.
 /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
 const TOPIC_POLICY: &str = "Policy";
@@ -28,6 +38,9 @@ pub(crate) enum ResourceProbe {
     QueueAttributes,
     Topics,
     TopicAttributes,
+    Keys,
+    Key,
+    KeyPolicy,
 }
 
 impl ResourceProbe {
@@ -37,6 +50,9 @@ impl ResourceProbe {
             "sqs:GetQueueAttributes" => Self::QueueAttributes,
             "sns:ListTopics" => Self::Topics,
             "sns:GetTopicAttributes" => Self::TopicAttributes,
+            "kms:ListKeys" => Self::Keys,
+            "kms:DescribeKey" => Self::Key,
+            "kms:GetKeyPolicy" => Self::KeyPolicy,
             _ => return None,
         })
     }
@@ -57,6 +73,29 @@ fn queues_probe(client: &aws_sdk_sqs::Client) -> ListQueuesFluentBuilder {
         .list_queues()
         .queue_name_prefix(PROBE_NAME)
         .max_results(PROBE_PAGE)
+}
+
+/// One page of ListKeys.
+fn keys_page(client: &aws_sdk_kms::Client, token: Option<String>) -> ListKeysFluentBuilder {
+    client.list_keys().limit(KEYS_PAGE).set_marker(token)
+}
+
+/// The ListKeys probe: one key ID at most.
+fn keys_probe(client: &aws_sdk_kms::Client) -> ListKeysFluentBuilder {
+    client.list_keys().limit(PROBE_PAGE)
+}
+
+/// Who manages a key, as DescribeKey says: only a customer managed key is judged, and a key
+/// whose manager is missing or unknown is unreadable.
+fn key_scope(manager: Option<&KeyManagerType>) -> Option<PolicyRead> {
+    match manager {
+        Some(KeyManagerType::Customer) => None,
+        Some(KeyManagerType::Aws) => Some(PolicyRead::OutOfScope),
+        _ => Some(PolicyRead::Unreadable(
+            DESCRIBE_KEY,
+            "a key manager other than AWS or CUSTOMER".to_owned(),
+        )),
+    }
 }
 
 /// The partition of the ARNs in a Region: `aws`, `aws-cn` or `aws-us-gov`.
@@ -130,6 +169,21 @@ pub(super) async fn listed(
                 next: next_page(output.next_token()),
             })
         }
+        PolicyResource::Key => {
+            let output = keys_page(&aws_sdk_kms::Client::new(config), token)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+            Ok(Page {
+                items: output
+                    .keys()
+                    .iter()
+                    .map(|key| identifier(key.key_id()))
+                    .collect::<Result<_, _>>()?,
+                // NextMarker is present only while Truncated is true.
+                next: next_page(output.next_marker()),
+            })
+        }
     }
 }
 
@@ -168,6 +222,33 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
                         .and_then(|attributes| attributes.get(TOPIC_POLICY))
                         .map(String::as_str),
                 ),
+            }
+        }
+        PolicyResource::Key => {
+            let client = aws_sdk_kms::Client::new(config);
+            let manager = match client.describe_key().key_id(resource).send().await {
+                Err(error) => return policy_error(DESCRIBE_KEY, &error),
+                Ok(output) => output
+                    .key_metadata()
+                    .and_then(|metadata| metadata.key_manager())
+                    .cloned(),
+            };
+            if let Some(read) = key_scope(manager.as_ref()) {
+                return read;
+            }
+            match client
+                .get_key_policy()
+                .key_id(resource)
+                .policy_name(KEY_POLICY_NAME)
+                .send()
+                .await
+            {
+                Err(error) => policy_error(call, &error),
+                // Every key has a policy: one that is missing is unreadable, never none.
+                Ok(output) => match output.policy() {
+                    Some(policy) if !policy.is_empty() => PolicyRead::Policy(policy.to_owned()),
+                    _ => PolicyRead::Unreadable(call, "no key policy".to_owned()),
+                },
             }
         }
     }
@@ -217,15 +298,45 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::Keys => keys_probe(&aws_sdk_kms::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        ResourceProbe::Key => aws_sdk_kms::Client::new(&config)
+            .describe_key()
+            .key_id(PROBE_KEY)
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::KeyPolicy => aws_sdk_kms::Client::new(&config)
+            .get_key_policy()
+            .key_id(PROBE_KEY)
+            .policy_name(KEY_POLICY_NAME)
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE, identifier, partition,
-        policy_error, policy_text, queues_page, queues_probe,
+        CallError, KEYS_PAGE, KeyManagerType, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE,
+        identifier, key_scope, keys_page, keys_probe, partition, policy_error, policy_text,
+        queues_page, queues_probe,
     };
+
+    fn kms_client() -> aws_sdk_kms::Client {
+        aws_sdk_kms::Client::from_conf(
+            aws_sdk_kms::Config::builder()
+                .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
+                .region(aws_sdk_kms::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
 
     fn sqs_client() -> aws_sdk_sqs::Client {
         aws_sdk_sqs::Client::from_conf(
@@ -246,6 +357,9 @@ mod tests {
             queues.as_input().get_next_token().as_deref(),
             Some("page-2")
         );
+        let keys = keys_page(&kms_client(), Some("marker-2".to_owned()));
+        assert_eq!(*keys.as_input().get_limit(), Some(KEYS_PAGE));
+        assert_eq!(keys.as_input().get_marker().as_deref(), Some("marker-2"));
     }
 
     /// A listing probe reads at most one item, and only one named like the probe where the
@@ -257,6 +371,10 @@ mod tests {
         assert_eq!(
             queues.as_input().get_queue_name_prefix().as_deref(),
             Some(PROBE_NAME)
+        );
+        assert_eq!(
+            *keys_probe(&kms_client()).as_input().get_limit(),
+            Some(PROBE_PAGE)
         );
     }
 
@@ -315,5 +433,22 @@ mod tests {
     fn a_listed_item_without_its_identifier_is_unreadable() {
         assert_eq!(identifier(None), Err(CallError::Unavailable));
         assert_eq!(identifier(Some("alerts")), Ok("alerts".to_owned()));
+    }
+
+    /// Only a customer managed key is judged; an AWS managed key is left out, and a key whose
+    /// manager is missing or unknown is unreadable, never left out.
+    #[test]
+    fn only_customer_managed_keys_are_judged() {
+        assert_eq!(key_scope(Some(&KeyManagerType::Customer)), None);
+        assert_eq!(
+            key_scope(Some(&KeyManagerType::Aws)),
+            Some(PolicyRead::OutOfScope)
+        );
+        for unknown in [None, Some(&KeyManagerType::from("PARTNER"))] {
+            assert!(
+                matches!(key_scope(unknown), Some(PolicyRead::Unreadable(..))),
+                "{unknown:?}"
+            );
+        }
     }
 }
