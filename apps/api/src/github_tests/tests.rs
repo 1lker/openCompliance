@@ -2769,15 +2769,20 @@ async fn a_large_failing_listing_keeps_a_bounded_sample_that_exports_and_replays
         })
         .count();
     assert!(named > 0 && named < 400, "{named}");
+    // One observation counts the members left out, and its number is exactly that many.
     let left_out = (WITHOUT_TWO_FACTOR - u64::try_from(named).unwrap()).to_string();
-    assert!(
-        observations.iter().any(|fact| fact["detail"]
-            .as_str()
-            .unwrap()
-            .split(|c: char| !c.is_ascii_digit())
-            .any(|number| number == left_out)),
-        "{receipt}"
-    );
+    let not_listed: Vec<&Value> = observations
+        .iter()
+        .filter(|fact| fact["key"] == "member-not-listed")
+        .collect();
+    assert_eq!(not_listed.len(), 1, "{receipt}");
+    let counted: Vec<&str> = not_listed[0]["detail"]
+        .as_str()
+        .unwrap()
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|number| !number.is_empty())
+        .collect();
+    assert_eq!(counted, vec![left_out.as_str()], "{receipt}");
     test.server.abort();
 }
 
