@@ -204,19 +204,24 @@ struct ExpiryAt {
 
 /// The expiry dates allowed now, and the instant they were read at: a token created with them
 /// takes that instant as its creation time, so the date it was checked against is the date it is
-/// created on.
+/// created on. The settings were checked at startup against the server's date; the dates here come
+/// from the database's, later, so neither the default nor the latest passes `LAST_EXPIRY`, the last
+/// date the API can write.
 async fn expiry_choice(
     connection: &mut PgConnection,
     settings: Settings,
 ) -> Result<ExpiryAt, sqlx::Error> {
     sqlx::query_as(
-        "SELECT at, today + $1 AS default_expires_on, today + 1 AS earliest_expires_on,
-                today + $2 AS latest_expires_on
+        "SELECT at, today + LEAST($1, last_day - today) AS default_expires_on,
+                today + 1 AS earliest_expires_on,
+                today + LEAST($2, last_day - today) AS latest_expires_on
          FROM (SELECT statement_timestamp() AS at,
-                      (statement_timestamp() AT TIME ZONE 'UTC')::date AS today) clock",
+                      (statement_timestamp() AT TIME ZONE 'UTC')::date AS today,
+                      $3::date AS last_day) clock",
     )
     .bind(settings.default_days)
     .bind(settings.max_days)
+    .bind(api_tokens::LAST_EXPIRY)
     .fetch_one(connection)
     .await
 }

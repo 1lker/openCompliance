@@ -22,7 +22,9 @@ use crate::{
     capabilities::Preset,
     route_guard::{Requirement, with_parameters},
 };
-use open_compliance_core::api_tokens::{ADMISSION, Admission, Scope, Settings, guard, mint};
+use open_compliance_core::api_tokens::{
+    ADMISSION, Admission, LAST_EXPIRY, Scope, Settings, guard, mint,
+};
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const TOKENS: &str = "/api/api-tokens";
@@ -1052,6 +1054,55 @@ async fn a_new_token_needs_a_name_a_scope_and_an_allowed_expiry_and_a_repeated_r
         kinds(&events),
         ["api_token_status_read", "api_token_created"]
     );
+}
+
+/// The startup check keeps today plus the maximum on or before the last date the API can write, by
+/// the server's clock then. A server that keeps running, or a database clock a day ahead, reaches
+/// that date plus one: the register and a new token must still stay on the last date.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn no_expiry_is_offered_or_stored_past_the_last_date_the_api_can_write() {
+    let pool = database().await;
+    let tomorrow: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date + 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let days_past_the_end = i32::try_from((LAST_EXPIRY - tomorrow).num_days() + 2).unwrap();
+    let app = app(
+        &pool,
+        Some(Settings {
+            default_days: days_past_the_end,
+            max_days: days_past_the_end,
+            requests_per_minute: 60,
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"].clone();
+    assert_eq!(expiry["defaultExpiresOn"], json!("9999-12-31"));
+    assert_eq!(expiry["latestExpiresOn"], json!("9999-12-31"));
+
+    let last = create_named(&app, &admin, "r-last", "Last day", &json!("9999-12-31")).await;
+    assert_eq!(last.status, StatusCode::OK, "{}", last.text);
+    assert_eq!(
+        last.body["token"]["expiresAt"],
+        json!("9999-12-31T00:00:00Z")
+    );
+    let value = last.body["value"].as_str().unwrap();
+    let read = send(&app, Method::GET, STATUS, Credentials::Token(value), None).await;
+    assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+
+    let past = create_named(&app, &admin, "r-past", "Past it", &json!("+10000-01-01")).await;
+    assert_eq!(
+        (past.status, past.error()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "expiry_too_late"),
+        "{}",
+        past.text
+    );
+    let tokens = register(&app, &admin).await.body["tokens"].clone();
+    assert_eq!(tokens.as_array().unwrap().len(), 1, "{tokens}");
+    assert_eq!(tokens[0]["expiresAt"], json!("9999-12-31T00:00:00Z"));
 }
 
 #[tokio::test]
