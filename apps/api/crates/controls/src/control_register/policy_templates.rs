@@ -461,9 +461,58 @@ mod tests {
                     "{}: shippedPrimaryStarterControl mismatch",
                     item.policy
                 );
+                // The template drawer matches active packs against the template's mappings, so
+                // the pack that lists the policy is mapped with its need and its requirements.
+                let mapping = template
+                    .framework_mappings
+                    .iter()
+                    .find(|mapping| {
+                        (mapping.framework.as_str(), mapping.edition.as_str())
+                            == (pack.file.framework.as_str(), pack.file.edition.as_str())
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("{}: no mapping for {}", item.policy, pack.file.framework)
+                    });
+                assert!(
+                    mapping.in_shipped_pack,
+                    "{}: {} mapping not in the shipped pack",
+                    item.policy, pack.file.framework
+                );
+                assert_eq!(
+                    serde_json::to_value(mapping.need).unwrap(),
+                    serde_json::to_value(item.need).unwrap(),
+                    "{}: {} need",
+                    item.policy,
+                    pack.file.framework
+                );
+                for code in &item.requirements {
+                    assert!(
+                        mapping.requirements.contains(code),
+                        "{}: {} mapping lacks {code}",
+                        item.policy,
+                        pack.file.framework
+                    );
+                }
             }
         }
-        assert_eq!(required_slugs.len(), 11);
+        assert_eq!(required_slugs.len(), 14);
+        // A mapping says it is in a shipped pack only where that pack lists the policy.
+        for template in &templates.templates {
+            for mapping in template
+                .framework_mappings
+                .iter()
+                .filter(|m| m.in_shipped_pack)
+            {
+                assert!(
+                    catalogue::required_policies(&mapping.framework, &mapping.edition)
+                        .iter()
+                        .any(|item| item.policy == template.id),
+                    "{}: {} is not listed by its pack",
+                    template.id,
+                    mapping.framework
+                );
+            }
+        }
 
         let library = library::require_valid().unwrap();
         let expected_controls: HashSet<&str> = library

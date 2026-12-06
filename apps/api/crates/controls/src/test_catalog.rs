@@ -17,7 +17,7 @@ pub use crate::connector_contract::catalog::{CatalogRule, RuleVersion};
 use crate::{
     aws_connector::rules as aws,
     azure::rules as azure,
-    connector_contract::{RuleIdentity, github, google, google_directory},
+    connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     entra::rules as entra,
     framework_packs::catalogue,
@@ -25,6 +25,7 @@ use crate::{
     google_cloud::rules as gcp,
     okta_connector, rippling,
     slack_connector::rules as slack,
+    test_settings::RuleParameters,
 };
 
 /// A requirement code a starter library entry maps to, as startup errors name it.
@@ -251,6 +252,12 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[9],
     github_tests::rules::CATALOG[10],
     github_tests::rules::CATALOG[11],
+    github_tests::rules::CATALOG[12],
+    github_tests::rules::CATALOG[13],
+    github_tests::rules::CATALOG[14],
+    github_tests::rules::CATALOG[15],
+    github_tests::rules::CATALOG[16],
+    github_tests::rules::CATALOG[17],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -305,8 +312,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google::RULE,
         google::ADMIN_RULE,
         google_directory::ALL_USERS_2SV,
+        google_directory::ALL_USERS_2SV_V1,
         google_directory::SUPER_ADMIN_COUNT,
+        google_directory::SUPER_ADMIN_COUNT_V1,
         google_directory::ENFORCEMENT_POLICY,
+        google_directory::ENFORCEMENT_POLICY_V1,
     ]
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
@@ -316,7 +326,28 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
+    .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
+}
+
+/// The settings each rule judges with, by rule. A rule with none has no Settings section.
+pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
+    google_directory::PARAMETERS
+        .into_iter()
+        .chain(github_tests::rules::PARAMETERS)
+}
+
+/// The parameters of `rule_id`, or none.
+pub fn parameters(rule_id: &str) -> Option<RuleParameters> {
+    rule_parameters().find(|rule| rule.rule_id == rule_id)
+}
+
+/// The rules whose replay judges their recorded inputs again with their recorded settings.
+pub fn replay_judges() -> Vec<Judge> {
+    google_directory::JUDGES
+        .into_iter()
+        .chain(github_tests::rules::JUDGES)
+        .collect()
 }
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

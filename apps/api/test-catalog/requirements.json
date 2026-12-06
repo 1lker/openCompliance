@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: their codes were read from each requirement's own text by the same rule, and KVKK MADDE-12-1, the duty to secure personal data, is listed where the research names its GDPR counterpart ART-32, except for aws-securityhub-enabled: Security Hub evidences the regular testing of measures, which only ART-32 asks for.",
   "rules": [
     {
       "rule": "aws-access-analyzer-enabled",
@@ -23,6 +23,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -78,6 +85,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
           ]
         }
       ]
@@ -167,6 +189,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
         }
       ]
     },
@@ -197,6 +234,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.14",
+            "5.2.1.11"
           ]
         }
       ]
@@ -229,6 +281,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.1.1.22"
+          ]
         }
       ]
     },
@@ -259,6 +325,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -291,6 +364,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.1.1.22"
+          ]
         }
       ]
     },
@@ -315,6 +402,13 @@
           "requirements": [
             "A.8.20"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
         }
       ]
     },
@@ -338,6 +432,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
           ]
         }
       ]
@@ -370,6 +471,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -401,6 +509,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -495,6 +610,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -527,6 +649,27 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
         }
       ]
     },
@@ -557,6 +700,20 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
           ]
         }
       ]
@@ -608,6 +765,13 @@
             "A.5.17",
             "A.8.5"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.2"
+          ]
         }
       ]
     },
@@ -638,6 +802,20 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.4.2.5"
           ]
         }
       ]
@@ -719,6 +897,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
         }
       ]
     },
@@ -749,6 +942,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.14",
+            "5.2.1.11"
           ]
         }
       ]
@@ -812,6 +1020,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.22",
+            "5.2.1.20"
+          ]
         }
       ]
     },
@@ -842,6 +1065,22 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
           ]
         }
       ]
@@ -874,6 +1113,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.14",
+            "5.2.1.11"
+          ]
         }
       ]
     },
@@ -904,6 +1158,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.14",
+            "5.2.1.11"
           ]
         }
       ]
@@ -1061,6 +1330,27 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
         }
       ]
     },
@@ -1117,6 +1407,20 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
           ]
         }
       ]
@@ -1181,6 +1485,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -1212,6 +1523,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -1245,6 +1563,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -1269,6 +1594,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.8.1",
+            "4.3.1.13"
+          ]
         }
       ]
     },
@@ -1278,7 +1618,7 @@
         "file": "tests-azure.json",
         "test": "azure-defender-alert-notifications"
       },
-      "review": "Evidences only where Defender for Cloud emails its alerts and from which severity; it reads no monitoring plan, so no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only where Defender for Cloud emails its alerts and from which severity; it reads no monitoring plan, so no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {
@@ -1311,6 +1651,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -1320,7 +1667,7 @@
         "file": "tests-azure.json",
         "test": "azure-defender-security-contact"
       },
-      "review": "Evidences only that Defender for Cloud has an enabled contact address for its security notifications; no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only that Defender for Cloud has an enabled contact address for its security notifications; no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {
@@ -1351,6 +1698,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -1374,6 +1728,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
           ]
         }
       ]
@@ -1399,6 +1760,13 @@
           "requirements": [
             "A.8.20"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
         }
       ]
     },
@@ -1422,6 +1790,15 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
           ]
         }
       ]
@@ -1453,6 +1830,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.1",
+            "4.3.1.3"
           ]
         }
       ]
@@ -1486,6 +1878,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
         }
       ]
     },
@@ -1517,6 +1923,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.3"
+          ]
         }
       ]
     },
@@ -1540,6 +1960,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
           ]
         }
       ]
@@ -1565,6 +1992,13 @@
           "requirements": [
             "A.5.14"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
+          ]
         }
       ]
     },
@@ -1574,7 +2008,7 @@
         "file": "tests-email-domain.json",
         "test": "email-domain-dmarc-aggregate-report-address"
       },
-      "review": "Evidences only that DMARC aggregate reports are requested to an address; reports give visibility and no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only that DMARC aggregate reports are requested to an address; reports give visibility and no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {
@@ -1583,7 +2017,7 @@
         "file": "tests-email-domain.json",
         "test": "email-domain-dmarc-failure-report-address"
       },
-      "review": "Evidences only that DMARC failure reports are requested to an address; reports give visibility and no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only that DMARC failure reports are requested to an address; reports give visibility and no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {
@@ -1606,6 +2040,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
           ]
         }
       ]
@@ -1631,6 +2072,13 @@
           "requirements": [
             "A.5.14"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
+          ]
         }
       ]
     },
@@ -1640,7 +2088,7 @@
         "file": "tests-email-domain.json",
         "test": "email-domain-dmarc-report-destination-authorised"
       },
-      "review": "Evidences only that DMARC report addresses on other domains are authorised to receive reports; no requirement of the three packs asks for exactly that.",
+      "review": "Evidences only that DMARC report addresses on other domains are authorised to receive reports; no requirement of the shipped packs asks for exactly that.",
       "mappings": []
     },
     {
@@ -1663,6 +2111,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
           ]
         }
       ]
@@ -1688,6 +2143,13 @@
           "requirements": [
             "A.5.14"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
+          ]
         }
       ]
     },
@@ -1711,6 +2173,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
           ]
         }
       ]
@@ -1736,6 +2205,13 @@
           "requirements": [
             "A.5.14"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
+          ]
         }
       ]
     },
@@ -1759,6 +2235,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.14"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.4.8"
           ]
         }
       ]
@@ -1813,6 +2296,30 @@
       ]
     },
     {
+      "rule": "github.code-scanning-critical-high-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-scanning-critical-high-within-sla"
+      },
+      "review": "Evidences that every code scanning alert of critical or high security severity, a weakness found in the code, is closed within the days the operator set for its severity.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.code-scanning-enabled",
       "source": {
         "file": "tests-github.json",
@@ -1833,6 +2340,13 @@
           "requirements": [
             "A.8.29"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.6.7"
+          ]
         }
       ]
     },
@@ -1843,6 +2357,78 @@
         "test": "github-dependabot-alerts-enabled"
       },
       "review": "Evidences that Dependabot detects known vulnerabilities in the dependencies of every in-scope repository.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-critical-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-critical-within-sla"
+      },
+      "review": "Evidences that every critical Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set, with Dependabot alerts on.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-high-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-high-within-sla"
+      },
+      "review": "Evidences that every high severity Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set, with Dependabot alerts on.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-medium-low-within-sla",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-medium-low-within-sla"
+      },
+      "review": "Evidences that every medium and low severity Dependabot alert, a known vulnerability in a dependency, is closed within the days the operator set for its severity, with Dependabot alerts on.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1905,6 +2491,13 @@
           "requirements": [
             "A.8.5"
           ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
         }
       ]
     },
@@ -1928,6 +2521,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
           ]
         }
       ]
@@ -1953,6 +2553,13 @@
           "requirements": [
             "A.8.5"
           ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
         }
       ]
     },
@@ -1976,6 +2583,45 @@
           "edition": "2022",
           "requirements": [
             "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.repository-visibility-approved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-repository-visibility-approved"
+      },
+      "review": "Evidences that no repository's source code is public unless the operator approved that repository to be public.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.4",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -2030,6 +2676,37 @@
       ]
     },
     {
+      "rule": "github.secret-alerts-resolved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-secret-alerts-resolved"
+      },
+      "review": "Evidences that every credential secret scanning finds committed to a repository has its alert closed within the days the operator set.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.secret-scanning-enabled",
       "source": {
         "file": "tests-github.json",
@@ -2057,6 +2734,20 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.1.7"
           ]
         }
       ]
@@ -2114,6 +2805,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
         }
       ]
     },
@@ -2162,6 +2867,13 @@
           "requirements": [
             "A.8.20"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
         }
       ]
     },
@@ -2185,6 +2897,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
           ]
         }
       ]
@@ -2283,6 +3002,15 @@
           "requirements": [
             "A.8.20"
           ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8",
+            "3.2.7.11",
+            "5.2.1.5"
+          ]
         }
       ]
     },
@@ -2313,6 +3041,21 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.3",
+            "5.2.1.21"
           ]
         }
       ]
@@ -2345,6 +3088,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
         }
       ]
     },
@@ -2368,6 +3125,13 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
           ]
         }
       ]
@@ -2401,6 +3165,27 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
           ]
         }
       ]
@@ -2458,6 +3243,27 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
+          ]
         }
       ]
     },
@@ -2490,6 +3296,27 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.11"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1173"
           ]
         }
       ]
@@ -2524,6 +3351,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.3.2.4",
+            "5.1.1.22"
+          ]
         }
       ]
     },
@@ -2555,6 +3397,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]

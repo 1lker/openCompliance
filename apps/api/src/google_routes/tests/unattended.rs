@@ -496,10 +496,11 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             .to_owned();
         let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         seen.clone().write_all(&bytes).unwrap();
-        let replayed = crate::connector_contract::portable::verify(
+        let replayed = crate::connector_contract::portable::verify_judged(
             bytes.as_ref(),
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap();
         assert_eq!(&replayed.check_id, check);
