@@ -144,8 +144,7 @@ pub async fn run_now(
             "connector_repository_not_selected",
         ));
     }
-    let (installation_error, results) =
-        run::collect_with_status(connection, &selected, &settings).await;
+    let (health, results) = run::collect_with_status(connection, &selected, &settings).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
     // mode change or a disconnect waits for the write, and one made while GitHub was read refuses
@@ -156,9 +155,15 @@ pub async fn run_now(
     run::record(&mut tx, &member.workspace_id, installation, &results)
         .await
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"))?;
-    record_settings_run_health(&mut tx, &member.workspace_id, installation_error, &results)
-        .await
-        .map_err(access::unavailable)?;
+    record_settings_run_health(
+        &mut tx,
+        &member.workspace_id,
+        health.installation_error,
+        &health.issues,
+        health.reached,
+    )
+    .await
+    .map_err(access::unavailable)?;
     let report = report::read(&mut tx, &member.workspace_id, installation, &selected)
         .await
         .map_err(access::unavailable)?;

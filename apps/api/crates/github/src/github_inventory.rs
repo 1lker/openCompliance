@@ -9,7 +9,7 @@ use std::{num::NonZeroU64, sync::Arc};
 use crate::{
     AppState,
     connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Provider,
+        CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
     },
     connector_inventory::{
@@ -131,6 +131,14 @@ pub async fn collecting(
     connection: &Connection,
 ) -> Result<bool, sqlx::Error> {
     Ok(read_gate(database, connection, "").await? == Gate::Collect)
+}
+
+/// Whether GitHub is disconnected in the inventory, without locking the row.
+pub async fn disconnected(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<bool, sqlx::Error> {
+    Ok(read_gate(database, connection, "").await? == Gate::Disconnected)
 }
 
 async fn read_gate(
@@ -490,28 +498,23 @@ pub(crate) fn partial_source_health(errors: &[SourceError]) -> HealthChange {
 /// Health from one interactive `Run tests` execution over selected repositories and (for an
 /// organization installation) the organization. When reading the installation itself failed,
 /// `installation_error` preserves the exact upstream failure (so refused credentials record no
-/// reason category instead of a missing permission).
+/// reason category instead of a missing permission). `reasons` contains only actual connection,
+/// authentication, permission, rate-limit, pagination, or transport failures from the run, and
+/// `reached` reports whether any GitHub read succeeded or received a documented per-repository
+/// answer.
 pub fn settings_run_health(
     installation_error: Option<SourceError>,
-    results: &[CheckResult],
+    reasons: &[CoverageReason],
+    reached: bool,
 ) -> HealthChange {
     if let Some(error) = installation_error {
         return source_health(error);
     }
-    let reached = results
-        .iter()
-        .any(|result| result.collection().coverage.state() == CoverageState::Complete);
-    let reasons: Vec<CoverageReason> = results
-        .iter()
-        .flat_map(|result| result.collection().coverage.reasons().iter().copied())
-        .collect();
     let worst = [
         CoverageReason::RateLimit,
         CoverageReason::MissingPermission,
         CoverageReason::PaginationGap,
         CoverageReason::SourceUnavailable,
-        CoverageReason::OutOfLicence,
-        CoverageReason::UnconfirmedRoster,
     ]
     .into_iter()
     .find(|reason| reasons.contains(reason));
@@ -552,9 +555,10 @@ pub async fn record_settings_run_health(
     database: &mut PgConnection,
     workspace: &str,
     installation_error: Option<SourceError>,
-    results: &[CheckResult],
+    reasons: &[CoverageReason],
+    reached: bool,
 ) -> Result<(), sqlx::Error> {
-    let change = settings_run_health(installation_error, results);
+    let change = settings_run_health(installation_error, reasons, reached);
     record_health(database, workspace, change).await
 }
 
@@ -623,37 +627,7 @@ pub async fn finish_job(
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-
     use super::*;
-    use crate::connector_contract::{
-        Collection, CollectionRun, Coverage, Outcome, Target, github::RULE,
-    };
-
-    fn check(coverage: Coverage) -> CheckResult {
-        let now = Utc::now();
-        CheckResult::new(
-            Collection {
-                rule: RULE,
-                run: CollectionRun {
-                    requested_scope: vec!["101".to_owned()],
-                    window_from: None,
-                    as_of: now,
-                    collector_version: "test",
-                    started_at: now,
-                    finished_at: now,
-                },
-                target: Target {
-                    id: "101".to_owned(),
-                    name: "acme/api".to_owned(),
-                },
-                coverage,
-            },
-            Outcome::Passed,
-            Vec::new(),
-            "test check".to_owned(),
-        )
-    }
 
     #[test]
     fn source_health_maps_every_github_error_to_shared_states() {
@@ -738,47 +712,58 @@ mod tests {
     #[test]
     fn settings_run_health_preserves_installation_auth_failure_and_aggregates_gaps() {
         assert_eq!(
-            settings_run_health(Some(SourceError::Authentication), &[]),
+            settings_run_health(Some(SourceError::Authentication), &[], false),
             HealthChange {
                 state: HealthState::Revoked,
                 reason: None,
             }
         );
         assert_eq!(
-            settings_run_health(Some(SourceError::ScopeDenied), &[]),
+            settings_run_health(Some(SourceError::ScopeDenied), &[], false),
             HealthChange {
                 state: HealthState::Revoked,
                 reason: Some(CoverageReason::MissingPermission),
             }
         );
-        let complete = check(Coverage::complete());
-        let missing_perm =
-            check(Coverage::complete().and(false, CoverageReason::MissingPermission));
-        let rate_limited = check(Coverage::complete().and(false, CoverageReason::RateLimit));
+        assert_eq!(settings_run_health(None, &[], true), verified_health());
         assert_eq!(
-            settings_run_health(None, std::slice::from_ref(&complete)),
-            verified_health()
-        );
-        assert_eq!(
-            settings_run_health(None, &[complete.clone(), missing_perm.clone()]),
+            settings_run_health(None, &[CoverageReason::MissingPermission], true),
             HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::MissingPermission),
             }
         );
         assert_eq!(
-            settings_run_health(None, std::slice::from_ref(&missing_perm)),
+            settings_run_health(None, &[CoverageReason::MissingPermission], false),
             HealthChange {
                 state: HealthState::Revoked,
                 reason: Some(CoverageReason::MissingPermission),
             }
         );
         assert_eq!(
-            settings_run_health(None, &[complete, missing_perm, rate_limited]),
+            settings_run_health(
+                None,
+                &[
+                    CoverageReason::MissingPermission,
+                    CoverageReason::RateLimit,
+                ],
+                true,
+            ),
             HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::RateLimit),
             }
+        );
+        assert_eq!(
+            settings_run_health(
+                None,
+                &[
+                    CoverageReason::OutOfLicence,
+                    CoverageReason::UnconfirmedRoster,
+                ],
+                true,
+            ),
+            verified_health()
         );
     }
 }

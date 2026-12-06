@@ -15,7 +15,8 @@ use super::{Decision, Refusal, Report, decide, record_listing, report, select_at
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, github_inventory,
+    api_error,
+    github_inventory::{self, Gate},
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
 };
@@ -158,6 +159,7 @@ fn respond(member: Member, report: Report) -> Repositories {
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
         (status = 404, description = "No GitHub connection in this workspace", body = ApiError),
+        (status = 409, description = "The GitHub connector is disconnected", body = ApiError),
         (status = 429, description = "GitHub rate limited the listing", body = ApiError),
         (status = 502, description = "GitHub could not list the installation's repositories", body = ApiError),
         (status = 500, description = "The listing could not be recorded", body = ApiError)
@@ -176,6 +178,15 @@ pub async fn verify(
         return Err(denied());
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
+    {
+        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        if github_inventory::disconnected(&mut database, connection)
+            .await
+            .map_err(access::unavailable)?
+        {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+    }
     let listed = tokio::time::timeout(PREPARE_TIMEOUT, connection.list_installation())
         .await
         .map_err(|_| None)
@@ -184,6 +195,13 @@ pub async fn verify(
     // Recheck the operator before disclosing even a provider error or recording health.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if github_inventory::gate(&mut tx, connection)
+        .await
+        .map_err(access::unavailable)?
+        == Gate::Disconnected
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
     let listed = match listed {
         Ok(listed) => listed,
         Err(error) => {

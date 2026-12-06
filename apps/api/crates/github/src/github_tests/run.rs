@@ -12,7 +12,7 @@ use crate::test_settings::{self, Settings};
 use super::{
     alerts::{self, AlertSettings},
     collect,
-    evaluate::{self, AccountKind, Evaluation, Gap},
+    evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
@@ -164,14 +164,71 @@ impl RunSettings {
     }
 }
 
-/// Every result of one run, ready to record, along with any installation-level failure before any
-/// repository or organization was read (so connection health keeps `Authentication` separate from
-/// missing permissions).
+/// Connection health signals collected directly from GitHub reads during a settings run
+/// (installation read, repository reads, organization reads), excluding per-repository plan or
+/// feature coverage gaps.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RunHealth {
+    pub installation_error: Option<SourceError>,
+    pub issues: Vec<CoverageReason>,
+    pub reached: bool,
+}
+
+impl RunHealth {
+    fn note_gap(&mut self, gap: Gap) {
+        if gap.answer.is_some() {
+            self.reached = true;
+        } else {
+            self.issues.push(gap.reason);
+        }
+    }
+
+    fn note_source<T>(&mut self, source: &Source<T>) {
+        match source {
+            Ok(_) => self.reached = true,
+            Err(gap) => self.note_gap(*gap),
+        }
+    }
+
+    fn note_optional<T>(&mut self, source: Option<&Source<T>>) {
+        if let Some(source) = source {
+            self.note_source(source);
+        }
+    }
+
+    fn note_repository(&mut self, facts: &Result<RepositoryFacts, Gap>) {
+        match facts {
+            Err(gap) => self.note_gap(*gap),
+            Ok(facts) => {
+                self.reached = true;
+                self.note_source(&facts.protection);
+                self.note_source(&facts.rules);
+                self.note_source(&facts.code_owners_file);
+                self.note_source(&facts.dependabot_alerts);
+                self.note_source(&facts.secret_scanning);
+                self.note_source(&facts.code_scanning.default_setup);
+                self.note_optional(facts.code_scanning.analyses.as_ref());
+                self.note_optional(facts.alerts.dependabot.as_ref());
+                self.note_optional(facts.alerts.code_scanning.as_ref());
+                self.note_optional(facts.alerts.secret_scanning.as_ref());
+            }
+        }
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.reached |= other.reached;
+        self.issues.extend(other.issues);
+    }
+}
+
+/// Every result of one run, ready to record, along with connection health signals collected
+/// directly from GitHub reads (keeping installation-level auth failures separate from missing
+/// permissions, and excluding per-repository plan or feature coverage gaps).
 pub(crate) async fn collect_with_status(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
-) -> (Option<SourceError>, Vec<CheckResult>) {
+) -> (RunHealth, Vec<CheckResult>) {
     let started_at = Utc::now();
     let transport = connection.transport();
     let described = match connection.credentials() {
@@ -183,20 +240,26 @@ pub(crate) async fn collect_with_status(
         }
         Err(error) => Err(error),
     };
-    let installation_error = described.as_ref().err().copied();
+    let mut health = RunHealth {
+        installation_error: described.as_ref().err().copied(),
+        issues: Vec::new(),
+        reached: false,
+    };
     let workspace = connection.workspace();
     let mut results = Vec::new();
     for repository in repositories {
         let facts = match &described {
             Ok((credentials, installation)) => {
-                collect::repository(
+                let facts = collect::repository(
                     transport,
                     credentials,
                     installation,
                     repository.id,
                     PREPARE_TIMEOUT,
                 )
-                .await
+                .await;
+                health.note_repository(&facts);
+                facts
             }
             Err(error) => Err(collect::gap(*error)),
         };
@@ -245,19 +308,19 @@ pub(crate) async fn collect_with_status(
     if let Ok((credentials, installation)) = &described
         && installation.organization
     {
-        results.extend(
-            organization(
-                workspace,
-                transport,
-                credentials,
-                installation,
-                started_at,
-                PREPARE_TIMEOUT,
-            )
-            .await,
-        );
+        let (org_health, org_results) = organization_with_health(
+            workspace,
+            transport,
+            credentials,
+            installation,
+            started_at,
+            PREPARE_TIMEOUT,
+        )
+        .await;
+        health.merge(org_health);
+        results.extend(org_results);
     }
-    (installation_error, results)
+    (health, results)
 }
 
 /// Every result of one run, ready to record. The rules that judge with the operator's settings
@@ -284,30 +347,62 @@ pub async fn organization(
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> Vec<CheckResult> {
-    let two_factor = tokio::time::timeout(
+    organization_with_health(
+        workspace,
+        transport,
+        credentials,
+        installation,
+        started_at,
+        limit,
+    )
+    .await
+    .1
+}
+
+async fn organization_with_health(
+    workspace: &str,
+    transport: &crate::github_transport::GitHubTransport,
+    credentials: &crate::github_transport::AppCredentials,
+    installation: &Installation,
+    started_at: DateTime<Utc>,
+    limit: Duration,
+) -> (RunHealth, Vec<CheckResult>) {
+    let mut health = RunHealth::default();
+    let two_factor = match tokio::time::timeout(
         limit,
         collect::organization(transport, credentials, installation),
     )
     .await
-    .map_or_else(
-        |_| evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable)),
-        |facts| evaluate::organization_two_factor(&facts),
-    );
-    let accounts = collect::two_factor_accounts(transport, credentials, installation, limit)
-        .await
-        .into_iter()
-        .map(|accounts| {
-            (
-                account_rule(accounts.kind),
-                evaluate::two_factor_accounts(&accounts),
-            )
-        });
+    {
+        Ok(facts) => {
+            health.note_source(&facts.rest);
+            health.note_optional(facts.graphql.as_ref());
+            evaluate::organization_two_factor(&facts)
+        }
+        Err(_) => {
+            health.issues.push(CoverageReason::SourceUnavailable);
+            evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable))
+        }
+    };
+    let account_lists =
+        collect::two_factor_accounts(transport, credentials, installation, limit).await;
+    for accounts in &account_lists {
+        health.note_source(&accounts.all);
+        health.note_source(&accounts.disabled);
+        health.note_source(&accounts.insecure);
+    }
+    let accounts = account_lists.iter().map(|accounts| {
+        (
+            account_rule(accounts.kind),
+            evaluate::two_factor_accounts(accounts),
+        )
+    });
     let target = Target {
         id: installation.account_id.to_string(),
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();
-    [(ORGANIZATION_TWO_FACTOR, two_factor)]
+    let results = [(ORGANIZATION_TWO_FACTOR, two_factor)]
         .into_iter()
         .chain(accounts)
         .map(|(rule, evaluation)| {
@@ -320,7 +415,8 @@ pub async fn organization(
                 finished_at,
             )
         })
-        .collect()
+        .collect();
+    (health, results)
 }
 
 /// The rule that tests one kind of the organization's accounts.

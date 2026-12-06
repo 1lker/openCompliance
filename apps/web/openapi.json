@@ -6683,6 +6683,16 @@
               }
             }
           },
+          "409": {
+            "description": "The GitHub connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited the listing",
             "content": {
@@ -7119,6 +7129,16 @@
           },
           "404": {
             "description": "No connection in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The GitHub connector is disconnected",
             "content": {
               "application/json": {
                 "schema": {
