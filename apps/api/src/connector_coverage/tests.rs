@@ -789,7 +789,10 @@ async fn a_completed_github_run_covers_its_requirements_and_google_stays_not_set
     assert_eq!(connector(&view, "github")["state"], "healthy");
     assert!(connector(&view, "github")["lastCompleteRunAt"].is_string());
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
     assert_eq!(
         framework(&view, SOC2.0)["withTest"],
         shipped_soc2().codes[0].with_test.len()
@@ -815,7 +818,10 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
 
     complete_github_run(&pool, &workspace).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 
     // The run stays recorded; the failing connection no longer counts for it.
     record_health(&pool, &workspace, Provider::Github, HealthState::Revoked).await;
@@ -829,12 +835,18 @@ async fn a_connected_connector_that_has_not_run_or_is_failing_covers_nothing() {
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(connector(&view, "github")["state"], "degraded");
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 
     record_health(&pool, &workspace, Provider::Github, HealthState::Verified).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(connector(&view, "github")["state"], "healthy");
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 
     // Disconnected by an operator: the stored run is no longer coverage.
     let (status, _) = post(
@@ -904,7 +916,10 @@ async fn a_degraded_connector_counts_its_test_once_the_latest_run_read_the_whole
     assert_eq!(connector(&view, "github")["state"], "degraded");
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 }
 
 #[tokio::test]
@@ -952,7 +967,10 @@ async fn a_github_test_counts_only_while_its_latest_run_read_the_whole_scope_wha
     repository_run(&pool, &workspace, 3, 77, "2026-11-22T09:05:00Z", None).await;
     let (_, view) = get(&app, ENDPOINT, &operator).await;
     assert_eq!(test_of(&view, "github", GITHUB)["covers"], true);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 }
 
 #[tokio::test]
@@ -1130,7 +1148,10 @@ async fn a_github_test_counts_only_when_every_selected_repository_read_its_whole
     let test = test_of(&view, "github", GITHUB);
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 
     // Repository 78's run after that stopped at the page limit, and the test stops counting.
     // Once the repository is out of scope it no longer holds the count back.
@@ -1152,7 +1173,10 @@ async fn a_github_test_counts_only_when_every_selected_repository_read_its_whole
     let test = test_of(&view, "github", GITHUB);
     assert_eq!(test["covers"], true);
     assert_eq!(test["partialRunReason"], Value::Null);
-    assert_eq!(framework(&view, SOC2.0)["covered"], change_approval_soc2_codes());
+    assert_eq!(
+        framework(&view, SOC2.0)["covered"],
+        change_approval_soc2_codes()
+    );
 
     // Repository 77's next run was partial too: no repository was read whole, so nothing
     // counts and the recorded reason is given.
@@ -2344,6 +2368,232 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = get(&app, &control_tests_path(ISO, "A.8.8"), &operator).await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+/// A control definition as the register takes it, with `extra` added.
+fn control_definition(workspace: &str, request: &str, title: &str, extra: Value) -> Value {
+    let mut body = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": request, "title": title,
+        "objective": "Changes reach production only once approved.", "scope": "Production repositories",
+        "ownerMemberId": "operator", "applicability": "applicable", "nextReviewOn": "2027-03-01"
+    });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    body
+}
+
+/// Maps `control` to a requirement of the pack at `pack` (`origin/framework/edition`).
+async fn map_control(
+    app: &axum::Router,
+    cookie: &str,
+    workspace: &str,
+    pack: &str,
+    identifier: &str,
+    control: &str,
+) {
+    let (status, body) = post(
+        app,
+        &format!("/api/framework-packs/{pack}/mappings"),
+        cookie,
+        json!({
+            "workspaceId": workspace, "memberId": "operator",
+            "requestId": access::random_token().unwrap(),
+            "requirementIdentifier": identifier, "controlId": control
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+fn checked_controls(view: &Value, rule: &str) -> Value {
+    view["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|test| test["ruleId"] == rule)
+        .map(|test| test["controls"].clone())
+        .unwrap_or(Value::Null)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_mapped_control_is_listed_under_the_rule_its_current_revision_names_at_that_revision() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2, true).await;
+    let shipped_soc2 = format!("shipped/{}/{}", SOC2.0, SOC2.1);
+
+    // The change approval starter control names the change approval test as its automated rule,
+    // and other GitHub tests as its connector tests. Mapped to CC7.2, which none of them maps to
+    // directly, it is listed under each of them at its first revision.
+    let library = library::require_valid().unwrap();
+    let (status, adopted) = post(
+        &app,
+        "/api/starter-controls/adoptions",
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "adopt-change-approval",
+            "libraryVersion": library.version,
+            "packs": [{"framework": SOC2.0, "edition": SOC2.1}],
+            "entryIds": ["change-approval"], "ownerMemberId": "operator"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let control = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let entry = library.entry("change-approval").unwrap();
+    assert!(
+        !entry
+            .connector_tests
+            .iter()
+            .any(|test| test.starts_with(GITHUB)),
+        "the automated rule is not also a connector test"
+    );
+    map_control(
+        &app,
+        &operator,
+        &workspace,
+        &shipped_soc2,
+        "CC7.2",
+        &control,
+    )
+    .await;
+    let path = control_tests_path(SOC2, "CC7.2");
+    let (status, view) = get(&app, &path, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(
+        checked_controls(&view, GITHUB),
+        json!([{"controlId": control, "controlRevision": 1, "title": entry.title}])
+    );
+    let connector_tests = listed_rules(&view).len() - 1;
+    assert!(connector_tests > 0, "{view}");
+
+    // At CC8.1, which the change approval test maps to directly, it counts and is not listed.
+    let (_, view) = get(&app, &control_tests_path(SOC2, "CC8.1"), &operator).await;
+    assert!(!listed_rules(&view).contains(&GITHUB), "{view}");
+
+    // A later revision is listed with its own revision and title.
+    let revisions = format!("/api/controls/{control}/revisions");
+    let mut renamed = control_definition(
+        &workspace,
+        "rename",
+        "Two-person approval of production changes",
+        json!({"evidenceCadence": "continuous_automated", "automatedRule": "github.change-approval@1"}),
+    );
+    renamed["expectedRevision"] = json!(1);
+    let (status, body) = post(&app, &revisions, &operator, renamed).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(
+        checked_controls(&view, GITHUB),
+        json!([{"controlId": control, "controlRevision": 2,
+                "title": "Two-person approval of production changes"}])
+    );
+
+    // A revision that no longer names the rule is no longer listed under it, though the starter
+    // entry it was adopted from once did; the entry's connector tests still check it.
+    let mut manual = control_definition(
+        &workspace,
+        "manual",
+        "Two-person approval of production changes",
+        json!({"evidenceCadence": "policy"}),
+    );
+    manual["expectedRevision"] = json!(2);
+    let (status, body) = post(&app, &revisions, &operator, manual).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (_, view) = get(&app, &path, &operator).await;
+    assert!(!listed_rules(&view).contains(&GITHUB), "{view}");
+    assert_eq!(listed_rules(&view).len(), connector_tests, "{view}");
+
+    // Another workspace with the same framework active never sees this workspace's controls.
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    activate(&app, &foreign, &foreign_workspace, SOC2, true).await;
+    let (status, view) = get(&app, &path, &foreign).await;
+    assert_eq!((status, view["tests"].clone()), (StatusCode::OK, json!([])));
+    assert_eq!(view["access"]["workspaceId"], foreign_workspace.as_str());
+
+    // A NUL byte in the path names nothing, and is answered as a requirement that does not exist.
+    let missing = get(&app, &control_tests_path(SOC2, "CC99.9"), &operator).await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    for nul in [
+        control_tests_path(SOC2, "CC7.2%00"),
+        control_tests_path(("aicpa-soc2-security%00", SOC2.1), "CC7.2"),
+        control_tests_path((SOC2.0, "2017%00"), "CC7.2"),
+    ] {
+        assert_eq!(get(&app, &nul, &operator).await, missing, "{nul}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_custom_pack_requirement_lists_every_test_of_its_mapped_controls_and_is_hidden_from_other_workspaces()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let (status, imported) = post(
+        &app,
+        "/api/framework-packs/imports",
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "import",
+            "format": "json",
+            "content": include_str!("../../framework-packs/aicpa-soc2-security-2017.json")
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["pack"]["origin"], "custom");
+    let custom = format!("custom/{}/{}", SOC2.0, SOC2.1);
+    let (status, created) = post(
+        &app,
+        "/api/controls",
+        &operator,
+        control_definition(
+            &workspace,
+            "automated",
+            "Independent approval of production changes",
+            json!({"evidenceCadence": "continuous_automated", "automatedRule": "github.change-approval@1"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    map_control(&app, &operator, &workspace, &custom, "CC8.1", &control).await;
+
+    // No test maps to a custom pack's requirement directly, so the change approval test is listed
+    // at CC8.1 here though it counts for the shipped pack's CC8.1.
+    assert!(shipped_direct().supports(GITHUB, SOC2.0, SOC2.1, "CC8.1"));
+    let path = format!("/api/framework-packs/{custom}/requirements/CC8.1/control-tests");
+    let (status, view) = get(&app, &path, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(listed_rules(&view), [GITHUB]);
+    assert_eq!(
+        checked_controls(&view, GITHUB),
+        json!([{"controlId": control, "controlRevision": 1,
+                "title": "Independent approval of production changes"}])
+    );
+
+    // Another workspace's operator gets the answer a pack that was never imported gets.
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let hidden = get(&app, &path, &foreign).await;
+    assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+    let never = get(
+        &app,
+        "/api/framework-packs/custom/never-imported/2017/requirements/CC8.1/control-tests",
+        &foreign,
+    )
+    .await;
+    assert_eq!(hidden, never);
 }
 
 #[tokio::test]

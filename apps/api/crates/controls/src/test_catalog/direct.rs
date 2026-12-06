@@ -357,14 +357,20 @@ mod tests {
         assert!(!direct_codes(rule.rule.id).contains(&a_8_8));
         assert_eq!(
             direct_codes(rule.rule.id),
-            codes(&[("aicpa-soc2-security", "CC8.1"), ("iso-iec-27001", "A.8.29")])
+            codes(&[
+                ("aicpa-soc2-security", "CC8.1"),
+                ("iso-iec-27001", "A.8.29")
+            ])
         );
 
         // An email domain test supports what its DNS check evidences, whatever the
         // configuration management control it evidences maps to.
         assert_eq!(
             direct_codes("email-domain-spf-record-published"),
-            codes(&[("aicpa-soc2-security", "CC6.7"), ("iso-iec-27001", "A.5.14")])
+            codes(&[
+                ("aicpa-soc2-security", "CC6.7"),
+                ("iso-iec-27001", "A.5.14")
+            ])
         );
     }
 
@@ -388,7 +394,10 @@ mod tests {
             ("iso-iec-27001", "A.6.8"),
         ]);
         for rule in SHIPPED {
-            let leaked: Vec<_> = direct_codes(rule.rule.id).intersection(&never).cloned().collect();
+            let leaked: Vec<_> = direct_codes(rule.rule.id)
+                .intersection(&never)
+                .cloned()
+                .collect();
             assert!(leaked.is_empty(), "{}: {leaked:?}", rule.rule.id);
         }
         // A check that evidences no requirement of a shipped pack supports none.
@@ -462,12 +471,14 @@ mod tests {
         // The same pack listed twice for one test, even with other codes.
         let repeated_pack = refused(&file_with(|file| {
             let at = position(file, "aws-access-analyzer-enabled");
-            file["rules"][at]["mappings"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"framework": "iso-iec-27001", "edition": "2022", "requirements": ["A.8.2"]}));
+            file["rules"][at]["mappings"].as_array_mut().unwrap().push(
+                json!({"framework": "iso-iec-27001", "edition": "2022", "requirements": ["A.8.2"]}),
+            );
         }));
-        assert!(repeated_pack.contains("repeated or empty"), "{repeated_pack}");
+        assert!(
+            repeated_pack.contains("repeated or empty"),
+            "{repeated_pack}"
+        );
         let empty = refused(&file_with(|file| {
             file["rules"][0]["mappings"][0]["requirements"] = json!([]);
         }));
@@ -476,13 +487,19 @@ mod tests {
             let missing = refused(&file_with(|file| {
                 file["rules"][0]["source"][field] = value.into();
             }));
-            assert!(missing.contains("research source"), "{field} {value:?}: {missing}");
+            assert!(
+                missing.contains("research source"),
+                "{field} {value:?}: {missing}"
+            );
         }
         for review in ["", "   "] {
             let unreviewed = refused(&file_with(|file| {
                 file["rules"][0]["review"] = review.into();
             }));
-            assert!(unreviewed.contains("review note"), "{review:?}: {unreviewed}");
+            assert!(
+                unreviewed.contains("review note"),
+                "{review:?}: {unreviewed}"
+            );
         }
         assert!(
             refused(&file_with(|file| {
