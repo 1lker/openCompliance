@@ -680,6 +680,7 @@ impl ApiRoutes {
             .fallback_service(
                 ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
             )
+            .layer(middleware::from_fn(crate::request_id::middleware))
     }
 }
 

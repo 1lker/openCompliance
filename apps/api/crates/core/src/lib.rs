@@ -12,6 +12,7 @@ pub mod oidc_provider;
 pub mod oidc_store;
 pub mod page_cursor;
 pub mod people;
+pub mod request_id;
 pub mod route_guard;
 pub mod server_secret;
 pub mod signin_throttle;

@@ -1,5 +1,6 @@
 mod approval_example;
 mod deployment_check;
+mod logging;
 mod ops_health;
 mod ops_metrics;
 mod route_guard_app;
@@ -930,7 +931,8 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         None
     };
 
-    tracing_subscriber::fmt().with_writer(io::stderr).init();
+    let log_format = logging::LogFormat::configure()?;
+    logging::init(log_format);
     let options = database_options()?;
     let pool = database_pool()
         .connect_with(options)
