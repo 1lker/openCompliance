@@ -1823,6 +1823,87 @@ async fn a_control_whose_schedule_was_filled_in_later_is_not_stale_before_it_exi
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_backfilled_schedule_does_not_apply_before_its_backfill_day_in_the_same_period() {
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(1).await;
+    let starter = f.control("Backfilled quarterly starter control", "R1").await;
+    // As 0074 backfills a pre-0074 starter control: periodic_manual/quarterly on the original
+    // definition and every revision, with evidence_schedule_since set to the backfill day.
+    let quarter = quarter_start(today) - Months::new(3);
+    let since = quarter + Days::new(20);
+    f.recurring(starter, "quarterly").await;
+    f.backdate("program_controls", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("framework_requirement_mappings", "mapped_at", 400, "TRUE")
+        .await;
+    f.revise_at(
+        starter,
+        2,
+        noon(quarter - Days::new(60)),
+        json!({"evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE program_controls SET evidence_schedule_since = $3 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(starter)
+    .bind(since)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Valid non-expiring manual evidence on revision 2 from before the quarter began.
+    f.evidence_at(
+        starter,
+        2,
+        quarter - Days::new(30),
+        noon(quarter - Days::new(30)),
+    )
+    .await;
+    // Closed period ending the day before the backfill, inside the same calendar quarter.
+    let before_backfill = f
+        .engagement("before-backfill", quarter - Days::new(200), since, true)
+        .await;
+    // Closed period ending on the backfill day itself, when the schedule does exist.
+    let on_backfill = f
+        .engagement(
+            "on-backfill",
+            quarter - Days::new(200),
+            since + Days::new(1),
+            true,
+        )
+        .await;
+
+    let (status, before) = f.read_period(&before_backfill).await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    // On the day before evidence_schedule_since, the backfilled schedule did not exist yet:
+    // the control stays current and leaks no phantom open period.
+    assert_eq!(
+        before["readiness"]["figure"],
+        json!({"met":1,"applicable":1,"percent":100,"dueSoon":0,"notMet":0,"notApplicable":0}),
+        "{before}"
+    );
+    assert_eq!(before["readiness"]["controls"]["missing"], json!([]));
+    assert_eq!(before["evidencePeriods"], json!([]));
+
+    // On the backfill day itself, the schedule applies and lists the enclosing quarter as open.
+    let (status, on) = f.read_period(&on_backfill).await;
+    assert_eq!(status, StatusCode::OK, "{on}");
+    assert_eq!(
+        on["readiness"]["figure"],
+        json!({"met":0,"applicable":1,"percent":0,"dueSoon":0,"notMet":1,"notApplicable":0}),
+        "{on}"
+    );
+    let listed = periods_of(&on, "Backfilled quarterly starter control")
+        .expect("backfilled schedule applies from evidence_schedule_since");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0]["start"], json!(quarter));
+    assert_eq!(listed[0]["state"], json!("open"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_other_is_refused() {
     let f = fixture().await;
     let today = f.today().await;
@@ -2069,4 +2150,147 @@ async fn policy_changes_and_evidence_documents_recorded_after_a_closed_periods_l
         .map(|gap| gap["identifier"].as_str().unwrap())
         .collect();
     assert_eq!(unmet, ["R3", "R5", "R6"], "{report}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn starter_adoptions_and_carrier_revisions_after_a_closed_period_change_nothing_in_it() {
+    const ISO: (&str, &str) = ("iso-iec-27001", "2022");
+    let f = fixture().await;
+    let today = f.today().await;
+    let (status, activated) = call(
+        &f.app,
+        &format!("{PACKS}/shipped/{}/{}/activation", ISO.0, ISO.1),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "activate-iso", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activated}");
+    let path = format!("{PACKS}/shipped/{}/{}/readiness", ISO.0, ISO.1);
+    let listed = catalogue::required_policies(ISO.0, ISO.1);
+    let shipped = library::require_valid().unwrap();
+    let earlier_policy = listed
+        .iter()
+        .find(|item| item.policy == "acceptable-use-policy")
+        .unwrap();
+    let later_policy = listed
+        .iter()
+        .find(|item| item.policy == "information-security-policy")
+        .unwrap();
+    let earlier_entry = shipped.entry(&earlier_policy.starter_control).unwrap();
+    let later_entry = shipped.entry(&later_policy.starter_control).unwrap();
+
+    // Adopt one required-when-applicable carrier twenty days ago.
+    let mut earlier_adopt = f.actor("operator", "adopt-earlier");
+    earlier_adopt["libraryVersion"] = json!(shipped.version);
+    earlier_adopt["packs"] = json!([{"framework":ISO.0,"edition":ISO.1}]);
+    earlier_adopt["entryIds"] = json!([earlier_entry.id]);
+    earlier_adopt["ownerMemberId"] = json!("operator");
+    let (status, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(earlier_adopt),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let earlier_id: i64 = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    for (table, column) in [
+        ("control_adoptions", "recorded_at"),
+        ("program_controls", "created_at"),
+        ("framework_requirement_mappings", "mapped_at"),
+    ] {
+        f.backdate(table, column, 20, "TRUE").await;
+    }
+
+    let last_day = today - Days::new(10);
+    let closed: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+            (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+             request_digest, framework_pack_id)
+         SELECT $1, 'ISO audit', $2, $3, 'operator', 'iso-closed', sha256('iso-closed'::bytea), p.id
+         FROM framework_packs p
+         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND p.framework = $4 AND p.edition = $5
+         RETURNING id",
+    )
+    .bind(&f.workspace)
+    .bind(today - Days::new(100))
+    .bind(last_day + Days::new(1))
+    .bind(ISO.0)
+    .bind(ISO.1)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    // After the period's last day: adopt another starter carrier and exclude the earlier one.
+    let mut later_adopt = f.actor("operator", "adopt-later");
+    later_adopt["libraryVersion"] = json!(shipped.version);
+    later_adopt["packs"] = json!([{"framework":ISO.0,"edition":ISO.1}]);
+    later_adopt["entryIds"] = json!([later_entry.id]);
+    later_adopt["ownerMemberId"] = json!("operator");
+    let (status, adopted) = call(
+        &f.app,
+        "/api/starter-controls/adoptions",
+        Some(&f.operator),
+        Some(later_adopt),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let later_id = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.revise_at(
+        earlier_id,
+        2,
+        noon(today - Days::new(1)),
+        json!({"title":"Excluded after period","applicability":"excluded"}),
+    )
+    .await;
+
+    let find_gap = |view: &Value, title: &str| -> Option<Value> {
+        view["readiness"]["policies"]["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|gap| gap["title"] == title)
+            .cloned()
+    };
+
+    // Today: the later starter control is adopted and the earlier one is excluded.
+    let (status, now) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    assert_eq!(now["readiness"]["policies"]["total"], listed.len() - 1);
+    assert!(find_gap(&now, "Acceptable use policy").is_none(), "{now}");
+    let later_now = find_gap(&now, "Information security policy").expect("listed today");
+    assert_eq!(later_now["state"], "no_policy_linked");
+    assert_eq!(
+        later_now["controls"],
+        json!([{"controlId": later_id, "title": later_entry.title}])
+    );
+
+    // As of the closed period's last day: the later adoption did not exist and the earlier
+    // carrier was still applicable under its original title.
+    let (status, then) = call(
+        &f.app,
+        &format!("{path}?period={closed}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{then}");
+    assert_eq!(then["readiness"]["policies"]["total"], listed.len());
+    let later_then = find_gap(&then, "Information security policy").expect("listed on day");
+    assert_eq!(later_then["state"], "control_not_adopted", "{later_then}");
+    assert_eq!(later_then["controls"], json!([]));
+    let earlier_then = find_gap(&then, "Acceptable use policy").expect("still required on day");
+    assert_eq!(earlier_then["state"], "no_policy_linked", "{earlier_then}");
+    assert_eq!(
+        earlier_then["controls"],
+        json!([{"controlId": earlier_id.to_string(), "title": earlier_entry.title}])
+    );
 }
