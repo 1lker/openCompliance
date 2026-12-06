@@ -317,6 +317,59 @@ pub async fn member(
 mod tests {
     use super::*;
 
+    static POLICY_DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    async fn connect_oidc_test_db() -> (tokio::sync::MutexGuard<'static, ()>, PgPool) {
+        let guard = POLICY_DB_LOCK.lock().await;
+        let pool =
+            PgPool::connect(&std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap())
+                .await
+                .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        for statement in [
+            "DELETE FROM oidc_login_attempts",
+            "DELETE FROM sessions",
+            "DELETE FROM access_codes",
+            "DELETE FROM oidc_session_policy",
+        ] {
+            sqlx::query(statement).execute(&pool).await.unwrap();
+        }
+        (guard, pool)
+    }
+
+    async fn workspace_invalidation_events(pool: &PgPool, workspace: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND member_id = $2 AND kind = $3",
+        )
+        .bind(workspace)
+        .bind(SYSTEM_MEMBER_ID)
+        .bind(OIDC_POLICY_INVALIDATED_EVENT_KIND)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn seed_workspace_member(pool: &PgPool, workspace: &str, member: &str) {
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(workspace)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ($1, $2, 'operator') ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(member)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
     async fn seed_preview_credentials(pool: &PgPool) -> ([u8; 32], [u8; 32]) {
         let session = crate::access::digest_token(&"ab".repeat(32)).unwrap();
         let code = crate::access::digest_token(&"cd".repeat(32)).unwrap();
@@ -362,14 +415,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_policy_generations_and_browser_binding() {
-        let pool =
-            PgPool::connect(&std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap())
-                .await
-                .unwrap();
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+        let (_guard, pool) = connect_oidc_test_db().await;
         let mut preview = pool.begin().await.unwrap();
         assert!(require_preview_policy(&mut preview).await.unwrap());
         preview.commit().await.unwrap();
@@ -526,5 +572,230 @@ mod tests {
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (false, false)
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn oidc_policy_rotation_invalidates_only_live_previous_generation_credentials() {
+        let (_guard, pool) = connect_oidc_test_db().await;
+        let suffix = &crate::access::random_token().unwrap()[..16];
+        let ws_session = format!("oidc-rot-sess-{suffix}");
+        let ws_attempt = format!("oidc-rot-att-{suffix}");
+        let ws_expired = format!("oidc-rot-exp-{suffix}");
+        for workspace in [&ws_session, &ws_attempt, &ws_expired] {
+            seed_workspace_member(&pool, workspace, "operator").await;
+        }
+
+        let issuer = "https://issuer.example.invalid";
+        for workspace in [&ws_session, &ws_expired] {
+            let mut tx = pool.begin().await.unwrap();
+            link(&mut tx, workspace, "operator", issuer, "sub-operator")
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        let fp_a = [0x11; 32];
+        let fp_b = [0x22; 32];
+        let fp_c = [0x33; 32];
+        let gen1 = activate_policy(&pool, Some(&fp_a), false)
+            .await
+            .unwrap()
+            .unwrap();
+        for workspace in [&ws_session, &ws_attempt, &ws_expired] {
+            assert_eq!(workspace_invalidation_events(&pool, workspace).await, 0);
+        }
+
+        // Seed gen1 OIDC credentials only (zero preview sessions or access codes).
+        let live_session_digest =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                 digest, workspace_id, member_id, authentication_method,
+                 identity_issuer, identity_subject, identity_acr, oidc_generation, expires_at
+             )
+             VALUES (
+                 $1, $2, 'operator', 'oidc', $3, 'sub-operator', 'fixture', $4,
+                 statement_timestamp() + interval '8 hours'
+             )",
+        )
+        .bind(live_session_digest.as_slice())
+        .bind(&ws_session)
+        .bind(issuer)
+        .bind(gen1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let live_state = format!("live-state-{suffix}");
+        let Json(live_pending): Json<PendingLogin> = sqlx::query_scalar("SELECT $1::text::jsonb")
+            .bind(format!(
+                r#"{{"issuer":"{issuer}","state":"{live_state}","nonce":"rot-nonce","pkce_verifier":"rot-verifier"}}"#
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let browser = [0x21; 32];
+        start(
+            &pool, &live_state, &browser, &ws_attempt, &live_pending, gen1, None,
+        )
+        .await
+        .unwrap();
+
+        // Seed only expired gen1 OIDC credentials in ws_expired.
+        let expired_session_digest =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (
+                 digest, workspace_id, member_id, authentication_method,
+                 identity_issuer, identity_subject, identity_acr, oidc_generation, expires_at
+             )
+             VALUES (
+                 $1, $2, 'operator', 'oidc', $3, 'sub-operator', 'fixture', $4,
+                 statement_timestamp() - interval '1 minute'
+             )",
+        )
+        .bind(expired_session_digest.as_slice())
+        .bind(&ws_expired)
+        .bind(issuer)
+        .bind(gen1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let expired_state = format!("expired-state-{suffix}");
+        let Json(expired_login): Json<PendingLogin> = sqlx::query_scalar("SELECT $1::text::jsonb")
+            .bind(format!(
+                r#"{{"issuer":"{issuer}","state":"{expired_state}","nonce":"exp-nonce","pkce_verifier":"exp-verifier"}}"#
+            ))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO oidc_login_attempts (
+                 state_digest, browser_digest, workspace_id, pending, oidc_generation, expires_at
+             )
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp() - interval '1 minute')",
+        )
+        .bind(state_digest(&expired_state).as_slice())
+        .bind([0x22_u8; 32].as_slice())
+        .bind(&ws_expired)
+        .bind(Json(&expired_login))
+        .bind(gen1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // First rotation (gen1 -> gen2): live gen1 OIDC session and live gen1 login attempt each
+        // record 1 invalidation event, with no preview credentials present; expired OIDC rows
+        // record 0.
+        let gen2 = activate_policy(&pool, Some(&fp_b), false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(gen2, gen1 + 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_session).await, 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_attempt).await, 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_expired).await, 0);
+
+        // Second rotation (gen2 -> gen3) with no live gen2 credentials: already-invalidated gen1
+        // rows must not record additional invalidation events.
+        let gen3 = activate_policy(&pool, Some(&fp_c), false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(gen3, gen2 + 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_session).await, 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_attempt).await, 1);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_expired).await, 0);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn enabling_oidc_does_not_record_invalidation_for_expired_preview_credentials() {
+        let (_guard, pool) = connect_oidc_test_db().await;
+        let suffix = &crate::access::random_token().unwrap()[..16];
+        let ws_expired_session = format!("oidc-exp-sess-{suffix}");
+        let ws_expired_code = format!("oidc-exp-code-{suffix}");
+        let ws_live_preview = format!("oidc-live-prev-{suffix}");
+        for workspace in [&ws_expired_session, &ws_expired_code, &ws_live_preview] {
+            seed_workspace_member(&pool, workspace, "operator").await;
+        }
+
+        assert_eq!(activate_policy(&pool, None, false).await.unwrap(), Some(1));
+
+        let expired_session =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'operator', statement_timestamp() - interval '1 minute')",
+        )
+        .bind(expired_session.as_slice())
+        .bind(&ws_expired_session)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let expired_code =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'operator', statement_timestamp() - interval '1 minute')",
+        )
+        .bind(expired_code.as_slice())
+        .bind(&ws_expired_code)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let live_session =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'operator', statement_timestamp() + interval '1 hour')",
+        )
+        .bind(live_session.as_slice())
+        .bind(&ws_live_preview)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let live_code =
+            crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
+        sqlx::query(
+            "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'operator', statement_timestamp() + interval '15 minutes')",
+        )
+        .bind(live_code.as_slice())
+        .bind(&ws_live_preview)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let fingerprint = [0x44; 32];
+        let generation = activate_policy(&pool, Some(&fingerprint), false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(generation, 2);
+
+        // Workspaces holding only already-expired preview credentials emit no event, while a
+        // workspace with live preview credentials emits one event; all preview rows are removed.
+        assert_eq!(workspace_invalidation_events(&pool, &ws_expired_session).await, 0);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_expired_code).await, 0);
+        assert_eq!(workspace_invalidation_events(&pool, &ws_live_preview).await, 1);
+
+        let remaining_preview: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM sessions WHERE digest IN ($1, $2))
+                  + (SELECT count(*) FROM access_codes WHERE digest IN ($3, $4))",
+        )
+        .bind(expired_session.as_slice())
+        .bind(live_session.as_slice())
+        .bind(expired_code.as_slice())
+        .bind(live_code.as_slice())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(remaining_preview, 0);
     }
 }
