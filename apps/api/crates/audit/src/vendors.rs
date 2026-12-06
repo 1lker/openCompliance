@@ -206,6 +206,7 @@ struct Draft {
     legal_entity: Option<String>,
     website: Option<String>,
     trust_page_url: Option<String>,
+    security_page_url: Option<String>,
     dpa_url: Option<String>,
     subprocessors_url: Option<String>,
 }
@@ -263,7 +264,7 @@ const DRAFT_COLUMNS: &str = "name,service,owner_member_id,data_shared,processing
     contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
-    legal_entity,website,trust_page_url,dpa_url,subprocessors_url";
+    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url";
 
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
@@ -276,8 +277,9 @@ fn vendor_fields(due: &str) -> String {
          {review_state} AS review_state,
          v.approved_by_member_id,{approver} AS approved_by,v.approved_on,
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
-         v.disposition_confirmation,v.legal_entity,v.website,v.trust_page_url,v.dpa_url,
-         v.subprocessors_url,certificate.certificate_name,certificate.certificate_expires_on,
+         v.disposition_confirmation,v.legal_entity,v.website,v.trust_page_url,
+         v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
+         certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
          created.created_by_member_id,created.created_at",
@@ -362,11 +364,16 @@ pub(crate) struct Vendor {
     website: Option<String>,
     #[schema(required = true)]
     trust_page_url: Option<String>,
+    #[schema(required = true)]
+    security_page_url: Option<String>,
     /// Where the vendor publishes its data processing agreement.
     #[schema(required = true)]
     dpa_url: Option<String>,
     #[schema(required = true)]
     subprocessors_url: Option<String>,
+    /// The starter catalog vendor ID this record was created from, if any.
+    #[schema(required = true)]
+    catalog_vendor_id: Option<String>,
     /// Certificate from the latest review that recorded one.
     #[schema(required = true)]
     certificate_name: Option<String>,
@@ -443,11 +450,13 @@ pub enum VendorView {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListQuery {
     before: Option<String>,
     search: Option<String>,
     #[serde(default)]
     view: VendorView,
+    catalog_vendor_id: Option<String>,
 }
 
 /// The fields an operator records on a vendor.
@@ -480,6 +489,8 @@ pub(crate) struct VendorFields {
     website: Option<String>,
     #[serde(default)]
     trust_page_url: Option<String>,
+    #[serde(default)]
+    security_page_url: Option<String>,
     /// Where the vendor publishes its data processing agreement.
     #[serde(default)]
     dpa_url: Option<String>,
@@ -498,6 +509,7 @@ impl VendorFields {
         for link in [
             &mut self.website,
             &mut self.trust_page_url,
+            &mut self.security_page_url,
             &mut self.dpa_url,
             &mut self.subprocessors_url,
         ] {
@@ -536,6 +548,7 @@ impl VendorFields {
         draft.legal_entity.clone_from(&self.legal_entity);
         draft.website.clone_from(&self.website);
         draft.trust_page_url.clone_from(&self.trust_page_url);
+        draft.security_page_url.clone_from(&self.security_page_url);
         draft.dpa_url.clone_from(&self.dpa_url);
         draft.subprocessors_url.clone_from(&self.subprocessors_url);
     }
@@ -573,6 +586,9 @@ pub struct CreateVendor {
     binding: VendorWriteBinding,
     #[serde(flatten)]
     fields: VendorFields,
+    /// The starter catalog vendor ID this record was created from, if any.
+    #[serde(default)]
+    catalog_vendor_id: Option<String>,
 }
 
 /// Every vendor change names the revision it was made against.
@@ -644,6 +660,28 @@ fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, 
         .filter(|value| !value.trim().is_empty())
         .map(|value| text(value, maximum))
         .transpose()
+}
+
+fn valid_catalog_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= TITLE_MAX
+        && value.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, ApiFailure> {
+    let Some(trimmed) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let normalized = trimmed.to_ascii_lowercase();
+    if !valid_catalog_slug(&normalized) {
+        return Err(invalid());
+    }
+    Ok(Some(normalized))
 }
 
 fn valid_date(date: Option<NaiveDate>) -> bool {
@@ -748,11 +786,12 @@ async fn readable_vendor(
     params(
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
         ("search" = Option<String>, Query, description = "Text the vendor name contains, ignoring case"),
-        ("view" = Option<VendorView>, Query, description = "all, or subprocessors: vendors marked as subprocessors that are in use")
+        ("view" = Option<VendorView>, Query, description = "all, or subprocessors: vendors marked as subprocessors that are in use"),
+        ("catalogVendorId" = Option<String>, Query, description = "Starter catalog vendor ID to match exactly")
     ),
     responses(
         (status = 200, description = "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements", body = VendorPage),
-        (status = 400, description = "Invalid page cursor or view", body = ApiError),
+        (status = 400, description = "Invalid page cursor, view or catalog vendor ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read the vendor register", body = ApiError),
         (status = 404, description = "Vendor register unavailable in this workspace", body = ApiError),
@@ -773,35 +812,41 @@ pub async fn list(
         .as_deref()
         .map(str::trim)
         .filter(|search| !search.is_empty());
+    let catalog_vendor_id = optional_catalog_vendor_id(query.catalog_vendor_id.as_deref())?;
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let filter = format!(
         "v.workspace_id=$1 AND ($2::text IS NULL OR strpos(lower(v.name),lower($2))>0)
          AND (NOT $3 OR (v.processing_role='subprocessor' AND v.status='in_use'))
-         AND ($4::text IS NULL OR {})",
+         AND ($4::text IS NULL OR {})
+         AND ($5::text IS NULL OR created.catalog_vendor_id=$5)",
         selected_for("$4")
     );
     let subprocessors = query.view == VendorView::Subprocessors;
     let total = sqlx::query_scalar::<_, i64>(&format!(
-        "SELECT count(*) FROM vendor_current v WHERE {filter}"
+        "SELECT count(*) FROM vendor_current v
+         JOIN vendors created ON (created.workspace_id,created.id)=(v.workspace_id,v.vendor_id)
+         WHERE {filter}"
     ))
     .bind(&member.workspace_id)
     .bind(search)
     .bind(subprocessors)
     .bind(reviewer)
+    .bind(catalog_vendor_id.as_deref())
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_current v {joins}
-         WHERE {filter} AND ($5::bigint IS NULL OR v.vendor_id<$5)
-         ORDER BY v.vendor_id DESC LIMIT $6",
-        vendor_fields("$7"),
+         WHERE {filter} AND ($6::bigint IS NULL OR v.vendor_id<$6)
+         ORDER BY v.vendor_id DESC LIMIT $7",
+        vendor_fields("$8"),
         joins = vendor_joins()
     ))
     .bind(&member.workspace_id)
     .bind(search)
     .bind(subprocessors)
     .bind(reviewer)
+    .bind(catalog_vendor_id.as_deref())
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(due_soon_days(window))
@@ -998,14 +1043,17 @@ pub async fn create(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.bind(&member)?;
     input.fields.normalize()?;
+    input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
     let digest = request_digest("create", &input)?;
     let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO vendors (workspace_id,created_by_member_id,request_id) VALUES ($1,$2,$3)
+        "INSERT INTO vendors (workspace_id,created_by_member_id,request_id,catalog_vendor_id)
+         VALUES ($1,$2,$3,$4)
          ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.binding.request_id)
+    .bind(&input.catalog_vendor_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -1069,6 +1117,7 @@ pub async fn create(
         legal_entity: None,
         website: None,
         trust_page_url: None,
+        security_page_url: None,
         dpa_url: None,
         subprocessors_url: None,
     };
@@ -1111,7 +1160,7 @@ async fn insert_revision(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              revised_by_member_id,request_id,request_digest)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
-                 $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35)"
+                 $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36)"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1143,6 +1192,7 @@ async fn insert_revision(
     .bind(&draft.legal_entity)
     .bind(&draft.website)
     .bind(&draft.trust_page_url)
+    .bind(&draft.security_page_url)
     .bind(&draft.dpa_url)
     .bind(&draft.subprocessors_url)
     .bind(&member.member_id)
