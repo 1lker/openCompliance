@@ -167,8 +167,7 @@ async fn sign_in_as(
 async fn create_control(
     app: &Router,
     workspace: &str,
-    actor: &str,
-    cookie: &str,
+    (actor, cookie): (&str, &str),
     owner: &str,
     next_review_on: NaiveDate,
     request_id: &str,
@@ -222,8 +221,7 @@ async fn ian99_full_success_flow_audit_nonconformity_review_and_engagement_selec
     let control_id = create_control(
         &app,
         &workspace,
-        "priya",
-        &priya,
+        ("priya", &priya),
         "priya",
         days_ahead(today, 90),
         "ctrl-access",
@@ -690,8 +688,7 @@ async fn internal_audit_independence_warning_requires_acknowledgement_and_clears
     let owned_control = create_control(
         &app,
         &workspace,
-        "priya",
-        &priya,
+        ("priya", &priya),
         "priya",
         days_ahead(today, 90),
         "ctrl-owned",
