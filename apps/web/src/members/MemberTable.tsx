@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { Fact } from "../ui/Fact";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
@@ -29,16 +30,6 @@ export function sharedMemberNames(members: readonly MemberRow[]) {
     seen.add(name);
   }
   return shared;
-}
-
-/** One fact of a supporting line. Facts that share a line are joined by "·"; the mark never begins or ends a line. */
-function Fact({ children }: { children: ReactNode }) {
-  return (
-    <span className="oc-fact">
-      <span className="oc-fact-mark" aria-hidden="true">·</span>
-      {children}
-    </span>
-  );
 }
 
 /**

@@ -130,6 +130,11 @@
   text-align: center;
 }
 
+/* A machine identifier in a list or summary: monospace at its line's size, with no chip (DESIGN.md 4.2). */
+.oc-machine-text {
+  font-family: var(--font-family-code);
+}
+
 /* A status wraps between its words, never inside the date it carries. A date with its time may also break between the day and the time, so a narrow cell wraps it instead of cutting it. `oc-whole-times` gives the same rule to every time inside a region, such as a table's cells. */
 .oc-status-text time,
 .oc-whole-times time {

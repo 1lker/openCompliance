@@ -322,6 +322,45 @@ pub async fn overview(
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(Overview::default());
     };
+    overview_in(connection, workspace, reviewer).await
+}
+
+/// How many of a workspace's checks have each result, and when the latest was checked: the
+/// overview's totals over every check of the workspace, for a caller that reads them without a
+/// member, such as an API token.
+pub async fn workspace_totals(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<CheckTotals, sqlx::Error> {
+    let overview = overview_in(connection, workspace, None).await?;
+    Ok(CheckTotals {
+        total: overview.total,
+        passed: overview.passed,
+        failed: overview.failed,
+        insufficient_evidence: overview.insufficient_evidence,
+        latest_checked_at: overview.latest_checked_at,
+    })
+}
+
+/// Counts of checks by their result, with no check named.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckTotals {
+    /// Every check, whatever its result, not applicable included.
+    total: i64,
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
+    /// When the latest check was checked; null while there is none.
+    #[schema(required = true)]
+    latest_checked_at: Option<DateTime<Utc>>,
+}
+
+async fn overview_in(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+) -> Result<Overview, sqlx::Error> {
     sqlx::query_as(&format!(
         r#"
         WITH authorized AS NOT MATERIALIZED (
