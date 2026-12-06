@@ -995,9 +995,8 @@ mod tests {
 
     #[test]
     fn unfilled_placeholders_reads_the_title_before_the_content_and_lists_each_once() {
-        let title = "[Organization Name] Incident Response Policy";
-        let content =
-            "Acme Ltd, effective [Effective Date]. [Organization Name] reports every incident.";
+        let title = "Incident Response Policy for [Organization Name]";
+        let content = "[Effective Date]: Acme Ltd reports every incident to [Organization Name].";
         assert_eq!(
             unfilled_in(&[title, content]),
             ["[Organization Name]", "[Effective Date]"],
