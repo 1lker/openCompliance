@@ -13,6 +13,7 @@ import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import type { ExceptionTarget } from "./exceptionRoute";
+import { useRecordTitle } from "../ui/documentTitle";
 
 type State = { kind: "loading" | "error" | "unavailable" }
   | { kind: "ready"; receipt: ReviewedEvidenceReceipt; exception: ExceptionResponse };
@@ -68,6 +69,8 @@ export default function FocusedCheckException({ access, target, onAccessChange }
   useLayoutEffect(() => {
     if (state.kind === "ready") heading.current?.focus();
   }, [state.kind]);
+
+  useRecordTitle(state.kind === "ready" ? state.receipt.evidence.title : undefined);
 
   const retry = () => setAttempt((current) => current + 1);
   return (

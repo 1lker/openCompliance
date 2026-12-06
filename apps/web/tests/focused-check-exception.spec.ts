@@ -181,6 +181,7 @@ test("retries the same immutable receipt and proposal after a temporary failure"
   await entry.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(entry.getByRole("heading", { name: "Exception evidence", exact: true })).toBeFocused();
   await expect(entry.getByText(proposal.reason, { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/^Retained deployment failure · /);
   expect({ proposals, receipts }).toEqual({ proposals: 2, receipts: 2 });
 });
 

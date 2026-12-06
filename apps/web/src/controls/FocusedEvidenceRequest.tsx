@@ -10,6 +10,7 @@ import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import type { FocusedEvidenceRequestTarget } from "./FocusedControl";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 import { workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 export default function FocusedEvidenceRequest({ access, focus, onAccessChange }: {
   access: WorkspaceAccess;
@@ -20,6 +21,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const controlId = focus?.controlId;
+  useRecordTitle(status === "ready" ? control?.title : undefined);
 
   const onAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);

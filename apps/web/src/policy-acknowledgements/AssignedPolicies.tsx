@@ -14,6 +14,7 @@ import { views } from "../workspace-nav";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { AssignedPolicy } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function AssignmentDetail({ detail, model }: { detail: AssignedPolicy; model: ReturnType<typeof useAssignedPolicies> }) {
   const [confirming, setConfirming] = useState(false);
@@ -21,6 +22,7 @@ function AssignmentDetail({ detail, model }: { detail: AssignedPolicy; model: Re
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { assignment, policy } = detail;
+  useRecordTitle(policy.title);
   useLayoutEffect(() => { heading.current?.focus(); }, [policy.revisionDigest]);
   useLayoutEffect(() => { if (confirming) confirmHeading.current?.focus(); }, [confirming]);
   useLayoutEffect(() => { if (assignment.acknowledgedAt) heading.current?.focus(); }, [assignment.acknowledgedAt]);

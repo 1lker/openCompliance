@@ -115,6 +115,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   const entry = focused(page);
   await expect(entry.getByRole("heading", { name: "Evidence request", exact: true })).toBeFocused();
   await expect(entry).toContainText(`Current control · ${current.title} · Revision 3`);
+  await expect(page).toHaveTitle(/^Current deployment control · /);
   await expect(entry).toContainText(`${old.controlTitle} · Revision 1`);
   await expect(entry.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await entry.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
