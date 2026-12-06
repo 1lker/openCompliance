@@ -344,6 +344,7 @@ export async function acceptResidualRiskAsOwner(
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const risk = decodeRisk(payload.risk);
   if (!sameRiskOrigin(current, risk) || risk.revision !== current.revision
+    || risk.ownerMemberId !== access.memberId
     || !risk.ownerAcceptance || risk.ownerAcceptance.riskRevision !== current.revision
     || risk.ownerAcceptance.acceptedByMemberId !== access.memberId) {
     throw new ControlScopeError();

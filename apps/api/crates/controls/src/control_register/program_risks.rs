@@ -32,37 +32,58 @@ pub mod acceptances;
 pub mod revisions;
 pub mod treatment_controls;
 
-const FIELDS: &str = concat!(
-    "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
+macro_rules! risk_fields_head {
+    () => {
+        concat!(
+            "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id, ",
-    person_sql!("risk.workspace_id", "snapshot.owner_member_id"), " AS owner, ",
-    person_sql!("risk.workspace_id", "risk.created_by_member_id"), " AS created_by, ",
-    person_sql!("risk.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by,
+            person_sql!("risk.workspace_id", "snapshot.owner_member_id"),
+            " AS owner, ",
+            person_sql!("risk.workspace_id", "risk.created_by_member_id"),
+            " AS created_by, ",
+            person_sql!("risk.workspace_id", "snapshot.revised_by_member_id"),
+            " AS revised_by,
     EXISTS (SELECT 1 FROM workspace_members owner
             WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=snapshot.owner_member_id
               AND owner.role='operator') AS owner_active,
     CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
         jsonb_build_object('strategy', snapshot.treatment_strategy, 'rationale', snapshot.treatment_rationale)
     END AS treatment,
-    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries",
-    ",
+    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries,
     COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'id', p.id::text, 'checkId', p.check_id, 'checkTitle', recorded.title,
             'state', ",
-    crate::check_review::exceptions::exception_state_sql!(),
-    ", 'expiresAt', p.expires_at, 'singleOperator', COALESCE(d.single_operator, false)) ORDER BY p.id DESC)
+            crate::check_review::exceptions::exception_state_sql!(),
+            ", 'expiresAt', p.expires_at, 'singleOperator', COALESCE(d.single_operator, false)) ORDER BY p.id DESC)
         FROM check_exception_proposals p
         JOIN checks recorded ON (recorded.workspace_id, recorded.id) = (p.workspace_id, p.check_id)
         LEFT JOIN check_exception_decisions d
           ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
-        WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)
+        WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)"
+        )
+    };
+}
+
+macro_rules! risk_fields_tail {
+    () => {
+        concat!(
+            "
     ), '[]'::jsonb) AS exceptions, ",
-    acceptances::acceptance_sql!(),
-    " AS acceptance, ",
-    acceptances::owner_acceptance_sql!(),
-    " AS owner_acceptance"
+            acceptances::acceptance_sql!(),
+            " AS acceptance, ",
+            acceptances::owner_acceptance_sql!(),
+            " AS owner_acceptance"
+        )
+    };
+}
+
+const FIELDS: &str = concat!(risk_fields_head!(), risk_fields_tail!());
+const OWNER_ACCEPTED_FIELDS: &str = concat!(
+    risk_fields_head!(),
+    " AND p.proposed_at <= $4",
+    risk_fields_tail!()
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)

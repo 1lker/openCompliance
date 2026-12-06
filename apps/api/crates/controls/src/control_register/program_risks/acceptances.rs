@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN,
+    FIELDS, OWNER_ACCEPTED_FIELDS, ProgramRisk, ProgramRiskResponse, SCOPE_JOIN,
     revisions::{current_revision, require_risk},
     settle_exceptions,
 };
@@ -312,6 +312,42 @@ async fn current_risk(
     ))
     .bind(&member.workspace_id)
     .bind(id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    settle_exceptions(
+        state,
+        tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut risk),
+    )
+    .await?;
+    Ok(risk)
+}
+
+/// The risk's snapshot at `revision` as of the owner acceptance recorded at `accepted_at`,
+/// keeping replays scoped to the revision the caller owned and never disclosing newer revisions
+/// or check exceptions linked afterward.
+async fn owner_accepted_risk(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    id: i64,
+    revision: i32,
+    accepted_at: DateTime<Utc>,
+) -> Result<ProgramRisk, ApiFailure> {
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+        "SELECT {OWNER_ACCEPTED_FIELDS} FROM program_risks risk
+         JOIN program_risk_snapshots snapshot
+           ON (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
+            = (risk.workspace_id, risk.id, $3)
+         {SCOPE_JOIN} WHERE risk.workspace_id=$1 AND risk.id=$2"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .bind(accepted_at)
     .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?
@@ -694,8 +730,8 @@ pub async fn accept_by_owner(
         return Err(invalid());
     }
     require_risk(&mut tx, &member, id, true).await?;
-    let replay = sqlx::query_as::<_, (i64, i32)>(
-        "SELECT risk_id, risk_revision FROM program_risk_owner_acceptances
+    let replay = sqlx::query_as::<_, (i64, i32, DateTime<Utc>)>(
+        "SELECT risk_id, risk_revision, accepted_at FROM program_risk_owner_acceptances
          WHERE workspace_id=$1 AND accepted_by_member_id=$2 AND request_id=$3",
     )
     .bind(&member.workspace_id)
@@ -704,65 +740,67 @@ pub async fn accept_by_owner(
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    let status = if let Some((saved_risk, saved_revision)) = replay {
-        if saved_risk != id || saved_revision != input.expected_revision {
-            return Err(conflict("request_id_reused"));
-        }
-        StatusCode::OK
-    } else {
-        let (current, owner, strategy) =
-            sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
-                "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
-                 WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
+    let (status, saved_revision, accepted_at) =
+        if let Some((saved_risk, saved_revision, accepted_at)) = replay {
+            if saved_risk != id || saved_revision != input.expected_revision {
+                return Err(conflict("request_id_reused"));
+            }
+            (StatusCode::OK, saved_revision, accepted_at)
+        } else {
+            let (current, owner, strategy) =
+                sqlx::query_as::<_, (i32, String, Option<super::RiskTreatmentStrategy>)>(
+                    "SELECT revision, owner_member_id, treatment_strategy FROM program_risk_snapshots
+                     WHERE workspace_id=$1 AND risk_id=$2 ORDER BY revision DESC LIMIT 1",
+                )
+                .bind(&member.workspace_id)
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(access::unavailable)?;
+            if owner != member.member_id {
+                return Err(api_error(StatusCode::FORBIDDEN, "not_risk_owner"));
+            }
+            if current != input.expected_revision {
+                return Err(conflict("revision_changed"));
+            }
+            if strategy != Some(super::RiskTreatmentStrategy::Accept) {
+                return Err(conflict("treatment_not_accept"));
+            }
+            let already = sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM program_risk_owner_acceptances
+                 WHERE workspace_id=$1 AND risk_id=$2 AND risk_revision=$3)",
             )
             .bind(&member.workspace_id)
             .bind(id)
+            .bind(current)
             .fetch_one(&mut *tx)
             .await
             .map_err(access::unavailable)?;
-        if owner != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "not_risk_owner"));
-        }
-        if current != input.expected_revision {
-            return Err(conflict("revision_changed"));
-        }
-        if strategy != Some(super::RiskTreatmentStrategy::Accept) {
-            return Err(conflict("treatment_not_accept"));
-        }
-        let already = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM program_risk_owner_acceptances
-             WHERE workspace_id=$1 AND risk_id=$2 AND risk_revision=$3)",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(current)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if already {
-            return Err(conflict("already_accepted"));
-        }
-        let inserted = sqlx::query_scalar::<_, i32>(
-            "INSERT INTO program_risk_owner_acceptances
-                 (workspace_id,risk_id,risk_revision,accepted_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$5)
-             ON CONFLICT (workspace_id, accepted_by_member_id, request_id) DO NOTHING
-             RETURNING risk_revision",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(current)
-        .bind(&member.member_id)
-        .bind(&input.request_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if inserted.is_none() {
-            return Err(conflict("request_id_reused"));
-        }
-        StatusCode::CREATED
-    };
-    let risk = current_risk(&state, &mut tx, &member, id).await?;
+            if already {
+                return Err(conflict("already_accepted"));
+            }
+            let inserted = sqlx::query_as::<_, (i32, DateTime<Utc>)>(
+                "INSERT INTO program_risk_owner_acceptances
+                     (workspace_id,risk_id,risk_revision,accepted_by_member_id,request_id)
+                 VALUES ($1,$2,$3,$4,$5)
+                 ON CONFLICT (workspace_id, accepted_by_member_id, request_id) DO NOTHING
+                 RETURNING risk_revision, accepted_at",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(current)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            let Some((saved_revision, accepted_at)) = inserted else {
+                return Err(conflict("request_id_reused"));
+            };
+            (StatusCode::CREATED, saved_revision, accepted_at)
+        };
+    let risk =
+        owner_accepted_risk(&state, &mut tx, &member, id, saved_revision, accepted_at).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
