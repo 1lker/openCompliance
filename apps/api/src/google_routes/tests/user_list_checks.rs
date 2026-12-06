@@ -1472,7 +1472,7 @@ async fn a_setting_change_waits_for_a_membership_change_of_its_workspace_and_bot
         .fetch_one(&mut *membership)
         .await
         .unwrap();
-    access::lock_workspace(&mut *membership, &workspace)
+    access::lock_workspace(&mut membership, &workspace)
         .await
         .unwrap();
     let membership_change = async move {
