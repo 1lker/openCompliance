@@ -17,6 +17,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import RequirementLevels from "./RequirementLevels";
 import { OriginLabel, packSearch } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
@@ -270,6 +271,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
                 </Text>
               )}
               {selected.description && <Text as="p">{selected.description}</Text>}
+              <RequirementLevels requirement={selected} />
             </VStack>
             {selected.state === "section"
               ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>

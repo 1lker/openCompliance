@@ -236,11 +236,20 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   "tr-bgys": {
     decision: "monogram",
     text: "BGYS",
-    owner: "Presidency of the Republic of Türkiye, Digital Transformation Office",
+    owner: "Presidency of the Republic of Türkiye, Cybersecurity Directorate (Siber Güvenlik Başkanlığı), which publishes the guide",
     sourceUrl: "not_found",
     guidelinesUrl: "not_found",
     rule: "No logo rules found; a state emblem beside a product could imply endorsement.",
     checkedOn: "2026-12-04",
+  },
+  "au-essential-eight": {
+    decision: "monogram",
+    text: "Essential Eight",
+    owner: "Australian Signals Directorate (ASD), through the Australian Cyber Security Centre",
+    sourceUrl: "not_found",
+    guidelinesUrl: "https://www.cyber.gov.au/about-us/copyright (the site refused the automated read on 5 Dec 2026; the licence is stated in the ASD repository https://github.com/AustralianCyberSecurityCentre/ism-oscal)",
+    rule: "ASD material is under Creative Commons Attribution 4.0 International, which excludes the Commonwealth Coat of Arms and the ASD logo; no logo file is offered for third-party use, so our own text tile is shown.",
+    checkedOn: "2026-12-06",
   },
 };
 

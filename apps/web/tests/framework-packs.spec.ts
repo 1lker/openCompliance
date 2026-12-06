@@ -211,6 +211,46 @@ test("a requirement names the connectors whose tests would provide its evidence,
   expect(results.violations).toEqual([]);
 });
 
+const levelCases = [
+  { pack: { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" }, details: { maturityLevels: ["ML1", "ML3"] },
+    label: "Maturity levels", value: "ML1, ML3" },
+  { pack: { ...iso, framework: "tr-bgys", edition: "1.1-2026-03", name: "Information and Communication Security Guide" }, details: { criticalityLevel: "1,2,3" },
+    label: "Criticality level", value: "1, 2, 3" },
+] satisfies { pack: Pack; details: NonNullable<Requirement["details"]>; label: string; value: string }[];
+
+for (const { pack, details, label, value } of levelCases) {
+  test(`${pack.framework}: a requirement shows the levels its source gives it, and a section or a requirement without any shows none`, { tag: "@matrix" }, async ({ page }) => {
+    await mockSession(page);
+    await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+    await mockConnectorCoverage(page);
+    const section = requirement("S", "A section", null, "section");
+    const levelled = { ...requirement("R-1", "A levelled requirement", "S", "no_control"), details };
+    const plain = requirement("R-2", "A requirement without levels", "S", "no_control");
+    const requirements = [section, levelled, plain];
+    const noControl = requirements.filter((item) => item.state === "no_control").length;
+    await page.route(`**/api/framework-packs/shipped/${pack.framework}/${pack.edition}/requirements`, (route) => route.fulfill({ json: {
+      access: operator, pack: { ...pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: noControl },
+      counts: { noControl, mapped: 0 }, requirements, unmappedCitations: [],
+    } satisfies Gaps }));
+    const open = (identifier: string) => page.goto(`/frameworks?pack=shipped%2F${pack.framework}%2F${pack.edition}&requirement=${identifier}`);
+    const levels = page.getByLabel("Requirement levels");
+
+    await open("R-1");
+    await expect(page.getByRole("heading", { name: /R-1 A levelled requirement/ })).toBeVisible();
+    await expect(levels).toContainText(label);
+    await expect(levels).toContainText(value);
+    expect((await levels.boundingBox())?.width ?? 0).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+
+    await open("R-2");
+    await expect(page.getByRole("heading", { name: /R-2 A requirement without levels/ })).toBeVisible();
+    await expect(levels).toHaveCount(0);
+
+    await open("S");
+    await expect(page.getByRole("heading", { name: /S A section/ })).toBeVisible();
+    await expect(levels).toHaveCount(0);
+  });
+}
+
 test("gives every navigation item its own icon", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
