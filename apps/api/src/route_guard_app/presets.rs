@@ -802,11 +802,13 @@ const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
 const VENDOR_CATALOG: &str = "/api/vendors/catalog";
+const TEST_SETTING: &str =
+    "/api/test-catalog/google-workspace.super-admin-count/settings/super_admin_range";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 40] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -943,6 +945,17 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 36] = [
     ),
     (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
     (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
+    // The values every test judges with are set by the administrator and the compliance manager
+    // only: a control owner or a contributor reads them on the test's page.
+    (Preset::Administrator, "PUT", TEST_SETTING, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "PUT",
+        TEST_SETTING,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "PUT", TEST_SETTING, Pinned::Refused),
+    (Preset::Contributor, "PUT", TEST_SETTING, Pinned::Refused),
 ];
 
 #[tokio::test]
