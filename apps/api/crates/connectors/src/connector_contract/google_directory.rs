@@ -112,6 +112,7 @@ pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
     default: None,
     valid_name: directory_user_id,
     name_hint: "Google Directory user ID",
+    ignore_case: false,
 };
 
 /// The emergency super admin accounts the super admin count leaves out. Specific to the
@@ -124,6 +125,7 @@ pub const BREAK_GLASS_ACCOUNTS: Parameter = Parameter {
     default: None,
     valid_name: directory_user_id,
     name_hint: "Google Directory user ID",
+    ignore_case: false,
 };
 
 /// The number of active super admins that passes. CISA's SCuBA Google Workspace baseline states
@@ -143,6 +145,7 @@ pub const SUPER_ADMIN_RANGE: Parameter = Parameter {
     }),
     valid_name: crate::test_settings::any_name,
     name_hint: "",
+    ignore_case: false,
 };
 
 /// The settings of the tests over the full user list.

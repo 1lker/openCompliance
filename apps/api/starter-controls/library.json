@@ -557,7 +557,8 @@
         "aws-iam-password-policy@1",
         "google-workspace.all-users-2sv@1",
         "google-workspace.2sv-enforced-policy@1",
-        "aws-iam-console-users-mfa@1"
+        "aws-iam-console-users-mfa@1",
+        "github.secret-alerts-resolved@1"
       ],
       "mappings": [
         {
@@ -680,7 +681,8 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "github.code-scanning-enabled@1"
+        "github.code-scanning-enabled@1",
+        "github.code-scanning-critical-high-within-sla@1"
       ],
       "mappings": [
         {
@@ -889,7 +891,8 @@
         "github.dependabot-critical-within-sla@1",
         "github.dependabot-high-within-sla@1",
         "github.dependabot-medium-low-within-sla@1",
-        "github.code-scanning-critical-high-within-sla@1"
+        "github.code-scanning-critical-high-within-sla@1",
+        "github.secret-alerts-resolved@1"
       ],
       "mappings": [
         {
@@ -1109,11 +1112,11 @@
         "google-cloud.bucket-not-public@1",
         "azure-storage-no-public-blob-access@1",
         "github.secret-scanning-enabled@1",
-        "github.secret-alerts-resolved@1",
         "aws-s3-account-public-access-block@1",
         "aws-access-analyzer-enabled@1",
         "aws-ec2-ebs-snapshots-not-public@1",
-        "aws-ec2-no-public-amis@1"
+        "aws-ec2-no-public-amis@1",
+        "github.repository-visibility-approved@1"
       ],
       "mappings": [
         {

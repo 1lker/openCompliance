@@ -140,6 +140,7 @@ const fn days(key: &'static str, label: &'static str, description: &'static str)
         default: None,
         valid_name: test_settings::any_name,
         name_hint: "",
+        ignore_case: false,
     }
 }
 

@@ -20,6 +20,7 @@ const DAYS: Parameter = Parameter {
     default: None,
     valid_name: any_name,
     name_hint: "",
+    ignore_case: false,
 };
 
 const REPOSITORIES: Parameter = Parameter {
@@ -30,6 +31,7 @@ const REPOSITORIES: Parameter = Parameter {
     default: None,
     valid_name: repository,
     name_hint: "owner/name",
+    ignore_case: false,
 };
 
 const RANGE: Parameter = Parameter {
@@ -44,6 +46,7 @@ const RANGE: Parameter = Parameter {
     }),
     valid_name: any_name,
     name_hint: "",
+    ignore_case: false,
 };
 
 #[test]
@@ -122,6 +125,33 @@ fn names_are_recorded_trimmed_sorted_and_once() {
     assert_eq!(
         set.names("repositories"),
         Some(vec!["octo/a".to_owned(), "octo/b".to_owned()])
+    );
+}
+
+#[test]
+fn names_whose_case_means_nothing_are_stored_once_in_lower_case() {
+    let names = || Value::Names {
+        names: vec![
+            "Octo/App".into(),
+            "octo/app".into(),
+            " OCTO/web".into(),
+        ],
+    };
+    let folded = Parameter {
+        ignore_case: true,
+        ..REPOSITORIES
+    };
+    assert_eq!(
+        folded.normalized(names()),
+        Value::Names {
+            names: vec!["octo/app".into(), "octo/web".into()]
+        }
+    );
+    assert_eq!(
+        REPOSITORIES.normalized(names()),
+        Value::Names {
+            names: vec!["OCTO/web".into(), "Octo/App".into(), "octo/app".into()]
+        }
     );
 }
 

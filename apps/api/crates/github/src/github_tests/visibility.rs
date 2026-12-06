@@ -42,6 +42,7 @@ pub const APPROVED_PUBLIC: Parameter = Parameter {
     default: None,
     valid_name: repository_full_name,
     name_hint: "Repository full name, owner/name",
+    ignore_case: true,
 };
 
 pub const PARAMETERS: RuleParameters = RuleParameters {

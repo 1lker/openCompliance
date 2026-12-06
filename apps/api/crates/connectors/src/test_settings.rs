@@ -121,9 +121,28 @@ pub struct Parameter {
     pub valid_name: fn(&str) -> bool,
     /// What one name is, for the refusal and the form: "Google Directory user ID".
     pub name_hint: &'static str,
+    /// Whether the names of a list mean the same thing whatever their case, as GitHub's
+    /// repository names do. Such names are stored and compared in lower case.
+    pub ignore_case: bool,
 }
 
 impl Parameter {
+    /// `value` in the one form it is stored and recorded in: names trimmed, sorted and kept
+    /// once, in lower case when their case means nothing.
+    pub fn normalized(&self, value: Value) -> Value {
+        match value.normalized() {
+            Value::Names { names } if self.ignore_case => Value::Names {
+                names: names
+                    .into_iter()
+                    .map(|name| name.to_ascii_lowercase())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+            },
+            value => value,
+        }
+    }
+
     /// Whether `value` can be this parameter's: the same kind, each name valid, a range in
     /// order, a label that is not blank.
     pub fn accepts(&self, value: &Value) -> bool {
@@ -440,7 +459,7 @@ pub async fn change(
     {
         return Ok(Err(Refusal::Invalid));
     }
-    let value = value.map(Value::normalized);
+    let value = value.map(|value| parameter.normalized(value));
     let after = value
         .clone()
         .map_or_else(|| State::of_default(parameter), State::of_operator);
