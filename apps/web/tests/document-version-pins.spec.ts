@@ -353,7 +353,9 @@ test("the operator adds a policy and a document to a released engagement, and bo
 
   await page.goto("/?view=engagements&engagement=audit-1");
   // Adding evidence is the action of the Selected evidence section, not of the engagement's header.
-  await page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true }).click();
+  const addEvidence = page.getByRole("region", { name: /^Selected evidence/ }).getByRole("button", { name: "Add evidence", exact: true });
+  await expect(addEvidence).toBeVisible();
+  await addEvidence.click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });
   const submit = drawer.getByRole("button", { name: "Add evidence", exact: true });
   // Nothing chosen, nothing to add.
@@ -436,6 +438,7 @@ test("on a point-in-time engagement the drawer offers a document dated before th
   await page.goto("/?view=engagements&engagement=audit-1");
   const { drawer, row } = await browseDocuments(page);
   // The evidence date is before the as-of date, so the server judges it in force on the engagement's day.
+  await expect(row(pin.documentTitle)).toBeEnabled();
   await row(pin.documentTitle).click();
   await drawer.getByRole("button", { name: "Add evidence", exact: true }).click();
   await expect(drawer).toHaveCount(0);
@@ -480,6 +483,7 @@ test("the drawer reads only policies, every page of them, shows the read in prog
   const policies = drawer.getByRole("combobox", { name: /^Policies/ });
   await expect(policies).toHaveAttribute("aria-busy", "true");
   release();
+  await expect(drawer.getByRole("button", { name: "Retry" })).toBeVisible();
   await drawer.getByRole("button", { name: "Retry" }).click();
   await expect(drawer.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(policies).not.toHaveAttribute("aria-busy", "true");
