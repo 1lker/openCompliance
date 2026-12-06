@@ -299,7 +299,9 @@ test("uses Run again in the header, links to Connectors, and names no server var
   await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
 
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
-  await expectNotSetUp(signingSection.getByRole("group", { name: "Audit handoff signing" }), { isOperator: true });
+  const signingGroup = signingSection.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true });
+  await expect(signingGroup.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
 });

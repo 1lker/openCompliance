@@ -9,6 +9,19 @@
   overflow-wrap: anywhere;
 }
 
+.oc-page-header-title-row,
+.oc-page-header-title-row > * {
+  min-inline-size: 0;
+}
+
+.oc-page-header-status-area {
+  display: contents;
+}
+
+.oc-page-header-status-area:empty {
+  display: none;
+}
+
 .oc-page-header-actions {
   inline-size: 100%;
 }
