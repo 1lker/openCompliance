@@ -1,6 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -140,9 +142,13 @@ function useOlderRevisions(vendorId: string, firstCursor: string | null, onAcces
   return { revisions, hasMore: cursor !== null, loading, failed, load };
 }
 
+function historyLabel(narrow: boolean) {
+  return narrow ? { position: "top" as const } : { position: "start" as const, width: "25%" };
+}
+
 function Facts({ vendor, rows, narrow }: { vendor: Vendor; rows: FieldRow[]; narrow: boolean }) {
   return (
-    <MetadataList label={narrow ? { position: "top" } : undefined}>
+    <MetadataList label={historyLabel(narrow)}>
       {rows.map((row) => <MetadataListItem key={row.key} label={row.label}>{row.show(vendor)}</MetadataListItem>)}
     </MetadataList>
   );
@@ -157,27 +163,28 @@ function Revision({ revision, previous, rows, narrow }: { revision: Vendor; prev
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
     <ListItem
-      label={<Text weight="semibold">Revision {revision.revision} · {changeLabels[revision.change]}</Text>}
+      label={<Heading level={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>}
       description={(
         <VStack gap={2}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            <Person person={revision.revisedBy} />
-            <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
-          </HStack>
+          <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
           {previous && changed.length > 0 && (
-            <MetadataList label={narrow ? { position: "top" } : undefined}>
+            <MetadataList label={historyLabel(narrow)}>
               {changed.map((row) => (
                 <MetadataListItem key={row.key} label={row.label}>
-                  <VStack gap={1}>
-                    <HStack gap={2} vAlign="start">
-                      <Text type="supporting" color="secondary">Was</Text>
-                      <StackItem size="fill">{row.read(previous) === null ? <Absent /> : row.show(previous)}</StackItem>
-                    </HStack>
-                    <HStack gap={2} vAlign="start">
-                      <Text type="supporting" color="secondary">Now</Text>
-                      <StackItem size="fill">{row.read(revision) === null ? <Absent /> : row.show(revision)}</StackItem>
-                    </HStack>
-                  </VStack>
+                  <Grid columns={narrow ? 1 : 2} gap={narrow ? 1 : 4} align="start">
+                    <StackItem>
+                      <VStack gap={0.5}>
+                        <Text type="supporting" color="secondary">Was</Text>
+                        {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                      </VStack>
+                    </StackItem>
+                    <StackItem>
+                      <VStack gap={0.5}>
+                        <Text type="supporting" color="secondary">Now</Text>
+                        {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                      </VStack>
+                    </StackItem>
+                  </Grid>
                 </MetadataListItem>
               ))}
             </MetadataList>
@@ -209,7 +216,7 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <VStack gap={3}>
-      <List aria-label="Revisions" hasDividers>
+      <List aria-label="Revisions" hasDividers edge="flush">
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows} narrow={narrow}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />

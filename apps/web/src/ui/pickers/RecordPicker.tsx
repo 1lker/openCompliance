@@ -71,9 +71,9 @@ export function roomReason(room: number, limit: number): string {
 const LOADING_ROWS = ["first", "second", "third"] as const;
 
 /**
- * The one record picker (pattern 9): search, filters, a table with a checkbox per row and a select-all
- * for the rows the search and filters show. It has no button of its own to submit: the host's footer holds
- * the one primary action, and the tray of chosen records is `SelectionTray`.
+ * The one record picker (pattern 9): search, filters, a table with a checkbox per row and, when more than
+ * one record may be chosen, a select-all for the rows the search and filters show. It has no button of its
+ * own to submit: the host's footer holds the one primary action, and the tray of chosen records is `SelectionTray`.
  */
 export function RecordPicker({
   label,
@@ -225,18 +225,20 @@ export function RecordPicker({
         !error && <Text as="p" color="secondary">{narrowed ? noMatchText : emptyText}</Text>
       ) : (
         <>
-          <CheckboxInput
-            label={`Select all ${records.length} shown`}
-            value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
-            isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
-            disabledMessage={shownSelected === 0 && !canAddAll && unselected.length > 0
-              ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
-              : undefined}
-            onChange={() => {
-              if (canAddAll) onToggleAll(unselected, true);
-              else onToggleAll(records.filter((record) => isChosen(record.key)), false);
-            }}
-          />
+          {limit > 1 && (
+            <CheckboxInput
+              label={`Select all ${records.length} shown`}
+              value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
+              isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
+              disabledMessage={shownSelected === 0 && !canAddAll && unselected.length > 0
+                ? (roomLeft === 0 ? limitReason(limit) : roomReason(roomLeft, limit))
+                : undefined}
+              onChange={() => {
+                if (canAddAll) onToggleAll(unselected, true);
+                else onToggleAll(records.filter((record) => isChosen(record.key)), false);
+              }}
+            />
+          )}
           <Table
             aria-label={label}
             data={[...records]}
