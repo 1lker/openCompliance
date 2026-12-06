@@ -582,17 +582,21 @@ mod tests {
                         "scope": "https://www.googleapis.com/auth/chrome.management.policy"
                     }))
                     .into_response(),
-                    "legacy-four-scopes" => Json(json!({
-                        "access_token": "fixture-access",
-                        "token_type": "Bearer",
-                        "scope": [
+                    "legacy-four-scopes" => {
+                        let legacy_scopes = [
                             "https://www.googleapis.com/auth/admin.directory.user.readonly",
                             "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly",
                             "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
-                            "https://www.googleapis.com/auth/cloud-identity.policies.readonly"
-                        ].join(" ")
-                    }))
-                    .into_response(),
+                            "https://www.googleapis.com/auth/cloud-identity.policies.readonly",
+                        ]
+                        .join(" ");
+                        Json(json!({
+                            "access_token": "fixture-access",
+                            "token_type": "Bearer",
+                            "scope": legacy_scopes
+                        }))
+                        .into_response()
+                    }
                     _ => StatusCode::BAD_REQUEST.into_response(),
                 }
             }),

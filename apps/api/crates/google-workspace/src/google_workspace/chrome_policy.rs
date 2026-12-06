@@ -381,15 +381,14 @@ fn is_safe_browsing_enforced(policies: &[&ResolvedPolicy]) -> bool {
                     }
                 }
             }
-            SCHEMA_SAFE_BROWSING_ENABLED => {
+            SCHEMA_SAFE_BROWSING_ENABLED
                 if policy
                     .value
                     .get("safeBrowsingEnabled")
                     .and_then(serde_json::Value::as_bool)
-                    == Some(true)
-                {
-                    return true;
-                }
+                    == Some(true) =>
+            {
+                return true;
             }
             _ => {}
         }
@@ -430,25 +429,23 @@ fn is_intrusive_ads_blocked(policies: &[&ResolvedPolicy]) -> bool {
 fn allows_legacy_plugins(policies: &[&ResolvedPolicy]) -> bool {
     for policy in policies {
         match policy.policy_schema.as_str() {
-            SCHEMA_ALLOW_OUTDATED_PLUGINS => {
+            SCHEMA_ALLOW_OUTDATED_PLUGINS
                 if policy
                     .value
                     .get("allowOutdatedPlugins")
                     .and_then(serde_json::Value::as_bool)
-                    == Some(true)
-                {
-                    return true;
-                }
+                    == Some(true) =>
+            {
+                return true;
             }
-            SCHEMA_ALWAYS_AUTHORIZE_PLUGINS => {
+            SCHEMA_ALWAYS_AUTHORIZE_PLUGINS
                 if policy
                     .value
                     .get("alwaysAuthorizePlugins")
                     .and_then(serde_json::Value::as_bool)
-                    == Some(true)
-                {
-                    return true;
-                }
+                    == Some(true) =>
+            {
+                return true;
             }
             SCHEMA_DEFAULT_PLUGINS_SETTING => {
                 if let Some(setting) = policy.value.get("defaultPluginsSetting") {
