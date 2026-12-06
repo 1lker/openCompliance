@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 27] {
+fn writers() -> [Writer; 28] {
     [
         Writer {
             name: "capture one change",
@@ -237,6 +237,21 @@ fn writers() -> [Writer; 27] {
             path: "/api/controls/1/review-interval",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalMonths": 12}),
             event: None,
+        },
+        Writer {
+            name: "define a custom rule",
+            method: Method::POST,
+            path: "/api/custom-rules",
+            body: |_, _| {
+                json!({
+                    "requestId": "rule-1", "id": "backups.restore-tested",
+                    "title": "Backup restore test",
+                    "description": "Restores the latest backup into a scratch environment.",
+                    "passesWhen": "The restore finished and the data matched.",
+                    "failsWhen": "The restore failed.", "cadenceHours": 24,
+                })
+            },
+            event: Some("custom_rule_created"),
         },
     ]
 }
