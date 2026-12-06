@@ -268,6 +268,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_QUEUE_POLICY,
     aws::CATALOG_TOPIC_POLICY,
     aws::CATALOG_KEY_POLICY,
+    aws::CATALOG_FUNCTION_POLICY,
+    aws::CATALOG_FUNCTION_URL_AUTH,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];

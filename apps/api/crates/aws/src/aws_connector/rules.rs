@@ -274,8 +274,34 @@ pub(crate) const KEY_POLICY: RuleIdentity = identity(
     "No customer managed KMS key policy in any selected Region allows everyone without a condition that limits access to named callers.",
 );
 
+pub(crate) const FUNCTION_POLICY: RuleIdentity = identity(
+    "aws-lambda-not-public",
+    "aws-lambda-not-public@1",
+    "aws-lambda-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "lambda:ListFunctions",
+        "lambda:GetPolicy",
+    ],
+    "No public Lambda function policies",
+    "No Lambda function policy in any selected Region allows everyone without a condition that limits access to named callers, or lets Amazon S3 invoke a function without aws:SourceAccount.",
+);
+
+pub(crate) const FUNCTION_URL_AUTH: RuleIdentity = identity(
+    "aws-lambda-function-url-auth",
+    "aws-lambda-function-url-auth@1",
+    "aws-lambda-function-url-auth",
+    &[
+        "ec2:DescribeRegions",
+        "lambda:ListFunctions",
+        "lambda:ListFunctionUrlConfigs",
+    ],
+    "Lambda function URLs require IAM authentication",
+    "Every Lambda function URL in every selected Region has the auth type AWS_IAM.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 21] = [
+pub const ALL: [RuleIdentity; 23] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -297,6 +323,8 @@ pub const ALL: [RuleIdentity; 21] = [
     QUEUE_POLICY,
     TOPIC_POLICY,
     KEY_POLICY,
+    FUNCTION_POLICY,
+    FUNCTION_URL_AUTH,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -615,5 +643,34 @@ pub const CATALOG_KEY_POLICY: CatalogRule = catalog(
         passes_when: "No customer managed key policy has such a statement.",
         fails_when: "A key policy allows everyone without such a condition; the result names the key ID and the statement.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; DescribeKey did not say who manages a key; a key policy could not be read or parsed, for example because the key's state does not allow it; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the key and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_FUNCTION_POLICY: CatalogRule = catalog(
+    FUNCTION_POLICY,
+    REGION_SCOPE,
+    "Remove the permission that allows everyone from the function policy, or limit it with a condition such as aws:SourceArn or aws:PrincipalOrgID; give each Amazon S3 permission an aws:SourceAccount condition that names the bucket owner.",
+    &[RuleVersion {
+        version: "aws-lambda-not-public@1",
+        checks: policy_checks!(
+            "The resource-based policy of every Lambda function in each selected Region (Security Hub CSPM Lambda.1); policies of published versions and aliases are not read.",
+            "lambda:FunctionUrlAuthType and lambda:InvokedViaFunctionUrl say how a caller reaches the function, never who it is, so they never limit a statement. A statement that lets Amazon S3 (s3.amazonaws.com) invoke the function fails unless aws:SourceAccount names the bucket owner with a fixed value."
+        ),
+        passes_when: "No function policy has such a statement, or a function has no policy.",
+        fails_when: "A function policy allows everyone without such a condition, or lets Amazon S3 invoke the function without aws:SourceAccount; the result names the function and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_FUNCTION_URL_AUTH: CatalogRule = catalog(
+    FUNCTION_URL_AUTH,
+    REGION_SCOPE,
+    "Change the function URL's auth type to AWS_IAM and give its callers lambda:InvokeFunctionUrl, or delete the URL.",
+    &[RuleVersion {
+        version: "aws-lambda-function-url-auth@1",
+        checks: "The auth type of every URL of every Lambda function, an alias's URL included, in each selected Region.",
+        passes_when: "Every function URL has the auth type AWS_IAM, or no function has a URL.",
+        fails_when: "A function URL has the auth type NONE, so anyone with the URL may call it; the result names the function and the alias.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or a URL has an auth type Lambda did not document when the test was written. The result names the call, the function and every Region that could not be read.",
     }],
 );

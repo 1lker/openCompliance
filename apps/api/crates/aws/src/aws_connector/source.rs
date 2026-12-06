@@ -276,6 +276,7 @@ pub(crate) enum PolicyResource {
     Queue,
     Topic,
     Key,
+    Function,
 }
 
 impl PolicyResource {
@@ -285,6 +286,7 @@ impl PolicyResource {
             Self::Queue => "SQS ListQueues",
             Self::Topic => "SNS ListTopics",
             Self::Key => "KMS ListKeys",
+            Self::Function => "Lambda ListFunctions",
         }
     }
 
@@ -294,6 +296,7 @@ impl PolicyResource {
             Self::Queue => "SQS GetQueueAttributes",
             Self::Topic => "SNS GetTopicAttributes",
             Self::Key => "KMS GetKeyPolicy",
+            Self::Function => "Lambda GetPolicy",
         }
     }
 }
@@ -310,6 +313,25 @@ pub(crate) enum PolicyRead {
     Failed(&'static str, CallError),
     /// A call that answered with something the test cannot read: the call, and what it was.
     Unreadable(&'static str, String),
+}
+
+/// How a Lambda function URL authenticates its callers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum UrlAuth {
+    /// AWS_IAM: callers sign their requests.
+    Iam,
+    /// NONE: anyone who has the URL may call it.
+    Open,
+    /// An auth type Lambda did not document when this test was written.
+    Unknown(String),
+}
+
+/// One URL of a Lambda function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FunctionUrl {
+    /// The function name, and its alias when the URL belongs to one.
+    pub(crate) name: String,
+    pub(crate) auth: UrlAuth,
 }
 
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
@@ -426,6 +448,13 @@ pub(crate) trait Source: Sync {
         region: &str,
         resource: &str,
     ) -> impl Future<Output = PolicyRead> + Send;
+    /// One page of the URL configurations of one Lambda function.
+    fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FunctionUrl>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

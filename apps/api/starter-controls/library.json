@@ -390,7 +390,9 @@
         "aws-s3-account-public-access-block@1",
         "aws-iam-no-full-admin-custom-policies@1",
         "aws-sqs-queue-policy-not-public@1",
-        "aws-sns-topic-policy-not-public@1"
+        "aws-sns-topic-policy-not-public@1",
+        "aws-lambda-not-public@1",
+        "aws-lambda-function-url-auth@1"
       ],
       "mappings": [
         {
@@ -1258,7 +1260,9 @@
         "aws-ec2-no-admin-ports-open@1",
         "aws-ec2-no-high-risk-ports-open@1",
         "aws-sqs-queue-policy-not-public@1",
-        "aws-sns-topic-policy-not-public@1"
+        "aws-sns-topic-policy-not-public@1",
+        "aws-lambda-not-public@1",
+        "aws-lambda-function-url-auth@1"
       ],
       "mappings": [
         {

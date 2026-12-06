@@ -16,9 +16,10 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
         CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
+        RecorderLastStatus, SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume,
     },
 };
 
@@ -72,6 +73,8 @@ struct Fake {
     resources: HashMap<(PolicyResource, String, Option<String>), Answer<Page<String>>>,
     /// What reading a listed resource's policy gives, by kind, Region and resource.
     policies: HashMap<(PolicyResource, String, String), PolicyRead>,
+    /// The URLs of a Lambda function, by Region, function and page token.
+    function_urls: HashMap<(String, String, Option<String>), Answer<Page<FunctionUrl>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -260,6 +263,7 @@ fn healthy() -> Fake {
         image_state: HashMap::new(),
         resources: HashMap::new(),
         policies: HashMap::new(),
+        function_urls: HashMap::new(),
     };
     for region in regions() {
         fake.trails
@@ -429,6 +433,17 @@ impl Source for Fake {
                 kind.policy_call(),
                 CallError::Unavailable,
             ))
+    }
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Answer<Page<FunctionUrl>> {
+        get(
+            &self.function_urls,
+            &(region.to_owned(), function.to_owned(), token),
+        )
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -2015,6 +2030,8 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::QUEUE_POLICY,
         rules::TOPIC_POLICY,
         rules::KEY_POLICY,
+        rules::FUNCTION_POLICY,
+        rules::FUNCTION_URL_AUTH,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -2153,6 +2170,14 @@ impl Source for Hanging {
         resource: &str,
     ) -> PolicyRead {
         self.0.resource_policy(kind, region, resource).await
+    }
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Answer<Page<FunctionUrl>> {
+        self.0.function_urls(region, function, token).await
     }
 }
 

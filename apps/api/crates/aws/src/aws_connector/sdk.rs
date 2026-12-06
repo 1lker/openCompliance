@@ -20,9 +20,10 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
         CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
+        RecorderLastStatus, SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1275,6 +1276,15 @@ impl Source for Session {
         resource: &str,
     ) -> PolicyRead {
         resources::policy(&self.regional(region), kind, resource).await
+    }
+
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Result<Page<FunctionUrl>, CallError> {
+        resources::function_urls(&self.regional(region), function, token).await
     }
 }
 

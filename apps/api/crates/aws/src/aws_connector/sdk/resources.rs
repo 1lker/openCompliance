@@ -3,13 +3,22 @@
 
 use aws_config::SdkConfig;
 use aws_sdk_kms::{operation::list_keys::builders::ListKeysFluentBuilder, types::KeyManagerType};
+use aws_sdk_lambda::{
+    operation::{
+        list_function_url_configs::builders::ListFunctionUrlConfigsFluentBuilder,
+        list_functions::builders::ListFunctionsFluentBuilder,
+    },
+    types::FunctionUrlAuthType,
+};
 use aws_sdk_sqs::{
     operation::list_queues::builders::ListQueuesFluentBuilder, types::QueueAttributeName,
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
 use super::{PROBE_NAME, Session, allowed_unless_denied, classify, next_page};
-use crate::aws_connector::source::{CallError, Page, PolicyRead, PolicyResource};
+use crate::aws_connector::source::{
+    CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth,
+};
 
 /// The largest page ListQueues documents for MaxResults ("Valid range 1 to 1000"). Without
 /// MaxResults SQS returns at most 1,000 queues and no NextToken, so a larger Region would end
@@ -27,6 +36,13 @@ const KEY_POLICY_NAME: &str = "default";
 /// A key ID in the KMS format that no key carries, for the probes of reads of one key.
 const PROBE_KEY: &str = "00000000-0000-0000-0000-000000000000";
 const DESCRIBE_KEY: &str = "KMS DescribeKey";
+/// The largest page ListFunctionUrlConfigs documents for MaxItems ("Minimum value of 1.
+/// Maximum value of 50").
+/// https://docs.aws.amazon.com/lambda/latest/api/API_ListFunctionUrlConfigs.html
+const FUNCTION_URLS_PAGE: i32 = 50;
+/// What GetPolicy answers for a function that has no resource-based policy.
+/// https://docs.aws.amazon.com/lambda/latest/api/API_GetPolicy.html
+const NO_FUNCTION_POLICY: &str = "ResourceNotFoundException";
 /// The topic attribute that holds its access policy.
 /// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
 const TOPIC_POLICY: &str = "Policy";
@@ -41,6 +57,9 @@ pub(crate) enum ResourceProbe {
     Keys,
     Key,
     KeyPolicy,
+    Functions,
+    FunctionPolicy,
+    FunctionUrls,
 }
 
 impl ResourceProbe {
@@ -53,6 +72,9 @@ impl ResourceProbe {
             "kms:ListKeys" => Self::Keys,
             "kms:DescribeKey" => Self::Key,
             "kms:GetKeyPolicy" => Self::KeyPolicy,
+            "lambda:ListFunctions" => Self::Functions,
+            "lambda:GetPolicy" => Self::FunctionPolicy,
+            "lambda:ListFunctionUrlConfigs" => Self::FunctionUrls,
             _ => return None,
         })
     }
@@ -96,6 +118,86 @@ fn key_scope(manager: Option<&KeyManagerType>) -> Option<PolicyRead> {
             "a key manager other than AWS or CUSTOMER".to_owned(),
         )),
     }
+}
+
+/// One page of ListFunctions. Lambda returns at most 50 functions per call, so no page size is
+/// set.
+/// https://docs.aws.amazon.com/lambda/latest/api/API_ListFunctions.html
+fn functions_page(
+    client: &aws_sdk_lambda::Client,
+    token: Option<String>,
+) -> ListFunctionsFluentBuilder {
+    client.list_functions().set_marker(token)
+}
+
+/// The ListFunctions probe: one function at most (MaxItems "Minimum value of 1").
+fn functions_probe(client: &aws_sdk_lambda::Client) -> ListFunctionsFluentBuilder {
+    client.list_functions().max_items(PROBE_PAGE)
+}
+
+/// One page of the URLs of one function.
+fn function_urls_page(
+    client: &aws_sdk_lambda::Client,
+    function: &str,
+    token: Option<String>,
+) -> ListFunctionUrlConfigsFluentBuilder {
+    client
+        .list_function_url_configs()
+        .function_name(function)
+        .max_items(FUNCTION_URLS_PAGE)
+        .set_marker(token)
+}
+
+/// The ListFunctionUrlConfigs probe: the URLs of the probe name, one at most.
+fn function_urls_probe(client: &aws_sdk_lambda::Client) -> ListFunctionUrlConfigsFluentBuilder {
+    client
+        .list_function_url_configs()
+        .function_name(PROBE_NAME)
+        .max_items(PROBE_PAGE)
+}
+
+/// A URL of `function`, named by the function and, for a URL of an alias, the alias from the
+/// end of its ARN; never by the ARN, which holds the account ID.
+fn function_url(function: &str, arn: &str, auth: &FunctionUrlAuthType) -> FunctionUrl {
+    let name = match arn.split(':').nth(7) {
+        Some(alias) if !alias.is_empty() => format!("{function}:{alias}"),
+        _ => function.to_owned(),
+    };
+    let auth = match auth {
+        FunctionUrlAuthType::AwsIam => UrlAuth::Iam,
+        FunctionUrlAuthType::None => UrlAuth::Open,
+        other => UrlAuth::Unknown(other.as_str().to_owned()),
+    };
+    FunctionUrl { name, auth }
+}
+
+/// GetPolicy answers ResourceNotFoundException for a function without a policy.
+fn function_policy_error(call: &'static str, error: &impl ProvideErrorMetadata) -> PolicyRead {
+    if error.code() == Some(NO_FUNCTION_POLICY) {
+        PolicyRead::NoPolicy
+    } else {
+        policy_error(call, error)
+    }
+}
+
+/// One page of the URLs of one function in the Region of `config`.
+pub(super) async fn function_urls(
+    config: &SdkConfig,
+    function: &str,
+    token: Option<String>,
+) -> Result<Page<FunctionUrl>, CallError> {
+    let output = function_urls_page(&aws_sdk_lambda::Client::new(config), function, token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    Ok(Page {
+        items: output
+            .function_url_configs()
+            .iter()
+            .map(|url| function_url(function, url.function_arn(), url.auth_type()))
+            .collect(),
+        next: next_page(output.next_marker()),
+    })
 }
 
 /// The partition of the ARNs in a Region: `aws`, `aws-cn` or `aws-us-gov`.
@@ -184,6 +286,20 @@ pub(super) async fn listed(
                 next: next_page(output.next_marker()),
             })
         }
+        PolicyResource::Function => {
+            let output = functions_page(&aws_sdk_lambda::Client::new(config), token)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+            Ok(Page {
+                items: output
+                    .functions()
+                    .iter()
+                    .map(|function| identifier(function.function_name()))
+                    .collect::<Result<_, _>>()?,
+                next: next_page(output.next_marker()),
+            })
+        }
     }
 }
 
@@ -249,6 +365,17 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
                     Some(policy) if !policy.is_empty() => PolicyRead::Policy(policy.to_owned()),
                     _ => PolicyRead::Unreadable(call, "no key policy".to_owned()),
                 },
+            }
+        }
+        PolicyResource::Function => {
+            match aws_sdk_lambda::Client::new(config)
+                .get_policy()
+                .function_name(resource)
+                .send()
+                .await
+            {
+                Err(error) => function_policy_error(call, &error),
+                Ok(output) => policy_text(output.policy()),
             }
         }
     }
@@ -318,15 +445,34 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::Functions => functions_probe(&aws_sdk_lambda::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        ResourceProbe::FunctionPolicy => aws_sdk_lambda::Client::new(&config)
+            .get_policy()
+            .function_name(PROBE_NAME)
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
+        ResourceProbe::FunctionUrls => function_urls_probe(&aws_sdk_lambda::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, KEYS_PAGE, KeyManagerType, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE,
-        identifier, key_scope, keys_page, keys_probe, partition, policy_error, policy_text,
-        queues_page, queues_probe,
+        CallError, FUNCTION_URLS_PAGE, FunctionUrlAuthType, KEYS_PAGE, KeyManagerType, PROBE_NAME,
+        PROBE_PAGE, PolicyRead, QUEUES_PAGE, UrlAuth, function_policy_error, function_url,
+        function_urls_page, function_urls_probe, functions_page, functions_probe, identifier,
+        key_scope, keys_page, keys_probe, partition, policy_error, policy_text, queues_page,
+        queues_probe,
     };
 
     fn kms_client() -> aws_sdk_kms::Client {
@@ -334,6 +480,15 @@ mod tests {
             aws_sdk_kms::Config::builder()
                 .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
                 .region(aws_sdk_kms::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    fn lambda_client() -> aws_sdk_lambda::Client {
+        aws_sdk_lambda::Client::from_conf(
+            aws_sdk_lambda::Config::builder()
+                .behavior_version(aws_sdk_lambda::config::BehaviorVersion::latest())
+                .region(aws_sdk_lambda::config::Region::new("us-east-1"))
                 .build(),
         )
     }
@@ -360,6 +515,17 @@ mod tests {
         let keys = keys_page(&kms_client(), Some("marker-2".to_owned()));
         assert_eq!(*keys.as_input().get_limit(), Some(KEYS_PAGE));
         assert_eq!(keys.as_input().get_marker().as_deref(), Some("marker-2"));
+        let urls = function_urls_page(&lambda_client(), "api", Some("marker-3".to_owned()));
+        assert_eq!(*urls.as_input().get_max_items(), Some(FUNCTION_URLS_PAGE));
+        assert_eq!(urls.as_input().get_marker().as_deref(), Some("marker-3"));
+        assert_eq!(urls.as_input().get_function_name().as_deref(), Some("api"));
+        // ListFunctions returns at most 50 functions a call whatever MaxItems says.
+        let functions = functions_page(&lambda_client(), Some("marker-4".to_owned()));
+        assert_eq!(*functions.as_input().get_max_items(), None);
+        assert_eq!(
+            functions.as_input().get_marker().as_deref(),
+            Some("marker-4")
+        );
     }
 
     /// A listing probe reads at most one item, and only one named like the probe where the
@@ -375,6 +541,16 @@ mod tests {
         assert_eq!(
             *keys_probe(&kms_client()).as_input().get_limit(),
             Some(PROBE_PAGE)
+        );
+        assert_eq!(
+            *functions_probe(&lambda_client()).as_input().get_max_items(),
+            Some(PROBE_PAGE)
+        );
+        let urls = function_urls_probe(&lambda_client());
+        assert_eq!(*urls.as_input().get_max_items(), Some(PROBE_PAGE));
+        assert_eq!(
+            urls.as_input().get_function_name().as_deref(),
+            Some(PROBE_NAME)
         );
     }
 
@@ -450,5 +626,46 @@ mod tests {
                 "{unknown:?}"
             );
         }
+    }
+
+    /// GetPolicy's ResourceNotFoundException means the function has no policy; any other
+    /// error is still a failed or unreadable read.
+    #[test]
+    fn a_function_without_a_policy_is_read_as_no_policy() {
+        use aws_sdk_lambda::{error::ErrorMetadata, operation::get_policy::GetPolicyError};
+        let error =
+            |code: &str| GetPolicyError::generic(ErrorMetadata::builder().code(code).build());
+        const CALL: &str = "Lambda GetPolicy";
+        assert_eq!(
+            function_policy_error(CALL, &error("ResourceNotFoundException")),
+            PolicyRead::NoPolicy
+        );
+        assert_eq!(
+            function_policy_error(CALL, &error("AccessDeniedException")),
+            PolicyRead::Failed(CALL, CallError::Denied)
+        );
+    }
+
+    /// A function URL is named by the function and its alias, never by its ARN, and an auth
+    /// type Lambda did not document is unknown, never IAM.
+    #[test]
+    fn a_function_url_is_named_without_its_arn() {
+        let url = function_url(
+            "api",
+            "arn:aws:lambda:us-east-1:111122223333:function:api",
+            &FunctionUrlAuthType::AwsIam,
+        );
+        assert_eq!((url.name.as_str(), url.auth), ("api", UrlAuth::Iam));
+        let url = function_url(
+            "api",
+            "arn:aws:lambda:us-east-1:111122223333:function:api:live",
+            &FunctionUrlAuthType::None,
+        );
+        assert_eq!((url.name.as_str(), url.auth), ("api:live", UrlAuth::Open));
+        let url = function_url("api", "", &FunctionUrlAuthType::from("AWS_SIGV4A"));
+        assert_eq!(
+            (url.name.as_str(), url.auth),
+            ("api", UrlAuth::Unknown("AWS_SIGV4A".to_owned()))
+        );
     }
 }

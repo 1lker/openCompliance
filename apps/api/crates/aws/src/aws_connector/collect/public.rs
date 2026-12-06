@@ -2,13 +2,14 @@
 //! selected Region.
 
 use super::{
-    Evaluation,
+    Evaluation, Gap, RegionVerdict, all_pages,
     policy::{
         Exposure, PolicyTest, ServiceKeys, Statement, exposure, global_exposure, last_part,
-        resource_policies,
+        limited_by, resource_policies,
     },
+    regional,
 };
-use crate::aws_connector::source::{PolicyResource, Source};
+use crate::aws_connector::source::{PolicyResource, Source, UrlAuth};
 
 /// ListQueues lists queue URLs, which hold the account ID; evidence names the queue by the
 /// last path segment.
@@ -76,4 +77,133 @@ const KEYS: PolicyTest = PolicyTest {
 
 pub(crate) async fn keys<S: Source>(source: &S, regions: &[String]) -> Evaluation {
     resource_policies(source, &KEYS, regions).await
+}
+
+/// The Lambda condition keys that say how a caller reaches a function, never who the caller
+/// is: a statement that allows everyone stays open whatever they say.
+/// https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html
+const LAMBDA_KEYS: ServiceKeys = ServiceKeys {
+    narrowing: &[],
+    open: &["lambda:functionurlauthtype", "lambda:invokedviafunctionurl"],
+};
+/// The service principal of Amazon S3, which may invoke a function for a bucket of any account
+/// unless `aws:SourceAccount` names the bucket owner (Security Hub CSPM Lambda.1).
+/// https://docs.aws.amazon.com/securityhub/latest/userguide/lambda-controls.html#lambda-1
+const S3_SERVICE: &str = "s3.amazonaws.com";
+const SOURCE_ACCOUNT: &str = "aws:sourceaccount";
+
+/// A function policy is open when a statement allows everyone without a condition that limits
+/// it, or lets Amazon S3 invoke the function without a fixed `aws:SourceAccount`.
+fn function_exposure(statements: &[Statement]) -> Exposure {
+    let mut found = exposure(statements, &LAMBDA_KEYS);
+    let from_s3 = statements.iter().filter(|statement| {
+        statement.allows
+            && !statement.everyone
+            && statement
+                .services
+                .iter()
+                .any(|service| service == S3_SERVICE)
+    });
+    for statement in from_s3 {
+        match limited_by(statement, SOURCE_ACCOUNT, &LAMBDA_KEYS) {
+            Some(true) => {}
+            Some(false) => found.unjudged.push(format!(
+                "statement {} lets Amazon S3 invoke the function under condition key aws:SourceAccount, which this test cannot judge",
+                statement.name
+            )),
+            None => found.public.push(format!(
+                "statement {} lets Amazon S3 invoke the function for a bucket of any account, with no aws:SourceAccount condition",
+                statement.name
+            )),
+        }
+    }
+    found
+}
+
+/// ListFunctions lists function names.
+fn function_name(name: &str) -> String {
+    name.to_owned()
+}
+
+const FUNCTIONS: PolicyTest = PolicyTest {
+    kind: PolicyResource::Function,
+    label: "Lambda function policies",
+    source: "AWS Lambda ListFunctions and GetPolicy",
+    noun: ("function", "functions"),
+    name: function_name,
+    judge: function_exposure,
+};
+
+pub(crate) async fn functions<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    resource_policies(source, &FUNCTIONS, regions).await
+}
+
+const FUNCTION_URLS_CALL: &str = "Lambda ListFunctionUrlConfigs";
+
+/// Every URL of every Lambda function in each selected Region, for one whose auth type is
+/// NONE.
+pub(crate) async fn function_urls<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let listed =
+            all_pages(|token| source.policy_resources(PolicyResource::Function, region, token))
+                .await;
+        let verdict = match listed {
+            Err(error) => {
+                RegionVerdict::Unread(error, PolicyResource::Function.list_call().to_owned())
+            }
+            Ok(functions) => {
+                let mut open = Vec::new();
+                let mut gaps = Vec::new();
+                let mut read = 0;
+                for function in functions {
+                    match all_pages(|token| source.function_urls(region, &function, token)).await {
+                        Err(error) => gaps.push(Gap::call(
+                            &format!("{FUNCTION_URLS_CALL} for function {function}"),
+                            error,
+                        )),
+                        Ok(urls) => {
+                            for url in urls {
+                                match url.auth {
+                                    UrlAuth::Iam => read += 1,
+                                    UrlAuth::Open => open.push(url.name),
+                                    UrlAuth::Unknown(auth) => gaps.push(Gap::unreadable(format!(
+                                        "{FUNCTION_URLS_CALL} gave the URL of function {} the auth type {auth}, which this test does not know.",
+                                        url.name
+                                    ))),
+                                }
+                            }
+                        }
+                    }
+                }
+                if open.is_empty() && gaps.is_empty() {
+                    RegionVerdict::Pass(match read {
+                        0 => "No function URL in this Region.".to_owned(),
+                        1 => "Read 1 function URL; it requires IAM authentication.".to_owned(),
+                        _ => {
+                            format!("Read {read} function URLs; each requires IAM authentication.")
+                        }
+                    })
+                } else {
+                    RegionVerdict::Findings {
+                        failure: (!open.is_empty()).then(|| {
+                            format!(
+                                "Auth type NONE, open to anyone with the URL: function {}.",
+                                open.join(", function ")
+                            )
+                        }),
+                        unproven: None,
+                        read: true,
+                        gaps,
+                    }
+                }
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "Lambda function URLs",
+        "AWS Lambda ListFunctions and ListFunctionUrlConfigs",
+        verdicts,
+    )
 }

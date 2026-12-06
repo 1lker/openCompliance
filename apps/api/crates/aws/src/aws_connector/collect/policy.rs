@@ -79,6 +79,8 @@ pub(crate) struct Statement {
     pub(crate) everyone: bool,
     /// The statement names NotPrincipal instead of Principal.
     pub(crate) not_principal: bool,
+    /// The service principals it names.
+    pub(crate) services: Vec<String>,
     pub(crate) conditions: Vec<Condition>,
 }
 
@@ -97,16 +99,22 @@ fn texts(value: &Value) -> Option<Vec<String>> {
     }
 }
 
-/// Whether the principal names everyone. None for a principal of a shape IAM does not accept.
-fn principal(value: &Value) -> Option<bool> {
+/// Whether the principal names everyone, and the service principals it names. None for a
+/// principal of a shape IAM does not accept.
+fn principal(value: &Value) -> Option<(bool, Vec<String>)> {
     match value {
-        Value::String(text) if text == "*" => Some(true),
+        Value::String(text) if text == "*" => Some((true, Vec::new())),
         Value::Object(kinds) => {
             let mut everyone = false;
-            for named in kinds.values() {
-                everyone |= texts(named)?.iter().any(|name| name == "*");
+            let mut services = Vec::new();
+            for (kind, named) in kinds {
+                let named = texts(named)?;
+                everyone |= named.iter().any(|name| name == "*");
+                if kind == "Service" {
+                    services.extend(named);
+                }
             }
-            Some(everyone)
+            Some((everyone, services))
         }
         _ => None,
     }
@@ -135,12 +143,12 @@ fn statement(index: usize, statement: &Map<String, Value>) -> Option<Statement> 
         "Deny" => false,
         _ => return None,
     };
-    let (everyone, not_principal) =
+    let ((everyone, services), not_principal) =
         match (statement.get("Principal"), statement.get("NotPrincipal")) {
             (Some(value), None) => (principal(value)?, false),
             (None, Some(value)) => {
                 principal(value)?;
-                (false, true)
+                ((false, Vec::new()), true)
             }
             _ => return None,
         };
@@ -152,6 +160,7 @@ fn statement(index: usize, statement: &Map<String, Value>) -> Option<Statement> 
         allows,
         everyone,
         not_principal,
+        services,
         conditions: conditions(statement.get("Condition"))?,
     })
 }
@@ -241,6 +250,19 @@ fn judge(condition: &Condition, keys: &ServiceKeys) -> Narrowing {
     } else {
         Narrowing::Unjudged
     }
+}
+
+/// Whether a statement's conditions on `key` (lower case) limit it with fixed values: true
+/// when one does, false when every condition on the key is one the reader cannot judge, None
+/// when no condition names the key.
+pub(crate) fn limited_by(statement: &Statement, key: &str, keys: &ServiceKeys) -> Option<bool> {
+    let mut named = statement
+        .conditions
+        .iter()
+        .filter(|condition| condition.key.eq_ignore_ascii_case(key))
+        .peekable();
+    named.peek()?;
+    Some(named.any(|condition| judge(condition, keys) == Narrowing::Narrows))
 }
 
 /// What a resource policy shows about access by everyone.

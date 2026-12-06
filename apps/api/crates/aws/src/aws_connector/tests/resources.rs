@@ -4,12 +4,14 @@ use super::{
     ACCOUNT, CallError, CoverageReason, CoverageState, EU, Fake, Outcome, Page, PolicyRead,
     PolicyResource, US, evaluated, healthy, outcome, page, region_fact, rules, settled,
 };
+use crate::aws_connector::source::{FunctionUrl, UrlAuth};
 
 /// Every kind of resource whose policy a test reads.
-const KINDS: [PolicyResource; 3] = [
+const KINDS: [PolicyResource; 4] = [
     PolicyResource::Queue,
     PolicyResource::Topic,
     PolicyResource::Key,
+    PolicyResource::Function,
 ];
 /// A customer managed key with the default key policy, and an AWS managed key.
 const OWN_KEY: &str = "1234abcd-12ab-34cd-56ef-1234567890ab";
@@ -36,6 +38,26 @@ fn default_key_policy() -> String {
     format!(
         r#"{{"Version":"2012-10-17","Id":"key-default-1","Statement":[{{"Sid":"Enable IAM User Permissions","Effect":"Allow","Principal":{{"AWS":"arn:aws:iam::{ACCOUNT}:root"}},"Action":"kms:*","Resource":"*"}}]}}"#
     )
+}
+
+/// A function policy with one statement that lets Amazon S3 invoke the function under
+/// `condition`.
+fn from_s3(region: &str, condition: &str) -> String {
+    format!(
+        r#"{{"Version":"2012-10-17","Statement":[{{"Sid":"FromReportsBucket","Effect":"Allow","Principal":{{"Service":"s3.amazonaws.com"}},"Action":"lambda:InvokeFunction","Resource":"arn:aws:lambda:{region}:{ACCOUNT}:function:api","Condition":{{"ArnLike":{{"AWS:SourceArn":"arn:aws:s3:::northwind-reports"}}{condition}}}}}]}}"#
+    )
+}
+
+fn urls(fake: &mut Fake, region: &str, function: &str, listed: Vec<FunctionUrl>) {
+    fake.function_urls
+        .insert((region.to_owned(), function.to_owned(), None), page(listed));
+}
+
+fn url(name: &str, auth: UrlAuth) -> FunctionUrl {
+    FunctionUrl {
+        name: name.to_owned(),
+        auth,
+    }
 }
 
 /// A policy with one statement that allows everyone every action, followed by `condition`.
@@ -118,10 +140,35 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         AWS_KEY,
         PolicyRead::OutOfScope,
     );
+    listed(
+        fake,
+        PolicyResource::Function,
+        region,
+        &["api".to_owned(), "worker".to_owned()],
+    );
+    read(
+        fake,
+        PolicyResource::Function,
+        region,
+        "api",
+        PolicyRead::Policy(from_s3(
+            region,
+            &format!(r#","StringEquals":{{"AWS:SourceAccount":"{ACCOUNT}"}}"#),
+        )),
+    );
+    read(
+        fake,
+        PolicyResource::Function,
+        region,
+        "worker",
+        PolicyRead::NoPolicy,
+    );
+    urls(fake, region, "api", vec![url("api", UrlAuth::Iam)]);
+    urls(fake, region, "worker", Vec::new());
 }
 
-/// The healthy account, with a queue and a key in us-east-1 and a topic in eu-west-1 that
-/// everyone may use.
+/// The healthy account, with a queue and a key in us-east-1 and a topic and a function in
+/// eu-west-1 that everyone may use; the function's URL needs no authentication.
 pub(super) fn failing_account(fake: &mut Fake) {
     let intake = queue(US, "public-intake");
     listed(
@@ -167,6 +214,31 @@ pub(super) fn failing_account(fake: &mut Fake) {
         PolicyRead::Policy(
             r#"{"Statement":[{"Sid":"AnyoneDecrypts","Effect":"Allow","Principal":{"AWS":"*"},"Action":"kms:Decrypt","Resource":"*"}]}"#.to_owned(),
         ),
+    );
+    listed(
+        fake,
+        PolicyResource::Function,
+        EU,
+        &[
+            "api".to_owned(),
+            "worker".to_owned(),
+            "public-web".to_owned(),
+        ],
+    );
+    read(
+        fake,
+        PolicyResource::Function,
+        EU,
+        "public-web",
+        PolicyRead::Policy(
+            r#"{"Statement":[{"Sid":"FunctionURLAllowPublicAccess","Effect":"Allow","Principal":"*","Action":"lambda:InvokeFunctionUrl","Condition":{"StringEquals":{"lambda:FunctionUrlAuthType":"NONE"}}}]}"#.to_owned(),
+        ),
+    );
+    urls(
+        fake,
+        EU,
+        "public-web",
+        vec![url("public-web", UrlAuth::Open)],
     );
 }
 
@@ -394,4 +466,121 @@ async fn a_key_policy_open_to_everyone_fails_and_caller_account_limits_it() {
     let us = region_fact(&evaluated(&fake, rules::KEY_POLICY).await, US).to_owned();
     assert!(us.contains("KMSInvalidStateException"), "{us}");
     assert!(us.contains(OPEN_KEY), "{us}");
+}
+
+/// A function policy fails when it allows everyone, a function URL auth type condition
+/// included, or lets Amazon S3 invoke the function without aws:SourceAccount; a wildcard
+/// aws:SourceAccount is insufficient evidence that names the key.
+#[tokio::test]
+async fn a_function_policy_open_to_everyone_or_to_any_s3_bucket_fails() {
+    assert_eq!(
+        outcome(&healthy(), rules::FUNCTION_POLICY).await,
+        Outcome::Passed
+    );
+    let mut fake = super::failing();
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let eu = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, EU).to_owned();
+    assert!(eu.contains("function public-web"), "{eu}");
+    assert!(
+        eu.contains("statement 1 (FunctionURLAllowPublicAccess)"),
+        "{eu}"
+    );
+
+    let mut fake_s3 = healthy();
+    read(
+        &mut fake_s3,
+        PolicyResource::Function,
+        US,
+        "api",
+        PolicyRead::Policy(from_s3(US, "")),
+    );
+    assert_eq!(
+        outcome(&fake_s3, rules::FUNCTION_POLICY).await,
+        Outcome::Failed
+    );
+    let us = region_fact(&evaluated(&fake_s3, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("function api"), "{us}");
+    assert!(us.contains("no aws:SourceAccount condition"), "{us}");
+
+    read(
+        &mut fake,
+        PolicyResource::Function,
+        EU,
+        "public-web",
+        PolicyRead::NoPolicy,
+    );
+    read(
+        &mut fake,
+        PolicyResource::Function,
+        US,
+        "api",
+        PolicyRead::Policy(from_s3(US, r#","StringLike":{"AWS:SourceAccount":"*"}"#)),
+    );
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("aws:SourceAccount"), "{us}");
+}
+
+/// A function URL whose auth type is NONE fails and names the function and its alias; a
+/// function whose URLs could not be listed, or a URL with an auth type Lambda did not
+/// document, is a gap that names the call and the function.
+#[tokio::test]
+async fn a_function_url_without_iam_auth_fails_and_an_unread_function_is_a_gap() {
+    assert_eq!(
+        outcome(&healthy(), rules::FUNCTION_URL_AUTH).await,
+        Outcome::Passed
+    );
+    let mut fake = super::failing();
+    urls(
+        &mut fake,
+        US,
+        "api",
+        vec![url("api", UrlAuth::Iam), url("api:live", UrlAuth::Open)],
+    );
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_URL_AUTH).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::FUNCTION_URL_AUTH).await;
+    assert!(region_fact(&evaluation, EU).contains("function public-web"));
+    assert!(region_fact(&evaluation, US).contains("function api:live"));
+
+    let mut fake = healthy();
+    fake.function_urls.insert(
+        (US.to_owned(), "worker".to_owned(), None),
+        Err(CallError::Denied),
+    );
+    urls(
+        &mut fake,
+        EU,
+        "api",
+        vec![url("api", UrlAuth::Unknown("AWS_SIGV4A".to_owned()))],
+    );
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_URL_AUTH).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![
+                CoverageReason::MissingPermission,
+                CoverageReason::SourceUnavailable
+            ]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::FUNCTION_URL_AUTH).await;
+    assert!(
+        region_fact(&evaluation, US)
+            .contains("Lambda ListFunctionUrlConfigs for function worker was denied")
+    );
+    assert!(region_fact(&evaluation, EU).contains("AWS_SIGV4A"));
 }
