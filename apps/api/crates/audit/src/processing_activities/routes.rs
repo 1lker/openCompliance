@@ -35,12 +35,14 @@ fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
     window.map(|Extension(w)| i32::from(w.days()))
 }
 
+type Attachment = ([(HeaderName, HeaderValue); 3], Vec<u8>);
+
 fn attachment_response(
     content_type: &'static str,
     filename: &str,
     digest: &str,
     bytes: Vec<u8>,
-) -> Result<([(HeaderName, HeaderValue); 3], Vec<u8>), ApiFailure> {
+) -> Result<Attachment, ApiFailure> {
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
         .map_err(|_| invalid())?;
     let digest_value = HeaderValue::from_str(digest).map_err(|_| invalid())?;
@@ -644,7 +646,7 @@ pub async fn direct_export(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DirectExportQuery>, QueryRejection>,
-) -> Result<([(HeaderName, HeaderValue); 3], Vec<u8>), ApiFailure> {
+) -> Result<Attachment, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cutoff = query
@@ -770,7 +772,7 @@ pub async fn download_export(
     State(state): State<AppState>,
     Path(export_id): Path<String>,
     headers: HeaderMap,
-) -> Result<([(HeaderName, HeaderValue); 3], Vec<u8>), ApiFailure> {
+) -> Result<Attachment, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::load_saved_export(&mut tx, &member.workspace_id, export_id).await?;
@@ -915,7 +917,7 @@ pub async fn download_engagement_export(
     State(state): State<AppState>,
     Path((id, export_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<([(HeaderName, HeaderValue); 3], Vec<u8>), ApiFailure> {
+) -> Result<Attachment, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::download_engagement_export(&mut tx, &member, &id, export_id).await?;

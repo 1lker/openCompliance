@@ -584,7 +584,7 @@ mod tests {
 
     #[test]
     fn as_of_parses_calendar_dates_and_rfc3339_timestamps() {
-        let day = AsOfCutoff::parse("2026-06-15").unwrap();
+        let day = AsOfCutoff::parse("2026-06-15").ok().unwrap();
         assert_eq!(day.label, "2026-06-15");
         assert!(day.exclusive);
         assert_eq!(
@@ -593,7 +593,7 @@ mod tests {
                 .unwrap()
                 .with_timezone(&Utc)
         );
-        let ts = AsOfCutoff::parse("2026-06-15T12:30:00+02:00").unwrap();
+        let ts = AsOfCutoff::parse("2026-06-15T12:30:00+02:00").ok().unwrap();
         assert_eq!(ts.label, "2026-06-15T10:30:00Z");
         assert!(!ts.exclusive);
         assert!(AsOfCutoff::parse("not-a-date").is_err());
@@ -613,6 +613,7 @@ mod tests {
             Some("2026-06-15"),
             rows.clone(),
         )
+        .ok()
         .unwrap();
         let ctrl_val: serde_json::Value = serde_json::from_slice(&ctrl.bytes).unwrap();
         assert_eq!(ctrl_val["article"], "GDPR Art. 30(1)");
@@ -627,6 +628,7 @@ mod tests {
             Some("2026-06-15"),
             rows.clone(),
         )
+        .ok()
         .unwrap();
         let proc_val: serde_json::Value = serde_json::from_slice(&proc_json.bytes).unwrap();
         assert_eq!(proc_val["article"], "GDPR Art. 30(2)");
@@ -646,6 +648,7 @@ mod tests {
             Some("2026-06-15"),
             rows,
         )
+        .ok()
         .unwrap();
         let csv_text = std::str::from_utf8(&proc_csv.bytes).unwrap();
         let header = csv_text.lines().next().unwrap();
@@ -668,6 +671,7 @@ mod tests {
             None,
             vec![a.clone(), b.clone()],
         )
+        .ok()
         .unwrap();
         let second = render_export(
             ProcessingActivityRole::Controller,
@@ -675,6 +679,7 @@ mod tests {
             None,
             vec![b, a],
         )
+        .ok()
         .unwrap();
         assert_eq!(first.bytes, second.bytes);
         assert_eq!(first.content_digest, second.content_digest);
