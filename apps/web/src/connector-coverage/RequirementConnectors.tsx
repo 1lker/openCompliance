@@ -17,7 +17,7 @@ import { useConnectorCoverage } from "./useConnectorCoverage";
 type Tester = { connector: CoverageConnector; test: CoverageTest };
 
 /**
- * Connection health drawn at supporting size for a test entry's supporting line (IAN-316).
+ * Connection health drawn at supporting size for a test entry's supporting line.
  * Reads forms and labels directly from `CONNECTOR_HEALTH_FORMS` so plain `Not connected` and
  * warning/error `Needs attention` stay in one vocabulary with `ConnectorHealthText`.
  */
@@ -29,8 +29,8 @@ function SupportingConnectionHealth({ state, reason }: { state: ConnectionHealth
       : form === "failure" ? <Icon icon="error" size="xsm" color="error" />
         : null;
   return (
-    <HStack as="span" gap={1.5} vAlign="center" className="oc-status-text" data-status-form={form}>
-      {icon}
+    <HStack as="span" gap={1.5} vAlign="start" className="oc-status-text" data-status-form={form}>
+      {icon && <span className="oc-status-mark">{icon}</span>}
       <Text type="supporting" color={muted ? "secondary" : "primary"}>
         {label}
         {reason && <Text type="supporting" color="secondary"> · {reason}</Text>}

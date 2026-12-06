@@ -511,7 +511,7 @@ export default function TestRecord({
       </header>
       {detail.status === "error" && (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
           title="Could not refresh this test."
           description={<>Showing results loaded <CheckTimestamp value={loadedAt.toISOString()} />.</>}

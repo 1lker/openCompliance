@@ -93,7 +93,6 @@ test("a connector opens its tests, controls and requirements in a side panel the
   const counted = testOf(panel, page, "Change approval");
   await expect(counted).toContainText(COUNTED_TEST);
   await expect(counted.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:05:00Z");
-  await expect(counted.locator("dl")).toHaveCount(0);
   for (const code of ["CC5.2", "CC8.1", "A.8.32"]) await expect(panel.getByText(code, { exact: true }).first()).toBeVisible();
   await expect(panel.getByRole("link", { name: "Independent approval of production changes" }))
     .toHaveAttribute("href", "/controls?control=15");

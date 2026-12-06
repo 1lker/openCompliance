@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../framework-packs/useFrameworkPacks";
+import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { DateText } from "../ui/DateText";
 import { PageHeaderDescription } from "../ui/PageHeader";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -27,7 +27,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
   const { coverage, loadedAt, status, reload } = useConnectorCoverage(access, accessFailure);
-  const isNarrow = useIsNarrow();
+  const isNarrow = useNarrowViewport();
 
   if (status === "unavailable") {
     return <EmptyState title="Connector coverage unavailable" headingLevel={2}

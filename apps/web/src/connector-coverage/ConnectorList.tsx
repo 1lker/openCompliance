@@ -2,23 +2,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { MouseEvent } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CONNECTOR_STATES, connectorPeekHref } from "./display";
 import type { CoverageConnector } from "./transport";
-
-function isPlainLinkClick(event: MouseEvent): boolean {
-  return !event.defaultPrevented
-    && event.button === 0
-    && !event.metaKey
-    && !event.ctrlKey
-    && !event.shiftKey
-    && !event.altKey;
-}
 
 function testCount(connector: CoverageConnector) {
   return connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`;

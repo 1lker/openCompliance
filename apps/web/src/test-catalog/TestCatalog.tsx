@@ -22,6 +22,7 @@ import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { Mark } from "../ui/marks/Mark";
 import { PageHeaderDescription } from "../ui/PageHeader";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -54,15 +55,6 @@ import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type U
 import "./test-catalog.css";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
-
-function isPlainLinkClick(event: MouseEvent): boolean {
-  return !event.defaultPrevented
-    && event.button === 0
-    && !event.metaKey
-    && !event.ctrlKey
-    && !event.shiftKey
-    && !event.altKey;
-}
 
 function LastCompleteRun({ entry }: { entry: TestCatalogEntry }) {
   const value = lastCompleteRun(entry.scopes);
@@ -376,7 +368,7 @@ function CatalogList({
       </PageHeaderDescription>
       {catalog.status === "error" && (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
           title="Could not refresh tests."
           description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
