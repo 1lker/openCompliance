@@ -34,7 +34,6 @@ import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
 import { PageHeaderActions, PageHeaderMenu } from "./ui/PageHeader";
-import { Panel } from "./ui/Panel";
 import { Region } from "./ui/Region";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
@@ -94,6 +93,7 @@ function sameConnector(previous: Connector | undefined, next: Connector | undefi
     JSON.stringify([
       connector?.collection, connector?.disconnected, connector?.collectedResource, connector?.secretProblem,
       connector?.health, connector?.healthReason, connector?.lastRunCoverage, connector?.lastCompleteRunAt,
+      connector?.nextRunAt,
     ]);
   return facts(previous) === facts(next);
 }
@@ -186,14 +186,16 @@ function CapturePullRequest({
             onChange={setNumber}
           />
           {error && <Banner status="error" role="alert" title={error} />}
-          <Button
-            type="submit"
-            label="Record pull request"
-            variant="secondary"
-            width={isNarrow ? "100%" : undefined}
-            isLoading={busy}
-            isDisabled={!valid || blocked}
-          />
+          <VStack hAlign={isNarrow ? "stretch" : "start"}>
+            <Button
+              type="submit"
+              label="Record pull request"
+              variant="secondary"
+              width={isNarrow ? "100%" : undefined}
+              isLoading={busy}
+              isDisabled={!valid || blocked}
+            />
+          </VStack>
         </VStack>
       </form>
     </Region>
@@ -220,8 +222,8 @@ function ConfiguredView({
   onHealthChanged: () => void;
   onConnectorChange: (next: Connector) => void;
 }) {
-  const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged);
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
+  const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
   const toast = useActionToast();
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -230,7 +232,9 @@ function ConfiguredView({
   // The deployment's configured repository is read only until a repository is decided.
   const bootstrapRead = repositories.state.kind === "ready"
     && repositories.state.report.repositories.every((repository) => repository.decision === null);
-  const blocked = collectionBlock(connector) !== undefined;
+  const block = collectionBlock(connector);
+  const blocked = block !== undefined;
+  const disconnected = block === "disconnected";
   const hasRan = (settingsTests.state.kind === "ready" && settingsTests.state.report.lastRunAt !== null)
     || Boolean(connector?.lastCompleteRunAt);
   const canRunTests = !blocked && settingsTests.state.kind === "ready" && settingsTests.state.report.repositories.length > 0;
@@ -301,41 +305,45 @@ function ConfiguredView({
           onAction={() => void disconnect()}
         />
       )}
-      {connector && collectionBlock(connector) && <CollectionNotice connector={connector} />}
+      {connector && block && <CollectionNotice connector={connector} />}
       {showFacts && (
-        <Panel>
-          <ConnectionFacts>
-            {connector && connector.collection !== "disconnected" && (
-              <>
-                <MetadataListItem label="Connection">
-                  <ConnectionStateText connector={connector} />
-                </MetadataListItem>
-                {repositories.state.kind === "ready" && (
-                  <MetadataListItem label="Repositories">
-                    {selectedCountText(repositories.state.report.rollUp.selected)}
-                  </MetadataListItem>
-                )}
-                <MetadataListItem label="Last complete run">
-                  {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
-                </MetadataListItem>
-                <MetadataListItem label="Next run">
-                  {connector.nextRunAt ? <DateText value={connector.nextRunAt} withTime /> : "Not scheduled"}
-                </MetadataListItem>
-              </>
-            )}
-            {connection.repository && bootstrapRead && (
-              <MetadataListItem label="Repository">
-                <Code>{connection.repository}</Code>
+        <ConnectionFacts>
+          {connector && connector.collection !== "disconnected" && (
+            <>
+              <MetadataListItem label="Connection">
+                <ConnectionStateText connector={connector} />
               </MetadataListItem>
-            )}
-          </ConnectionFacts>
-        </Panel>
+              {repositories.state.kind === "ready" && (
+                <MetadataListItem label="Repositories">
+                  {selectedCountText(repositories.state.report.rollUp.selected)}
+                </MetadataListItem>
+              )}
+              <MetadataListItem label="Last complete run">
+                {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+              </MetadataListItem>
+              <MetadataListItem label="Next run">
+                {connector.nextRunAt ? <DateText value={connector.nextRunAt} withTime /> : "Not scheduled"}
+              </MetadataListItem>
+            </>
+          )}
+          {connection.repository && bootstrapRead && (
+            <MetadataListItem label="Repository">
+              <Code>{connection.repository}</Code>
+            </MetadataListItem>
+          )}
+        </ConnectionFacts>
       )}
-      <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
-      <SettingsTests tests={settingsTests} />
+      <GitHubRepositories
+        scope={connection}
+        repositories={repositories}
+        disconnected={disconnected}
+        onAccessFailure={onAccessFailure}
+      />
+      <SettingsTests tests={settingsTests} blocked={blocked} />
       <ConnectionVerification
         scope={connection}
         signal={signal}
+        disconnected={disconnected}
         onAccessFailure={onAccessFailure}
         onHealthChanged={onHealthChanged}
       />
@@ -357,6 +365,7 @@ function ConfiguredView({
           blocked={blocked}
           repositories={selected}
           onAccessFailure={onAccessFailure}
+          onHealthChanged={onHealthChanged}
         />
       </VStack>
     </VStack>

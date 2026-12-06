@@ -40,9 +40,10 @@ function Listing({ report, onDecide }: { report: RepositoryReport; onDecide: (re
  * The Repositories and Not covered sections of the GitHub connection: what the installation reached at the last
  * verification with each decision, and what still needs one. A decision is made in a side panel.
  */
-export default function GitHubRepositories({ scope, repositories, onAccessFailure }: {
+export default function GitHubRepositories({ scope, repositories, disconnected = false, onAccessFailure }: {
   scope: RepositoryScope;
   repositories: Repositories;
+  disconnected?: boolean;
   onAccessFailure: (failure: unknown) => boolean;
 }) {
   const repositoriesHeading = useId();
@@ -75,7 +76,7 @@ export default function GitHubRepositories({ scope, repositories, onAccessFailur
       variant="secondary"
       width={isNarrow ? "100%" : undefined}
       isLoading={verifying}
-      isDisabled={state.kind === "unavailable"}
+      isDisabled={disconnected || state.kind === "unavailable"}
       onClick={() => void verify()}
     />
   );

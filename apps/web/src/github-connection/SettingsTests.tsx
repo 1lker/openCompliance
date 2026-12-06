@@ -14,7 +14,6 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { evidenceHref } from "../WorkspaceOverview";
@@ -180,7 +179,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
  * Dependabot alerts, secret scanning, code scanning) and of the organization, each with its latest result. A repository's
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
-export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
+export default function SettingsTests({ tests, blocked = false }: { tests: SettingsTestsHook; blocked?: boolean }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const isNarrow = useIsNarrow();
   const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
@@ -200,7 +199,7 @@ export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
             variant="secondary"
             width={isNarrow ? "100%" : undefined}
             isLoading={running}
-            isDisabled={state.kind !== "ready" || report?.repositories.length === 0}
+            isDisabled={blocked || state.kind !== "ready" || report?.repositories.length === 0}
             onClick={() => void run()}
           />
         )}
@@ -234,11 +233,9 @@ export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
         >
           {report.organization && report.organization.tests.length > 0
             ? (
-              <Panel as="ul" layout="rows" aria-label="Organization tests">
-                {report.organization.tests.map((test) => (
-                  <li key={test.ruleId}><TestRow test={test} /></li>
-                ))}
-              </Panel>
+              <VStack gap={3}>
+                {report.organization.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
+              </VStack>
             )
             : (
               <Text as="p" color="secondary">
