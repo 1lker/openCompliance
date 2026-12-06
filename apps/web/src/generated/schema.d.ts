@@ -29898,7 +29898,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, severity or due date fixed, or request reused */
+            /** @description Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30459,7 +30459,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload */
+            /** @description The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30567,7 +30567,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, or the task's fix was recorded with other evidence */
+            /** @description The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30648,7 +30648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No fix is recorded yet, or the source closes by a passing run or a decision */
+            /** @description No fix is recorded yet, the source closes by a passing run or a decision, or the member recorded the fix while another member holds program management */
             409: {
                 headers: {
                     [name: string]: unknown;
