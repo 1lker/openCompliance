@@ -19,13 +19,17 @@ function nameProblem(name: string): FieldProblem<Field> | null {
     : null;
 }
 
+function expiryRange(expiry: ExpiryChoice): FieldProblem<Field> {
+  return {
+    field: "expiresOn",
+    message: `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`,
+  };
+}
+
 /** `rejected`: the field holds typed text it refused, so the date behind it is not the one shown. */
 function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry: ExpiryChoice): FieldProblem<Field> | null {
   return rejected || !expiresOn || expiresOn < expiry.earliestExpiresOn || expiresOn > expiry.latestExpiresOn
-    ? {
-      field: "expiresOn",
-      message: `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`,
-    }
+    ? expiryRange(expiry)
     : null;
 }
 
@@ -95,7 +99,7 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
           setDateRejected(entry !== null);
           if (entry === null && problem?.field === "expiresOn") setProblem(null);
         }}
-        status={fieldStatus(shown, "expiresOn")} />
+        status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
     </FormDrawer>
   );
 }

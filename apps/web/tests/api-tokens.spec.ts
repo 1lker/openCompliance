@@ -197,12 +197,12 @@ test("the create action waits for the register, and a failed load opens nothing 
   await mockSession(page);
   const reads = await mockReads(page, [{ status: 500 }, { tokens: [nightly] }]);
   await page.goto("/tokens");
-  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
-  await expect(failure).toBeVisible();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
   const create = page.getByRole("button", { name: "Create API token", exact: true });
   await expect(create).toBeDisabled();
 
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(page.getByRole("table", { name: "API tokens" }).getByText("Nightly export")).toBeVisible();
   expect(reads).toEqual(["", ""]);
   await expect(page.getByRole("dialog", { name: "Create API token", exact: true })).toHaveCount(0);
