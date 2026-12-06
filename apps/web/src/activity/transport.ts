@@ -1,6 +1,7 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { personOf } from "../people/personRecord";
+import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import { vendorReadEventLabels } from "./vendorEventLabels";
@@ -10,7 +11,8 @@ type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 export type ActivityEvent = Omit<
-  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle | DueDateChange
+  components["schemas"]["ActivityEvent"],
+  "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | "riskId" | "riskTitle" | "riskAcceptance" | RecordTitle | DueDateChange
 > & {
   applicabilityStatementId: string | null;
   policyId: string | null;
@@ -56,12 +58,24 @@ export type ActivityEvent = Omit<
   dueChangeReason: string | null;
   /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
   exceptionDecision: ExceptionDecisionDetail | null;
+  /** The risk a risk acceptance event is about, by title, and what the acceptance says. */
+  riskId: string | null;
+  riskTitle: string | null;
+  riskAcceptance: RiskAcceptanceEventDetail | null;
 };
 export type ExceptionDecisionDetail = {
   proposedBy: PersonRef;
   /** The role the decider held: decisions from before internal approval were made by an external reviewer. */
   decidedAs: "operator" | "reviewer";
   /** The proposer or owner approved without an independent approver. */
+  singleOperator: boolean;
+};
+export type RiskAcceptanceEventDetail = {
+  proposedBy: PersonRef;
+  reasonCode: RiskAcceptanceReason;
+  /** UTC date, YYYY-MM-DD. */
+  reviewOn: string;
+  /** The proposer or the risk owner approved without an independent approver. */
   singleOperator: boolean;
 };
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
@@ -76,6 +90,11 @@ export const checkExceptionEventLabels = new Map([
   ["check_exception_approved", "Check exception approved"],
   ["check_exception_rejected", "Check exception rejected"],
   ["check_exception_retest_linked", "Verified exception retest linked"],
+]);
+export const riskAcceptanceEventLabels = new Map([
+  ["risk_acceptance_proposed", "Risk acceptance proposed"],
+  ["risk_acceptance_approved", "Risk acceptance approved"],
+  ["risk_acceptance_rejected", "Risk acceptance rejected"],
 ]);
 export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
@@ -249,6 +268,12 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity exception target");
   }
   const exceptionDecision = decodeExceptionDecision(kind, value);
+  const risk = decodeRiskAcceptanceEvent(kind, memberId, value);
+  // A risk acceptance event is about its risk alone; its item, when there is one, is the acceptance's ID.
+  if (risk.riskId !== null && (checkId !== null || externalFindingId !== null || auditEngagementId !== null
+    || (auditItemId !== null && !isPositiveId(auditItemId)))) {
+    throw new Error("Invalid activity risk acceptance target");
+  }
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead
       ? auditEngagementId !== null && !auditEngagementId.startsWith("sha256:")
@@ -278,6 +303,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeApiToken(value),
     ...decodeDueDateChange(value),
     exceptionDecision,
+    ...risk,
   };
 }
 
@@ -318,6 +344,31 @@ function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId 
     }
   }
   throw new Error("Invalid activity exception decision");
+}
+
+/** The risk a risk acceptance event is about, by its title, and the proposal it names. Only an approval can be without an independent approver. */
+function decodeRiskAcceptanceEvent(
+  kind: string, memberId: string, { riskId, riskTitle, riskAcceptance }: Record<string, unknown>,
+): Pick<ActivityEvent, "riskId" | "riskTitle" | "riskAcceptance"> {
+  if (!riskAcceptanceEventLabels.has(kind)) {
+    if ((riskId ?? null) === null && (riskTitle ?? null) === null && (riskAcceptance ?? null) === null) {
+      return { riskId: null, riskTitle: null, riskAcceptance: null };
+    }
+  } else if (isPositiveId(riskId) && isRecord(riskAcceptance)) {
+    const title = optionalText(riskTitle);
+    const { proposedBy, reasonCode, reviewOn, singleOperator } = riskAcceptance;
+    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    if (title !== null && proposer && typeof reasonCode === "string" && Object.hasOwn(riskAcceptanceReasons, reasonCode)
+      && typeof reviewOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(reviewOn) && typeof singleOperator === "boolean"
+      && (!singleOperator || kind === "risk_acceptance_approved")
+      && (kind !== "risk_acceptance_proposed" || proposer.id === memberId)) {
+      return {
+        riskId, riskTitle: title,
+        riskAcceptance: { proposedBy: proposer, reasonCode: reasonCode as RiskAcceptanceReason, reviewOn, singleOperator },
+      };
+    }
+  }
+  throw new Error("Invalid activity risk acceptance");
 }
 
 /** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */
