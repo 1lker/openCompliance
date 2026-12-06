@@ -17,6 +17,8 @@ import {
   type ControlEvidenceReadiness,
 } from "./transport";
 
+export const SCOPED_EVIDENCE_HEADING_ID = "scoped-control-evidence-heading";
+
 export type LoadStatus = "loading" | "ready" | "error" | "unavailable";
 export type PagingStatus = "idle" | "loading" | "error";
 type ReadinessErrorKind = "load" | "more";
@@ -105,6 +107,7 @@ export function useScopedControlEvidence(
   const [readinessStatus, setReadinessStatus] = useState<LoadStatus>("loading");
   const [readinessErrorKind, setReadinessErrorKind] = useState<ReadinessErrorKind>("load");
   const [readinessPage, setReadinessPage] = useState<ControlEvidenceReadiness>();
+  const [loadedAt, setLoadedAt] = useState<string>();
 
   const scopeController = useRef<AbortController | null>(null);
   const scopeInitialPending = useRef(false);
@@ -114,7 +117,6 @@ export function useScopedControlEvidence(
   const scopePagesLoadedRef = useRef(0);
   const controlPagesLoadedRef = useRef(0);
 
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const selectorRef = useRef<HTMLButtonElement>(null);
   const loadOlderScopesRef = useRef<HTMLButtonElement>(null);
   const loadMoreRef = useRef<HTMLButtonElement>(null);
@@ -139,6 +141,7 @@ export function useScopedControlEvidence(
     setScopePage(undefined);
     setSelectedScopeId(undefined);
     setReadinessPage(undefined);
+    setLoadedAt(undefined);
     setScopeStatus("unavailable");
     setScopePaging("idle");
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -157,18 +160,21 @@ export function useScopedControlEvidence(
     if (!keepShown) {
       controlPagesLoadedRef.current = 0;
       setReadinessPage(undefined);
+      setLoadedAt(undefined);
     }
 
     void listScopedControlEvidence(access, scopeId, null, bounded(signal)).then((next) => {
       if (signal.aborted) return;
       controlPagesLoadedRef.current = 1;
       setReadinessPage(next);
+      setLoadedAt(new Date().toISOString());
       setReadinessStatus("ready");
     }, (failure: unknown) => {
       if (signal.aborted) return;
       if (isUnavailableError(failure, [401, 403, 404, 400])) {
         controlPagesLoadedRef.current = 0;
         setReadinessPage(undefined);
+        setLoadedAt(undefined);
         setReadinessStatus("unavailable");
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessChange(failure);
@@ -201,6 +207,7 @@ export function useScopedControlEvidence(
     setScopePage(undefined);
     setSelectedScopeId(undefined);
     setReadinessPage(undefined);
+    setLoadedAt(undefined);
 
     void listScopeEntries(access, null, bounded(signal)).then((next) => {
       if (signal.aborted) return;
@@ -245,6 +252,7 @@ export function useScopedControlEvidence(
     setScopePage(undefined);
     setSelectedScopeId(undefined);
     setReadinessPage(undefined);
+    setLoadedAt(undefined);
     setReadinessStatus("loading");
     setReadinessErrorKind("load");
 
@@ -364,12 +372,14 @@ export function useScopedControlEvidence(
             }
           : { kind: "heading", skipIfMoved: userMovedFocus };
         setReadinessPage(current);
+        setLoadedAt(new Date().toISOString());
         setReadinessStatus("ready");
       } catch (failure) {
         if (isReadinessStale()) return;
         clearScopedDrillDownState();
         controlPagesLoadedRef.current = 0;
         setReadinessPage(undefined);
+        setLoadedAt(undefined);
         if (isUnavailableError(failure, [401, 403, 404, 400])) {
           setReadinessStatus("unavailable");
           if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -518,12 +528,14 @@ export function useScopedControlEvidence(
         };
       }
       setReadinessPage(resolved);
+      setLoadedAt(new Date().toISOString());
       setReadinessStatus("ready");
     }, (failure: unknown) => {
       if (signal.aborted) return;
       if (isUnavailableError(failure, [401, 403, 404, 400])) {
         controlPagesLoadedRef.current = 0;
         setReadinessPage(undefined);
+        setLoadedAt(undefined);
         setReadinessStatus("unavailable");
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessChange(failure);
@@ -564,7 +576,7 @@ export function useScopedControlEvidence(
     pendingScopeFocus.current = undefined;
     if (!move || scopePage?.nextBefore !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
-    (selectorRef.current ?? headingRef.current)?.focus();
+    (selectorRef.current ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
   }, [scopePage]);
 
   useLayoutEffect(() => {
@@ -573,8 +585,8 @@ export function useScopedControlEvidence(
     if (!move || move.scopeId !== selectedScopeId || shown?.nextBefore !== null) return;
     if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
     (move.nextControlId
-      ? controlLinks.current.get(move.nextControlId) ?? headingRef.current
-      : headingRef.current)?.focus();
+      ? controlLinks.current.get(move.nextControlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID)
+      : document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
   }, [selectedScopeId, shown]);
 
   useLayoutEffect(() => {
@@ -584,9 +596,9 @@ export function useScopedControlEvidence(
     if (restore.skipIfMoved) return;
     if (restore.kind === "row") {
       if (restore.scopeId !== selectedScopeId) return;
-      (controlLinks.current.get(restore.controlId) ?? headingRef.current)?.focus();
+      (controlLinks.current.get(restore.controlId) ?? document.getElementById(SCOPED_EVIDENCE_HEADING_ID))?.focus();
     } else {
-      headingRef.current?.focus();
+      document.getElementById(SCOPED_EVIDENCE_HEADING_ID)?.focus();
     }
   }, [scopeStatus, readinessStatus, selectedScopeId, shown]);
 
@@ -601,11 +613,11 @@ export function useScopedControlEvidence(
     readinessStatus,
     readinessErrorKind,
     shown,
+    loadedAt: shown ? loadedAt : undefined,
     refreshReadiness,
     retryReadiness,
     loadMoreControls,
     recordControlDrillDown,
-    headingRef,
     selectorRef,
     loadOlderScopesRef,
     loadMoreRef,

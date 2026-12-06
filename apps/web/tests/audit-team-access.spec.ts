@@ -293,15 +293,16 @@ test("activity names the engagement, the reviewer and the recorded reason of an 
   }));
   await page.goto("/?view=activity");
 
-  const events = page.getByRole("list", { name: "Activity events" });
-  const extended = events.getByRole("listitem").filter({ hasText: "Audit team access extended" });
+  const events = page.getByRole("table", { name: "Activity events" });
+  const rows = events.getByRole("row").filter({ has: page.getByRole("cell") });
+  const extended = rows.filter({ hasText: "Audit team access extended" });
   await expect(extended).toContainText("Audit engagement: FY2026 SOC 2 Type II");
   await expect(extended).toContainText("Access until 30 Apr 2027");
   await expect(extended).toContainText("Reason: Fieldwork moved by two weeks at the auditor's request.");
-  const changed = events.getByRole("listitem").filter({ hasText: "Audit type and scope stated" });
+  const changed = rows.filter({ hasText: "Audit type and scope stated" });
   await expect(changed).toContainText("Audit engagement: FY2026 SOC 2 Type II");
   await expect(changed).toContainText("Reason: The client added the ledger to the audit scope.");
-  const invited = events.getByRole("listitem").filter({ hasText: "Reviewer invited to an audit engagement" });
+  const invited = rows.filter({ hasText: "Reviewer invited to an audit engagement" });
   await expect(invited.filter({ hasText: "Mina Kaya" })).toContainText("Reviewer");
   await expect(invited.filter({ hasText: "Mina Kaya" })).not.toContainText("mina-kaya");
   await expect(events).not.toContainText("Audit item");
@@ -311,7 +312,7 @@ test("activity names the engagement, the reviewer and the recorded reason of an 
   const unnamed = invited.filter({ hasText: "Name not set" });
   await expect(unnamed).toContainText("rev-7c21a9");
   await expect(unnamed.getByRole("button")).toHaveCount(0);
-  const unknown = events.getByRole("listitem").filter({ hasText: "Reviewer removed from an audit engagement" })
+  const unknown = rows.filter({ hasText: "Reviewer removed from an audit engagement" })
     .filter({ hasText: "Unknown member" });
   await expect(unknown).toHaveCount(1);
   await expect(unknown).not.toContainText("rev-5e10b2");
