@@ -67,7 +67,6 @@ const catalog: Catalog = {
   access: operator,
   entries: [entry("github", "configured"), entry("google_workspace", "not_configured")],
   unknown: [],
-  custom: [],
 };
 
 async function mockSession(page: Page) {
