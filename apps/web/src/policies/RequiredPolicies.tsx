@@ -2,14 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Fact } from "../ui/Fact";
 import { Mark } from "../ui/marks/Mark";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
+import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import {
@@ -89,13 +91,11 @@ function RequiredFor({ title, needs, requirements }: {
       <Text as="span" weight="semibold" dir="auto">{title}</Text>
       {lines.map((line) => (
         <Mark key={line.key} kind="framework" id={line.framework}>
-          <Text as="span" type="supporting" color="primary">{line.packName}</Text>
-          {(line.need || line.identifiers.length > 0) && (
-            <Text as="span" type="supporting" color="secondary">
-              {line.need && ` · ${needLabels[line.need]}`}
-              {line.identifiers.length > 0 && ` · ${line.identifiers.join(", ")}`}
-            </Text>
-          )}
+          <Text as="span" type="supporting" color="secondary" className="oc-facts-line">
+            <Fact><Text as="span" type="supporting" color="primary">{line.packName}</Text></Fact>
+            {line.need && <Fact>{needLabels[line.need]}</Fact>}
+            {line.identifiers.length > 0 && <Fact>{line.identifiers.join(", ")}</Fact>}
+          </Text>
         </Mark>
       ))}
     </VStack>
@@ -130,10 +130,10 @@ function LinkedPolicy({ row }: { row: RequiredPolicy | undefined }) {
   );
 }
 
-function NextReview({ row }: { row: RequiredPolicy | undefined }) {
+function NextReview({ row, prefix }: { row: RequiredPolicy | undefined; prefix?: string }) {
   const source = row?.policies[0]?.policy;
-  if (!source) return <Text as="span" type="supporting">No review date</Text>;
-  return <PolicyNextReview policy={source} />;
+  if (!source) return <DueText date={null} state="none" noDateText="No review date" />;
+  return <PolicyNextReview policy={source} prefix={prefix} />;
 }
 
 /**
@@ -174,23 +174,21 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   ] : [];
   const missing = listed.filter((item) => item.kind === "not_adopted" || item.row.status === "missing").length;
   const adopted = (item: ListedRow) => (item.kind === "adopted" ? item.row : undefined);
-  // A stacked row gives its actions the full width (DESIGN.md 4.8), side by side when there are two.
-  const fullWidth = narrow ? "100%" : undefined;
   const action = (item: ListedRow) => {
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct}
+      ? <Button label="Add control" variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
     return (
-      <HStack gap={1} wrap={narrow ? "nowrap" : "wrap"} vAlign="center" width={fullWidth}>
+      <HStack gap={narrow ? 4 : 3} wrap="wrap" vAlign="center" className="policy-row-actions">
         {main}
         {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" size="sm" width={fullWidth} isDisabled={!canAct}
+          <Button label="Use template" variant="ghost" size="sm" className="policy-row-action" isDisabled={!canAct}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
       </HStack>
@@ -199,25 +197,24 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Every column shares the width in proportion with minWidth 0, so all five fit from 640 px up without sideways scroll.
-  // The shares leave the linked policy, its status and the action room to read at a register's width beside a rail, where
-  // the table is about 715 px wide; the first column wraps its framework lines instead.
+  // Next review keeps a fixed 130 px so an overdue date never clips from 640 px up; the other columns share what remains
+  // with minWidth 0 so all five fit without sideways scroll.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(3, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(2, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.6, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: proportional(1.25, { minWidth: 0 }), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: proportional(2.1, { minWidth: 0 }), renderCell: action },
+    { key: "control", header: "Required policy", width: proportional(2.92, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.95, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.7, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: pixel(130), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "action", header: "Action", width: proportional(1.88, { minWidth: 0 }), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),
     renderCell: (item) => (
       <VStack gap={2} hAlign="start">
         {control(item)}
-        <RowStatus row={adopted(item)} />
         <LinkedPolicy row={adopted(item)} />
+        <RowStatus row={adopted(item)} />
         {adopted(item)?.policies[0]?.policy.inForceRevision != null && (
-          <Text as="span" type="supporting">Next review <NextReview row={adopted(item)} /></Text>
+          <NextReview row={adopted(item)} prefix="Next review" />
         )}
         {action(item)}
       </VStack>
