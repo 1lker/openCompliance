@@ -6,6 +6,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -29,6 +30,7 @@ import {
   type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
 } from "./transport";
+import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
@@ -46,6 +48,7 @@ const labels = new Map([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["test_setting_changed", "Test setting changed"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
   ["custom_rule_created", "Custom rule defined"],
   ["aws_schedule_configured", "AWS schedule updated"],
@@ -199,6 +202,22 @@ function namedTargets(event: ActivityEvent) {
   return named;
 }
 
+/** A test setting's state as a change names it: the value, marked when it is the published default. */
+function settingStateText(state: SettingState): string {
+  return state.state === "default" ? `${stateValueText(state)} (default)` : stateValueText(state);
+}
+
+/** A test setting change on one line: the test, the setting, and its value before and after. */
+function SettingChange({ event }: { event: ActivityEvent }) {
+  if (event.testSettingBefore === null || event.testSettingAfter === null) return null;
+  const parts = [
+    event.testTitle,
+    event.testSettingLabel,
+    `${settingStateText(event.testSettingBefore)} → ${settingStateText(event.testSettingAfter)}`,
+  ].filter((part): part is string => part !== null);
+  return <Text type="body">{parts.map((part, index) => <Fragment key={index}>{index > 0 && " · "}<bdi>{part}</bdi></Fragment>)}</Text>;
+}
+
 /** The custom rule and the API token of one pushed result read as a single supporting line. */
 const scriptLabels: ReadonlySet<string> = new Set(["Custom rule", "API token"]);
 
@@ -334,6 +353,7 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
           </HStack>
+          <SettingChange event={event} />
           {targetLines(namedTargets(event)).map((line) => line.length === 1
             ? <ActivityText key={line[0]!.label} label={line[0]!.label} value={line[0]!.value} />
             : (

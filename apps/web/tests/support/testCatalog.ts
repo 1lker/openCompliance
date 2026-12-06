@@ -97,6 +97,7 @@ function detail(access: WorkspaceAccess, entry: Entry): Detail {
   return {
     access,
     entry,
+    settings: [],
     runs: entry.provider === "github" && entry.state === "run" ? [
       run(184, "github-approval-6a1f", "failed", "2026-12-02T09:00:00Z"),
       run(183, "github-approval-5e02", "passed", "2026-12-02T08:40:00Z"),

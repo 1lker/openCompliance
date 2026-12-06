@@ -5,6 +5,7 @@ pub mod checks;
 pub mod collection_catch_up;
 pub mod connector_contract;
 pub mod connector_inventory;
+pub mod test_settings;
 
 use open_compliance_core::{ApiFailure, AppState, access, api_error, config, people, valid_id};
 use open_compliance_github_client::{github_approval, github_transport};
