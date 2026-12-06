@@ -180,9 +180,19 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
 
     // Exactly ONE summarized Activity event exists for this source burst, and never exposes any
     // wrong or valid access code.
-    let rows: Vec<(String, String, String, i32, i32, Option<String>, String)> = sqlx::query_as(
+    #[derive(sqlx::FromRow)]
+    struct ThrottledEventRow {
+        workspace_id: String,
+        member_id: String,
+        sign_in_throttle_scope: String,
+        sign_in_throttle_attempts: i32,
+        sign_in_throttle_window_seconds: i32,
+        audit_item_id: Option<String>,
+        row_json: String,
+    }
+    let rows: Vec<ThrottledEventRow> = sqlx::query_as(
         "SELECT workspace_id, member_id, sign_in_throttle_scope, sign_in_throttle_attempts,
-                sign_in_throttle_window_seconds, audit_item_id, to_jsonb(e)::text
+                sign_in_throttle_window_seconds, audit_item_id, to_jsonb(e)::text AS row_json
          FROM access_events e
          WHERE kind = $1 AND sign_in_throttle_source = $2",
     )
@@ -192,20 +202,20 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
     .await
     .unwrap();
     assert_eq!(rows.len(), 1, "expected exactly one summarized event");
-    let (event_workspace, member_id, scope, attempts, window_seconds, audit_item_id, row_json) =
-        &rows[0];
-    assert_ne!(event_workspace, access::DEMO_WORKSPACE);
+    let row = &rows[0];
+    assert_ne!(row.workspace_id, access::DEMO_WORKSPACE);
     assert!(
-        crate::valid_id(member_id),
-        "member_id must satisfy Activity ID rules: {member_id:?}"
+        crate::valid_id(&row.member_id),
+        "member_id must satisfy Activity ID rules: {:?}",
+        row.member_id
     );
-    assert_eq!(scope, "source");
-    assert_eq!(*attempts, 3);
-    assert_eq!(*window_seconds, 60);
-    assert!(audit_item_id.is_none());
+    assert_eq!(row.sign_in_throttle_scope, "source");
+    assert_eq!(row.sign_in_throttle_attempts, 3);
+    assert_eq!(row.sign_in_throttle_window_seconds, 60);
+    assert!(row.audit_item_id.is_none());
     for secret in wrong_codes.iter().chain(std::iter::once(&valid_code)) {
         assert!(
-            !row_json.contains(secret),
+            !row.row_json.contains(secret),
             "access code leaked into access_events row"
         );
     }
