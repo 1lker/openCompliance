@@ -180,7 +180,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement", "starter", "missing"),
+    validateSearch: searchParams("pack", "requirement", "starter", "missing", "period"),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({

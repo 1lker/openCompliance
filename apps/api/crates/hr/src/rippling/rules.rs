@@ -58,10 +58,10 @@ pub const CATALOG: CatalogRule = CatalogRule {
     }],
 };
 
-const SOURCE: &str = "Rippling REST API";
+pub(crate) const SOURCE: &str = "Rippling REST API";
 /// The target every Rippling check names: the one company the deployment's token reads.
 pub const TARGET: &str = "rippling";
-const COLLECTOR_VERSION: &str = "rippling-collector@1";
+pub(crate) const COLLECTOR_VERSION: &str = "rippling-collector@1";
 /// The device lifecycle state of a device in use.
 const ACTIVE_DEVICE: &str = "ACTIVE";
 
@@ -402,7 +402,7 @@ fn standing(device: &Device, parameters: &Parameters, observed_at: DateTime<Utc>
 
 /// One record per ID, the one read last winning: a record a cursor listing served twice, once
 /// before and once after it changed, counts once. Ordered by ID.
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
+pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(id(item), item);
