@@ -187,7 +187,7 @@ function TestsTable({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.4),
+        width: proportional(2.4, { minWidth: 0 }),
         renderCell: (test) => (
           <VStack gap={0.5}>
             <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
@@ -201,13 +201,13 @@ function TestsTable({
       {
         key: "result",
         header: "Result",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
       },
       {
         key: "checked",
         header: "Checked",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (test) => (
           test.latest && finishedAt
             ? <DateText value={finishedAt} withTime />

@@ -10,7 +10,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -173,7 +173,7 @@ function TestsTable({
       {
         key: "test",
         header: "Test",
-        width: proportional(2.2),
+        width: proportional(2.2, { minWidth: 0 }),
         renderCell: (row) => {
           const record = row.result.observations[0];
           return (
@@ -190,13 +190,13 @@ function TestsTable({
       {
         key: "result",
         header: "Result",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
       },
       {
         key: "checked",
         header: "Checked",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (row) => <DateText value={row.result.checkedAt} withTime />,
       },
       {
@@ -273,7 +273,7 @@ function DomainsTable({
       {
         key: "name",
         header: "Domain",
-        width: proportional(2.2),
+        width: proportional(2.2, { minWidth: 0 }),
         renderCell: (domain) => (
           <VStack gap={0.5}>
             <Text weight="semibold">{domain.name}</Text>
@@ -284,13 +284,13 @@ function DomainsTable({
       {
         key: "state",
         header: "Latest state",
-        width: proportional(1.2),
+        width: proportional(1.2, { minWidth: 0 }),
         renderCell: (domain) => <DomainState domain={domain} />,
       },
       {
         key: "checked",
         header: "Checked",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (domain) => (
           domain.lastCheckedAt ? <DateText value={domain.lastCheckedAt} withTime /> : <Text color="secondary">Not checked yet</Text>
         ),
@@ -322,6 +322,8 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const vm = useEmailDomains(access, onAccessChange);
+  const vmRef = useRef(vm);
+  vmRef.current = vm;
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const [drawer, setDrawer] = useState<"add" | "schedule">();
@@ -345,23 +347,23 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
 
   const runNow = useCallback(async () => {
     setError("");
-    const outcome = await vm.run();
+    const outcome = await vmRef.current.run();
     if (isFailure(outcome)) {
       if (outcome.message) setError(outcome.message);
       return;
     }
     toast.done("The run started. Results appear here when it ends.");
-  }, [vm, toast]);
+  }, [toast]);
 
   const disableSchedule = useCallback(async () => {
-    const outcome = await vm.clearSchedule();
+    const outcome = await vmRef.current.clearSchedule();
     if (isFailure(outcome)) {
       if (outcome.message) toast.failed("The schedule could not be turned off. Try again.", { retry: () => void disableSchedule() });
       return;
     }
     toast.clearFailures();
     toast.done("Schedule turned off.");
-  }, [vm, toast]);
+  }, [toast]);
 
   const loaded = state !== undefined;
   const scheduleOn = schedule !== null;

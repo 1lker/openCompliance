@@ -291,7 +291,7 @@ test("disconnects AWS from the header menu only after confirming", async ({ page
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route("**/api/connectors/inventory/aws/disconnect", (route) => {
     disconnects += 1;
-    return route.fulfill({ json: { connector: disconnected("aws") } });
+    return route.fulfill({ json: { access: operator, connector: disconnected("aws") } });
   });
   await page.goto("/aws");
   const header = pageHeader(page);
