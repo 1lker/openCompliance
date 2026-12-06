@@ -280,9 +280,9 @@ The server takes its source credentials from the AWS SDK's default chain: enviro
 | `OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS` | Optional, default `90` days (Security Hub IAM.17) |
 | `OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS` | Optional comma-separated ARNs of IAM principals approved to administer AWS Backup vaults (no default; unset leaves vault access review insufficient evidence) |
 | `OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE` | Optional Systems Manager compliance type enforcing application control, for example `Custom:AppControl` (no default; set this or `OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION`) |
-| `OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION` | Optional Systems Manager State Manager association ID or name enforcing application control (no default) |
-| `OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS` | Optional comma-separated vendor-supported `<platform>:<version>` entries, for example `windows:2022,amazon-linux:2023` (no default) |
-| `OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS` | Optional comma-separated unsupported or end-of-life `<platform>:<version>` entries (no default) |
+| `OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION` | Optional Systems Manager document name of the State Manager association enforcing application control — uses the SSM document name because the same document name works in every Region while association IDs differ per Region (no default) |
+| `OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS` | Optional comma-separated vendor-supported `<PlatformName>:<PlatformVersion>` entries matching AWS Systems Manager `DescribeInstanceInformation` (case-insensitive, collapsed whitespace), for example `Amazon Linux:2023,Microsoft Windows Server 2022 Datacenter:10.0.20348` (no default) |
+| `OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS` | Optional comma-separated unsupported or end-of-life `<PlatformName>:<PlatformVersion>` entries matching AWS Systems Manager `DescribeInstanceInformation` (no default) |
 | `OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS` | Optional positive integer minimum retention period in days for AWS Backup plans (no default) |
 | `OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS` | Optional positive integer (`1`–`30`, bounded by AWS Backup job history) maximum age in days of the latest completed backup job (no default) |
 | `OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS` | Optional positive integer maximum interval in days between completed AWS Backup restore jobs (no default) |
