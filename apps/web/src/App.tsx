@@ -205,7 +205,8 @@ function WorkspaceApp({
     screenHeader = screenOwnsHeader && !verifyingNavigation && (
       (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
       || (view === "controls" && access?.role === "operator")
-      || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer")));
+      || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+      || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo"));
   }
 
   return (

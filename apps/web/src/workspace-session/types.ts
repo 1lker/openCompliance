@@ -40,6 +40,7 @@ export type WorkspaceView =
   | "okta"
   | "rippling"
   | "setup-check"
+  | "migrations"
   | "connectors"
   | "notifications"
   | "tests"
