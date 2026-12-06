@@ -4,23 +4,24 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
+import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
+import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
-import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
-import type { RemediationHistoryEntry, RemediationTask } from "./transport";
+import type { RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
@@ -44,73 +45,71 @@ function closesByFix(task: RemediationTask | null | undefined) {
   return task?.sourceKind === "review_disposition" || task?.sourceKind === "external_finding";
 }
 
-function historyAction(entry: RemediationHistoryEntry, first: boolean) {
-  if (entry.kind === "fixed") return "recorded the fix";
-  if (entry.kind === "verified") return "closed the task";
-  return first ? "assigned the task to" : "changed the owner to";
-}
-
-function HistoryItem({ entry, first }: { entry: RemediationHistoryEntry; first: boolean }) {
-  return (
-    <ListItem
-      label={
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          {entry.kind === "verified" && !entry.actor ? (
-            <Text type="body">A later complete passing run closed the task</Text>
-          ) : (
-            <>
-              <Person person={entry.actor} emptyLabel="Former member" />
-              <Text type="body">{historyAction(entry, first)}</Text>
-              {entry.kind === "assigned" && <Person person={entry.owner} />}
-            </>
-          )}
-        </HStack>
-      }
-      description={<DateText value={entry.recordedAt} withTime />}
-    />
-  );
-}
-
 /**
  * Remediation of a failed connector check. The task belongs to the check's subject (rule and
  * target), so every failing run of it shows the same task; the server marks it fixed as soon as a
  * later complete run of the subject passes. A task that closes by a fix document (a review
  * disposition's) is fixed once its assignee records the document, and closes when a member with
- * program management verifies the fix here.
+ * program management verifies the fix here, or reopens when program management sends it back.
  */
 export default function ConnectorRemediation({ check, access, onAccessChange }: {
   check: Check;
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, reload, assign, dueDates, verify, verifying } = useConnectorRemediation({
+  const { state, reload, assign, dueDates, verify, verifying, sendBack, sendingBack } = useConnectorRemediation({
     access, checkId: check.id, onAccessChange,
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sendBackOpen, setSendBackOpen] = useState(false);
+  const [sendBackError, setSendBackError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setSendBackOpen(false);
+    setSendBackError("");
+  }, [check.id]);
+
   const mayAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
   const tasks = state.phase === "loading" ? undefined : state.tasks;
   const task = tasks ? tasks.find((item) => item.status !== "verified") ?? tasks[0] ?? null : undefined;
   // A fixed task still counts as open: it waits for its fix to be verified, and its owner no longer changes.
   const fixed = task?.status === "fixed";
   const open = task?.status === "open";
-  // Another member verifies a fix, unless no one else in the workspace holds program management.
-  const mayVerify = fixed && access.role === "operator" && reachesSection(access, "verifyRemediation")
-    && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify);
   const byFix = closesByFix(task);
+  const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
+  // Another member verifies a fix, unless no one else in the workspace holds program management.
+  const mayVerify = Boolean(mayManageFix && task && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify));
+  const maySendBack = mayManageFix;
   // A recorded fix stands in for the facts of the failure: who fixed it, with which document, and who verified it.
   const fixFacts = byFix && task?.fixedAt != null;
   // A run that failed after the fix was verified needs a new task.
   const failedAgain = task?.status === "verified" && task.proofCheckedAt !== null
     && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt);
   const assignable = task === null || open || failedAgain;
-  const history = [...(open || !failedAgain ? task?.history ?? [] : [])]
-    .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
-  const firstAssigned = history.reduce((found, entry, index) => (entry.kind === "assigned" ? index : found), -1);
+  const history = open || !failedAgain ? task?.history ?? [] : [];
 
   function close() {
     setDrawerOpen(false);
     opener.current?.focus();
+  }
+
+  function closeSendBack() {
+    if (sendingBack) return;
+    setSendBackOpen(false);
+    setSendBackError("");
+  }
+
+  async function submitSendBack(reason: string) {
+    if (!task) return;
+    setSendBackError("");
+    const result = await sendBack(task.id, reason);
+    if (result === "failed") {
+      setSendBackError("Could not send the fix back. Try again.");
+      return;
+    }
+    setSendBackOpen(false);
+    setSendBackError("");
   }
 
   return (
@@ -122,8 +121,17 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
             onClick={() => setDrawerOpen(true)} />
         )}
-        {mayVerify && task && (
-          <Button label="Verify fix" variant="secondary" isLoading={verifying} onClick={() => void verify(task.id)} />
+        {(mayVerify || maySendBack) && task && (
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            {mayVerify && (
+              <Button label="Verify fix" variant="secondary" isLoading={verifying} isDisabled={verifying || sendingBack}
+                onClick={() => void verify(task.id)} />
+            )}
+            {maySendBack && (
+              <Button label="Send back" variant="secondary" isDisabled={verifying || sendingBack}
+                onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
+            )}
+          </HStack>
         )}
       </HStack>
       <Text as="p" type="supporting" color="secondary">
@@ -194,12 +202,12 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
       {history.length > 0 && (
         <VStack as="section" gap={2} aria-labelledby="connector-remediation-history-heading">
           <Heading level={4} id="connector-remediation-history-heading">Task history</Heading>
-          <List density="compact" edge="flush">
-            {history.map((entry, index) => (
-              <HistoryItem key={`${entry.kind}:${entry.recordedAt}:${index}`} entry={entry}
-                first={firstAssigned === index} />
-            ))}
-          </List>
+          <RemediationHistoryList
+            history={history}
+            access={access}
+            ariaLabelledBy="connector-remediation-history-heading"
+            density="compact"
+          />
         </VStack>
       )}
 
@@ -212,6 +220,16 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           onAssign={assign}
           loadDueDates={dueDates}
           onAccessChange={onAccessChange}
+        />
+      )}
+
+      {sendBackOpen && maySendBack && task && (
+        <SendBackFixDialog
+          taskTitle={task.title}
+          busy={sendingBack}
+          error={sendBackError}
+          onSubmit={(reason) => void submitSendBack(reason)}
+          onClose={closeSendBack}
         />
       )}
     </VStack>
