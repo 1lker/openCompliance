@@ -5,7 +5,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -30,6 +29,7 @@ import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 const STACKED_QUERY = "(width < 40rem)";
+const WIDE_QUERY = "(width >= 64rem)";
 
 type WithdrawSource = "table" | "peek";
 
@@ -85,9 +85,11 @@ function focusElement(target: FocusTarget): HTMLElement | null {
 
 /**
  * Operator Trust Center screen (IAN-15, IAN-311):
- * Astryx `table-page` template (960 px mixed-content column, multi-column facts above tables)
- * paired with DESIGN.md patterns 1 (register + InfoDrawer peek), 2 (FormDrawer publish),
- * 11 (destructive Withdraw/Turn off in MoreMenu -> AlertDialog), and 18 (facts strip + ActionRegion).
+ * Fill-width register layout (`table-filter` inside WorkspaceShell's `.evidence-page`, with
+ * `table-page`'s top-labeled multi-column facts strip spanning 4 columns at wide, 2x2 at medium,
+ * and 1x4 when stacked) paired with DESIGN.md patterns 1 (register + InfoDrawer peek),
+ * 2 (FormDrawer publish), 11 (destructive Withdraw/Turn off in MoreMenu -> AlertDialog),
+ * and 18 (facts strip + ActionRegion).
  */
 export default function TrustCenterView({
   access,
@@ -103,6 +105,7 @@ export default function TrustCenterView({
   const vm = useTrustCenter(access, onAccessChange);
   const toast = useActionToast();
   const isStacked = useMediaQuery(STACKED_QUERY);
+  const isWide = useMediaQuery(WIDE_QUERY);
   const route = parseTrustCenterSearch(search);
 
   const [publishing, setPublishing] = useState(false);
@@ -239,85 +242,87 @@ export default function TrustCenterView({
         />
       </PageHeaderActions>
 
-      <Layout height="auto" contentWidth={960} padding={0}>
-        <VStack gap={6}>
-          {vm.status === "error" && (
-            <Banner
-              status="warning"
-              role="status"
-              title={<Heading level={2}>Trust Center could not be refreshed</Heading>}
-              description={vm.loadedAt
-                ? <>Showing results loaded at <DateText value={vm.loadedAt} withTime />.</>
-                : "Showing the last loaded Trust Center state."}
-              endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
-            />
-          )}
+      <VStack gap={6}>
+        {vm.status === "error" && (
+          <Banner
+            status="warning"
+            role="status"
+            title={<Heading level={2}>Trust Center could not be refreshed</Heading>}
+            description={vm.loadedAt
+              ? <>Showing results loaded at <DateText value={vm.loadedAt} withTime />.</>
+              : "Showing the last loaded Trust Center state."}
+            endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />}
+          />
+        )}
 
-          <Panel>
-            <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
-              <MetadataListItem label="Public page">
-                <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
-              </MetadataListItem>
-              <MetadataListItem label="Published documents">
-                {isStacked ? (
-                  <HStack minHeight="var(--spacing-11)" vAlign="center">
-                    <Text hasTabularNumbers>{overview.publishedCount}</Text>
-                  </HStack>
-                ) : (
+        <Panel>
+          <MetadataList
+            columns={isWide ? 4 : isStacked ? "single" : 2}
+            orientation="vertical"
+            label={{ position: "top" }}
+          >
+            <MetadataListItem label="Public page">
+              <Link href={publicUrl} hasUnderline>{publicUrl}</Link>
+            </MetadataListItem>
+            <MetadataListItem label="Published documents">
+              {isStacked ? (
+                <HStack minHeight="var(--spacing-11)" vAlign="center">
                   <Text hasTabularNumbers>{overview.publishedCount}</Text>
-                )}
-              </MetadataListItem>
-              <MetadataListItem label="Subprocessor list">
-                {isStacked ? (
-                  <HStack minHeight="var(--spacing-11)" vAlign="center">
-                    <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
-                  </HStack>
-                ) : (
+                </HStack>
+              ) : (
+                <Text hasTabularNumbers>{overview.publishedCount}</Text>
+              )}
+            </MetadataListItem>
+            <MetadataListItem label="Subprocessor list">
+              {isStacked ? (
+                <HStack minHeight="var(--spacing-11)" vAlign="center">
                   <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
-                )}
-              </MetadataListItem>
-              <MetadataListItem label="Active subprocessors">
-                {isStacked ? (
-                  <HStack minHeight="var(--spacing-11)" vAlign="center">
-                    <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
-                  </HStack>
-                ) : (
+                </HStack>
+              ) : (
+                <LifecycleText kind="test" state={overview.settings.subprocessorsEnabled ? "enabled" : "disabled"} />
+              )}
+            </MetadataListItem>
+            <MetadataListItem label="Active subprocessors">
+              {isStacked ? (
+                <HStack minHeight="var(--spacing-11)" vAlign="center">
                   <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
-                )}
-              </MetadataListItem>
-            </MetadataList>
-          </Panel>
+                </HStack>
+              ) : (
+                <Text hasTabularNumbers>{overview.subprocessors.length}</Text>
+              )}
+            </MetadataListItem>
+          </MetadataList>
+        </Panel>
 
-          <PublishedDocumentsSection
-            access={access}
-            documentStorageAvailable={overview.documentStorageAvailable}
-            documents={overview.documents}
-            publishedCount={overview.publishedCount}
-            withdrawnCount={overview.withdrawnCount}
-            filter={route.status}
-            openedId={route.documentId}
-            onFilterChange={setStatusFilter}
-            onOpenPeek={openPeek}
-            onRequestWithdraw={(doc) => {
-              toast.clearFailures();
-              setTask({ kind: "withdraw", document: doc, source: "table" });
-            }}
-          />
+        <PublishedDocumentsSection
+          access={access}
+          documentStorageAvailable={overview.documentStorageAvailable}
+          documents={overview.documents}
+          publishedCount={overview.publishedCount}
+          withdrawnCount={overview.withdrawnCount}
+          filter={route.status}
+          openedId={route.documentId}
+          onFilterChange={setStatusFilter}
+          onOpenPeek={openPeek}
+          onRequestWithdraw={(doc) => {
+            toast.clearFailures();
+            setTask({ kind: "withdraw", document: doc, source: "table" });
+          }}
+        />
 
-          <Divider />
+        <Divider />
 
-          <SubprocessorsSection
-            enabled={overview.settings.subprocessorsEnabled}
-            subprocessors={overview.subprocessors}
-            busy={vm.isUpdatingSettings}
-            onTurnOn={() => void handleTurnOnSubprocessors()}
-            onRequestTurnOff={() => {
-              toast.clearFailures();
-              setTask({ kind: "turn_off_subprocessors" });
-            }}
-          />
-        </VStack>
-      </Layout>
+        <SubprocessorsSection
+          enabled={overview.settings.subprocessorsEnabled}
+          subprocessors={overview.subprocessors}
+          busy={vm.isUpdatingSettings}
+          onTurnOn={() => void handleTurnOnSubprocessors()}
+          onRequestTurnOff={() => {
+            toast.clearFailures();
+            setTask({ kind: "turn_off_subprocessors" });
+          }}
+        />
+      </VStack>
 
       <PublishDocumentDrawer
         access={access}
