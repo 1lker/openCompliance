@@ -2005,6 +2005,96 @@
       ]
     },
     {
+      "rule": "azure-backup-coverage-and-jobs",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_backup_coverage_and_jobs"
+      },
+      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-backup-restore-jobs",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_backup_restore_jobs"
+      },
+      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1515"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-backup-vault-immutability-lock",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_backup_vault_immutability_lock"
+      },
+      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1708"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-backup-vault-rbac-controls",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_backup_vault_rbac_controls"
+      },
+      "review": "Evidences that direct and inherited Azure RBAC assignments on Recovery Services and Data Protection backup vaults grant backup access, restore, modify or delete privileges only to approved backup administrator principals, blocking both non-backup privileged accounts and unprivileged accounts.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1705",
+            "ISM-1706",
+            "ISM-1707",
+            "ISM-1812",
+            "ISM-1813",
+            "ISM-1814"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-backup-vault-security-and-resilience",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_backup_vault_security_and_resilience"
+      },
+      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1811"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-defender-alert-notifications",
       "source": {
         "file": "tests-azure.json",
@@ -2063,6 +2153,50 @@
       "mappings": []
     },
     {
+      "rule": "azure-defender-vulnerability-scanning-coverage",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_defender_vulnerability_scanning_coverage"
+      },
+      "review": "Evidences that Defender for Cloud vulnerability scanning plans and coverage assessments are healthy and Azure VMs are scanned at least daily when online or internet-facing and at least fortnightly when internal.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1698",
+            "ISM-1700",
+            "ISM-1701",
+            "ISM-1702"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-vulnerability-sla",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_defender_vulnerability_sla"
+      },
+      "review": "Evidences that Unhealthy patchable Defender for Cloud vulnerability sub-assessments and pending Update Manager OS patches on Azure online services, internet-facing VMs and internal VMs stay within ISM remediation timeframes (48 hours critical, 14 days non-critical online and internet-facing, 30 days internal).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1690",
+            "ISM-1693",
+            "ISM-1876",
+            "ISM-1694",
+            "ISM-1695",
+            "ISM-1696",
+            "ISM-1877",
+            "ISM-1902"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "azure-keyvault-recoverable",
       "source": {
         "file": "tests-azure.json",
@@ -2096,6 +2230,47 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-machine-config-windows-hardening",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_machine_config_windows_hardening"
+      },
+      "review": "Evidences that every internet-facing and internal Azure VM reports Compliant for the operator's required application control and Windows hardening Machine Configuration packages (PowerShell 2.0, Constrained Language Mode, IE11 and .NET Framework 3.5).",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1490",
+            "ISM-1656",
+            "ISM-1621",
+            "ISM-1622",
+            "ISM-1654",
+            "ISM-1655"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-monitor-dcr-windows-event-logging",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_monitor_dcr_windows_event_logging"
+      },
+      "review": "Evidences that every Windows Azure VM is associated with an Azure Monitor Data Collection Rule forwarding allowed and blocked application control channels, PowerShell Operational events and transcript log files, and Security process creation Event ID 4688 to a central Log Analytics workspace.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1660",
+            "ISM-1623",
+            "ISM-1889"
           ]
         }
       ]
@@ -2342,6 +2517,41 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "4.3.1.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-unsupported-online-service-runtimes",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_unsupported_online_service_runtimes"
+      },
+      "review": "Evidences that Azure App Service runtime stacks and AKS Kubernetes versions match the operator's supported online service runtimes and that no Defender end-of-support assessment is unhealthy.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1905"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-vm-os-version-and-eol",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "azure_vm_os_version_and_eol"
+      },
+      "review": "Evidences that every Azure VM runs a vendor-supported operating system within the operator's configured latest or previous (N or N-1) OS release list.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407",
+            "ISM-1501"
           ]
         }
       ]
@@ -3867,6 +4077,61 @@
       ]
     },
     {
+      "rule": "google-workspace.chrome-browser-policies",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "google_workspace_chrome_browser_policies"
+      },
+      "review": "Evidences that every Google Workspace organizational unit enforces mandatory managed Chrome browser hardening policies, intrusive ads blocking with a force-installed approved ad-blocker, legacy plugin blocking, and non-overridable security settings.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1412",
+            "ISM-1485",
+            "ISM-1486",
+            "ISM-1585"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.chrome-browser-version-extensions",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "gws_chrome_browser_version_and_extension_inventory"
+      },
+      "review": "Evidences that active managed Chrome browsers run a vendor-supported major version and that no managed Chrome browser runs Adobe Flash Player or a flagged unsupported extension.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1704"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.chromeos-mobile-os-eol",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "gws_chromeos_and_mobile_os_version_eol"
+      },
+      "review": "Evidences that active Google Workspace-managed ChromeOS devices are within their vendor autoUpdateExpiration date and that active managed ChromeOS and mobile devices run a supported N or N-1 operating system release.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407",
+            "ISM-1501"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-workspace.leavers-suspended",
       "source": {
         "file": "tests-google-workspace.json",
@@ -4025,6 +4290,80 @@
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1173"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-backup-role-assignment-controls",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_backup_role_assignment_controls"
+      },
+      "review": "Evidences that active, PIM-eligible, and group-inherited Microsoft Entra directory roles capable of accessing, restoring, modifying, or deleting Microsoft 365 or Entra backups are held only by approved backup administrator principals, excluding non-backup privileged and unprivileged accounts.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1705",
+            "ISM-1706",
+            "ISM-1707",
+            "ISM-1812",
+            "ISM-1813",
+            "ISM-1814"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-device-os-version-inventory",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_device_os_version_inventory"
+      },
+      "review": "Evidences that every active enabled Microsoft Entra directory device runs a vendor-supported operating system within the latest or previous (N or N-1) vendor release.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1407",
+            "ISM-1501"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-m365-backup-policies",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_m365_backup_policies"
+      },
+      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-m365-backup-restore-sessions",
+      "source": {
+        "file": "tests-essential-eight.json",
+        "test": "entra_m365_backup_restore_sessions"
+      },
+      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1515"
           ]
         }
       ]
