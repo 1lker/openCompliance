@@ -31,7 +31,8 @@ use super::{
     constants::MAX_ARCHIVE_TAR_BYTES,
     drata_fetch::{
         DRATA_API_BASE_APAC, DRATA_API_BASE_EU, DRATA_API_BASE_US, DrataFetchConfig,
-        DrataFetchError, DrataRegion, DrataToken, fetch_drata_snapshot, sanitize_bundle_filename,
+        DrataFetchError, DrataRegion, DrataToken, fetch_drata_snapshot, run_cli,
+        sanitize_bundle_filename,
     },
     drata_plan::{
         build_artifact_file_name, match_drata_shipped_framework, plan_drata_with_snapshot,
@@ -1606,4 +1607,363 @@ async fn classifies_drata_http_errors_accurately_and_refuses_redirects_and_curso
             "error output leaked secret token: {rendered}"
         );
     }
+}
+
+async fn start_minimal_mock_drata(
+    secret_token: &str,
+    artifact_source: impl FnOnce(&str) -> String,
+    s3_reply: MockReply,
+) -> (String, Arc<Mutex<MockDrataState>>) {
+    let state = Arc::new(Mutex::new(MockDrataState {
+        expected_token: secret_token.to_owned(),
+        ..MockDrataState::default()
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let base_api = format!("http://{addr}/public/v2");
+    let app = mock_drata_handler.with_state(state.clone());
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service())
+            .await
+            .unwrap();
+    });
+
+    let signed_path = "/signed-s3/q3.pdf?X-Amz-Signature=top-secret-amz-sig-cli";
+    let source_url = artifact_source(&addr);
+
+    {
+        let mut guard = state.lock().unwrap();
+        let routes = &mut guard.routes;
+        routes.insert(
+            "/public/v2/workspaces".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({
+                    "data": [{
+                        "id": 101,
+                        "name": "Northwind CLI Workspace",
+                        "primary": true
+                    }],
+                    "pagination": { "nextCursor": null }
+                }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/users".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({
+                    "data": [{
+                        "id": 1,
+                        "email": "priya@northwind.example",
+                        "firstName": "Priya",
+                        "lastName": "Shah"
+                    }],
+                    "pagination": { "nextCursor": null }
+                }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/frameworks".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({ "data": [], "pagination": { "nextCursor": null } }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/controls".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({
+                    "data": [{
+                        "id": 501,
+                        "code": "DCF-1002",
+                        "name": "Quarterly access review",
+                        "description": "Review production access quarterly."
+                    }],
+                    "pagination": { "nextCursor": null }
+                }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/evidence".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({
+                    "data": [{
+                        "id": 701,
+                        "name": "Q3 access review sign-off",
+                        "createdAt": "2026-08-20T09:00:00Z"
+                    }],
+                    "pagination": { "nextCursor": null }
+                }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/evidence/701/artifacts".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({
+                    "data": [{
+                        "id": 8001,
+                        "artifactVersion": 1,
+                        "artifactType": "S3_FILE",
+                        "artifactName": "q3-access-review",
+                        "extension": "pdf",
+                        "filedAt": "2026-08-15T14:30:00Z",
+                        "createdAt": "2026-08-20T09:00:00Z",
+                        "source": source_url
+                    }],
+                    "pagination": { "nextCursor": null }
+                }),
+            ),
+        );
+        routes.insert(signed_path.to_owned(), s3_reply);
+        routes.insert(
+            "/public/v2/policies".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({ "data": [], "pagination": { "nextCursor": null } }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/monitoring-tests".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({ "data": [], "pagination": { "nextCursor": null } }),
+            ),
+        );
+        routes.insert(
+            "/public/v2/workspaces/101/audits".to_owned(),
+            MockReply::json(
+                StatusCode::OK,
+                json!({ "data": [], "pagination": { "nextCursor": null } }),
+            ),
+        );
+    }
+
+    (base_api, state)
+}
+
+#[test]
+fn sanitize_bundle_filename_preserves_extension_for_long_artifact_names() {
+    let long_stem = "a".repeat(130);
+    let sanitized = sanitize_bundle_filename(Some(&long_stem), Some("pdf"), 42);
+    assert!(
+        sanitized.chars().count() <= 128,
+        "expected <= 128 chars, got {}",
+        sanitized.chars().count()
+    );
+    assert!(
+        sanitized.ends_with(".pdf"),
+        "expected .pdf extension to survive truncation, got {sanitized}"
+    );
+
+    let long_with_ext = format!("{}.PDF", "b".repeat(130));
+    let sanitized_with_ext = sanitize_bundle_filename(Some(&long_with_ext), Some("pdf"), 42);
+    assert!(sanitized_with_ext.chars().count() <= 128);
+    assert!(
+        sanitized_with_ext.ends_with(".PDF"),
+        "expected existing .PDF extension to survive truncation, got {sanitized_with_ext}"
+    );
+
+    let long_utf8 = "ç".repeat(130);
+    let sanitized_utf8 = sanitize_bundle_filename(Some(&long_utf8), Some("pdf"), 42);
+    assert!(sanitized_utf8.chars().count() <= 128);
+    assert!(
+        sanitized_utf8.ends_with(".pdf"),
+        "expected .pdf extension on multibyte UTF-8 name, got {sanitized_utf8}"
+    );
+}
+
+#[tokio::test]
+async fn rejects_embedded_credentials_and_classifies_artifact_storage_403_distinctly() {
+    let secret = "drata_secret_ssrf_and_storage_test_token";
+    let token = DrataToken::new(secret).unwrap();
+
+    // 1. Embedded credentials in `source` URL must be rejected before connecting.
+    let signed_sig = "top-secret-amz-sig-cli";
+    let (cred_api, cred_state) = start_minimal_mock_drata(
+        secret,
+        |addr| format!("http://user:pass@{addr}/signed-s3/q3.pdf?X-Amz-Signature={signed_sig}"),
+        MockReply::bytes("application/pdf", b"%PDF-1.7\n% ok\n".to_vec()),
+    )
+    .await;
+    let cred_config = DrataFetchConfig::with_base_url(&cred_api).unwrap();
+    let cred_err = fetch_drata_snapshot(&cred_config, &token)
+        .await
+        .expect_err("artifact URL with embedded credentials must be rejected");
+    assert!(
+        matches!(cred_err, DrataFetchError::InvalidResponse { .. }),
+        "expected InvalidResponse for embedded credentials, got {cred_err:?}"
+    );
+    {
+        let guard = cred_state.lock().unwrap();
+        let hit_s3 = guard.hit_paths.iter().any(|p| p.starts_with("/signed-s3/"));
+        assert!(
+            !hit_s3,
+            "fetcher connected to artifact URL with embedded credentials: {:?}",
+            guard.hit_paths
+        );
+    }
+
+    // 2. S3/storage HTTP 403 must be reported as an artifact-storage failure, NOT `read:evidence`.
+    let mut s3_forbidden = MockReply::bytes(
+        "application/xml",
+        b"<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>".to_vec(),
+    );
+    s3_forbidden.status = StatusCode::FORBIDDEN;
+    let (s3_api, _) = start_minimal_mock_drata(
+        secret,
+        |addr| format!("http://{addr}/signed-s3/q3.pdf?X-Amz-Signature={signed_sig}"),
+        s3_forbidden,
+    )
+    .await;
+    let s3_config = DrataFetchConfig::with_base_url(&s3_api).unwrap();
+    let s3_err = fetch_drata_snapshot(&s3_config, &token)
+        .await
+        .expect_err("S3 403 must fail artifact download");
+    assert!(
+        !matches!(s3_err, DrataFetchError::MissingPermission { .. }),
+        "S3 403 must not be classified as Drata MissingPermission: {s3_err:?}"
+    );
+    let rendered = format!("{s3_err} | {s3_err:?}");
+    assert!(
+        !rendered.contains("read:evidence"),
+        "S3 403 error must not blame Drata read:evidence scope: {rendered}"
+    );
+    assert!(
+        rendered.to_ascii_lowercase().contains("storage"),
+        "S3 403 error should identify artifact storage failure: {rendered}"
+    );
+    assert!(
+        rendered.contains("403"),
+        "S3 403 error should report HTTP status 403: {rendered}"
+    );
+    assert!(!rendered.contains("top-secret-amz-sig-cli"));
+    assert!(!rendered.contains(secret));
+}
+
+#[tokio::test]
+async fn run_cli_enforces_help_exit_code_mutual_exclusion_and_owner_only_output() {
+    assert_eq!(run_cli(&["--help".to_owned()]).await, 0);
+    assert_eq!(run_cli(&["-h".to_owned()]).await, 0);
+    assert_eq!(run_cli(&["--unknown-flag".to_owned()]).await, 1);
+
+    let secret = "drata_secret_run_cli_unit_token";
+    let (base_api, state) = start_minimal_mock_drata(
+        secret,
+        |addr| format!("http://{addr}/signed-s3/q3.pdf?X-Amz-Signature=top-secret-amz-sig-cli"),
+        MockReply::bytes("application/pdf", b"%PDF-1.7\n% CLI unit PDF\n".to_vec()),
+    )
+    .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let token_file = dir.path().join("drata.token");
+    std::fs::write(&token_file, format!("{secret}\n")).unwrap();
+
+    // Combining `--region` and `--base-url` must be refused.
+    let conflict_out = dir.path().join("conflict.tar.gz");
+    let conflict_code = run_cli(&[
+        "--region".to_owned(),
+        "us".to_owned(),
+        "--base-url".to_owned(),
+        base_api.clone(),
+        "--output".to_owned(),
+        conflict_out.display().to_string(),
+        "--token-file".to_owned(),
+        token_file.display().to_string(),
+    ])
+    .await;
+    assert_eq!(conflict_code, 1);
+    assert!(!conflict_out.exists());
+
+    // Valid `--token-file` run writes a parseable `.tar.gz` with owner-only `0600` mode.
+    let fresh_out = dir.path().join("fresh.tar.gz");
+    let fresh_code = run_cli(&[
+        "--base-url".to_owned(),
+        base_api.clone(),
+        "--output".to_owned(),
+        fresh_out.display().to_string(),
+        "--token-file".to_owned(),
+        token_file.display().to_string(),
+    ])
+    .await;
+    assert_eq!(fresh_code, 0);
+    let fresh_bytes = std::fs::read(&fresh_out).unwrap();
+    let parsed = parse_drata_snapshot(&fresh_bytes).unwrap();
+    assert_eq!(parsed.bundled_files.len(), 1);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        assert_eq!(
+            std::fs::symlink_metadata(&fresh_out)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+
+        // Overwriting an existing `0644` file must tighten mode to `0600`.
+        let loose_out = dir.path().join("loose.tar.gz");
+        std::fs::write(&loose_out, b"stale-content").unwrap();
+        std::fs::set_permissions(&loose_out, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let loose_code = run_cli(&[
+            "--base-url".to_owned(),
+            base_api.clone(),
+            "--output".to_owned(),
+            loose_out.display().to_string(),
+            "--token-file".to_owned(),
+            token_file.display().to_string(),
+            "--no-artifacts".to_owned(),
+        ])
+        .await;
+        assert_eq!(loose_code, 0);
+        assert_eq!(
+            std::fs::symlink_metadata(&loose_out)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        let parsed_no_art = parse_drata_snapshot(&std::fs::read(&loose_out).unwrap()).unwrap();
+        assert!(parsed_no_art.bundled_files.is_empty());
+
+        // Symlink at `--output` must be replaced atomically; target file stays untouched.
+        let victim = dir.path().join("victim.txt");
+        std::fs::write(&victim, b"untouched-target").unwrap();
+        let link_out = dir.path().join("symlink.tar.gz");
+        symlink(&victim, &link_out).unwrap();
+        let link_code = run_cli(&[
+            "--base-url".to_owned(),
+            base_api.clone(),
+            "--output".to_owned(),
+            link_out.display().to_string(),
+            "--token-file".to_owned(),
+            token_file.display().to_string(),
+        ])
+        .await;
+        assert_eq!(link_code, 0);
+        assert_eq!(std::fs::read(&victim).unwrap(), b"untouched-target");
+        let link_meta = std::fs::symlink_metadata(&link_out).unwrap();
+        assert!(link_meta.file_type().is_file());
+        assert!(!link_meta.file_type().is_symlink());
+        assert_eq!(link_meta.permissions().mode() & 0o777, 0o600);
+    }
+
+    // Confirm `--no-artifacts` skipped signed S3 downloads on its run.
+    let guard = state.lock().unwrap();
+    let s3_hits = guard
+        .hit_paths
+        .iter()
+        .filter(|p| p.starts_with("/signed-s3/"))
+        .count();
+    #[cfg(unix)]
+    assert_eq!(s3_hits, 2);
+    #[cfg(not(unix))]
+    assert_eq!(s3_hits, 1);
 }
