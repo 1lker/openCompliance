@@ -12,18 +12,21 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
-import { useMemberPeople } from "../people/useMemberPeople";
+import { useExampleRoster } from "../example-roles/useExampleRoster";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -33,7 +36,40 @@ import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
 import { reportFileHref, type Report } from "./transport";
 
-const NARROW_QUERY = "(width < 40rem)";
+function recorderFact(
+  member: PersonRecord | string,
+  viewer: WorkspaceAccess,
+  roster: ReturnType<typeof useExampleRoster>["state"],
+): ReactNode {
+  let resolved: PersonRecord | null = null;
+  if (typeof member !== "string") {
+    resolved = member;
+  } else if (roster.kind === "ready" && roster.roster.workspaceId === viewer.workspaceId) {
+    const listed = roster.roster.members.find((candidate) => candidate.memberId === member);
+    if (listed) resolved = { id: member, displayName: listed.displayName, active: true };
+  }
+  if (!resolved) {
+    return (
+      <>
+        Recorded by <bdi>{UNKNOWN_MEMBER_LABEL}</bdi>
+        {member === viewer.memberId ? ` (${SIGNED_IN_PERSON_LABEL})` : ""}
+      </>
+    );
+  }
+  const displayName = resolved.displayName.trim();
+  const name = personName(resolved);
+  const details = [
+    resolved.id === viewer.memberId ? SIGNED_IN_PERSON_LABEL : null,
+    personStatus(resolved),
+    !displayName ? resolved.id : null,
+  ].filter((part): part is string => Boolean(part));
+  return (
+    <>
+      Recorded by <bdi>{name}</bdi>
+      {details.length > 0 && <> (<span>{details.join(", ")}</span>)</>}
+    </>
+  );
+}
 
 export interface FindingDetailSheetProps {
   detailState: DetailState;
@@ -62,10 +98,10 @@ export interface FindingDetailSheetProps {
  */
 function ReportHistoryRow({
   report,
-  people,
+  recorder,
 }: {
   report: Report;
-  people: ReturnType<typeof useMemberPeople>;
+  recorder: ReactNode;
 }) {
   return (
     <ListItem
@@ -78,28 +114,22 @@ function ReportHistoryRow({
       )}
       description={(
         <VStack gap={1.5}>
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
-            {people(report.recordedBy ?? report.recordedByMemberId, "Recorded by")}
-            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Assessed <DateText value={report.assessedOn} />
-            </Text>
-            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-            {report.file ? (
-              <HStack gap={1} vAlign="center" wrap="wrap">
-                <Link href={reportFileHref(report.findingId, report.id)} download>
-                  <bdi>{report.file.fileName}</bdi>
-                </Link>
-                <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                  ({formatBytes(report.file.sizeBytes)})
-                </Text>
-              </HStack>
-            ) : (
-              <Text as="span" type="supporting" color="secondary">
+          <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
+            <Fact>{recorder}</Fact>
+            <Fact>Assessed <DateText value={report.assessedOn} /></Fact>
+            <Fact>
+              {report.file ? (
+                <>
+                  <Link href={reportFileHref(report.findingId, report.id)} download>
+                    <bdi>{report.file.fileName}</bdi>
+                  </Link>
+                  {` (${formatBytes(report.file.sizeBytes)})`}
+                </>
+              ) : (
                 <bdi>{report.documentReference}</bdi>
-              </Text>
-            )}
-          </HStack>
+              )}
+            </Fact>
+          </Text>
           <WrittenText>{report.summary}</WrittenText>
         </VStack>
       )}
@@ -123,8 +153,9 @@ function ReportReceipt({ report, narrow }: { report: Report; narrow: boolean }) 
               <Link href={reportFileHref(report.findingId, report.id)} download>
                 <bdi>{file.fileName}</bdi>
               </Link>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {formatBytes(file.sizeBytes)} · Uploaded <DateText value={file.uploadedAt} />
+              <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
+                <Fact>{formatBytes(file.sizeBytes)}</Fact>
+                <Fact>Uploaded <DateText value={file.uploadedAt} /></Fact>
               </Text>
             </VStack>
           ) : (
@@ -165,8 +196,9 @@ export function FindingDetailSheet({
   onReportPageChange,
   onAccessChange,
 }: FindingDetailSheetProps) {
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
   const people = useMemberPeople(access);
+  const { state: roster } = useExampleRoster(true);
   const ready = detailState.kind === "ready";
   useOwnPageHeader(true);
   useRecordTitle(ready ? detailState.details.title : undefined);
@@ -311,7 +343,11 @@ export function FindingDetailSheet({
             ) : (
               <List density="balanced" hasDividers edge="flush" aria-labelledby="report-history-heading">
                 {details.reports.map((report) => (
-                  <ReportHistoryRow key={report.id} report={report} people={people} />
+                  <ReportHistoryRow
+                    key={report.id}
+                    report={report}
+                    recorder={recorderFact(report.recordedBy ?? report.recordedByMemberId, access, roster)}
+                  />
                 ))}
               </List>
             )}

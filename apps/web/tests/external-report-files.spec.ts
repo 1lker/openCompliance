@@ -131,7 +131,8 @@ test("tester attaches the report file and the record shows the server's fingerpr
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
-  await expect(receipts.getByText("470.8 KiB · Uploaded 15 Oct 2026")).toBeVisible();
+  await expect(receipts.getByText("470.8 KiB")).toBeVisible();
+  await expect(receipts.getByText("Uploaded 15 Oct 2026")).toBeVisible();
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
   await expect(receipts.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
   await expectNoViolations(page);

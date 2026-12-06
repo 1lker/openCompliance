@@ -1,9 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -12,102 +11,43 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { SEVERITY_LABEL, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import type { Classification } from "../evidence-documents/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
+import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
+import {
+  assignFindingRemediation,
+  loadFindingDueDates,
+  loadFindingRemediationTasks,
+  recordRemediationFix,
+  RemediationApiError,
+  sendBackRemediationFix,
+  verifyRemediationFix,
+  type RemediationTaskRecord,
+} from "../remediation/remediationTransport";
+import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
 import { Person } from "../ui/Person";
-import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
-import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { createRequestId } from "./helpers";
 import { RecordFixDrawer } from "./RecordFixDrawer";
-import {
-  assignFindingRemediation,
-  FindingRemediationError,
-  loadFindingDueDates,
-  loadFindingRemediationTasks,
-  recordFindingFix,
-  sendBackFindingFix,
-  verifyFindingFix,
-  type FindingRemediationHistoryEntry,
-  type FindingRemediationTask,
-} from "./remediationTransport";
-import { SendBackFixDialog } from "./SendBackFixDialog";
 
 type LoadState =
   | { kind: "loading" }
   | { kind: "error" }
-  | { kind: "ready"; tasks: FindingRemediationTask[] };
+  | { kind: "ready"; tasks: RemediationTaskRecord[] };
 
 const FINDING_ASSIGN_COPY: AssignCopy = {
   openTitle: "Assign remediation",
   subtitle: "The assignee records a fix document, and program management verifies it.",
   severityDescription: "Sets the default due date, counted from the finding's first confirmed report.",
 };
-
-function historyTitle(entry: FindingRemediationHistoryEntry, isFirstAssigned: boolean): string {
-  switch (entry.kind) {
-    case "assigned":
-      return isFirstAssigned ? "Remediation assigned" : "Owner changed";
-    case "fixed":
-      return "Fix recorded";
-    case "returned":
-      return "Fix sent back";
-    case "verified":
-      return "Fix verified";
-  }
-}
-
-/** Three-layer remediation history row (DESIGN-GATE check 5): title, one supporting line, optional reason/note. */
-function RemediationHistoryItem({
-  entry,
-  isFirstAssigned,
-}: {
-  entry: FindingRemediationHistoryEntry;
-  isFirstAssigned: boolean;
-}) {
-  const docText = entry.fixDocument
-    ? `${entry.fixDocument.title} (v${entry.fixDocument.version})`
-    : undefined;
-  const ownerText = entry.kind === "assigned" && entry.owner ? `Owner: ${personName(entry.owner)}` : undefined;
-  const body = entry.note ?? (entry.kind === "assigned" ? entry.dueReason : undefined);
-
-  return (
-    <ListItem
-      align="start"
-      label={<Text weight="semibold">{historyTitle(entry, isFirstAssigned)}</Text>}
-      description={(
-        <VStack gap={1}>
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
-            <Person person={entry.actor} emptyLabel="Former member" inline />
-            <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              <DateText value={entry.recordedAt} withTime />
-            </Text>
-            {ownerText && (
-              <>
-                <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                <Text as="span" type="supporting" color="secondary">{ownerText}</Text>
-              </>
-            )}
-            {docText && (
-              <>
-                <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                <Text as="span" type="supporting" color="secondary">{docText}</Text>
-              </>
-            )}
-          </HStack>
-          {body && <WrittenText>{body}</WrittenText>}
-        </VStack>
-      )}
-    />
-  );
-}
 
 export interface FindingRemediationSectionProps {
   findingId: string;
@@ -128,6 +68,7 @@ export function FindingRemediationSection({
   onAccessChange,
 }: FindingRemediationSectionProps) {
   const toast = useActionToast();
+  const narrow = useIsNarrow();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [assignOpen, setAssignOpen] = useState(false);
   const [fixOpen, setFixOpen] = useState(false);
@@ -203,8 +144,10 @@ export function FindingRemediationSection({
   const canSendBack = Boolean(task && isFixed && manages);
   const canRecordFix = Boolean(task && (isOpen || isFixed) && isAssignee);
   const canOpenOrReassign = Boolean(canAssign && (!task ? !isResolved : isOpen));
+  const canAssignButton = Boolean(canOpenOrReassign && (!task || task.unowned));
+  const canChangeOwner = Boolean(canOpenOrReassign && task && !task.unowned);
 
-  const updateTask = useCallback((updated: FindingRemediationTask) => {
+  const updateTask = useCallback((updated: RemediationTaskRecord) => {
     setState((current) => {
       if (current.kind !== "ready") return { kind: "ready", tasks: [updated] };
       const exists = current.tasks.some((item) => item.id === updated.id);
@@ -266,7 +209,7 @@ export function FindingRemediationSection({
     setVerifying(true);
     setActionError("");
     try {
-      const updated = await verifyFindingFix(
+      const updated = await verifyRemediationFix(
         access,
         task.id,
         AbortSignal.any([mountedSignal, AbortSignal.timeout(10_000)]),
@@ -280,7 +223,7 @@ export function FindingRemediationSection({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof FindingRemediationError && failure.status === 409) {
+      if (failure instanceof RemediationApiError && failure.status === 409) {
         if (failure.code === "remediation_self_verification") {
           setActionError("You recorded this fix, so another member with program management must verify it.");
         } else {
@@ -303,7 +246,7 @@ export function FindingRemediationSection({
     setSendBackBusy(true);
     setSendBackError("");
     try {
-      const updated = await sendBackFindingFix(
+      const updated = await sendBackRemediationFix(
         access,
         task.id,
         reason,
@@ -320,7 +263,7 @@ export function FindingRemediationSection({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof FindingRemediationError && failure.status === 409) {
+      if (failure instanceof RemediationApiError && failure.status === 409) {
         setSendBackOpen(false);
         setSendBackError("");
         setActionError("The remediation task changed and can no longer be sent back. Refreshed the current state.");
@@ -346,7 +289,7 @@ export function FindingRemediationSection({
     setFixBusy(true);
     setFixError("");
     try {
-      const updated = await recordFindingFix(access, task.id, input, mountedSignal);
+      const updated = await recordRemediationFix(access, task.id, input, mountedSignal);
       if (mountedSignal.aborted) return;
       setFixOpen(false);
       updateTask(updated);
@@ -358,7 +301,7 @@ export function FindingRemediationSection({
         onAccessChange(failure);
         return;
       }
-      if (failure instanceof FindingRemediationError && failure.status === 409) {
+      if (failure instanceof RemediationApiError && failure.status === 409) {
         setFixOpen(false);
         setFixError("");
         setActionError("This task no longer accepts a fix document. Refreshed the current state.");
@@ -373,12 +316,15 @@ export function FindingRemediationSection({
     }
   }
 
-  const sectionActions = tasks !== undefined ? (
-    <HStack gap={2} wrap="wrap" vAlign="center">
+  const actionWidth = narrow ? "100%" : undefined;
+  const hasActionButtons = tasks !== undefined && (canVerify || canSendBack || canRecordFix || canAssignButton);
+  const sectionActions = hasActionButtons ? (
+    <>
       {canVerify && (
         <Button
           label="Verify fix"
           variant="secondary"
+          width={actionWidth}
           isLoading={verifying}
           isDisabled={verifying}
           onClick={() => void handleVerify()}
@@ -388,6 +334,7 @@ export function FindingRemediationSection({
         <Button
           label="Send back"
           variant="secondary"
+          width={actionWidth}
           isDisabled={verifying}
           onClick={() => {
             setSendBackError("");
@@ -399,6 +346,7 @@ export function FindingRemediationSection({
         <Button
           label={isFixed ? "Replace fix" : "Record fix"}
           variant="secondary"
+          width={actionWidth}
           isDisabled={verifying}
           onClick={() => {
             setFixError("");
@@ -406,30 +354,34 @@ export function FindingRemediationSection({
           }}
         />
       )}
-      {canOpenOrReassign && (
+      {canAssignButton && (
         <Button
-          label={task ? (task.unowned ? "Assign owner" : "Change owner") : "Assign remediation"}
+          label={task ? "Assign owner" : "Assign remediation"}
           variant="secondary"
+          width={actionWidth}
           onClick={() => setAssignOpen(true)}
         />
       )}
-    </HStack>
+    </>
   ) : undefined;
 
-  const history = [...(task?.history ?? [])].reverse();
-  const firstAssignedIndex = history.reduce(
-    (found, entry, index) => (entry.kind === "assigned" ? index : found),
-    -1,
-  );
+  const sectionMenu = tasks !== undefined && canChangeOwner ? (
+    <MoreMenu
+      label="More actions for remediation"
+      alignment="end"
+      items={[
+        { id: "change-owner", label: "Change owner", onClick: () => setAssignOpen(true) },
+      ]}
+    />
+  ) : undefined;
 
   return (
     <VStack gap={5}>
-      <Region
+      <ActionRegion
         title="Remediation"
-        headingId="finding-remediation-heading"
-        level={2}
         description="The assignee records a fix document, and program management verifies it or sends it back with a reason."
         actions={sectionActions}
+        menu={sectionMenu}
       >
         {actionError && <Banner status="error" role="alert" title={actionError} />}
 
@@ -517,27 +469,20 @@ export function FindingRemediationSection({
               </MetadataList>
             </Panel>
 
-            {history.length > 0 && (
+            {task.history.length > 0 && (
               <Region title="Task history" headingId="finding-remediation-history-heading" level={3}>
-                <List
-                  aria-labelledby="finding-remediation-history-heading"
-                  density="balanced"
-                  hasDividers
-                  edge="flush"
-                >
-                  {history.map((entry, index) => (
-                    <RemediationHistoryItem
-                      key={`${entry.kind}:${entry.recordedAt}:${index}`}
-                      entry={entry}
-                      isFirstAssigned={index === firstAssignedIndex}
-                    />
-                  ))}
-                </List>
+                <RemediationHistoryList
+                  history={task.history}
+                  access={access}
+                  ariaLabelledBy="finding-remediation-history-heading"
+                  showDueReason
+                  assignedLabel="Remediation assigned"
+                />
               </Region>
             )}
           </VStack>
         )}
-      </Region>
+      </ActionRegion>
 
       {canAssign && (
         <AssignTaskDrawer
@@ -563,12 +508,13 @@ export function FindingRemediationSection({
         />
       )}
 
-      {canSendBack && (
+      {canSendBack && sendBackOpen && (
         <SendBackFixDialog
-          isOpen={sendBackOpen}
+          isOpen
+          taskTitle={task?.title}
           busy={sendBackBusy}
           error={sendBackError}
-          onConfirm={(reason) => void handleSendBack(reason)}
+          onSubmit={(reason) => void handleSendBack(reason)}
           onClose={() => setSendBackOpen(false)}
         />
       )}

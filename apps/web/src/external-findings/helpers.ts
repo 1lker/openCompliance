@@ -210,24 +210,8 @@ export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boo
     && current.role === next.role;
 }
 
-export function parseFindingParam(search: string): string | null {
-  const value = new URLSearchParams(search).get("finding");
-  return value && value.length > 0 ? value : null;
-}
-
 export function buildFindingsSearch(findingId?: string, tab?: FindingsTab): string {
   return buildFindingsRouteSearch({ findingId: findingId ?? null, tab });
-}
-
-export function isWideViewport(): boolean {
-  return typeof window !== "undefined"
-    && window.matchMedia("(min-width: 48rem)").matches;
-}
-
-export function focusNarrowDetail(heading: HTMLHeadingElement | null) {
-  if (!isWideViewport()) {
-    heading?.focus();
-  }
 }
 
 export function mergeUniqueFindings(existing: Finding[], incoming: Finding[]): Finding[] {

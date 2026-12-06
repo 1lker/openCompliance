@@ -1,14 +1,12 @@
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { Fact } from "../ui/Fact";
 import { scopeHref } from "./route";
 import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeFilter, type ScopeRegisterEntry } from "./transport";
-
-/** Below 640 px a register row stacks its facts under the title (DESIGN.md 4.3, 4.8). */
-const NARROW_QUERY = "(width < 40rem)";
 
 function EntryLink({ entry, filter, selected }: {
   entry: ScopeRegisterEntry;
@@ -34,8 +32,9 @@ function NarrowRow({ entry, filter, selected }: {
   return (
     <VStack gap={1}>
       <EntryLink entry={entry} filter={filter} selected={selected} />
-      <Text type="supporting" color="secondary">
-        {scopeKinds[entry.kind]} · <ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} />
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact>{scopeKinds[entry.kind]}</Fact>
+        <Fact><ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} /></Fact>
       </Text>
       <ScopeLifecycle entry={entry} />
     </VStack>
@@ -48,7 +47,7 @@ export default function ScopeTable({ entries, filter, selectedId }: {
   filter: ScopeFilter;
   selectedId: string | null;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
   const columns: TableColumn<ScopeRegisterEntry>[] = narrow
     ? [
       {

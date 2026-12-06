@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
@@ -23,8 +24,6 @@ import {
 } from "./helpers";
 import type { Finding } from "./transport";
 
-/** Below 640 px a register row stacks and row titles link straight to the finding record page (DESIGN.md 1.2, 4.3). */
-const NARROW_QUERY = "(width < 40rem)";
 /** Below 1024 px drop the lowest-priority Created column so 4 core columns fit at 768 px without clipping (DESIGN.md 4.8). */
 const COMPACT_QUERY = "(width < 64rem)";
 
@@ -60,7 +59,7 @@ export function FindingsList({
   onStatusChange,
   onClearFilters,
 }: FindingsListProps) {
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
   const compact = useMediaQuery(COMPACT_QUERY);
   const people = useMemberPeople(viewer);
   const narrowed = route.q.trim().length > 0 || route.status.length > 0;

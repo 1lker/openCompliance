@@ -363,7 +363,7 @@ test("report history page-2 503 keeps active page anchored and recovers cleanly 
   await nextButton.click();
   const errorBanner = reportHistory.getByRole("alert");
   await expect(errorBanner).toBeVisible();
-  const retryButton = errorBanner.getByRole("button", { name: "Retry", exact: true });
+  const retryButton = reportHistory.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await expect(reportHistory.getByText("Revision 2", { exact: true })).toBeVisible();
   await expect(prevButton).toBeDisabled();

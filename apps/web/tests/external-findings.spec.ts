@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
-import type { FindingRemediationTask } from "../src/external-findings/remediationTransport";
+import type { FindingRemediationTask } from "../src/remediation/remediationTransport";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
@@ -1036,6 +1036,7 @@ function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): Findi
     id: "rem-501",
     sourceKind: "external_finding",
     sourceId: sampleFinding1.id,
+    checkId: null,
     title: sampleFinding1.title,
     failedAt: "2026-10-15T14:20:00Z",
     owner: { id: "operator-2", displayName: "Oskar Two", active: true },
@@ -1054,6 +1055,7 @@ function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): Findi
     fixerMayVerify: false,
     verifiedAt: null,
     verifiedBy: null,
+    checkDetail: null,
     history: [
       {
         kind: "assigned",
@@ -1062,6 +1064,8 @@ function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): Findi
         recordedAt: "2026-10-15T15:00:00Z",
         severity: "high",
         dueOn: "2026-10-29",
+        note: null,
+        fixDocument: null,
       },
     ],
     ...overrides,
@@ -1130,7 +1134,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
         fixedBy: actor,
         history: [
           ...task.history,
-          { kind: "fixed", actor, owner: null, recordedAt: fixedAt, fixDocument },
+          { kind: "fixed", actor, owner: null, recordedAt: fixedAt, note: null, fixDocument },
         ],
       };
       return route.fulfill({ status: 200, json: task });
@@ -1176,6 +1180,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
             actor: { id: "operator-1", displayName: "Olga One", active: true },
             owner: null,
             recordedAt: "2026-10-24T09:00:00Z",
+            note: null,
             fixDocument: task.fixDocument,
           },
         ],
@@ -1240,10 +1245,16 @@ test("external finding remediation tab supports recording, replacing, sending ba
     { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, reason: sendBackReason },
   ]);
   await expect(section.getByText("Open", { exact: true })).toBeVisible();
+  // Owned open task keeps Change owner in MoreMenu rather than a visible button (DESIGN-GATE check 3).
+  await expect(section.getByRole("button", { name: "Change owner" })).toHaveCount(0);
+  await section.getByRole("button", { name: "More actions for remediation", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Change owner", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const history = section.getByRole("region", { name: "Task history", exact: true });
   await expect(history.getByText("Fix sent back", { exact: true })).toBeVisible();
   await expect(history.getByText(sendBackReason, { exact: true })).toBeVisible();
   await expect(history).toContainText("TLS ingress config and curl check (v2)");
+  await expect(history.getByRole("link", { name: "TLS ingress config and curl check" })).toBeVisible();
 
   // 4. Assignee records a new fix after send-back.
   activeAccess = assigneeAccess;

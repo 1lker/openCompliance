@@ -23,10 +23,10 @@ export type HistoryDisplayEntry = {
   fixDocument?: FixDocumentRef | null;
 };
 
-function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean): string {
+function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assignedLabel: string): string {
   switch (entry.kind) {
     case "assigned":
-      return firstAssigned ? "Task assigned" : "Owner changed";
+      return firstAssigned ? assignedLabel : "Owner changed";
     case "fixed":
       return "Fix recorded";
     case "returned":
@@ -49,6 +49,7 @@ export function RemediationHistoryList({
   ariaLabelledBy,
   density = "balanced",
   showDueReason = false,
+  assignedLabel = "Task assigned",
 }: {
   history: readonly HistoryDisplayEntry[];
   access: WorkspaceAccess;
@@ -56,6 +57,7 @@ export function RemediationHistoryList({
   ariaLabelledBy?: string;
   density?: "compact" | "balanced";
   showDueReason?: boolean;
+  assignedLabel?: string;
 }) {
   const opensDocuments = access.role === "operator" && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -76,7 +78,7 @@ export function RemediationHistoryList({
         return (
           <ListItem
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
-            label={historyTitle(entry, index === firstAssignedReversed)}
+            label={historyTitle(entry, index === firstAssignedReversed, assignedLabel)}
             description={(
               <VStack gap={1}>
                 <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
