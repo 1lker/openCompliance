@@ -1,16 +1,30 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { listCustomRules } from "../custom-rules/transport";
+import { sessionScopeKey } from "../data/queryClient";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { API_TOKEN_NAME_MAX_CHARS, apiTokenScopes, type ApiTokenScope, type ExpiryChoice, type NewApiToken } from "./transport";
 
-type Field = "name" | "scopes" | "expiresOn";
+type Field = "name" | "scopes" | "customRules" | "expiresOn";
 
 const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
+/** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
+const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
+const LOADING_RULE_ROWS = ["first", "second", "third"] as const;
 
 function nameProblem(name: string): FieldProblem<Field> | null {
   const trimmed = name.trim();
@@ -34,16 +48,50 @@ function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry:
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onSubmit }: {
+export default function CreateApiTokenDrawer({ access, expiry, busy, error, onClose, onSubmit, onAccessChange }: {
+  access: WorkspaceAccess;
   expiry: ExpiryChoice;
   busy: boolean;
   /** The answer to the last submit: under the expiry field when it belongs there, else at the top. */
   error: { message: string; field?: "expiresOn" } | undefined;
   onClose: () => void;
   onSubmit: (input: NewApiToken) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiTokenScope[]>(["read_status"]);
+  const [scopes, setScopes] = useState<ApiTokenScope[]>(DEFAULT_SCOPES);
+  const [customRules, setCustomRules] = useState<string[]>([]);
+  const pushes = scopes.includes("push_results");
+  const queryClient = useQueryClient();
+  const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
+  // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
+  // before are withdrawn, and none is read again.
+  const [rulesUnavailable, setRulesUnavailable] = useState(false);
+  const rules = useInfiniteQuery({
+    queryKey: rulesKey,
+    queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, bounded(signal)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextAfter,
+    enabled: pushes && !rulesUnavailable,
+  });
+  const rulesFailure = rules.error;
+  const rulesOutOfScope = rulesUnavailable || (rulesFailure !== null && isScopeFailure(rulesFailure));
+  useLayoutEffect(() => {
+    if (rulesUnavailable || !rulesFailure || !isScopeFailure(rulesFailure)) return;
+    setRulesUnavailable(true);
+    setCustomRules([]);
+    void queryClient.cancelQueries({ queryKey: rulesKey, exact: true });
+    queryClient.removeQueries({ queryKey: rulesKey, exact: true });
+    if (rulesFailure instanceof ControlScopeError) onAccessChange();
+    // rulesKey is derived from access, which this drawer's lifetime does not change.
+  }, [rulesFailure, rulesUnavailable]);
+  const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
+  // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
+  const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
+    : rulesOutOfScope ? "The custom rules cannot be read for this token."
+    : rules.isPending ? "Wait for the custom rules to load."
+      : !rules.data ? "Retry loading the custom rules to choose one."
+        : "A token that pushes results needs at least one custom rule.";
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
@@ -62,6 +110,7 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
     if (busy) return;
     const next = nameProblem(name)
       ?? (scopes.length ? null : { field: "scopes" as const, message: "Choose at least one scope." })
+      ?? (!pushes || customRules.length ? null : { field: "customRules" as const, message: "Choose at least one custom rule." })
       ?? expiryProblem(expiresOn, dateRejected, expiry);
     setProblem(next);
     if (next || !expiresOn) {
@@ -69,14 +118,15 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
       return;
     }
     serverError.submitted();
-    onSubmit({ name: name.trim(), scopes, expiresOn });
+    onSubmit({ name: name.trim(), scopes, ...(pushes ? { customRules } : {}), expiresOn });
   }
 
   return (
     <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.length !== 1 || expiresOn !== expiry.defaultExpiresOn || dateRejected}
-      error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      isDirty={Boolean(name.trim()) || scopes.join() !== DEFAULT_SCOPES.join() || customRules.length > 0
+        || expiresOn !== expiry.defaultExpiresOn || dateRejected}
+      disabledReason={noRuleToChoose} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
@@ -91,6 +141,39 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
             description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
+      {pushes && (rulesOutOfScope ? (
+        <Banner status="warning" role="status" title="The custom rules cannot be read."
+          description="Reload the page to read them again." />
+      ) : rules.isPending ? (
+        <VStack gap={2} role="status" aria-label="Loading custom rules">
+          {LOADING_RULE_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+        </VStack>
+      ) : !rules.data ? (
+        <Banner status="error" role="alert" title="Could not load the custom rules."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void rules.refetch()} />} />
+      ) : !ruleChoices.length ? (
+        <EmptyState isCompact headingLevel={3} title="No custom rules yet"
+          description="Define a custom rule on Tests, then create a token that reports for it." />
+      ) : (
+        <>
+          <CheckboxList label="Custom rules" description="The token reports results for these rules only."
+            value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
+            onChange={(next) => { setCustomRules(next); if (problem?.field === "customRules") setProblem(null); }}>
+            {ruleChoices.map((rule) => (
+              <CheckboxListItem key={rule.id} value={rule.id} label={rule.title} description={<>{rule.id}</>} />
+            ))}
+          </CheckboxList>
+          {rules.isFetchNextPageError && (
+            <Banner status="error" role="alert" title="Could not load more custom rules."
+              endContent={<Button label="Retry" variant="secondary" isLoading={rules.isFetchingNextPage}
+                onClick={() => void rules.fetchNextPage()} />} />
+          )}
+          {rules.hasNextPage && !rules.isFetchNextPageError && (
+            <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
+              onClick={() => void rules.fetchNextPage()} />
+          )}
+        </>
+      ))}
       <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
         description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}

@@ -278,7 +278,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         page["counts"],
         json!({
             "currentEvidence":2,"staleEvidence":0,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1,
-            "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1},
+            "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1,"notApplicable":0},
             "freshness":{"current":2,"dueSoon":0,"stale":0,"neverProvided":33,"evidenced":1,"checkNotPassing":1}
         })
     );
@@ -335,7 +335,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         let linked_outcomes = if check { 1 } else { 0 };
         assert_eq!(
             row["currentCheckOutcomes"],
-            json!({"passed":linked_outcomes,"failed":linked_outcomes,"insufficientEvidence":linked_outcomes})
+            json!({"passed":linked_outcomes,"failed":linked_outcomes,"insufficientEvidence":linked_outcomes,"notApplicable":0})
         );
         assert!(row["id"].as_str().unwrap().parse::<i64>().unwrap() < *first_ids.last().unwrap());
     }
@@ -354,7 +354,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         duplicate_name["counts"],
         json!({
             "currentEvidence":0,"staleEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1,
-            "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0},
+            "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0,"notApplicable":0},
             "freshness":{"current":0,"dueSoon":0,"stale":0,"neverProvided":0,"evidenced":0,"checkNotPassing":0}
         })
     );

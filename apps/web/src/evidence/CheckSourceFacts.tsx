@@ -1,7 +1,7 @@
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { Check, CheckSource } from "../api";
+import type { Check, CheckSource, SelfReportedSource } from "../api";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
@@ -22,6 +22,32 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
 
 const UNAVAILABLE = "Not available";
 
+const selfReportedCoverage: Record<string, Coverage> = {
+  complete: "covered",
+  incomplete: "partial",
+  not_stated: "not_assessed",
+};
+
+/** What a list row says about a check a script reported, beside or in place of a repository. */
+export const SELF_REPORTED = "Self-reported";
+
+/**
+ * What a list row shows where a connector check shows its repository: a self-reported check shows its
+ * subject as plain text, then says a script reported it.
+ */
+export function checkSubjectText(check: { repository: string; selfReported?: unknown }): string {
+  return check.selfReported ? `${check.repository} · ${SELF_REPORTED}` : check.repository;
+}
+
+/** Where a connector check names its repository: the subject a script reported on, and the API token it used. */
+export function SelfReportedSubject({ subject, source }: { subject: string; source: SelfReportedSource }) {
+  return (
+    <MetadataListItem label="Subject">
+      <Text>{subject} · Self-reported through the API token <bdi>{source.tokenName}</bdi></Text>
+    </MetadataListItem>
+  );
+}
+
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */
 function sourceNoun(source: CheckSource | null | undefined): { label: string; identifier: boolean } {
   if (source?.provider === "google_workspace") return { label: "Google Workspace tenant", identifier: false };
@@ -39,6 +65,20 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
  * the coverage of that one source, without a count.
  */
 export function CheckSourceFacts({ check }: { check: Check }) {
+  const reported = check.selfReported;
+  if (reported) {
+    return (
+      <>
+        <MetadataListItem label="Subject"><Text>{check.repository}</Text></MetadataListItem>
+        <MetadataListItem label="Source">
+          <Text>Self-reported through the API token <bdi>{reported.tokenName}</bdi></Text>
+        </MetadataListItem>
+        <MetadataListItem label="Coverage">
+          <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={reported.coverageReason ?? undefined} />
+        </MetadataListItem>
+      </>
+    );
+  }
   const source = check.source;
   const noun = sourceNoun(source);
   const location = (

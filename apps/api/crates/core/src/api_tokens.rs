@@ -52,15 +52,19 @@ pub enum Scope {
     /// Read the workspace's check status: how many checks have each result, and when the latest
     /// was checked. No evidence, observation or record.
     ReadStatus,
+    /// Report results for the custom rules the token names, and for no other rule. No read of
+    /// status, evidence or any record.
+    PushResults,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 1] = [Scope::ReadStatus];
+pub const SCOPES: [Scope; 2] = [Scope::ReadStatus, Scope::PushResults];
 
 impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReadStatus => "read_status",
+            Self::PushResults => "push_results",
         }
     }
 
@@ -587,6 +591,20 @@ pub async fn guard(
         return Err(lapse.refusal());
     }
     Ok((tx, token))
+}
+
+/// Refuses a token that holds the route's scope for a record the scope does not name, such as a
+/// custom rule the token may not report for. It is answered and recorded in Activity as a scope
+/// the token does not hold, so the answer is the same whether or not the record exists.
+pub async fn refuse_out_of_scope(
+    mut tx: Transaction<'static, Postgres>,
+    token: &ApiToken,
+) -> TokenRefusal {
+    record_refusal(&mut tx, token, Lapse::OutOfScope).await;
+    if tx.commit().await.is_err() {
+        tracing::error!("A refused API token could not be recorded in Activity");
+    }
+    Lapse::OutOfScope.refusal()
 }
 
 /// Records in Activity what the token did, under its name.

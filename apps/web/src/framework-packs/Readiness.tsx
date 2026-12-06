@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import { controlHref } from "../controls/links";
+import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import PolicyStatus from "../policies/PolicyStatus";
 import { DateText } from "../ui/DateText";
@@ -332,8 +333,18 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
               { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
               { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (row) => <CheckResultBadge result={row.result} /> },
               {
+                // A check a script reported says so beside when it was checked, as a control's linked evidence does.
                 key: "checkedAt", header: "Checked", narrow: "supporting",
-                renderCell: (row) => <Text type="body"><DateText value={row.checkedAt} withTime /></Text>,
+                renderCell: (row) => row.selfReported ? (
+                  <Text type="body" className="oc-facts-line">
+                    <Fact><DateText value={row.checkedAt} withTime /></Fact>
+                    <Fact>{SELF_REPORTED}</Fact>
+                  </Text>
+                ) : <Text type="body"><DateText value={row.checkedAt} withTime /></Text>,
+                renderPieces: (row) => [
+                  <Text key="checked" type="body"><DateText value={row.checkedAt} withTime /></Text>,
+                  row.selfReported && SELF_REPORTED,
+                ],
               },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />

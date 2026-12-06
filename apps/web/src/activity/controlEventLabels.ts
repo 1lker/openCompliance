@@ -1,3 +1,6 @@
+/** A change of an evidence request's due date; its `auditItemId` is the recorded change. */
+export const dueDateChanged = "control_evidence_request_due_date_changed";
+
 export const controlEventLabels = new Map([
   ["control_created", "Control created"],
   ["control_revised", "Control revised"],
@@ -7,4 +10,5 @@ export const controlEventLabels = new Map([
   ["control_evidence_submitted", "Evidence submitted for control"],
   ["control_evidence_submission_reviewed", "Control evidence submission reviewed"],
   ["control_evidence_request_reassigned", "Evidence request reassigned"],
+  [dueDateChanged, "Evidence request due date changed"],
 ]);

@@ -6,7 +6,7 @@ pub mod audit_engagement;
 pub mod handoff_package;
 pub mod vendors;
 
-use open_compliance_connectors::connector_contract;
+use open_compliance_connectors::{checks, connector_contract};
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, external_findings,
     framework_packs,

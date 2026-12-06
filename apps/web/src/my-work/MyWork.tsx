@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
+import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
@@ -199,7 +200,11 @@ function ItemTitle({ item, access, onOpen, asLink }: {
         <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
       )}
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
-      {item.detail && !isGroupedRow(item) && <Text type="supporting" color="secondary" maxLines={2}>{item.detail}</Text>}
+      {item.detail && !isGroupedRow(item) && (
+        <Text type="supporting" color="secondary" maxLines={2}>
+          {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
+        </Text>
+      )}
     </VStack>
   );
 }

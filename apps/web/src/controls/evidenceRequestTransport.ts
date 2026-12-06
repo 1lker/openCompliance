@@ -19,13 +19,18 @@ type Review = Omit<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent
   & Partial<Pick<Schemas["EvidenceRequestReview"], "reviewedBy" | "independent">>;
 export type RequestAttempt = { submission: Submission; review: Review };
 export type RequestReassignment = Schemas["EvidenceRequestReassignment"];
+export type RequestDueDateChange = Schemas["EvidenceRequestDueDateChange"];
 /**
- * The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`), earlier attempts and reassignments are absent
- * from older releases, which send only member IDs.
+ * The people by name (`assignee`, `requestedBy`, `submittedBy`, `reviewedBy`), earlier attempts, reassignments and due date
+ * changes are absent from older releases, which send only member IDs.
  */
-export type EvidenceRequest = Omit<Schemas["EvidenceRequest"], "assignee" | "requestedBy" | "submission" | "review" | "history" | "reassignments">
+export type EvidenceRequest = Omit<Schemas["EvidenceRequest"],
+  "assignee" | "requestedBy" | "submission" | "review" | "history" | "reassignments" | "dueDateChanges">
   & Partial<Pick<Schemas["EvidenceRequest"], "assignee" | "requestedBy">>
-  & { submission: Submission | null; review?: Review; history?: RequestAttempt[]; reassignments?: RequestReassignment[] };
+  & {
+    submission: Submission | null; review?: Review; history?: RequestAttempt[]; reassignments?: RequestReassignment[];
+    dueDateChanges?: RequestDueDateChange[];
+  };
 export type RequestDraft = Pick<CreateRequest, "assigneeMemberId" | "prompt" | "dueOn">;
 /** The period a submission says it covers, when the request names none. */
 export type DeclaredPeriod = { coversFrom?: string; coversTo?: string };
@@ -134,30 +139,41 @@ function decodeReview(value: unknown, requestId: string, submission: Submission)
     ...(typeof independent === "boolean" && { independent }) };
 }
 
+/** A person a change names, whose ID is the member the change records. */
+function decodeNamedPerson(raw: unknown) {
+  const { id } = record(raw);
+  if (!isValidMemberId(id)) throw new ControlScopeError();
+  const decoded = decodePerson(raw, id);
+  if (!decoded) throw new ControlScopeError();
+  return decoded;
+}
+
 function decodeReassignment(value: unknown): RequestReassignment {
   const { from, to, reason, reassignedAt, reassignedBy } = record(value);
-  const person = (raw: unknown) => {
-    const { id } = record(raw);
-    if (!isValidMemberId(id)) throw new ControlScopeError();
-    const decoded = decodePerson(raw, id);
-    if (!decoded) throw new ControlScopeError();
-    return decoded;
-  };
   if (!validText(reason, 2000) || !timestamp(reassignedAt)) throw new ControlScopeError();
-  return { from: person(from), to: person(to), reason, reassignedAt, reassignedBy: person(reassignedBy) };
+  return { from: decodeNamedPerson(from), to: decodeNamedPerson(to), reason, reassignedAt, reassignedBy: decodeNamedPerson(reassignedBy) };
+}
+
+function decodeDueDateChange(value: unknown): RequestDueDateChange {
+  const { fromDueOn, toDueOn, reason, changedAt, changedBy } = record(value);
+  if (!isControlDate(fromDueOn) || !isControlDate(toDueOn) || !validText(reason, 2000) || !timestamp(changedAt)) {
+    throw new ControlScopeError();
+  }
+  return { fromDueOn, toDueOn, reason, changedAt, changedBy: decodeNamedPerson(changedBy) };
 }
 
 function decodeEvidenceRequest(value: unknown, expectedControlId: string): EvidenceRequest {
   const { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, assignee: rawAssignee,
     dueOn, requestedAt, requestedByMemberId, requestedBy: rawRequestedBy, status, overdue, submission, review, followsUpOn,
-    period: rawPeriod, history: rawHistory, reassignments: rawReassignments } = record(value);
+    period: rawPeriod, history: rawHistory, reassignments: rawReassignments, dueDateChanges: rawDueDateChanges } = record(value);
   if (!isProgramRecordId(id) || controlId !== expectedControlId || typeof controlRevision !== "number"
     || !Number.isInteger(controlRevision) || controlRevision < 1 || controlRevision > 2147483647
     || !validText(controlTitle, 160) || !validText(prompt, 2000) || !isValidMemberId(assigneeMemberId)
     || !isValidMemberId(requestedByMemberId) || !isControlDate(dueOn) || !timestamp(requestedAt)
     || typeof overdue !== "boolean" || typeof assigneeActive !== "boolean"
     || (rawHistory !== undefined && !Array.isArray(rawHistory))
-    || (rawReassignments !== undefined && !Array.isArray(rawReassignments))) throw new ControlScopeError();
+    || (rawReassignments !== undefined && !Array.isArray(rawReassignments))
+    || (rawDueDateChanges !== undefined && !Array.isArray(rawDueDateChanges))) throw new ControlScopeError();
   let parent: EvidenceRequest["followsUpOn"];
   if (followsUpOn != null) {
     const { requestId, manualEvidenceId } = record(followsUpOn);
@@ -175,10 +191,11 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
     return { submission: decoded, review: decodeReview(earlier.review, id, decoded) };
   });
   const reassignments = rawReassignments?.map(decodeReassignment);
+  const dueDateChanges = rawDueDateChanges?.map(decodeDueDateChange);
   const base = { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive,
     ...(assignee && { assignee }), dueOn, requestedAt, requestedByMemberId, ...(requestedBy && { requestedBy }), overdue,
     ...(parent && { followsUpOn: parent }), ...(period && { period }), ...(history && { history }),
-    ...(reassignments && { reassignments }) };
+    ...(reassignments && { reassignments }), ...(dueDateChanges && { dueDateChanges }) };
   if (status === "open" && submission === null && review == null) return { ...base, status, submission };
   const decoded = decodeSubmission(submission, controlRevision);
   const decision = review == null ? undefined : decodeReview(review, id, decoded);

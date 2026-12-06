@@ -1,0 +1,771 @@
+//! Custom rules: checks the product has no connector for. An operator defines a rule (its
+//! identifier, what it checks, what pass and fail mean and how often a result is expected), and the
+//! workspace's own script reports its results through an API token that holds the push scope for
+//! that rule. A pushed result is stored as a check, held to the coverage rule every connector
+//! follows: a result whose coverage is incomplete or not stated never passes. Its source is the
+//! token, so it is self-reported wherever it appears.
+
+use axum::{
+    Json,
+    body::Bytes,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, PathRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use std::borrow::Cow;
+use utoipa::{
+    PartialSchema, ToSchema,
+    openapi::{
+        RefOr,
+        schema::{AdditionalProperties, ObjectBuilder, OneOfBuilder, Schema, Type},
+    },
+};
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    checks::{CheckStatus, ResultCoverage},
+    control_register::{self, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    page_cursor::{AfterQuery, after_cursor},
+    people::{PersonRef, person_json},
+    test_catalog::{SHIPPED, find},
+    valid_id,
+};
+use open_compliance_core::api_tokens::{self, TokenRefusal};
+
+/// The longest rule identifier: the bound the check record keeps for every rule.
+pub const RULE_ID_MAX: usize = 128;
+/// The longest subject a result names.
+pub const SUBJECT_MAX: usize = TITLE_MAX;
+/// The header a script sends its idempotency key in.
+pub const IDEMPOTENCY_KEY_HEADER: &str = "idempotency-key";
+
+/// A rule identifier: lowercase letters and digits in words joined by single dots or hyphens.
+pub fn valid_rule_id(value: &str) -> bool {
+    value.len() <= RULE_ID_MAX
+        && !value.is_empty()
+        && value.split(['.', '-']).all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+/// Text trimmed, present, without a NUL character and no longer than `max` characters.
+fn bounded(value: &str, max: usize) -> Option<String> {
+    control_register::text(value, max).ok()
+}
+
+/// A custom rule as the operator defined it.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomRuleDefinition {
+    /// The identifier a script names the rule by.
+    pub id: String,
+    pub title: String,
+    /// What the rule checks.
+    pub description: String,
+    pub passes_when: String,
+    pub fails_when: String,
+    /// How often, in hours, a result is expected. A rule with no result within it is not
+    /// reported.
+    pub cadence_hours: i32,
+    #[sqlx(json)]
+    pub created_by: PersonRef,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The columns of a definition, from `custom_rules rule`.
+pub fn definition_columns() -> String {
+    format!(
+        "rule.id, rule.title, rule.description, rule.passes_when, rule.fails_when,
+         rule.cadence_hours, {created_by} AS created_by, rule.created_at",
+        created_by = person_json("rule.workspace_id", "rule.created_by_member_id"),
+    )
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomRuleList {
+    access: Member,
+    /// The workspace's custom rules by identifier, a page at a time.
+    rules: Vec<CustomRuleDefinition>,
+    /// Pass as `after` to read the next page.
+    #[schema(required = true)]
+    next_after: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/custom-rules", operation_id = "listCustomRules",
+    params(
+        ("after" = Option<String>, Query, description = "The nextAfter value of the previous page")
+    ),
+    responses(
+        (status = 200, description = "The workspace's custom rules by identifier, a page at a time", body = CustomRuleList),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The rules could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AfterQuery>, QueryRejection>,
+) -> Result<Json<CustomRuleList>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let after = after_cursor(query)?;
+    let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
+        "SELECT {} FROM custom_rules rule
+         WHERE rule.workspace_id = $1 AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
+         ORDER BY rule.id COLLATE \"C\"
+         LIMIT $3",
+        definition_columns()
+    ))
+    .bind(&member.workspace_id)
+    .bind(after.as_deref())
+    .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let next_after = (rules.len() > PAGE_SIZE)
+        .then(|| {
+            rules.truncate(PAGE_SIZE);
+            rules.last().map(|rule| rule.id.clone())
+        })
+        .flatten();
+    Ok(Json(CustomRuleList {
+        access: member,
+        rules,
+        next_after,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateCustomRule {
+    request_id: String,
+    /// Lowercase letters and digits in words joined by dots or hyphens, such as
+    /// `backups.restore-tested`. It cannot be a shipped rule's identifier and never changes.
+    id: String,
+    title: String,
+    description: String,
+    passes_when: String,
+    fails_when: String,
+    /// How often, in hours, a result is expected: a whole number above zero.
+    cadence_hours: i32,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedCustomRule {
+    access: Member,
+    rule: CustomRuleDefinition,
+}
+
+struct ValidRule {
+    request_id: String,
+    id: String,
+    title: String,
+    description: String,
+    passes_when: String,
+    fails_when: String,
+    cadence_hours: i32,
+}
+
+impl CreateCustomRule {
+    fn validate(self) -> Result<ValidRule, ApiFailure> {
+        let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_custom_rule");
+        if !valid_id(&self.request_id) || !valid_rule_id(&self.id) || self.cadence_hours < 1 {
+            return Err(invalid());
+        }
+        Ok(ValidRule {
+            title: bounded(&self.title, TITLE_MAX).ok_or_else(invalid)?,
+            description: bounded(&self.description, TEXT_MAX).ok_or_else(invalid)?,
+            passes_when: bounded(&self.passes_when, TEXT_MAX).ok_or_else(invalid)?,
+            fails_when: bounded(&self.fails_when, TEXT_MAX).ok_or_else(invalid)?,
+            request_id: self.request_id,
+            id: self.id,
+            cadence_hours: self.cadence_hours,
+        })
+    }
+}
+
+async fn definition(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: &str,
+) -> Result<Option<CustomRuleDefinition>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {} FROM custom_rules rule WHERE rule.workspace_id = $1 AND rule.id = $2",
+        definition_columns()
+    ))
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+}
+
+/// The rule the member's earlier request with this request ID defined, when it asked for exactly
+/// this rule; `request_id_reused` when it asked for another.
+async fn earlier_request(
+    connection: &mut PgConnection,
+    actor: &Member,
+    input: &ValidRule,
+) -> Result<Option<String>, ApiFailure> {
+    let earlier = sqlx::query_as::<_, (String, bool)>(
+        "SELECT id, id = $4 AND title = $5 AND description = $6 AND passes_when = $7
+                    AND fails_when = $8 AND cadence_hours = $9
+         FROM custom_rules
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .bind(&input.id)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?;
+    match earlier {
+        Some((id, true)) => Ok(Some(id)),
+        Some((_, false)) => Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+        None => Ok(None),
+    }
+}
+
+#[utoipa::path(
+    post, path = "/api/custom-rules", operation_id = "createCustomRule",
+    request_body = CreateCustomRule,
+    responses(
+        (status = 200, description = "Rule defined and recorded in Activity. Repeating the request ID with the same request returns the rule", body = CreatedCustomRule),
+        (status = 400, description = "Invalid identifier, text, cadence or request ID", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 409, description = "The identifier is taken by another custom rule or a shipped rule, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "The rule could not be defined", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateCustomRule>, JsonRejection>,
+) -> Result<Json<CreatedCustomRule>, ApiFailure> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let Json(input) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_custom_rule"))?;
+    let input = input.validate()?;
+    let taken = || api_error(StatusCode::CONFLICT, "rule_id_taken");
+    let id = match earlier_request(&mut tx, &actor, &input).await? {
+        Some(id) => id,
+        None => {
+            if find(SHIPPED, &input.id).is_some() {
+                return Err(taken());
+            }
+            // Either key may be taken by a request that committed meanwhile: the insert then
+            // waits for it, stores nothing, and the request is read again to tell a retry of the
+            // same request from a reused request ID or a taken identifier.
+            let created = sqlx::query_scalar::<_, String>(
+                "INSERT INTO custom_rules (workspace_id, id, title, description, passes_when,
+                                           fails_when, cadence_hours, created_by_member_id,
+                                           request_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                 ON CONFLICT DO NOTHING
+                 RETURNING id",
+            )
+            .bind(&actor.workspace_id)
+            .bind(&input.id)
+            .bind(&input.title)
+            .bind(&input.description)
+            .bind(&input.passes_when)
+            .bind(&input.fails_when)
+            .bind(input.cadence_hours)
+            .bind(&actor.member_id)
+            .bind(&input.request_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            match created {
+                Some(created) => {
+                    sqlx::query(
+                        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id)
+                         VALUES ($1, $2, 'custom_rule_created', $3)",
+                    )
+                    .bind(&actor.workspace_id)
+                    .bind(&actor.member_id)
+                    .bind(&created)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(access::unavailable)?;
+                    created
+                }
+                None => earlier_request(&mut tx, &actor, &input)
+                    .await?
+                    .ok_or_else(taken)?,
+            }
+        }
+    };
+    let rule = definition(&mut tx, &actor.workspace_id, &id)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(CreatedCustomRule {
+        access: actor,
+        rule,
+    }))
+}
+
+/// The outcome a script reports.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CustomReportedOutcome)]
+pub enum ReportedOutcome {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+    NotApplicable,
+}
+
+impl ReportedOutcome {
+    fn status(self) -> CheckStatus {
+        match self {
+            Self::Passed => CheckStatus::Passed,
+            Self::Failed => CheckStatus::Failed,
+            Self::InsufficientEvidence => CheckStatus::InsufficientEvidence,
+            Self::NotApplicable => CheckStatus::NotApplicable,
+        }
+    }
+}
+
+/// Whether the script read everything the rule covers for the subject. A statement with any other
+/// member is refused.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoverageStatement {
+    Complete {},
+    /// Part of what the rule covers was not read; the reason says what and why.
+    Incomplete {
+        reason: String,
+    },
+}
+
+/// In the contract, one object per state, each refusing any other member.
+impl PartialSchema for CoverageStatement {
+    fn schema() -> RefOr<Schema> {
+        let state = |value: &str| {
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .enum_values(Some([value.to_owned()]))
+        };
+        let closed = || Some(AdditionalProperties::<Schema>::FreeForm(false));
+        OneOfBuilder::new()
+            .item(
+                ObjectBuilder::new()
+                    .property("state", state("complete"))
+                    .required("state")
+                    .additional_properties(closed()),
+            )
+            .item(
+                ObjectBuilder::new()
+                    .description(Some(
+                        "Part of what the rule covers was not read; the reason says what and why.",
+                    ))
+                    .property("reason", ObjectBuilder::new().schema_type(Type::String))
+                    .property("state", state("incomplete"))
+                    .required("reason")
+                    .required("state")
+                    .additional_properties(closed()),
+            )
+            .description(Some(
+                "Whether the script read everything the rule covers for the subject.",
+            ))
+            .into()
+    }
+}
+
+impl ToSchema for CoverageStatement {
+    fn name() -> Cow<'static, str> {
+        Cow::Borrowed("CustomCoverageStatement")
+    }
+}
+
+/// The coverage rule every connector result follows, applied to a pushed result: only complete
+/// coverage keeps the reported outcome; a failure in an incomplete read stays a failure; anything
+/// else, and every result without a coverage statement, is insufficient evidence.
+pub fn settle(coverage: ResultCoverage, reported: ReportedOutcome) -> CheckStatus {
+    match (coverage, reported) {
+        (ResultCoverage::Complete, reported) => reported.status(),
+        (ResultCoverage::Incomplete, ReportedOutcome::Failed) => CheckStatus::Failed,
+        _ => CheckStatus::InsufficientEvidence,
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PushedObservation {
+    label: String,
+    detail: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PushResult {
+    /// What the result is about, such as a host, an account or a backup set.
+    subject: String,
+    /// When the script observed the result, in a year from 1 to 9999. A time after the server
+    /// received it counts as the time it was received.
+    observed_at: DateTime<Utc>,
+    outcome: ReportedOutcome,
+    /// Without it, the result is stored as insufficient evidence.
+    #[serde(default)]
+    coverage: Option<CoverageStatement>,
+    #[serde(default)]
+    observations: Vec<PushedObservation>,
+}
+
+/// A result as the server stored it.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct PushedResult {
+    /// The check the result is stored as.
+    result_id: String,
+    rule_id: String,
+    subject: String,
+    /// The stored outcome, after the coverage rule.
+    outcome: CheckStatus,
+    reported_outcome: CheckStatus,
+    coverage: ResultCoverage,
+    #[schema(required = true)]
+    coverage_reason: Option<String>,
+    observed_at: DateTime<Utc>,
+    received_at: DateTime<Utc>,
+}
+
+struct ValidResult {
+    subject: String,
+    observed_at: DateTime<Utc>,
+    outcome: ReportedOutcome,
+    coverage: ResultCoverage,
+    coverage_reason: Option<String>,
+    observations: Vec<(String, String)>,
+}
+
+impl PushResult {
+    fn validate(self) -> Option<ValidResult> {
+        // The time is stored as an ISO 8601 timestamp, whose years run from 1 to 9999.
+        if !(1..=9999).contains(&self.observed_at.year()) {
+            return None;
+        }
+        let (coverage, coverage_reason) = match self.coverage {
+            None => (ResultCoverage::NotStated, None),
+            Some(CoverageStatement::Complete {}) => (ResultCoverage::Complete, None),
+            Some(CoverageStatement::Incomplete { reason }) => (
+                ResultCoverage::Incomplete,
+                Some(bounded(&reason, TEXT_MAX)?),
+            ),
+        };
+        let observations = self
+            .observations
+            .iter()
+            .map(|observation| {
+                Some((
+                    bounded(&observation.label, TITLE_MAX)?,
+                    bounded(&observation.detail, TEXT_MAX)?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(ValidResult {
+            subject: bounded(&self.subject, SUBJECT_MAX)?,
+            observed_at: self.observed_at,
+            outcome: self.outcome,
+            coverage,
+            coverage_reason,
+            observations,
+        })
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id, result.subject,
+            checks.status AS outcome, result.reported_outcome, result.coverage,
+            result.coverage_reason, result.observed_at, result.received_at
+     FROM custom_rule_results result
+     JOIN checks ON (checks.workspace_id, checks.id) = (result.workspace_id, result.check_id)";
+
+#[utoipa::path(
+    post, path = "/api/v1/custom-rules/{ruleId}/results", operation_id = "pushCustomRuleResult",
+    params(
+        ("ruleId" = String, Path, description = "The custom rule's identifier"),
+        ("Idempotency-Key" = String, Header, description = "Lowercase letters, digits, hyphens and underscores, at most 64. The same key sent again with the same request returns the result it created and creates nothing")
+    ),
+    request_body = PushResult,
+    responses(
+        (status = 201, description = "Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage", body = PushedResult),
+        (status = 200, description = "The idempotency key was sent before with the same request: the result it created", body = PushedResult),
+        (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result", body = ApiError),
+        (status = 403, description = "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule", body = ApiError),
+        (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
+        (status = 409, description = "The idempotency key was sent before with a different request", body = ApiError),
+        (status = 500, description = "The result could not be stored", body = ApiError)
+    )
+)]
+pub async fn push(
+    State(state): State<AppState>,
+    path: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<PushedResult>), TokenRefusal> {
+    let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
+    // A path that names no possible rule is refused like a rule outside the token's scope.
+    let Some(rule_id) = path
+        .ok()
+        .map(|Path(rule_id)| rule_id)
+        .filter(|rule_id| valid_rule_id(rule_id))
+    else {
+        return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
+    };
+    let rule = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT rule.title, rule.description, rule.passes_when
+         FROM api_token_custom_rules granted
+         JOIN custom_rules rule
+           ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
+         WHERE granted.workspace_id = $1 AND granted.token_id = $2 AND granted.rule_id = $3",
+    )
+    .bind(&token.workspace_id)
+    .bind(token.id)
+    .bind(&rule_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let Some((title, description, passes_when)) = rule else {
+        return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
+    };
+    // Exactly one key: a request that carries several names no single result.
+    let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
+    let key = keys
+        .next()
+        .filter(|_| keys.next().is_none())
+        .and_then(|value| value.to_str().ok())
+        .filter(|key| valid_id(key))
+        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "idempotency_key_required"))?
+        .to_owned();
+    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_result");
+    let mut request: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
+    request.sort_all_objects();
+    let canonical = serde_json::to_vec(&request).map_err(|_| invalid())?;
+    let request_digest = Sha256::new()
+        .chain_update(rule_id.as_bytes())
+        .chain_update([0])
+        .chain_update(&canonical)
+        .finalize()
+        .to_vec();
+    let input = serde_json::from_value::<PushResult>(request)
+        .ok()
+        .and_then(PushResult::validate)
+        .ok_or_else(invalid)?;
+    let check_id = format!(
+        "custom-{}",
+        hex(&Sha256::new()
+            .chain_update(token.workspace_id.as_bytes())
+            .chain_update([0])
+            .chain_update(token.id.to_be_bytes())
+            .chain_update([0])
+            .chain_update(key.as_bytes())
+            .finalize())
+    );
+    let outcome = settle(input.coverage, input.outcome);
+    let created = sqlx::query_scalar::<_, String>(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status,
+                             rule)
+         VALUES ($1, $2, $3, $4, $5, LEAST($6, statement_timestamp()), $7, $8)
+         ON CONFLICT (workspace_id, id) DO NOTHING
+         RETURNING id",
+    )
+    .bind(&token.workspace_id)
+    .bind(&check_id)
+    .bind(&title)
+    .bind(&description)
+    .bind(&input.subject)
+    .bind(input.observed_at)
+    .bind(outcome)
+    .bind(&passes_when)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .is_some();
+    let status = if created {
+        let labels: Vec<&str> = input
+            .observations
+            .iter()
+            .map(|(label, _)| label.as_str())
+            .collect();
+        let details: Vec<&str> = input
+            .observations
+            .iter()
+            .map(|(_, detail)| detail.as_str())
+            .collect();
+        sqlx::query(
+            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+             SELECT $1, $2 || ':' || facts.position, $2, facts.label, facts.detail,
+                    LEAST($5, statement_timestamp()), $6
+             FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS facts(label, detail, position)",
+        )
+        .bind(&token.workspace_id)
+        .bind(&check_id)
+        .bind(&labels)
+        .bind(&details)
+        .bind(input.observed_at)
+        .bind(format!("Self-reported through the API token {}", token.name))
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        sqlx::query(
+            "INSERT INTO custom_rule_results (workspace_id, check_id, rule_id, api_token_id,
+                                              idempotency_key, request_digest, subject,
+                                              reported_outcome, observed_at, coverage,
+                                              coverage_reason)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(&token.workspace_id)
+        .bind(&check_id)
+        .bind(&rule_id)
+        .bind(token.id)
+        .bind(&key)
+        .bind(&request_digest)
+        .bind(&input.subject)
+        .bind(input.outcome.status())
+        .bind(input.observed_at)
+        .bind(input.coverage)
+        .bind(&input.coverage_reason)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, custom_rule_id,
+                                        check_id)
+             VALUES ($1, $2, 'api_token_result_pushed', $3, $4, $5)",
+        )
+        .bind(&token.workspace_id)
+        .bind(&token.created_by_member_id)
+        .bind(token.id)
+        .bind(&rule_id)
+        .bind(&check_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        StatusCode::CREATED
+    } else {
+        let same = sqlx::query_scalar::<_, bool>(
+            "SELECT rule_id = $3 AND request_digest = $4 FROM custom_rule_results
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&token.workspace_id)
+        .bind(&check_id)
+        .bind(&rule_id)
+        .bind(&request_digest)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if same != Some(true) {
+            return Err(api_error(StatusCode::CONFLICT, "idempotency_key_reused").into());
+        }
+        StatusCode::OK
+    };
+    let stored = sqlx::query_as::<_, PushedResult>(&format!(
+        "{STORED_RESULT} WHERE result.workspace_id = $1 AND result.check_id = $2"
+    ))
+    .bind(&token.workspace_id)
+    .bind(&check_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((status, Json(stored)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_complete_coverage_keeps_a_pass_and_a_missing_statement_never_passes() {
+        use ReportedOutcome::*;
+        for reported in [Passed, Failed, InsufficientEvidence, NotApplicable] {
+            assert_eq!(
+                settle(ResultCoverage::Complete, reported),
+                reported.status()
+            );
+            assert_eq!(
+                settle(ResultCoverage::NotStated, reported),
+                CheckStatus::InsufficientEvidence
+            );
+        }
+        assert_eq!(
+            settle(ResultCoverage::Incomplete, Passed),
+            CheckStatus::InsufficientEvidence
+        );
+        assert_eq!(
+            settle(ResultCoverage::Incomplete, NotApplicable),
+            CheckStatus::InsufficientEvidence
+        );
+        assert_eq!(
+            settle(ResultCoverage::Incomplete, Failed),
+            CheckStatus::Failed
+        );
+    }
+
+    #[test]
+    fn a_coverage_statement_with_any_other_member_is_refused() {
+        let statement =
+            |value: serde_json::Value| serde_json::from_value::<CoverageStatement>(value);
+        assert_eq!(
+            statement(serde_json::json!({ "state": "complete" })).unwrap(),
+            CoverageStatement::Complete {}
+        );
+        for refused in [
+            serde_json::json!({ "state": "complete", "reason": "Two shards timed out." }),
+            serde_json::json!({ "state": "incomplete", "reason": "Two shards.", "shards": 2 }),
+        ] {
+            assert!(
+                statement(refused.clone()).is_err(),
+                "{refused} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rule_identifier_is_lowercase_words_joined_by_dots_or_hyphens() {
+        for valid in ["backups", "backups.restore-tested", "a1.b2-c3"] {
+            assert!(valid_rule_id(valid), "{valid} was refused");
+        }
+        for invalid in [
+            "",
+            "Backups",
+            "backups.",
+            ".backups",
+            "backups..restore",
+            "backups_restore",
+            "backups restore",
+            &"a".repeat(RULE_ID_MAX + 1),
+        ] {
+            assert!(!valid_rule_id(invalid), "{invalid:?} was accepted");
+        }
+    }
+}
