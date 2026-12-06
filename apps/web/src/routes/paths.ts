@@ -12,6 +12,7 @@ export const viewPaths = {
   controls: "/controls",
   "program-scope": "/program-scope",
   "risk-register": "/risk-register",
+  incidents: "/incidents",
   "applicability-statements": "/applicability-statements",
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
@@ -54,9 +55,24 @@ function trimTrailingSlash(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+const incidentDetailPrefix = "/incidents/";
+
+function incidentDetailIdFromPath(pathname: string): string | null {
+  const path = trimTrailingSlash(pathname);
+  if (!path.startsWith(incidentDetailPrefix)) return null;
+  const segment = path.slice(incidentDetailPrefix.length);
+  if (!segment || segment.includes("/")) return null;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
+  if (incidentDetailIdFromPath(path) !== null) return "incidents";
   return path === homePath ? "overview" : viewByPath.get(path);
 }
 
@@ -80,6 +96,13 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "incidents") {
+    const incidentId = params.get("incident");
+    if (incidentId) {
+      params.delete("incident");
+      return withQuery(`${viewPaths.incidents}/${encodeURIComponent(incidentId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -95,6 +118,8 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  const incidentId = incidentDetailIdFromPath(pathname);
+  if (incidentId !== null) params.set("incident", incidentId);
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;
 }

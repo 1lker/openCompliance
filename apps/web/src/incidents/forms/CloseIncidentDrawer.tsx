@@ -1,0 +1,446 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../../api";
+import { DateField } from "../../ui/DateField";
+import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { PersonPicker } from "../../ui/pickers/PersonPicker";
+import { BreachClockText, NotificationDecisionText } from "../display";
+import { useIncidentCacheSync } from "../queries";
+import { closeIncident } from "../transport";
+import { isBreachKind, type IncidentDetail } from "../types";
+import {
+  focusFirstInvalid,
+  isValidOptionalText,
+  isValidText,
+  MAX_TEXT_CHARS,
+  MAX_TITLE_CHARS,
+  trimText,
+  useIncidentWrite,
+} from "./formHelpers";
+import {
+  isoToDraft,
+  isValidUtcDate,
+  parseUtcDateTime,
+  sameDateTimeDraft,
+  UtcDateTimeField,
+  type UtcDateTimeDraft,
+} from "./UtcDateTimeField";
+
+export interface CloseIncidentDrawerProps {
+  access: WorkspaceAccess;
+  isOpen: boolean;
+  incident: IncidentDetail;
+  onClose: () => void;
+  onSaved: (incident: IncidentDetail, message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+  onOpenBreachAssessment?: () => void;
+}
+
+type CloseField = "rootCause" | "correctiveActions" | "lessonsLearned" | `followUp:${string}:title` | `followUp:${string}:owner` | `followUp:${string}:dueOn`;
+
+type FollowUpDraft = {
+  key: string;
+  title: string;
+  ownerMemberId: string;
+  dueOn: string;
+};
+
+function missingBreachPrerequisites(incident: IncidentDetail): string[] {
+  if (!isBreachKind(incident.kind)) return [];
+  const assessment = incident.breachAssessment;
+  const missing: string[] = [];
+  if (!assessment || assessment.authorityNotificationDecision === "pending") {
+    missing.push("Supervisory authority notification decision is pending.");
+  } else if (!trimText(assessment.authorityDecisionReasoning ?? "")) {
+    missing.push("Supervisory authority decision reasoning is missing.");
+  }
+  if (!assessment || assessment.dataSubjectsNotificationDecision === "pending") {
+    missing.push("Data subject notification decision is pending.");
+  } else if (!trimText(assessment.dataSubjectsDecisionReasoning ?? "")) {
+    missing.push("Data subject decision reasoning is missing.");
+  }
+  if (
+    assessment
+    && (assessment.isLate || assessment.clockState === "notified_late")
+    && !trimText(assessment.delayReason ?? "")
+  ) {
+    missing.push("Written reason for delayed notification is missing.");
+  }
+  return missing;
+}
+
+/**
+ * Closing review FormDrawer (DESIGN.md 1.6, IAN-98 Acceptance 2 & 5 Dec additions):
+ * collects root cause, corrective actions, lessons learned, and owned follow-up items.
+ * Security-only incidents require zero breach fields; personal-data breaches require
+ * completed authority and data-subject notification decisions and written reasoning.
+ */
+export function CloseIncidentDrawer({
+  access,
+  isOpen,
+  incident,
+  onClose,
+  onSaved,
+  onAccessChange,
+  onOpenBreachAssessment,
+}: CloseIncidentDrawerProps) {
+  const [rootCause, setRootCause] = useState(incident.rootCause ?? "");
+  const [correctiveActions, setCorrectiveActions] = useState(incident.correctiveActions ?? "");
+  const [lessonsLearned, setLessonsLearned] = useState(incident.lessonsLearned ?? "");
+  const [resolvedAt, setResolvedAt] = useState<UtcDateTimeDraft>(() => isoToDraft(incident.resolvedAt));
+  const [openedResolvedAt, setOpenedResolvedAt] = useState<UtcDateTimeDraft>(() => isoToDraft(incident.resolvedAt));
+  const [followUps, setFollowUps] = useState<FollowUpDraft[]>([]);
+  const [problem, setProblem] = useState<FieldProblem<CloseField> | null>(null);
+  const [dateProblem, setDateProblem] = useState<{ part: "date" | "time"; message: string } | null>(null);
+  const [focusCount, setFocusCount] = useState(0);
+  const nextKey = useRef(1);
+  const formRef = useRef<HTMLFormElement>(null);
+  const followUpsHeadingId = useId();
+  const write = useIncidentWrite(onAccessChange);
+  const { syncSavedIncident } = useIncidentCacheSync(access);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const initialResolved = isoToDraft(incident.resolvedAt);
+    setRootCause(incident.rootCause ?? "");
+    setCorrectiveActions(incident.correctiveActions ?? "");
+    setLessonsLearned(incident.lessonsLearned ?? "");
+    setResolvedAt(initialResolved);
+    setOpenedResolvedAt(initialResolved);
+    setFollowUps([]);
+    setProblem(null);
+    setDateProblem(null);
+    write.clearError();
+  }, [incident.id, incident.rootCause, incident.correctiveActions, incident.lessonsLearned, incident.resolvedAt, isOpen]);
+
+  useEffect(() => {
+    if (focusCount > 0) focusFirstInvalid(formRef);
+  }, [focusCount]);
+
+  const isBreach = isBreachKind(incident.kind);
+  const missingBreach = useMemo(() => missingBreachPrerequisites(incident), [incident]);
+
+  const isDirty =
+    rootCause !== (incident.rootCause ?? "")
+    || correctiveActions !== (incident.correctiveActions ?? "")
+    || lessonsLearned !== (incident.lessonsLearned ?? "")
+    || !sameDateTimeDraft(resolvedAt, openedResolvedAt)
+    || followUps.length > 0;
+
+  function clearField(field: CloseField) {
+    if (problem?.field === field) setProblem(null);
+  }
+
+  function addFollowUp() {
+    const key = String(nextKey.current++);
+    setFollowUps((current) => [
+      ...current,
+      { key, title: "", ownerMemberId: access.memberId, dueOn: "" },
+    ]);
+  }
+
+  function updateFollowUp(key: string, patch: Partial<Omit<FollowUpDraft, "key">>) {
+    setFollowUps((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+  }
+
+  function removeFollowUp(key: string) {
+    setFollowUps((current) => current.filter((item) => item.key !== key));
+    if (problem?.field.startsWith(`followUp:${key}:`)) setProblem(null);
+  }
+
+  function validateRootCause(): FieldProblem<CloseField> | null {
+    return isValidText(rootCause, MAX_TEXT_CHARS)
+      ? null
+      : { field: "rootCause", message: `Enter the root cause in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+  }
+
+  function validateCorrectiveActions(): FieldProblem<CloseField> | null {
+    return isValidText(correctiveActions, MAX_TEXT_CHARS)
+      ? null
+      : {
+        field: "correctiveActions",
+        message: `Enter corrective actions in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.`,
+      };
+  }
+
+  function validateLessonsLearned(): FieldProblem<CloseField> | null {
+    return isValidOptionalText(lessonsLearned, MAX_TEXT_CHARS)
+      ? null
+      : {
+        field: "lessonsLearned",
+        message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.`,
+      };
+  }
+
+  function validateFollowUp(item: FollowUpDraft): FieldProblem<CloseField> | null {
+    if (!isValidText(item.title, MAX_TITLE_CHARS)) {
+      return {
+        field: `followUp:${item.key}:title`,
+        message: `Enter a follow-up action title of up to ${MAX_TITLE_CHARS} characters.`,
+      };
+    }
+    if (!item.ownerMemberId.trim()) {
+      return {
+        field: `followUp:${item.key}:owner`,
+        message: "Choose an owner for this follow-up item.",
+      };
+    }
+    if (item.dueOn.trim() && !isValidUtcDate(item.dueOn.trim())) {
+      return {
+        field: `followUp:${item.key}:dueOn`,
+        message: "Enter a valid UTC due date.",
+      };
+    }
+    return null;
+  }
+
+  function submit() {
+    if (write.busy) return;
+    if (missingBreach.length > 0) {
+      write.setError(
+        `Cannot close personal data breach until notification documentation is complete: ${missingBreach.join(" ")}`,
+      );
+      return;
+    }
+
+    const parsedResolved = parseUtcDateTime(resolvedAt, "Resolved time", false);
+    const nextDateProblem = parsedResolved.kind === "invalid"
+      ? { part: parsedResolved.part, message: parsedResolved.message }
+      : null;
+
+    let firstProblem: FieldProblem<CloseField> | null =
+      validateRootCause() ?? validateCorrectiveActions() ?? validateLessonsLearned();
+    if (!firstProblem) {
+      for (const item of followUps) {
+        firstProblem = validateFollowUp(item);
+        if (firstProblem) break;
+      }
+    }
+
+    setProblem(firstProblem);
+    setDateProblem(nextDateProblem);
+    if (firstProblem || nextDateProblem) {
+      setFocusCount((count) => count + 1);
+      return;
+    }
+
+    void write.run(
+      (requestId, signal) => closeIncident(
+        access,
+        incident.id,
+        requestId,
+        {
+          rootCause: trimText(rootCause),
+          correctiveActions: trimText(correctiveActions),
+          lessonsLearned: trimText(lessonsLearned) || null,
+          resolvedAt: parsedResolved.kind === "valid" ? parsedResolved.iso : null,
+          followUpItems: followUps.map((item) => ({
+            title: trimText(item.title),
+            ownerMemberId: item.ownerMemberId,
+            dueOn: item.dueOn.trim() || null,
+          })),
+        },
+        signal,
+      ),
+      (response) => {
+        syncSavedIncident(response.incident);
+        onSaved(response.incident, `${response.incident.reference} closed.`);
+      },
+    );
+  }
+
+  return (
+    <FormDrawer
+      isOpen={isOpen}
+      title="Close incident"
+      subtitle={`${incident.reference} · Record root cause, corrective actions, and follow-up items.`}
+      size="wide"
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Close incident"
+      isSubmitting={write.busy}
+      isDirty={isDirty}
+      error={write.error || undefined}
+      onFormChange={write.clearError}
+      formRef={formRef}
+    >
+      {isBreach && (
+        <VStack gap={3}>
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Authority notification">
+              <NotificationDecisionText
+                decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
+              />
+            </MetadataListItem>
+            <MetadataListItem label="Data subject notification">
+              <NotificationDecisionText
+                decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
+              />
+            </MetadataListItem>
+            <MetadataListItem label="72-hour clock">
+              <BreachClockText breach={incident.breachAssessment} />
+            </MetadataListItem>
+          </MetadataList>
+
+          {missingBreach.length > 0 && (
+            <Banner
+              status="warning"
+              title="Breach notification decision and reasoning required before closing"
+              description={missingBreach.join(" ")}
+              endContent={onOpenBreachAssessment ? (
+                <Button
+                  type="button"
+                  label="Open breach assessment"
+                  variant="secondary"
+                  isDisabled={write.busy}
+                  onClick={onOpenBreachAssessment}
+                />
+              ) : undefined}
+            />
+          )}
+          <Divider />
+        </VStack>
+      )}
+
+      <TextArea
+        label="Root cause"
+        description="Underlying technical, process, or control cause identified during review."
+        value={rootCause}
+        onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
+        onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
+        rows={3}
+        maxLength={MAX_TEXT_CHARS}
+        hasAutoFocus
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "rootCause")}
+      />
+
+      <TextArea
+        label="Corrective actions"
+        description="Summary of remediation completed or committed to prevent recurrence."
+        value={correctiveActions}
+        onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
+        onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
+        rows={3}
+        maxLength={MAX_TEXT_CHARS}
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "correctiveActions")}
+      />
+
+      <TextArea
+        label="Lessons learned"
+        description="What worked well, detection or response gaps, and playbook improvements."
+        value={lessonsLearned}
+        onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
+        onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
+        rows={3}
+        maxLength={MAX_TEXT_CHARS}
+        isOptional
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "lessonsLearned")}
+      />
+
+      <UtcDateTimeField
+        label="Resolved"
+        description="Optional UTC timestamp when service impact ended."
+        value={resolvedAt}
+        onChange={(value) => { setResolvedAt(value); setDateProblem(null); }}
+        onBlur={() => {
+          if (!resolvedAt.date.trim() && !resolvedAt.time.trim()) return;
+          const parsed = parseUtcDateTime(resolvedAt, "Resolved time", false);
+          setDateProblem(parsed.kind === "invalid" ? { part: parsed.part, message: parsed.message } : null);
+        }}
+        isOptional
+        isDisabled={write.busy}
+        error={dateProblem}
+      />
+
+      <Divider />
+      <VStack gap={3}>
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+          <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
+            Follow-up items
+          </Heading>
+          <Button
+            type="button"
+            label="Add follow-up item"
+            variant="secondary"
+            isDisabled={write.busy}
+            onClick={addFollowUp}
+          />
+        </HStack>
+        <Text type="supporting" color="secondary">
+          Add owned corrective follow-up actions to track after closure. Each item has an owner and an optional UTC due date.
+        </Text>
+
+        {followUps.map((item, index) => {
+          const number = index + 1;
+          const titleField: CloseField = `followUp:${item.key}:title`;
+          const ownerField: CloseField = `followUp:${item.key}:owner`;
+          const dueField: CloseField = `followUp:${item.key}:dueOn`;
+          return (
+            <VStack key={item.key} gap={2}>
+              {index > 0 && <Divider />}
+              <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+                <Text type="label" weight="semibold">Follow-up item {number}</Text>
+                <Button
+                  type="button"
+                  label={`Remove follow-up item ${number}`}
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={write.busy}
+                  onClick={() => removeFollowUp(item.key)}
+                />
+              </HStack>
+              <TextInput
+                label={`Follow-up item ${number} title`}
+                value={item.title}
+                onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
+                onBlur={() => {
+                  if (item.title.trim()) {
+                    const next = validateFollowUp(item);
+                    if (next?.field === titleField) setProblem((current) => current ?? next);
+                  }
+                }}
+                isDisabled={write.busy}
+                width="100%"
+                status={fieldStatus(problem, titleField)}
+              />
+              <PersonPicker
+                access={access}
+                role="operator"
+                label={`Follow-up item ${number} owner`}
+                value={item.ownerMemberId}
+                onChange={(value) => { updateFollowUp(item.key, { ownerMemberId: value }); clearField(ownerField); }}
+                onAuthFailure={onAccessChange}
+                isRequired
+                isDisabled={write.busy}
+                width="100%"
+                status={fieldStatus(problem, ownerField)}
+              />
+              <DateField
+                label={`Follow-up item ${number} due date (UTC)`}
+                value={isValidUtcDate(item.dueOn) ? (item.dueOn as DateInputProps["value"]) : undefined}
+                onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
+                isOptional
+                isDisabled={write.busy}
+                status={fieldStatus(problem, dueField)}
+              />
+            </VStack>
+          );
+        })}
+      </VStack>
+    </FormDrawer>
+  );
+}
