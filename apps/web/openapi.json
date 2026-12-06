@@ -1372,6 +1372,118 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/evidence": {
+      "post": {
+        "tags": [
+          "audit_engagement::added_evidence"
+        ],
+        "operationId": "addAuditEngagementEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEngagementEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The engagement already held every item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new items are pinned and the audit team can read them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input: nothing to add, a repeated item or an invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The engagement or a document pin is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The evidence could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/export": {
       "post": {
         "tags": [
@@ -25087,6 +25199,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "AddEngagementEvidence": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "documentVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentVersionSelection"
+                },
+                "description": "Document versions pinned to controls, dated inside the engagement's period."
+              },
+              "policyIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Policies with a published revision in force in the engagement's period or on its as-of date."
+              }
+            }
+          }
+        ],
+        "description": "Evidence to add to an engagement. Items it already holds are left as they are."
       },
       "AddEvidenceItem": {
         "allOf": [

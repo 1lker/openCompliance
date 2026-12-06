@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addAuditEngagementEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/export": {
         parameters: {
             query?: never;
@@ -3812,6 +3828,13 @@ export interface components {
             selectors: string[];
             /** @description False for a parked domain that never sends mail. */
             sendsMail: boolean;
+        };
+        /** @description Evidence to add to an engagement. Items it already holds are left as they are. */
+        AddEngagementEvidence: components["schemas"]["EngagementActor"] & {
+            /** @description Document versions pinned to controls, dated inside the engagement's period. */
+            documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
+            /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
+            policyIds?: string[];
         };
         AddEvidenceItem: components["schemas"]["WriteBinding"] & components["schemas"]["EvidenceItemDefinition"];
         AddMember: {
@@ -11987,6 +12010,96 @@ export interface operations {
             };
             /** @description The engagement is completed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addAuditEngagementEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddEngagementEvidence"];
+            };
+        };
+        responses: {
+            /** @description The engagement already held every item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description The new items are pinned and the audit team can read them */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input: nothing to add, a repeated item or an invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement or a document pin is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateConflict"];
+                };
+            };
+            /** @description The evidence could not be added */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
