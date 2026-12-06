@@ -112,10 +112,7 @@ pub async fn add(
     input.actor.validate(&member)?;
     input.normalize()?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
-    if engagement.revoked_at.is_some() {
-        return Err(conflict("engagement_revoked").into());
-    }
-    team::require_not_completed(&engagement)?;
+    team::require_changeable(&engagement)?;
     let held = policies::selected_ids(&mut tx, &engagement).await?;
     let policy_ids: Vec<&String> = input
         .policy_ids
@@ -129,7 +126,6 @@ pub async fn add(
         }
     }
     if policy_ids.is_empty() && documents.is_empty() {
-        let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, Json(engagement)));
     }
