@@ -137,8 +137,9 @@ pub(crate) struct Framework {
     with_test: i64,
     /// Requirements no shipped test maps to directly, so with manual evidence only.
     manual_only: i64,
-    /// Requirements covered by a test whose connector is set up and not failing and whose latest
-    /// result read its whole scope in every scope the connector reads now.
+    /// Requirements covered by a shipped test that maps to them directly, whose connector is set
+    /// up and not failing and whose latest result read its whole scope in every scope the
+    /// connector reads now.
     covered: i64,
 }
 
