@@ -28,6 +28,7 @@ import { useActionToast } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
 import { workspaceHref } from "../routes/paths";
 import { useRecordTitle } from "../ui/documentTitle";
+import { controlHref } from "../controls/links";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -104,13 +105,13 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
+                <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
                 <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
               </VStack>
             ),
           },
         ] : [
-          { key: "title", header: "Control", renderCell: (control) => <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link> },
+          { key: "title", header: "Control", renderCell: (control) => <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link> },
           { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
           { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} /></Text> },
         ]}
