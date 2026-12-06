@@ -8,6 +8,7 @@ use url::Url;
 mod fake_google;
 mod roster_and_disconnect;
 mod unattended;
+mod user_list_checks;
 
 /// Records a collection as a consent would, in its own transaction.
 async fn record_consent(

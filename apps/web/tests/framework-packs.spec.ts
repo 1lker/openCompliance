@@ -235,6 +235,48 @@ test("filters to requirements with no control", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: /A\.5\.1 / })).toBeVisible();
 });
 
+/** An SP 800-53 shaped pack: AC-2 is a requirement with an enhancement under it, AC and AT only group. */
+function markedParentGaps(): Gaps {
+  const accountManagement = requirement("AC-2", "Account management", "AC", "mapped");
+  accountManagement.controls = [mappedTo(control)];
+  const requirements = [
+    requirement("AC", "Access control", null, "section"),
+    accountManagement,
+    requirement("AC-2(1)", "Automated account management", "AC-2", "no_control"),
+    requirement("AT", "Awareness and training", null, "section"),
+    requirement("AT-2", "Literacy training", "AT", "no_control"),
+  ];
+  return {
+    access: operator,
+    pack: { ...custom, framework: "nist-sp-800-53", edition: "r5", name: "NIST SP 800-53", requirementCount: 3, mappedRequirementCount: 1 },
+    counts: { noControl: 2, mapped: 1 },
+    requirements,
+    unmappedCitations: [],
+  };
+}
+
+test("a filtered count leaves out a parent requirement kept only to show its matching children", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/framework-packs/custom/nist-sp-800-53/r5/requirements", (route) => route.fulfill({ json: markedParentGaps() }));
+  await page.goto("/?view=frameworks&pack=custom%2Fnist-sp-800-53%2Fr5");
+  const count = page.getByRole("status").filter({ hasText: "requirements" });
+  await expect(count).toHaveText("3 requirements");
+
+  await page.getByRole("radio", { name: "No control" }).click();
+  await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /AT-2/ })).toBeVisible();
+  await expect(count).toHaveText("2 of 3 requirements");
+
+  await page.getByRole("radio", { name: "Mapped" }).click();
+  await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toHaveCount(0);
+  await expect(count).toHaveText("1 of 3 requirements");
+
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("Automated");
+  await expect(page.getByRole("treeitem", { name: /AT-2/ })).toHaveCount(0);
+  await expect(count).toHaveText("1 of 3 requirements");
+});
+
 test("reports malformed rows by line and imports nothing", async ({ page }) => {
   await mockSession(page);
   const imports: string[] = [];
@@ -265,6 +307,50 @@ test("reports malformed rows by line and imports nothing", async ({ page }) => {
   await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
   expect(imports).toEqual([]);
   await page.screenshot({ path: test.info().outputPath("import-problems.png"), fullPage: true });
+});
+
+test("a refused pack file names each problem's requirement and field, and imports nothing", async ({ page }) => {
+  await mockSession(page);
+  const imports: string[] = [];
+  const previews: unknown[] = [];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/imports/preview", (route) => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({ json: {
+      access: operator,
+      problems: [
+        { code: "unknown_field", line: null, identifier: null, field: "baselineSummary" },
+        { code: "unknown_field", line: 2, identifier: "AC-2", field: "note" },
+        { code: "invalid_title", line: 3, identifier: "AC-2(1)", field: "title" },
+      ],
+      framework: null, edition: null, name: null, requirements: [], unchanged: false,
+    } });
+  });
+  await page.route("**/api/framework-packs/imports", (route) => {
+    imports.push(route.request().url());
+    return route.fulfill({ status: 500, json: { error: "unexpected" } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+  await drawer.getByRole("radio", { name: "Pack file (JSON)" }).check();
+  const file = JSON.stringify({ formatVersion: 2, framework: "nist-sp-800-53", requirements: [] });
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "nist-sp-800-53.json", mimeType: "application/json", buffer: Buffer.from(file),
+  });
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  const problems = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(problems).toHaveCount(3);
+  await expect(problems.nth(0)).toContainText("baselineSummary");
+  await expect(problems.nth(1)).toContainText("AC-2");
+  await expect(problems.nth(1)).toContainText("note");
+  await expect(problems.nth(2)).toContainText("AC-2(1)");
+  await expect(problems.nth(2)).toContainText("title");
+  expect(previews).toEqual([expect.objectContaining({ format: "json", content: file })]);
+  await expect(drawer.getByRole("button", { name: "Import and activate" })).toHaveCount(0);
+  expect(imports).toEqual([]);
 });
 
 test("shows the unavailable state when the workspace refuses framework packs", async ({ page }) => {

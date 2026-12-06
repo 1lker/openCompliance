@@ -4,7 +4,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { emailDomainKeys, emailDomainsQuery, isAccessFailure } from "./queries";
 import {
-  addEmailDomain, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
+  addEmailDomain, clearEmailDomainSchedule, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
   type EmailDomains,
 } from "./transport";
 
@@ -52,8 +52,9 @@ export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?
   const add = useMutation({ mutationFn: (domain: NewDomain) => addEmailDomain(access, domain), ...remember });
   const remove = useMutation({ mutationFn: (name: string) => removeEmailDomain(access, name), ...remember });
   const saveSchedule = useMutation({ mutationFn: (hours: number) => setEmailDomainSchedule(access, hours), ...remember });
+  const clearSchedule = useMutation({ mutationFn: () => clearEmailDomainSchedule(access), ...remember });
   const run = useMutation({ mutationFn: () => runEmailDomains(access), ...remember });
-  const busy = add.isPending || remove.isPending || saveSchedule.isPending || run.isPending;
+  const busy = add.isPending || remove.isPending || saveSchedule.isPending || clearSchedule.isPending || run.isPending;
 
   async function act(write: () => Promise<EmailDomains>): Promise<EmailDomains | Failure> {
     try {
@@ -77,6 +78,7 @@ export function useEmailDomains(access: WorkspaceAccess, onAccessChange: (error?
     add: (domain: NewDomain) => act(() => add.mutateAsync(domain)),
     remove: (name: string) => act(() => remove.mutateAsync(name)),
     setInterval: (hours: number) => act(() => saveSchedule.mutateAsync(hours)),
+    clearSchedule: () => act(() => clearSchedule.mutateAsync()),
     run: () => act(() => run.mutateAsync()),
   };
 }

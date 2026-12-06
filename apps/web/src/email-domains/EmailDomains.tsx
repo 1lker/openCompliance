@@ -3,12 +3,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -16,8 +18,9 @@ import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
+import EmailDomainsScheduleDialog from "./EmailDomainsScheduleDialog";
 import ResultDrawer from "./ResultDrawer";
-import type { EmailDomain, EmailDomainResult } from "./transport";
+import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText, hoursText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 
@@ -58,6 +61,22 @@ function DomainMeta({ domain }: { domain: EmailDomain }) {
   return <>{parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>)}</>;
 }
 
+/** The schedule's three facts (DESIGN.md pattern 18): its interval, the latest run and the next. */
+function ScheduleFacts({ state }: { state: EmailDomainsState }) {
+  const { schedule, lastRun, running } = state;
+  return (
+    <MetadataList orientation="horizontal">
+      <MetadataListItem label="Schedule">{schedule ? `Every ${hoursText(schedule.intervalHours)}` : "Off"}</MetadataListItem>
+      <MetadataListItem label="Latest run">{lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "None yet"}</MetadataListItem>
+      {(!schedule || !running) && (
+        <MetadataListItem label="Next run">
+          {schedule ? <DateText value={schedule.nextRunAt} withTime /> : "Not scheduled"}
+        </MetadataListItem>
+      )}
+    </MetadataList>
+  );
+}
+
 export default function EmailDomains({ access, onAccessChange, onHeaderAction }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
@@ -77,6 +96,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   const running = state?.running === true;
 
   function openDrawer(kind: "add" | "schedule") {
+    toast.clearFailures();
     setDrawerError("");
     setDrawer(kind);
   }
@@ -124,6 +144,16 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     toast.done(schedule ? "Schedule saved." : "Schedule enabled.");
   }
 
+  async function disableSchedule() {
+    const outcome = await vm.clearSchedule();
+    if (isFailure(outcome)) {
+      if (outcome.message) toast.failed("The schedule could not be turned off. Try again.", { retry: () => void disableSchedule() });
+      return;
+    }
+    toast.clearFailures();
+    toast.done("Schedule turned off.");
+  }
+
   async function remove(name: string) {
     const outcome = await vm.remove(name);
     if (isFailure(outcome)) {
@@ -150,10 +180,11 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     <>
       <AddDomainDrawer isOpen={drawer === "add"} busy={vm.busy} error={drawerError}
         onSave={(domain) => void add(domain)} onClose={() => setDrawer(undefined)} />
-      <ScheduleDrawer isOpen={drawer === "schedule"} enabled={schedule !== null}
-        intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
-        subtitle="Every listed domain is read again after this many hours."
-        onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
+      {drawer === "schedule" && (
+        <EmailDomainsScheduleDialog enabled={schedule !== null}
+          intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS} busy={vm.busy} error={drawerError}
+          onSave={(hours) => void saveInterval(hours)} onClose={() => setDrawer(undefined)} />
+      )}
     </>
   );
 
@@ -179,20 +210,17 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
         <Banner status="warning" role="status" title="Some lookups of the last run failed or timed out."
           description="A result that rests on a failed lookup reads as insufficient evidence, never as a pass. Run again to retry." />
       )}
-      <Region title="Schedule"
-        actions={<Button label={schedule ? "Edit schedule" : "Enable schedule"} variant="secondary"
-          onClick={() => openDrawer("schedule")} />}
+      <ActionRegion title="Schedule"
+        menu={schedule ? (
+          <MoreMenu label="Schedule actions" alignment="end" items={[
+            { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
+            { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+          ]} />
+        ) : undefined}
+        actions={schedule ? undefined : <Button label="Enable schedule" variant="secondary" onClick={() => openDrawer("schedule")} />}
         description={`Records are read through ${state.resolver}, with the DNSSEC status of each domain where it can be determined.`}>
-        <Panel>
-          <VStack gap={1}>
-            <Text>{schedule ? `Every ${hoursText(schedule.intervalHours)}.` : "No schedule. Domains are read when you choose Run now."}</Text>
-            <Text type="supporting" color="secondary">
-              Last run: {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "none yet"}
-              {schedule && !running && <> · Next run: <DateText value={schedule.nextRunAt} withTime /></>}
-            </Text>
-          </VStack>
-        </Panel>
-      </Region>
+        <Panel><ScheduleFacts state={state} /></Panel>
+      </ActionRegion>
       {state.domains.map((domain) => (
         <Region key={domain.name} title={domain.name} meta={<DomainMeta domain={domain} />}
           actions={<MoreMenu label={`Actions for ${domain.name}`} alignment="end"

@@ -192,7 +192,7 @@ fn without_2sv() -> User {
     User {
         enrolled: false,
         enforced: false,
-        suspended: false,
+        ..User::default()
     }
 }
 

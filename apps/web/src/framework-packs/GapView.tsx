@@ -34,21 +34,27 @@ function Code({ children }: { children: string }) {
   return <Text className="framework-mono">{children}</Text>;
 }
 
+/**
+ * The requirements that match the filter and search, and every node to keep in the tree: the
+ * matches and their ancestors. An ancestor may itself be a requirement that does not match.
+ */
 function visibleIdentifiers(requirements: Requirement[], filter: Filter, query: string) {
   const byId = new Map(requirements.map((requirement) => [requirement.identifier, requirement]));
   const needle = query.trim().toLowerCase();
   const keep = new Set<string>();
+  let matches = 0;
   for (const requirement of requirements) {
     if (requirement.state === "section") continue;
     if (filter !== "all" && requirement.state !== filter) continue;
     if (needle && !`${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle)) continue;
+    matches += 1;
     let current: Requirement | undefined = requirement;
     while (current && !keep.has(current.identifier)) {
       keep.add(current.identifier);
       current = current.parent ? byId.get(current.parent) : undefined;
     }
   }
-  return keep;
+  return { keep, matches };
 }
 
 function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void) {
@@ -177,7 +183,7 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   }, [requirement, detailShown]);
 
   const requirements = view?.requirements ?? [];
-  const keep = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
+  const { keep, matches: shown } = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
   const tree = useMemo(() => buildTree(requirements, keep, requirement, open), [requirements, keep, requirement, open]);
   const openRequirement = requirements.find((item) => item.identifier === requirement);
   useRecordTitle(view && [openRequirement && `${openRequirement.identifier} ${openRequirement.title}`, view.pack.name]
@@ -203,7 +209,6 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const selected = requirements.find((item) => item.identifier === requirement);
   const parent = selected?.parent ? requirements.find((item) => item.identifier === selected.parent) : undefined;
   const total = view.counts.noControl + view.counts.mapped;
-  const shown = requirements.filter((item) => item.state !== "section" && keep.has(item.identifier)).length;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
   return (
@@ -262,7 +267,12 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
               <Heading id="framework-requirement-heading" level={3} ref={detailHeading} tabIndex={-1}>
                 <Code>{selected.identifier}</Code> {selected.title}
               </Heading>
-              {parent && <Text type="supporting">Section <Code>{parent.identifier}</Code> {parent.title}</Text>}
+              {parent && (
+                <Text type="supporting">
+                  {parent.state === "section" ? "Section" : "Parent requirement"}{" "}
+                  <Text type="supporting" className="framework-mono">{parent.identifier}</Text> {parent.title}
+                </Text>
+              )}
               {selected.description && <Text as="p">{selected.description}</Text>}
             </VStack>
             {selected.state === "section"
