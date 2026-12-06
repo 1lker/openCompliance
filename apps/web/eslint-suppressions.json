@@ -94,11 +94,6 @@
       "count": 1
     }
   },
-  "src/policies/PolicyRevisionView.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "src/policy-acknowledgements/AssignedPolicies.tsx": {
     "no-restricted-syntax": {
       "count": 3

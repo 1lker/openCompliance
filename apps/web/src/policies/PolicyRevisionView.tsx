@@ -6,6 +6,7 @@ import type { Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import type { PersonRecord } from "../ui/Person";
+import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
 import PolicyStatus from "./PolicyStatus";
 import type { PolicyRevision } from "./transport";
@@ -44,25 +45,43 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
       <RecordLine label={review.decision === "approved" ? "Approved by" : "Changes requested by"}
         member={review.reviewedBy ?? review.reviewedByMemberId} timestamp={review.reviewedAt} />
       {review.singleOperator && <Text as="p" type="supporting" weight="semibold">No independent approver: the author approved this revision.</Text>}
-      <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>Reason: {review.reason}</Text>
+      <WrittenText as="p" type="supporting">Reason: {review.reason}</WrittenText>
     </VStack>
   );
 }
 
-export default function PolicyRevisionView({ revision, headingRef }: { revision: PolicyRevision; headingRef?: Ref<HTMLHeadingElement> }) {
+export default function PolicyRevisionView({
+  revision,
+  headingRef,
+  headingLevel = 2,
+  headingText,
+  showStatus = true,
+  showDraftLine = true,
+}: {
+  revision: PolicyRevision;
+  headingRef?: Ref<HTMLHeadingElement>;
+  headingLevel?: 2 | 3;
+  headingText?: string;
+  showStatus?: boolean;
+  showDraftLine?: boolean;
+}) {
   return (
     <VStack gap={3}>
       <VStack gap={1}>
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <Heading level={3} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Revision {revision.revision}</Heading>
-          <PolicyStatus state={revision.state} />
+          <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+            {headingText ?? `Revision ${revision.revision}`}
+          </Heading>
+          {showStatus && <PolicyStatus state={revision.state} />}
         </HStack>
-        <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
+        {showDraftLine && (
+          <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
+        )}
         {revision.change && (
-          <Text as="p" type="supporting" style={{ whiteSpace: "pre-wrap" }}>
+          <WrittenText as="p" type="supporting">
             {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
             {revision.change.reason ? ` · ${revision.change.reason}` : ""}
-          </Text>
+          </WrittenText>
         )}
         {revision.submission && (
           <RecordLine label="Submitted for review by" member={revision.submission.submittedBy ?? revision.submission.submittedByMemberId} timestamp={revision.submission.submittedAt} />
@@ -70,7 +89,7 @@ export default function PolicyRevisionView({ revision, headingRef }: { revision:
         <PolicyApproval revision={revision} />
         <PolicyPublication revision={revision} />
       </VStack>
-      <Text as="p" dir="auto" className="policy-text">{revision.content}</Text>
+      <WrittenText as="p" dir="auto">{revision.content}</WrittenText>
     </VStack>
   );
 }
