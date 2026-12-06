@@ -399,10 +399,12 @@ export default function TestRecord({
 
   const backHref = catalogHref(filters);
   const crumbs = (title: string) => (
-    <Breadcrumbs label="Test navigation">
-      <BreadcrumbItem href={backHref}>Tests</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
-    </Breadcrumbs>
+    <HStack className="test-catalog-breadcrumbs">
+      <Breadcrumbs label="Test navigation">
+        <BreadcrumbItem href={backHref}>Tests</BreadcrumbItem>
+        <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+      </Breadcrumbs>
+    </HStack>
   );
 
   if (detail.status === "unavailable") {

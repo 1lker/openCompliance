@@ -73,7 +73,7 @@ function Requirements({ entry }: { entry: TestCatalogEntry }) {
   return (
     <VStack gap={1}>
       {requirementsByFramework(entry.requirements).map((group) => (
-        <Text type="body" key={group.key}>
+        <Text type="supporting" key={group.key}>
           <Text type="supporting" color="secondary">{group.name}</Text>{" "}
           {group.codes.map((requirement, index) => (
             <span key={requirement.identifier}>
