@@ -279,7 +279,7 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
   const actionsCell = (setting: TestSetting) => <HStack justify="end">{menu(setting)}</HStack>;
 
   return (
-    <Region level={3} headingId="test-settings-heading" title="Settings"
+    <Region level={2} headingId="test-settings-heading" title="Settings"
       description={changes
         ? "The values this test judges with. A change applies from the next run, and Activity records it."
         : "The values this test judges with. Only an administrator or a compliance manager changes them."}>
