@@ -10,6 +10,11 @@ import { useActionToast } from "../ui/feedback";
 
 type Receipt = { risk: Risk; confirmation: string; state: "loading" | "error" };
 
+/** A fresh request ID for a risk write; an exact retry of the same input reuses it. */
+export function riskRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function riskPin(risk: Risk) {
   return `${risk.id}:${risk.revision}`;
 }
@@ -76,8 +81,9 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     return latest;
   }
 
-  async function reloadRisk(reference: Risk, signal: AbortSignal) {
-    const latest = await readLatest(reference, reference.revision + 1, signal);
+  /** Reads the risk again, at `minimum` or a later revision: by default the one after `reference`. */
+  async function reloadRisk(reference: Risk, signal: AbortSignal, minimum = reference.revision + 1) {
+    const latest = await readLatest(reference, minimum, signal);
     if (!signal.aborted) remember(latest);
   }
 
@@ -102,7 +108,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     return act(async (signal) => {
       let requestId = requests.current.get(key);
       if (!requestId) {
-        requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        requestId = riskRequestId();
         requests.current.set(key, requestId);
       }
       const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: bounded(signal) });
@@ -141,7 +147,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   return {
-    records, form, initial, history, busy, error, conflict, receipt, save, reload, reloadRisk,
+    records, form, initial, history, busy, error, conflict, receipt, save, reload, reloadRisk, remember,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setHistoryId(undefined);
