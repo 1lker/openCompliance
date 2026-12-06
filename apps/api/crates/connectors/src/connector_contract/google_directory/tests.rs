@@ -15,7 +15,7 @@ use crate::connector_contract::{
     CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
     portable::{self, Bundle, FORMAT},
 };
-use crate::test_settings::{Settings, Value};
+use crate::test_settings::{BODY_LIMIT, Settings, Value};
 
 fn at(text: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(text)
@@ -1209,19 +1209,12 @@ fn an_unset_list_leaves_undecided_only_the_verdicts_that_depend_on_it() {
 #[test]
 fn the_largest_lists_an_operator_can_save_keep_each_record_within_one_export() {
     // As many short user IDs as one change's body holds, none of them in the user list.
-    let mut ids: Vec<String> = Vec::new();
-    for n in 0.. {
-        let mut next = ids.clone();
-        next.push(format!("u{n:04}"));
-        let value = Value::Names {
-            names: next.clone(),
-        };
-        if !EXCLUDED_ACCOUNTS.accepts(&value) {
-            break;
-        }
-        ids = next;
-    }
-    let list = Value::Names { names: ids };
+    let ids = |count: usize| Value::Names {
+        names: (0..count).map(|n| format!("u{n:04}")).collect(),
+    };
+    let counts: Vec<usize> = (1..=BODY_LIMIT).collect();
+    let most = counts.partition_point(|count| EXCLUDED_ACCOUNTS.accepts(&ids(*count)));
+    let list = ids(most);
     let settings = UserTestSettings {
         enrollment: Settings::defaults(PARAMETERS[0].parameters)
             .with(EXCLUDED_ACCOUNTS.key, list.clone()),
