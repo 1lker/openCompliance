@@ -52,8 +52,12 @@ function uploadTargetNames(token: ApiTokenRow) {
   for (const request of token.evidenceRequests) requests.set(request.controlTitle, (requests.get(request.controlTitle) ?? 0) + 1);
   return [
     ...token.controls.map((control) => control.title),
-    ...[...requests].map(([title, count]) => count === 1 ? `request for ${title}` : `${count} requests for ${title}`),
+    ...[...requests].map(([title, count]) => count === 1 ? `the evidence request for ${title}` : `${count} evidence requests for ${title}`),
   ];
+}
+
+function listed(names: string[]) {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join("");
 }
 
 function scopeLabels(token: ApiTokenRow) {
@@ -63,7 +67,7 @@ function scopeLabels(token: ApiTokenRow) {
       return `${label} for ${token.customRules.map((rule) => rule.title).join(", ")}`;
     }
     const targets = scope === "upload_evidence" ? uploadTargetNames(token) : [];
-    return targets.length > 0 ? `${label} to ${targets.join(", ")}` : label;
+    return targets.length > 0 ? `${label} to ${listed(targets)}` : label;
   }).join(", ");
 }
 

@@ -407,7 +407,7 @@ test("the register names the controls and evidence requests a token uploads to, 
   await expect(existing).toContainText(backups.title);
   // Two requests of one control read as the control once, with how many; a request's prompt is not repeated.
   await expect(existing).toContainText(keys.title);
-  await expect(existing).toContainText(/2 requests/);
+  await expect(existing).toContainText(/2 evidence requests/);
   await expect(existing).not.toContainText(keysRequest.prompt);
   await expect(existing).not.toContainText(keysRequest.id);
   const status = table.getByRole("row").filter({ hasText: "Nightly export" });
