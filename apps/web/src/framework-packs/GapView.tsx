@@ -499,7 +499,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <BreadcrumbItem isCurrent>{selected.identifier}</BreadcrumbItem>
               </Breadcrumbs>
               <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-                <Code>{selected.identifier}</Code> {selected.title}
+                <span className="framework-mono">{selected.identifier}</span> {selected.title}
               </Heading>
               {parent && (
                 <Text type="supporting" color="secondary">
