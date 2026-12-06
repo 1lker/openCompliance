@@ -82,7 +82,8 @@ pub(super) enum ScopeKind {
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "program_scope_status", rename_all = "snake_case")]
 pub(crate) enum ScopeStatus {
-    /// The latest period starts after today.
+    /// The latest period starts after today and holds at least one day: a period retired on its first
+    /// day is `Retired`.
     Pending,
     /// In scope today with no retirement date.
     Active,
