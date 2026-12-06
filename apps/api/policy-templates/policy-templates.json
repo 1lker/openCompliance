@@ -1781,6 +1781,16 @@
             "ART-26(9)",
             "ART-27(3)"
           ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "need": "required_when_proportionate",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-24)",
+          "requirements": [
+            "ART-24"
+          ]
         }
       ],
       "placeholders": [
