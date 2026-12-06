@@ -13,6 +13,7 @@ import { attachWindowSample, type SampleCheck, type WindowSample } from "./githu
 import { isAuthError, selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
 import { useActionToast } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 
 export default function EngagementGitHubWindow({
   access, detail, onSelectSample, onAuthFailure, onRefresh,
@@ -90,7 +91,9 @@ export default function EngagementGitHubWindow({
   if (pinned) {
     return (
       <VStack as="section" aria-labelledby="pinned-github-window-heading" gap={3}>
-        <Heading level={3} id="pinned-github-window-heading" ref={heading} tabIndex={-1}>Pinned GitHub collection window</Heading>
+        <Mark kind="connector" id="github" size="lg">
+          <Heading level={3} id="pinned-github-window-heading" ref={heading} tabIndex={-1}>Pinned GitHub collection window</Heading>
+        </Mark>
         <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
         <VStack hAlign="start" gap={2}>
           {pinned.samples.map((sample) => {
@@ -110,7 +113,9 @@ export default function EngagementGitHubWindow({
 
   return (
     <VStack as="section" aria-labelledby="attach-window-heading" gap={3}>
-      <Heading level={3} id="attach-window-heading">GitHub collection window</Heading>
+      <Mark kind="connector" id="github" size="lg">
+        <Heading level={3} id="attach-window-heading">GitHub collection window</Heading>
+      </Mark>
       <VStack hAlign="start">
         <Button type="button" label={open ? "Cancel window attachment" : "Attach collection window"} variant="secondary"
           className="engagements-touch-action" isDisabled={busy || needsRefresh} aria-expanded={open}

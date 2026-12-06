@@ -30,6 +30,8 @@ mod iam;
 mod policy;
 mod public;
 mod rds;
+mod redshift;
+mod storage;
 
 use iam::Authorizations;
 
@@ -1011,6 +1013,16 @@ pub(crate) async fn run_all<S: Source>(
     let function_urls = test_by(deadline, public::function_urls(source, &lambdas)).await;
     let repositories = test_by(deadline, public::repositories(source, regions)).await;
     let documents = test_by(deadline, public::documents(source, regions)).await;
+    let file_systems = storage::file_systems_encrypted(source, regions, deadline).await;
+    let replication_groups = storage::replication_groups_encrypted(source, regions, deadline).await;
+    let domains = storage::domains_encrypted(source, regions, deadline).await;
+    let redshift_clusters = redshift::clusters(source, regions, deadline).await;
+    let redshift = storage::redshift_clusters_encrypted(&redshift_clusters);
+    let redshift_public = redshift::not_public(&redshift_clusters);
+    let redshift_ports = redshift::port_not_open(&redshift_clusters, &group_rules);
+    let workgroups = redshift::workgroups_not_public(source, regions, deadline).await;
+    let dax = storage::dax_clusters_encrypted(source, regions, deadline).await;
+    let recovery_points = storage::recovery_points_encrypted(source, regions, deadline).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -1070,6 +1082,15 @@ pub(crate) async fn run_all<S: Source>(
         (rules::FUNCTION_URL_AUTH, function_urls),
         (rules::REPOSITORY_POLICY, repositories),
         (rules::PUBLIC_DOCUMENTS, documents),
+        (rules::EFS_ENCRYPTED, file_systems),
+        (rules::ELASTICACHE_ENCRYPTED, replication_groups),
+        (rules::OPENSEARCH_ENCRYPTED, domains),
+        (rules::REDSHIFT_ENCRYPTED, redshift),
+        (rules::DAX_ENCRYPTED, dax),
+        (rules::RECOVERY_POINTS_ENCRYPTED, recovery_points),
+        (rules::REDSHIFT_NOT_PUBLIC, redshift_public),
+        (rules::REDSHIFT_PORT_NOT_OPEN, redshift_ports),
+        (rules::REDSHIFT_SERVERLESS_NOT_PUBLIC, workgroups),
     ]
 }
 
