@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
-import type { FindingRemediationTask } from "../src/remediation/remediationTransport";
+import type { RemediationTaskRecord } from "../src/remediation/remediationTransport";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
@@ -1031,7 +1031,7 @@ test("report history omits report IDs and fingerprints while Details holds recei
   await expect(receipts.getByRole("button", { name: "Copy report ID", exact: true })).toBeVisible();
 });
 
-function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): FindingRemediationTask {
+function makeFindingTask(overrides: Partial<RemediationTaskRecord> = {}): RemediationTaskRecord {
   return {
     id: "rem-501",
     sourceKind: "external_finding",
@@ -1074,7 +1074,7 @@ function makeFindingTask(overrides: Partial<FindingRemediationTask> = {}): Findi
 
 test("external finding remediation tab supports recording, replacing, sending back with a reason, preserving history, and verifying a fix", async ({ page }) => {
   let activeAccess: WorkspaceAccess = assigneeAccess;
-  let task: FindingRemediationTask = makeFindingTask();
+  let task: RemediationTaskRecord = makeFindingTask();
   let uploadVersion = 0;
   const sendBackPayloads: Array<Record<string, unknown>> = [];
   const verifyPayloads: Array<Record<string, unknown>> = [];
@@ -1282,7 +1282,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
 });
 
 test("external finding remediation enforces separation of duties while allowing sole program management to self-verify", async ({ page }) => {
-  let task: FindingRemediationTask = makeFindingTask({
+  let task: RemediationTaskRecord = makeFindingTask({
     owner: { id: "operator-1", displayName: "Olga One", active: true },
     status: "fixed",
     fixDocument: { id: "71", version: 1, title: "TLS ingress patch" },

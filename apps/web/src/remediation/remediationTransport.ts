@@ -6,7 +6,6 @@ import type { PersonRecord } from "../ui/Person";
 import { readErrorCode, RemediationApiError } from "./transport";
 
 export { RemediationApiError };
-export { RemediationApiError as FindingRemediationError };
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
@@ -56,9 +55,6 @@ export type RemediationTaskRecord = {
   checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
   history: TaskHistoryEntry[];
 };
-
-export type FindingRemediationTask = RemediationTaskRecord;
-export type FindingRemediationHistoryEntry = TaskHistoryEntry;
 
 /** Maximum characters accepted for a send-back reason (matches API `control_register::TEXT_MAX`). */
 export const SEND_BACK_REASON_MAX = 2000;
