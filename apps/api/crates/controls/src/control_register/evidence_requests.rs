@@ -36,6 +36,7 @@ use crate::{
 pub mod files;
 pub mod readiness;
 pub mod reassign;
+pub mod register;
 pub mod review;
 pub mod roles;
 

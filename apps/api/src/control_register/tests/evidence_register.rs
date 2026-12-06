@@ -1,0 +1,481 @@
+use chrono::Days;
+
+use super::*;
+
+const REGISTER: &str = "/api/workspace/evidence-requests";
+const REASSIGN: &str = "/api/workspace/evidence-requests/reassign";
+const DUE_DATE: &str = "/api/workspace/evidence-requests/due-date";
+const MY_WORK: &str = "/api/my-work";
+
+async fn database() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    pool
+}
+
+fn router(pool: &PgPool) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+}
+
+/// The `(control, request)` keys of every request a register page lists, in its order.
+fn keys(register: &Value) -> Vec<(String, String)> {
+    register["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|request| {
+            (
+                request["controlId"].as_str().unwrap().to_owned(),
+                request["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The evidence requests in a member's My work, every group, as `(control, request)` keys.
+fn my_work_requests(body: &Value) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for group in body["groups"].as_object().unwrap().values() {
+        for item in group["items"].as_array().unwrap() {
+            if item["kind"] == "evidence_request" {
+                found.push((
+                    item["parentId"].as_str().unwrap().to_owned(),
+                    item["id"].as_str().unwrap().to_owned(),
+                ));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+struct Fixture {
+    app: Router,
+    workspace: String,
+    operator: String,
+    today: NaiveDate,
+}
+
+impl Fixture {
+    async fn control(&self, request_id: &str, title: &str) -> String {
+        let (status, body) = call(
+            &self.app,
+            CONTROLS,
+            Some(&self.operator),
+            Some(json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request_id,
+                "title":title,"objective":"Keep the evidence current.","scope":"Production",
+                "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2030-01-02"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["control"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn request(
+        &self,
+        control: &str,
+        request_id: &str,
+        assignee: &str,
+        due_on: NaiveDate,
+    ) -> (String, String) {
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{control}/evidence-requests"),
+            Some(&self.operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request_id,
+                "expectedRevision":1,"assigneeMemberId":assignee,
+                "prompt":"Provide the access review export.","dueOn":due_on}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        (
+            control.to_owned(),
+            body["request"]["id"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    async fn register(&self, query: &str) -> Value {
+        let (status, body) = call(
+            &self.app,
+            &format!("{REGISTER}{query}"),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        body
+    }
+}
+
+fn key_json(key: &(String, String)) -> Value {
+    json!({"controlId":key.0,"id":key.1})
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_register_lists_every_request_with_its_freshness_state_and_counts_that_add_up() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _left = sign_in(&pool, &app, &workspace, "left", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(
+        &pool,
+        &app,
+        &access::random_token().unwrap(),
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
+    let tomorrow = today.checked_add_days(Days::new(1)).unwrap();
+
+    let fresh = fixture.control("fresh-control", "Access reviews").await;
+    let stale = fixture.control("stale-control", "Backups").await;
+    let overdue_mine = fixture
+        .request(&fresh, "overdue-mine", "operator", tomorrow)
+        .await;
+    let overdue_left = fixture
+        .request(&fresh, "overdue-left", "left", tomorrow)
+        .await;
+    let open_left = fixture.request(&fresh, "open-left", "left", tomorrow).await;
+    let answered = fixture
+        .request(&fresh, "answered", "operator", tomorrow)
+        .await;
+    let stale_open = fixture
+        .request(&stale, "stale-open", "operator", tomorrow)
+        .await;
+    sqlx::query(
+        "UPDATE control_evidence_requests SET due_on=$2 WHERE workspace_id=$1 AND request_id IN ('overdue-mine','overdue-left')",
+    )
+    .bind(&workspace)
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, submitted) = call(
+        &app,
+        &format!("{CONTROLS}/{}/evidence-requests/{}/submit", answered.0, answered.1),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"answered-submission",
+            "submission":{"kind":"record","title":"Access review export",
+                "documentReference":"private-access-review","documentDigest":format!("sha256:{}","a".repeat(64)),
+                "evidenceOn":today}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    // Evidence on the backup control that expired yesterday: it exists but no longer counts.
+    let (status, recorded) = call(
+        &app,
+        &format!("{CONTROLS}/{stale}/manual-evidence"),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"expired-backup",
+            "expectedRevision":1,"title":"Backup restore test","documentReference":"private-backup-test",
+            "documentDigest":format!("sha256:{}","b".repeat(64)),
+            "evidenceOn":today.checked_sub_days(Days::new(2)).unwrap(),"validUntil":yesterday})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    crate::members::codes::revoke(&pool, &workspace, "left")
+        .await
+        .unwrap();
+
+    let all = fixture.register("").await;
+    assert_eq!(all["asOf"], json!(fixture.today));
+    assert_eq!(all["matching"], 5);
+    assert_eq!(
+        all["counts"],
+        json!({"collected":1,"dueSoon":0,"overdue":2,"stale":1,"neverProvided":1,"total":5})
+    );
+    assert_eq!(all["nextAfter"], Value::Null);
+    let state_of = |key: &(String, String)| {
+        all["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| {
+                request["controlId"] == key.0.as_str() && request["id"] == key.1.as_str()
+            })
+            .map(|request| request["state"].clone())
+            .unwrap()
+    };
+    assert_eq!(state_of(&overdue_mine), "overdue");
+    assert_eq!(state_of(&overdue_left), "overdue");
+    assert_eq!(state_of(&open_left), "never_provided");
+    assert_eq!(state_of(&answered), "collected");
+    assert_eq!(state_of(&stale_open), "stale");
+    let answered_row = all["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["id"] == answered.1.as_str())
+        .unwrap();
+    assert_eq!(answered_row["awaitingSubmission"], false);
+    assert!(answered_row["lastSubmittedAt"].is_string());
+    // Earliest due first.
+    assert_eq!(
+        &keys(&all)[..2],
+        &[overdue_mine.clone(), overdue_left.clone()]
+    );
+    assert_eq!(all["controls"].as_array().unwrap().len(), 2);
+    assert_eq!(all["owners"].as_array().unwrap().len(), 2);
+
+    // Overdue with no owner: the one overdue request whose assignee left.
+    let filtered = fixture.register("?state=overdue&owner=none").await;
+    assert_eq!(keys(&filtered), [overdue_left.clone()]);
+    assert_eq!(filtered["matching"], 1);
+    assert_eq!(filtered["counts"]["total"], 2);
+    assert_eq!(filtered["counts"]["neverProvided"], 1);
+    let by_control = fixture.register(&format!("?control={stale}")).await;
+    assert_eq!(keys(&by_control), [stale_open.clone()]);
+    let several = fixture.register("?state=stale,collected").await;
+    assert_eq!(several["matching"], 2);
+    let owner = fixture.register("?owner=operator").await;
+    assert_eq!(owner["counts"]["total"], 3);
+
+    for refused in [
+        "?state=late",
+        "?owner=Bad%20Id",
+        "?control=0",
+        "?state=overdue,,stale",
+        "?afterDueOn=2026-01-01",
+    ] {
+        let (status, _) = call(&app, &format!("{REGISTER}{refused}"), Some(&operator), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    }
+    let (status, _) = call(&app, REGISTER, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, other) = call(&app, REGISTER, Some(&foreign), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other["counts"]["total"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_register_pages_every_request_without_losing_one() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator,
+        today: NaiveDate::MIN,
+    };
+    let control = fixture.control("paged-control", "Change approvals").await;
+    let control_id = control.parse::<i64>().unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+         SELECT $1,$2,1,'operator','Paged request ' || n,DATE '2030-01-01' + (n % 3),'operator','paged-' || n
+         FROM generate_series(1,65) n",
+    )
+    .bind(&workspace)
+    .bind(control_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut seen = Vec::new();
+    let mut query = String::new();
+    loop {
+        let page = fixture.register(&query).await;
+        assert_eq!(page["counts"]["total"], 65);
+        seen.extend(keys(&page));
+        let Some(next) = page["nextAfter"].as_object() else {
+            break;
+        };
+        query = format!(
+            "?afterDueOn={}&afterControlId={}&afterId={}",
+            next["dueOn"].as_str().unwrap(),
+            next["controlId"].as_str().unwrap(),
+            next["id"].as_str().unwrap()
+        );
+    }
+    assert_eq!(seen.len(), 65);
+    let distinct: std::collections::BTreeSet<_> = seen.iter().collect();
+    assert_eq!(distinct.len(), 65);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reassigning_three_requests_at_once_moves_them_to_the_new_owners_my_work() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let due = today.checked_add_days(Days::new(10)).unwrap();
+    let first = fixture.control("first-control", "Access reviews").await;
+    let second = fixture.control("second-control", "Backups").await;
+    let a = fixture.request(&first, "a", "operator", due).await;
+    let b = fixture.request(&first, "b", "operator", due).await;
+    let c = fixture.request(&second, "c", "participant", due).await;
+    let untouched = fixture.request(&second, "untouched", "operator", due).await;
+    let (_, before) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert!(my_work_requests(&before).is_empty());
+
+    let batch = json!({"workspaceId":workspace,"memberId":"operator","requestId":"bulk-reassign",
+        "requests":[key_json(&a),key_json(&b),key_json(&c)],
+        "assigneeMemberId":"priya","reason":"Priya runs the access review this quarter."});
+    let (status, moved) = call(&app, REASSIGN, Some(&operator), Some(batch.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(moved["updated"].as_array().unwrap().len(), 3);
+    assert_eq!(moved["skipped"], json!([]));
+    let (_, after) = call(&app, MY_WORK, Some(&priya), None).await;
+    let mut expected = vec![a.clone(), b.clone(), c.clone()];
+    expected.sort();
+    assert_eq!(my_work_requests(&after), expected);
+    let (_, left_behind) = call(&app, MY_WORK, Some(&participant), None).await;
+    assert!(my_work_requests(&left_behind).is_empty());
+    let (_, still_mine) = call(&app, MY_WORK, Some(&operator), None).await;
+    assert_eq!(my_work_requests(&still_mine), [untouched.clone()]);
+    // The reason and the earlier assignee stay on each request.
+    let (_, detail) = call(
+        &app,
+        &format!("{CONTROLS}/{}/evidence-requests/{}", c.0, c.1),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        detail["request"]["reassignments"][0]["from"]["id"],
+        "participant"
+    );
+    assert_eq!(detail["request"]["reassignments"][0]["to"]["id"], "priya");
+
+    // An exact retry answers the same; the request ID with other content is refused.
+    let (status, again) = call(&app, REASSIGN, Some(&operator), Some(batch.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["updated"], moved["updated"]);
+    let mut reused = batch.clone();
+    reused["reason"] = json!("Another reason.");
+    let (status, _) = call(&app, REASSIGN, Some(&operator), Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A request already with the assignee, or answered, is skipped and named.
+    let (status, submitted) = call(
+        &app,
+        &format!("{CONTROLS}/{}/evidence-requests/{}/submit", untouched.0, untouched.1),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"untouched-submission",
+            "submission":{"kind":"record","title":"Backup export",
+                "documentReference":"private-backup","documentDigest":format!("sha256:{}","c".repeat(64)),
+                "evidenceOn":today}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    let (status, partial) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"second-batch",
+            "requests":[key_json(&a),key_json(&untouched)],"assigneeMemberId":"priya","reason":"Again."})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{partial}");
+    assert_eq!(partial["updated"], json!([]));
+    assert_eq!(
+        partial["skipped"],
+        json!([{"controlId":a.0,"id":a.1,"reason":"unchanged"},
+               {"controlId":untouched.0,"id":untouched.1,"reason":"not_open"}])
+    );
+
+    // A new due date for two requests at once, kept with the earlier one.
+    let new_due = today.checked_add_days(Days::new(20)).unwrap();
+    let (status, dated) = call(
+        &app,
+        DUE_DATE,
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"bulk-due",
+            "requests":[key_json(&a),key_json(&b)],"dueOn":new_due,"reason":"The audit moved."}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dated}");
+    assert_eq!(dated["updated"].as_array().unwrap().len(), 2);
+    let register = fixture.register(&format!("?control={first}")).await;
+    for request in register["requests"].as_array().unwrap() {
+        assert_eq!(request["dueOn"], json!(new_due));
+    }
+    let changes: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_request_due_changes WHERE workspace_id=$1 AND from_due_on=$2 AND to_due_on=$3",
+    )
+    .bind(&workspace)
+    .bind(due)
+    .bind(new_due)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(changes, 2);
+
+    // Refusals: no requests, a repeated request, an assignee who may not be asked, another role.
+    for (input, expected) in [
+        (json!({"requests":[]}), StatusCode::BAD_REQUEST),
+        (
+            json!({"requests":[key_json(&a),key_json(&a)]}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({"assigneeMemberId":"reviewer"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({"requests":[{"controlId":first,"id":"999999"}]}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let mut body = json!({"workspaceId":workspace,"memberId":"operator","requestId":format!("refused-{}", expected.as_u16()),
+            "requests":[key_json(&b)],"assigneeMemberId":"participant","reason":"Refused."});
+        for (field, value) in input.as_object().unwrap() {
+            body[field] = value.clone();
+        }
+        let (status, answer) = call(&app, REASSIGN, Some(&operator), Some(body)).await;
+        assert_eq!(status, expected, "{input}: {answer}");
+    }
+    let (status, _) = call(&app, REASSIGN, Some(&reviewer), Some(batch)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
