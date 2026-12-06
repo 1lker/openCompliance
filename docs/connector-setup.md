@@ -495,13 +495,21 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
 | `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
 
-The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, every device it would decide is **Not decided**, the check is insufficient evidence, and the Rippling screen and the receipt name the parameter. The app refuses to start when a parameter is malformed, and the error names the setting.
+The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. The app refuses to start when a parameter is malformed, and the error names the setting.
+
+**Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
 
 The schedule is not a setting: an operator sets it on the Rippling screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (`POST /api/connectors/rippling/schedule`). Once it is on, **Edit schedule** and **Disable schedule** in the screen's menu change or stop it. **Run now** runs the check on demand. Every schedule change is an Activity entry.
 
 ### People roster
 
-Each run lists every worker, then every department, following `next_link` until Rippling returns none. A link to another host or back to a page already read is refused as an invalid answer, and a later page that fails is a pagination gap. A roster is complete only when both listings were read in full; a roster read in part lists nobody as a joiner or leaver and is never used to decide. When Rippling answers that the rate limit is reached, the connector waits for `Retry-After` and asks again, as long as that is before the run's time is up.
+Each run lists every worker, then every department, following `next_link` until Rippling returns none. A link to another host or back to a page already read is refused as an invalid answer, and a later page that fails is a pagination gap. Each request names the fields the connector reads. When the token owner's permission profile hides one of them (Rippling names it in `__meta.redacted_fields`), that listing stops there: the scope counts as granted, and what needs the listing is insufficient evidence. A hidden field the connector does not read changes nothing. A record served on two pages counts once, as it was read last.
+
+A roster is complete only when both listings were read in full. A roster read in part lists nobody, matches nobody when another source looks a person up, and is never used to decide.
+
+When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A wait that would end after the run's time is up, or an answer with no `Retry-After`, stops the listing as rate limited at once. A `Retry-After` of zero, or one that cannot be read, is asked again until the run's time is up, and the listing then stops as rate limited.
+
+A token Rippling refuses on any listing before anything was read is a refused token: the connection's health is revoked. A listing that stopped for another reason before it read anything leaves its scope not checked.
 
 Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINATED` is a leaver, `HIRED`, `ACCEPTED` and `INIT` have not started), start and end dates, work email, manager, department and title. No personal email, address, birth date, pay or other field is kept.
 
@@ -511,13 +519,15 @@ Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINA
 
 The check reads every device and decides each one in this order:
 
-- A device Rippling does not say is managed is **Management not reported**. An unmanaged device, one whose lifecycle is not `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
-- A device that reports its disk not encrypted is **Not encrypted**, however old its last sync.
-- A device that reports no encryption state is **No encryption state**.
-- An encrypted device that last synced longer ago than the sync window, or never, is **Sync too old**.
-- Otherwise it is **Encrypted**.
+- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
+- While a parameter is not set, every other device is **Not decided**.
+- A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
+- A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
+- Otherwise a device that reports its disk encrypted is **Encrypted**, one that reports it not encrypted is **Not encrypted**, and one that reports no state is **No encryption state**.
 
-The run fails when any device in scope is not encrypted, even if another part was incomplete. It passes when every device in scope is encrypted, both parameters are set, the worker and device listings were read in full, and at least one device is in scope. Anything else is insufficient evidence.
+While a parameter is not set, the run is insufficient evidence. Otherwise it fails when any device in scope is not encrypted, even if another part was incomplete. It passes when every device in scope is encrypted, the worker and device listings were read in full, and at least one device is in scope. Anything else is insufficient evidence.
+
+The recorded check counts every device in scope. It lists each device that is not encrypted first, then each undecided one, then each encrypted one, as many as the exported check holds; one more line says how many devices are counted and not listed, and the run's receipt holds each of them.
 
 Each run is recorded as an Evidence check through the shared connector contract (rule `rippling.device-disk-encryption`), with health recorded on its own. The check is mapped to the starter controls for endpoint management and encryption.
 
