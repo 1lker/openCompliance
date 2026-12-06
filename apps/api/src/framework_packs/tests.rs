@@ -953,7 +953,11 @@ async fn the_turkish_and_australian_packs_activate_with_their_edition_and_levels
             &app,
             &format!("{path}/activation"),
             Some(&operator),
-            Some(activation(&workspace, &format!("activate-{framework}"), true)),
+            Some(activation(
+                &workspace,
+                &format!("activate-{framework}"),
+                true,
+            )),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{activated}");
@@ -967,7 +971,11 @@ async fn the_turkish_and_australian_packs_activate_with_their_edition_and_levels
         );
         assert_eq!(view["pack"]["requirementCount"], requirements);
         assert_eq!(view["pack"]["sourceEdition"], source_edition, "{framework}");
-        assert!(view["pack"]["licenceNote"].as_str().is_some_and(|note| !note.is_empty()));
+        assert!(
+            view["pack"]["licenceNote"]
+                .as_str()
+                .is_some_and(|note| !note.is_empty())
+        );
         assert_eq!(
             requirement(&view, identifier).get("details"),
             details.as_ref(),

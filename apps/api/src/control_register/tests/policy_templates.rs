@@ -89,9 +89,8 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         .iter()
         .filter_map(|template| template["shippedPrimaryStarterControl"].as_str())
         .collect();
-    let pack_required_controls: HashSet<&str> = listed()
-        .map(|item| item.starter_control.as_str())
-        .collect();
+    let pack_required_controls: HashSet<&str> =
+        listed().map(|item| item.starter_control.as_str()).collect();
     assert_eq!(primary_controls, pack_required_controls);
 
     for template in templates {

@@ -476,8 +476,7 @@ mod tests {
                 assert!(
                     mapping.in_shipped_pack,
                     "{}: {} mapping not in the shipped pack",
-                    item.policy,
-                    pack.file.framework
+                    item.policy, pack.file.framework
                 );
                 assert_eq!(
                     serde_json::to_value(mapping.need).unwrap(),
@@ -499,7 +498,11 @@ mod tests {
         assert_eq!(required_slugs.len(), 14);
         // A mapping says it is in a shipped pack only where that pack lists the policy.
         for template in &templates.templates {
-            for mapping in template.framework_mappings.iter().filter(|m| m.in_shipped_pack) {
+            for mapping in template
+                .framework_mappings
+                .iter()
+                .filter(|m| m.in_shipped_pack)
+            {
                 assert!(
                     catalogue::required_policies(&mapping.framework, &mapping.edition)
                         .iter()
