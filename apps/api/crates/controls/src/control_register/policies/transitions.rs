@@ -2,9 +2,10 @@ use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -16,8 +17,33 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, positive_id, text},
+    control_register::{invalid, policy_templates, positive_id, text},
 };
+
+/// The text still carries a placeholder of a starter policy template.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PlaceholdersNotFilled {
+    error: &'static str,
+    /// The placeholders still in the text, as the template wrote them, in the order they first
+    /// appear.
+    placeholders: Vec<String>,
+}
+
+/// A draft with a placeholder left can be saved, but it is neither submitted nor approved: the
+/// answer names the placeholders so the author can fill them.
+fn refuse_placeholders(title: &str, content: &str) -> Result<Option<Response>, ApiFailure> {
+    let placeholders = policy_templates::unfilled_placeholders(&[title, content])?;
+    Ok((!placeholders.is_empty()).then(|| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(PlaceholdersNotFilled {
+                error: "policy_has_placeholders",
+                placeholders,
+            }),
+        )
+            .into_response()
+    }))
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -90,6 +116,7 @@ impl Schedule {
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy unavailable in this scope",body=ApiError),
         (status=409,description="Stale revision, revision past draft, retired policy or conflicting retry",body=ApiError),
+        (status=422,description="The draft still carries a placeholder of a starter policy template; nothing was submitted",body=PlaceholdersNotFilled),
         (status=500,description="Submission could not be saved",body=ApiError)
     )
 )]
@@ -98,7 +125,7 @@ pub async fn submit(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<SubmitPolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
+) -> Result<Response, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -128,8 +155,12 @@ pub async fn submit(
         StatusCode::OK
     } else {
         require_current(&mut tx, &member, id, number).await?;
-        if revision(&mut tx, &member, id, number).await?.state != PolicyLifecycleState::Draft {
+        let draft = revision(&mut tx, &member, id, number).await?;
+        if draft.state != PolicyLifecycleState::Draft {
             return Err(conflict("revision_not_draft"));
+        }
+        if let Some(refusal) = refuse_placeholders(&draft.title, &draft.content)? {
+            return Ok(refusal);
         }
         sqlx::query(
             "INSERT INTO program_policy_submissions (workspace_id,policy_id,revision,submitted_by_member_id,request_id)
@@ -146,7 +177,8 @@ pub async fn submit(
             access: member,
             revision,
         }),
-    ))
+    )
+        .into_response())
 }
 
 #[utoipa::path(
@@ -161,6 +193,7 @@ pub async fn submit(
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy unavailable in this scope",body=ApiError),
         (status=409,description="Stale revision, conflicting retry or prior review",body=ApiError),
+        (status=422,description="An approval of a draft that still carries a placeholder of a starter policy template; nothing was recorded",body=PlaceholdersNotFilled),
         (status=500,description="Policy review could not be saved",body=ApiError)
     )
 )]
@@ -169,7 +202,7 @@ pub async fn review(
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<ReviewPolicy>, JsonRejection>,
-) -> Result<(StatusCode, Json<PolicyRevisionResponse>), ApiFailure> {
+) -> Result<Response, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
@@ -221,6 +254,9 @@ pub async fn review(
             return Err(conflict("revision_already_reviewed"));
         }
         if input.decision == PolicyReviewDecision::Approved {
+            if let Some(refusal) = refuse_placeholders(&current.title, &current.content)? {
+                return Ok(refusal);
+            }
             let own = current.created_by_member_id == member.member_id;
             if own && !input.single_operator {
                 return Err(api_error(
@@ -252,7 +288,8 @@ pub async fn review(
             access: member,
             revision,
         }),
-    ))
+    )
+        .into_response())
 }
 
 #[utoipa::path(

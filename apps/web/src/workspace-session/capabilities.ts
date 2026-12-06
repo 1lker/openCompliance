@@ -84,6 +84,7 @@ export const sectionRequirements = {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
   },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  policyTemplates: { route: "GET /api/program/policies/templates", requires: "program_management:workspace" },
   checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
