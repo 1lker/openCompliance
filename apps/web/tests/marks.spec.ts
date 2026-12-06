@@ -334,7 +334,7 @@ test("a test record's heading that wraps keeps its mark level with the heading's
   await mockTestCatalog(page, undefined, longTitles);
   await setAppearance(page, "light");
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-  const heading = page.getByRole("heading", { level: 2, name: longTitles.google });
+  const heading = page.getByRole("heading", { level: 1, name: longTitles.google });
   await expectMarked(heading, manifestForm("connector", "google_workspace"), "lg");
   await expectLevelWithFirstLine(heading);
 });
