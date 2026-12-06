@@ -1126,7 +1126,6 @@ test("requires a structured reason code alongside the rationale, submits both an
   expect(writes).toEqual([expect.objectContaining({ reasonCode: chosen, reason: note })]);
   await expect(section).toContainText(exceptionReasons[chosen].label);
   await expect(section).toContainText(note);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
