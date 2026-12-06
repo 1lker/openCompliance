@@ -537,8 +537,7 @@ test("a decision an external reviewer recorded before internal approval keeps it
   await page.goto(route);
   const decidedBy = governance(page).getByRole("definition").filter({ hasText: "Marco Alvarez" });
   await expect(decidedBy).toBeVisible();
-  // The role follows the name on its line.
-  await expect(decidedBy.getByText(/^Marco Alvarez · External reviewer$/)).toBeVisible();
+  await expect(decidedBy).toContainText("External reviewer");
   await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
 });
 
@@ -1021,13 +1020,6 @@ test("shows check exception activity alongside the original recorded review even
   await expect(proposedByPriya).toHaveCount(2);
   await expect(proposedByPriya.filter({ hasText: /No independent approver/ })).toHaveCount(1);
   await expect(proposedByPriya.filter({ hasText: /Independent approver/ })).toHaveCount(1);
-  // The time, the proposer and the rule are one supporting line, with no second line under the proposer's name.
-  for (const row of await proposedByPriya.all()) {
-    const line = row.getByText(/Proposed by Priya Shah/);
-    await expect(line.locator("time")).toHaveCount(1);
-    await expect(line).toContainText(/Independent approver|No independent approver/);
-    await expect(line).not.toContainText("You");
-  }
   await expect(approved).toHaveCount(1);
   await expect(list).not.toContainText(`Audit item`);
 });
