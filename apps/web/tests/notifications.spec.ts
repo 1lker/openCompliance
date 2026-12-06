@@ -498,3 +498,35 @@ test("falls back to page 1 when the URL after cursor exceeds i64 max while allow
   await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
   expect(requested).toEqual([null, null, maxCursor]);
 });
+
+test("shows the retrying delivery's failure reason and next attempt time within reach at every width", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const retryingDelivery: Delivery = {
+    id: 14,
+    event: "work_digest",
+    channel: "email",
+    recipientMemberId: "amara-osei",
+    recipientName: "Amara Osei",
+    status: "pending",
+    attempts: 1,
+    failure: "rejected",
+    createdAt: "2026-12-03T07:00:04Z",
+    nextAttemptAt: "2026-12-03T07:05:04Z",
+    finishedAt: null,
+  };
+  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ deliveries: [retryingDelivery, webhookDelivery] }) }));
+  await page.goto("/notifications");
+
+  const table = page.getByRole("table", { name: "Delivery log" });
+  await expect(table).toBeVisible();
+  await table.scrollIntoViewIfNeeded();
+
+  const row = table.getByRole("row").filter({ hasText: "Amara Osei" });
+  await expect(row.getByText("Retrying")).toBeInViewport({ ratio: 1 });
+  await expect(row.getByText(/Refused by the receiving server.*1 attempt/)).toBeInViewport({ ratio: 1 });
+  await expect(row.getByText(/Next attempt/)).toBeInViewport({ ratio: 1 });
+  await expect(row.getByText("3 Dec 2026, 07:05 UTC")).toBeInViewport({ ratio: 1 });
+  for (const header of await table.getByRole("columnheader").all()) {
+    await expect(header).toBeInViewport({ ratio: 1 });
+  }
+});
