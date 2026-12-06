@@ -3834,6 +3834,15 @@ export interface components {
             documentTitle?: string | null;
             /** Format: int32 */
             documentVersion?: number | null;
+            /** @description The reason recorded with a due date change. */
+            dueChangeReason?: string | null;
+            /**
+             * Format: date
+             * @description The due date an evidence request was given by a due date change.
+             */
+            dueOn?: string | null;
+            /** @description What the evidence request a due date change is about asks for. */
+            evidenceRequestPrompt?: string | null;
             externalFindingId: string | null;
             /** @description Title of the external finding the event is about. */
             externalFindingTitle?: string | null;
@@ -3856,6 +3865,11 @@ export interface components {
             policyRevision?: number | null;
             /** @description Title of the policy the event is about, in the revision the event names. */
             policyTitle?: string | null;
+            /**
+             * Format: date
+             * @description The due date an evidence request had before a due date change.
+             */
+            previousDueOn?: string | null;
             previousMember: null | components["schemas"]["PersonRef"];
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
@@ -6481,6 +6495,8 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             controlTitle: string;
+            /** @description Each change of due date, oldest first. */
+            dueDateChanges: components["schemas"]["EvidenceRequestDueDateChange"][];
             /** Format: date */
             dueOn: string;
             followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
@@ -6505,6 +6521,17 @@ export interface components {
         EvidenceRequestAttempt: {
             review: components["schemas"]["EvidenceRequestReview"];
             submission: components["schemas"]["EvidenceRequestSubmission"];
+        };
+        /** @description A change of a request's due date. */
+        EvidenceRequestDueDateChange: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: components["schemas"]["PersonRef"];
+            /** Format: date */
+            fromDueOn: string;
+            reason: string;
+            /** Format: date */
+            toDueOn: string;
         };
         EvidenceRequestPage: {
             access: components["schemas"]["Member"];
@@ -9217,8 +9244,10 @@ export interface components {
         /**
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
          *     uses). A request still waiting for a submission past its due date is overdue. Otherwise it is
-         *     stale while its control's evidence is stale. Otherwise an answered request is collected, and
-         *     one still waiting is due soon while its control is due soon and never provided otherwise.
+         *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
+         *     its latest submission as control evidence and that evidence is fresh. Any other request,
+         *     whether it still waits, waits for review or was rejected, is due soon while its control is due
+         *     soon and never provided otherwise.
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
@@ -12497,7 +12526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement or a document pin is unavailable in this scope */
+            /** @description The engagement is unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12506,7 +12535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused) */
+            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30729,7 +30758,7 @@ export interface operations {
                 state?: string;
                 /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */
                 owner?: string;
-                /** @description Comma-separated framework pack IDs */
+                /** @description Comma-separated IDs of active framework packs */
                 framework?: string;
                 /** @description Comma-separated control IDs */
                 control?: string;
@@ -30815,7 +30844,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept; the others are listed as skipped */
+            /** @description Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -30824,7 +30853,7 @@ export interface operations {
                     "application/json": components["schemas"]["BulkOutcome"];
                 };
             };
-            /** @description Invalid reason, due date or request list */
+            /** @description Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date) */
             400: {
                 headers: {
                     [name: string]: unknown;

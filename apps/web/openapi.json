@@ -1704,7 +1704,7 @@
             }
           },
           "404": {
-            "description": "The engagement or a document pin is unavailable in this scope",
+            "description": "The engagement is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -1714,7 +1714,7 @@
             }
           },
           "409": {
-            "description": "The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused)",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -24213,7 +24213,7 @@
           {
             "name": "framework",
             "in": "query",
-            "description": "Comma-separated framework pack IDs",
+            "description": "Comma-separated IDs of active framework packs",
             "required": false,
             "schema": {
               "type": "string"
@@ -24339,7 +24339,7 @@
             }
           },
           "201": {
-            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept; the others are listed as skipped",
+            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped",
             "content": {
               "application/json": {
                 "schema": {
@@ -24349,7 +24349,7 @@
             }
           },
           "400": {
-            "description": "Invalid reason, due date or request list",
+            "description": "Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date)",
             "content": {
               "application/json": {
                 "schema": {
@@ -25341,6 +25341,28 @@
             ],
             "format": "int32"
           },
+          "dueChangeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason recorded with a due date change."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date an evidence request was given by a due date change."
+          },
+          "evidenceRequestPrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the evidence request a due date change is about asks for."
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -25415,6 +25437,14 @@
               "null"
             ],
             "description": "Title of the policy the event is about, in the revision the event names."
+          },
+          "previousDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The due date an evidence request had before a due date change."
           },
           "previousMember": {
             "oneOf": [
@@ -34231,7 +34261,8 @@
           "overdue",
           "submission",
           "history",
-          "reassignments"
+          "reassignments",
+          "dueDateChanges"
         ],
         "properties": {
           "assignee": {
@@ -34254,6 +34285,13 @@
           },
           "controlTitle": {
             "type": "string"
+          },
+          "dueDateChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRequestDueDateChange"
+            },
+            "description": "Each change of due date, oldest first."
           },
           "dueOn": {
             "type": "string",
@@ -34354,6 +34392,37 @@
           },
           "submission": {
             "$ref": "#/components/schemas/EvidenceRequestSubmission"
+          }
+        }
+      },
+      "EvidenceRequestDueDateChange": {
+        "type": "object",
+        "description": "A change of a request's due date.",
+        "required": [
+          "fromDueOn",
+          "toDueOn",
+          "reason",
+          "changedAt",
+          "changedBy"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "fromDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "toDueOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -43823,7 +43892,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise an answered request is collected, and\none still waiting is due soon while its control is due soon and never provided otherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence and that evidence is fresh. Any other request,\nwhether it still waits, waits for review or was rejected, is due soon while its control is due\nsoon and never provided otherwise.",
         "enum": [
           "collected",
           "due_soon",
