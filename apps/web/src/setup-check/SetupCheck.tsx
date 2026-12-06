@@ -2,17 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { DateText } from "../ui/DateText";
 import { Mark } from "../ui/marks/Mark";
-import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -42,13 +41,12 @@ const probeLabels: Record<ProbeId, string> = {
   clock_skew: "Database clock",
 };
 
-const connectorIds = [
+const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account", "prowler_workspace",
-] as const satisfies readonly ProbeId[];
+];
 
-type ConnectorProbeId = (typeof connectorIds)[number];
-
-const connectorMarkIds: Record<ConnectorProbeId, string> = {
+// The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
+const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   github_app: "github",
   github_workspace: "github",
   google_client: "google_workspace",
@@ -59,10 +57,6 @@ const connectorMarkIds: Record<ConnectorProbeId, string> = {
   aws_account: "aws",
   prowler_workspace: "prowler",
 };
-
-function connectorMarkId(id: ProbeId): string | undefined {
-  return Object.hasOwn(connectorMarkIds, id) ? connectorMarkIds[id as ConnectorProbeId] : undefined;
-}
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "Sign-in", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
@@ -115,7 +109,7 @@ function Measurement({ probe }: { probe: SetupProbe }) {
 }
 
 function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactNode }) {
-  if (connectorMarkId(probe.id) !== undefined) {
+  if (connectorIds.includes(probe.id)) {
     return <ConnectorHealthText state={connectorHealth[probe.status]} reason={detail} />;
   }
   const status = itemStatus[probe.status];
@@ -124,7 +118,7 @@ function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactN
 
 function ProbeRow({ probe }: { probe: SetupProbe }) {
   const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
-  const markId = connectorMarkId(probe.id);
+  const markId = connectorMarkIds[probe.id];
   const label = <Text weight="semibold">{probeLabels[probe.id]}</Text>;
   return (
     <ListItem
@@ -148,29 +142,6 @@ function summary(probes: readonly SetupProbe[]) {
   const tested = `${probes.length} ${probes.length === 1 ? "item" : "items"} tested`;
   if (attention === 0) return `${tested}, none need attention.`;
   return `${tested}, ${attention} ${attention === 1 ? "needs" : "need"} attention.`;
-}
-
-const STACKED_QUERY = "(width < 40rem)";
-
-function SummaryFacts({ result }: { result: SetupCheckResult }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const items = (
-    <>
-      <MetadataListItem label="Tested live">
-        <DateText value={result.checkedAt} withTime />
-      </MetadataListItem>
-      <MetadataListItem label="Result">
-        <Text>{summary(result.probes)}</Text>
-      </MetadataListItem>
-    </>
-  );
-  return (
-    <Panel>
-      {stacked
-        ? <MetadataList label={{ position: "top" }}>{items}</MetadataList>
-        : <MetadataList orientation="horizontal">{items}</MetadataList>}
-    </Panel>
-  );
 }
 
 // An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
@@ -214,7 +185,14 @@ function NextStep({ result }: { result: SetupCheckResult }) {
 function Results({ result }: { result: SetupCheckResult }) {
   return (
     <>
-      <SummaryFacts result={result} />
+      <ConnectionFacts>
+        <MetadataListItem label="Tested live">
+          <DateText value={result.checkedAt} withTime />
+        </MetadataListItem>
+        <MetadataListItem label="Result">
+          <Text>{summary(result.probes)}</Text>
+        </MetadataListItem>
+      </ConnectionFacts>
       {groups.map((group) => {
         const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
         if (probes.length === 0) return null;

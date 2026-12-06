@@ -21,6 +21,7 @@ import type { SigningKey } from "./transport";
 import { useSigningKeys } from "./useSigningKeys";
 
 const HEADING_ID = "handoff-signing-heading";
+const CAPABILITY = "Audit handoff signing";
 
 function KeyRow({ signingKey }: { signingKey: SigningKey }) {
   const retiredAt = signingKey.retiredAt;
@@ -69,6 +70,7 @@ export function SigningKeySection({ access, onAccessChange }: {
   }, [confirming]);
   if (status === "unavailable") return null;
   const hasKey = Boolean(keys?.keys.length);
+  const notSetUp = keys !== undefined && !keys.configured;
   const actionLabel = hasKey ? "Rotate key" : "Create key";
 
   async function confirm() {
@@ -83,41 +85,34 @@ export function SigningKeySection({ access, onAccessChange }: {
     }
   }
 
-  if (keys && !keys.configured) {
-    return (
-      <VStack as="section" gap={2} aria-label="Audit handoff signing">
+  return (
+    <VStack
+      as="section"
+      gap={2}
+      aria-label={notSetUp ? CAPABILITY : undefined}
+      aria-labelledby={notSetUp ? undefined : HEADING_ID}
+    >
+      {notSetUp ? (
         <NotSetUp
-          capability="Audit handoff signing"
+          capability={CAPABILITY}
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
           headingLevel={2}
         />
-        {hasKey && (
-          <List aria-label="Signing keys" hasDividers edge="flush">
-            {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
-          </List>
-        )}
-        {keys.nextAfter && (
-          <HStack>
-            <Button label="Show older keys" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
+      ) : (
+        <>
+          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+            <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>{CAPABILITY}</Heading>
+            {keys?.configured && (
+              <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
+            )}
           </HStack>
-        )}
-      </VStack>
-    );
-  }
-
-  return (
-    <VStack as="section" gap={2} aria-labelledby={HEADING_ID}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>Audit handoff signing</Heading>
-        {keys?.configured && (
-          <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
-        )}
-      </HStack>
-      <Text type="supporting">
-        Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
-        other than the package, so they can check where it came from.
-      </Text>
+          <Text type="supporting">
+            Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
+            other than the package, so they can check where it came from.
+          </Text>
+        </>
+      )}
       {status === "loading" && !keys && (
         <VStack gap={1} aria-busy="true">
           <VisuallyHidden role="status">Loading signing keys</VisuallyHidden>

@@ -7,6 +7,7 @@ import { expectNotSetUp } from "./support/notSetUp";
 
 type SetupCheck = components["schemas"]["SetupCheck"];
 type Probe = components["schemas"]["Probe"];
+type SigningKey = components["schemas"]["SigningKey"];
 
 const setupCheckPath = /\/api\/workspace\/setup-check(?:\?|$)/;
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -317,4 +318,39 @@ test("uses Run again in the header, links to Connectors, shows standard probe st
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
   await expect(signingSection.locator("code")).toHaveCount(0);
+});
+
+test("keeps the older signing keys readable and a failed load retryable while signing is not set up", async ({ page }) => {
+  await mockSession(page, operator, { signingConfigured: false });
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence") }));
+  const retired: SigningKey = {
+    id: "2", publicKey: "q3s7HkPz1wF0b9cXr2LmV5uT8yN4eJ6aD1gK0oQ3iZE=", fingerprint: "b04e 1d9a 62f3 8c57",
+    activatedAt: "2026-11-02T09:00:00Z", retiredAt: "2026-11-24T08:30:00Z", createdBy: null, createdForExportId: "1",
+  };
+  const earlier: SigningKey = { ...retired, id: "1", fingerprint: "3f1c 9a0e 7b42 d815" };
+  const reads: Array<string | null> = [];
+  await page.route(/\/api\/handoff-signing-keys(?:\?|$)/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    reads.push(after);
+    if (reads.length === 2) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: { access: operator, configured: false, keys: after ? [earlier] : [retired], nextAfter: after ? null : "2" },
+    });
+  });
+  await page.goto("/setup-check");
+
+  const signing = page.getByRole("region", { name: "Audit handoff signing" });
+  const list = signing.getByRole("list", { name: "Signing keys" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
+
+  await signing.getByRole("button", { name: "Show older keys" }).click();
+  await expect(signing.getByText("Signing keys could not be loaded")).toBeVisible();
+  await signing.getByRole("button", { name: "Retry" }).click();
+  await expect(signing.getByText("Signing keys could not be loaded")).toHaveCount(0);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+
+  await signing.getByRole("button", { name: "Show older keys" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  expect(reads).toEqual([null, "2", null, "2"]);
 });
