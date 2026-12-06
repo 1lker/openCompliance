@@ -456,7 +456,7 @@ async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFail
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
             continue;
         };
-        let remaining = max_bytes.checked_sub(bytes.len()).unwrap_or(0);
+        let remaining = max_bytes.saturating_sub(bytes.len());
         if data.len() > remaining {
             return Err(api_error(
                 StatusCode::PAYLOAD_TOO_LARGE,

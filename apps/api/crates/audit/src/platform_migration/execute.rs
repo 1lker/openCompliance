@@ -981,7 +981,7 @@ async fn persist_plan_tx(
                 let pack_req_id =
                     format!("{MIGRATION_REQUEST_PREFIX}{import_id}:pack:{pack_idx}");
                 packs::ensure_shipped_pack_active(
-                    &mut **tx,
+                    tx,
                     member,
                     &mapping.pack.framework,
                     &mapping.pack.edition,

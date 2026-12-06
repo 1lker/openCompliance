@@ -49,7 +49,7 @@ pub enum MigrationObservationPeriod {
 }
 
 impl MigrationObservationPeriod {
-    pub fn into_window(self) -> Option<EvidenceWindow> {
+    pub(crate) fn into_window(self) -> Option<EvidenceWindow> {
         match self {
             Self::Period {
                 period_from,
