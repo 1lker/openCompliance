@@ -52,6 +52,15 @@ const MISSING_TITLES: Record<MissingPart, string> = {
   documents: "Evidence documents not collected",
 };
 
+/** What to do when a part counts nothing at all. */
+const NOTHING_COUNTED: Record<MissingPart, string> = {
+  requirements: "Every control mapped to this framework is excluded in the Statement of Applicability.",
+  controls: "No applicable control is mapped. Map a control to a requirement to count it.",
+  checks: "No check is pinned to a mapped control. Pin a check to a control to count it.",
+  policies: "No policy is linked to a mapped control. Link a policy to a control from Policies to count it.",
+  documents: "No mapped control asks for an evidence document. Add an evidence item to a control to count it.",
+};
+
 function missingHref(pack: PackKey, part: MissingPart) {
   return packHref(pack, undefined, part);
 }
@@ -196,7 +205,12 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
 }) {
   const title = MISSING_TITLES[part];
   const close = <Button label="Show requirements" variant="secondary" width={narrow ? "100%" : undefined} onClick={onClose} />;
-  const empty = <EmptyState title="Nothing missing" isCompact description="Every item this part counts is in place." />;
+  const counted = part === "requirements" ? readiness.figure.applicable : {
+    controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
+  }[part].total;
+  const empty = counted === 0
+    ? <EmptyState title="Nothing to count yet" isCompact description={NOTHING_COUNTED[part]} />
+    : <EmptyState title="Nothing missing" isCompact description="Every item this part counts is in place." />;
   const table = (() => {
     switch (part) {
       case "requirements":
