@@ -2683,23 +2683,8 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-no-default-network"
       },
-      "review": "Evidences that no project keeps the default network, whose firewall rules admit SSH and RDP from anywhere.",
-      "mappings": [
-        {
-          "framework": "aicpa-soc2-security",
-          "edition": "2017",
-          "requirements": [
-            "CC6.6"
-          ]
-        },
-        {
-          "framework": "iso-iec-27001",
-          "edition": "2022",
-          "requirements": [
-            "A.8.20"
-          ]
-        }
-      ]
+      "review": "Evidences only that no project has a VPC network named default; it reads no firewall rule, subnet mode or policy, so no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
     },
     {
       "rule": "google-cloud.sql-not-open-to-internet",
