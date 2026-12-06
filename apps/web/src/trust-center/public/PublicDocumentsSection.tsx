@@ -45,7 +45,7 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
                       <Fact>Published <DateText value={doc.publishedAt} /></Fact>
                     </Text>
                     {doc.summary && (
-                      <WrittenText type="supporting" color="secondary">{doc.summary}</WrittenText>
+                      <WrittenText type="body" color="secondary">{doc.summary}</WrittenText>
                     )}
                   </VStack>
                 )}
