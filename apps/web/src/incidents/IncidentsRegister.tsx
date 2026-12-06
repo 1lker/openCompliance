@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -118,6 +119,8 @@ function SummaryFacts({ summary, narrow }: { summary: IncidentRegisterSummary; n
   );
 }
 
+const WIDE_QUERY = "(width >= 64rem)";
+
 export default function IncidentsRegister({
   access,
   search,
@@ -131,6 +134,7 @@ export default function IncidentsRegister({
 }) {
   const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
   const narrow = useIsNarrow();
+  const belowWide = !useMediaQuery(WIDE_QUERY);
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const { syncSavedIncident, syncAfterTimelineAppend } = useIncidentCacheSync(access);
@@ -288,11 +292,37 @@ export default function IncidentsRegister({
     return items;
   }
 
+  const titleCell = (incident: IncidentSummary) => {
+    const isPeeked = route.peekId === incident.id;
+    const href = incidentPeekHref(route, incident.id);
+    return (
+      <VStack gap={0.5}>
+        <Link
+          href={href}
+          aria-current={isPeeked ? "true" : undefined}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            openPeek(incident.id, false);
+          }}
+        >
+          {incident.title}
+        </Link>
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact><span className="oc-machine-text">{incident.reference}</span></Fact>
+          <Fact>{INCIDENT_KIND_LABELS[incident.kind]}</Fact>
+          {belowWide && <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>}
+          {incident.isExercise && <Fact>Exercise</Fact>}
+        </Text>
+      </VStack>
+    );
+  };
+
   const columns: TableColumn<IncidentSummary>[] = narrow
     ? [{
       key: "incident",
       header: "Incident",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (incident) => {
         const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
         return (
@@ -325,54 +355,35 @@ export default function IncidentsRegister({
       {
         key: "title",
         header: "Incident",
-        width: proportional(3),
-        renderCell: (incident) => {
-          const isPeeked = route.peekId === incident.id;
-          const href = incidentPeekHref(route, incident.id);
-          return (
-            <VStack gap={0.5}>
-              <Link
-                href={href}
-                aria-current={isPeeked ? "true" : undefined}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                  event.preventDefault();
-                  openPeek(incident.id, false);
-                }}
-              >
-                {incident.title}
-              </Link>
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact><span className="oc-machine-text">{incident.reference}</span></Fact>
-                <Fact>{INCIDENT_KIND_LABELS[incident.kind]}</Fact>
-                {incident.isExercise && <Fact>Exercise</Fact>}
-              </Text>
-            </VStack>
-          );
-        },
+        width: proportional(2.6, { minWidth: 0 }),
+        renderCell: titleCell,
       },
       {
         key: "owner",
         header: "Owner",
-        width: proportional(2),
+        width: proportional(1.2, { minWidth: 0 }),
         renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
       },
       {
         key: "state",
         header: "Status",
-        width: proportional(1.5),
+        width: proportional(1.0, { minWidth: 0 }),
         renderCell: (incident) => <IncidentStateText state={incident.state} />,
       },
-      {
-        key: "severity",
-        header: "Severity",
-        width: proportional(1.5),
-        renderCell: (incident) => <IncidentSeverityText severity={incident.severity} settings={page?.settings} />,
-      },
+      ...(!belowWide
+        ? [{
+          key: "severity",
+          header: "Severity",
+          width: proportional(0.95, { minWidth: 0 }),
+          renderCell: (incident: IncidentSummary) => (
+            <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
+          ),
+        }]
+        : []),
       {
         key: "clock",
         header: "Notification clock",
-        width: proportional(2.2),
+        width: proportional(1.9, { minWidth: 0 }),
         renderCell: (incident) => (
           isBreachKind(incident.kind)
             ? <BreachClockText breach={incident.breach} />
@@ -382,7 +393,7 @@ export default function IncidentsRegister({
       {
         key: "actions",
         header: "",
-        width: proportional(0.6),
+        width: proportional(0.4, { minWidth: 0 }),
         renderCell: (incident) => (
           <MoreMenu
             label={`More actions for ${incident.title}`}
@@ -440,68 +451,61 @@ export default function IncidentsRegister({
 
       <Region
         title={route.mode === "exercises" ? "Exercises" : "Recorded incidents"}
+        meta={countText}
         description={route.mode === "exercises"
           ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
           : undefined}
       >
         <VStack gap={4}>
-          <HStack gap={2} wrap="wrap" vAlign="center" justify="between">
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <SegmentedControl
-                label="Record mode"
-                value={route.mode}
-                onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
-              >
-                <SegmentedControlItem value="incidents" label="Incidents" />
-                <SegmentedControlItem
-                  value="exercises"
-                  label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
-                />
-              </SegmentedControl>
-              <TextInput
-                label="Search incidents"
-                isLabelHidden
-                placeholder="Search title or reference"
-                type="search"
-                startIcon="search"
-                hasClear
-                value={route.search}
-                onChange={(value) => updateFilters({ search: value })}
-                width="min(100%, 16rem)"
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <SegmentedControl
+              label="Record mode"
+              value={route.mode}
+              onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
+            >
+              <SegmentedControlItem value="incidents" label="Incidents" />
+              <SegmentedControlItem
+                value="exercises"
+                label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
               />
-              <MultiSelector
-                label="Kind"
-                isLabelHidden
-                placeholder="Any kind"
-                hasClear
-                value={route.kinds}
-                options={kindOptions}
-                onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
-              />
-              <MultiSelector
-                label="Severity"
-                isLabelHidden
-                placeholder="Any severity"
-                hasClear
-                value={route.severities}
-                options={severityOptions}
-                onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
-              />
-              <MultiSelector
-                label="Status"
-                isLabelHidden
-                placeholder="Any status"
-                hasClear
-                value={route.states}
-                options={stateOptions}
-                onChange={(values) => updateFilters({ states: values as IncidentState[] })}
-              />
-            </HStack>
-            {countText && (
-              <Text type="supporting" color="secondary" role="status">
-                {countText}
-              </Text>
-            )}
+            </SegmentedControl>
+            <TextInput
+              label="Search incidents"
+              isLabelHidden
+              placeholder="Search title or reference"
+              type="search"
+              startIcon="search"
+              hasClear
+              value={route.search}
+              onChange={(value) => updateFilters({ search: value })}
+            />
+            <MultiSelector
+              label="Kind"
+              isLabelHidden
+              placeholder="Any kind"
+              hasClear
+              value={route.kinds}
+              options={kindOptions}
+              onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
+            />
+            <MultiSelector
+              label="Severity"
+              isLabelHidden
+              placeholder="Any severity"
+              hasClear
+              value={route.severities}
+              options={severityOptions}
+              onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
+            />
+            <MultiSelector
+              label="Status"
+              isLabelHidden
+              placeholder="Any status"
+              hasClear
+              value={route.states}
+              options={stateOptions}
+              onChange={(values) => updateFilters({ states: values as IncidentState[] })}
+            />
           </HStack>
 
           {list.isError && (

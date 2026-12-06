@@ -385,6 +385,7 @@ function BreachAssessmentTab({
                     {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
                     {assessment.authorityDecidedAt && (
                       <Text type="supporting" color="secondary">
+                        {assessment.authorityDecidedBy ? "· " : ""}
                         <DateText value={assessment.authorityDecidedAt} withTime />
                       </Text>
                     )}
@@ -435,6 +436,7 @@ function BreachAssessmentTab({
                     {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
                     {assessment.dataSubjectsDecidedAt && (
                       <Text type="supporting" color="secondary">
+                        {assessment.dataSubjectsDecidedBy ? "· " : ""}
                         <DateText value={assessment.dataSubjectsDecidedAt} withTime />
                       </Text>
                     )}
@@ -786,7 +788,7 @@ function ActivityTab({
     ? [{
       key: "event",
       header: "Event",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (event) => (
         <VStack gap={1}>
           <Text type="body">
@@ -804,19 +806,19 @@ function ActivityTab({
       {
         key: "time",
         header: "Time",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 0 }),
         renderCell: (event) => <DateText value={event.recordedAt} withTime />,
       },
       {
         key: "actor",
         header: "Actor",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 0 }),
         renderCell: (event) => <Person person={event.member} />,
       },
       {
         key: "action",
         header: "Action",
-        width: proportional(3),
+        width: proportional(3, { minWidth: 0 }),
         renderCell: (event) => (
           <Text type="body">
             {activityKindLabel(event.kind)}
