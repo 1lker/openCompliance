@@ -1,12 +1,14 @@
 import { ApiError, isRecord, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { decodeSettings, type TestSetting } from "./settings";
 
 export type TestCatalog = components["schemas"]["TestCatalog"];
 export type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 export type TestScopeState = components["schemas"]["TestScopeState"];
 export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
-export type TestRuleDetail = components["schemas"]["TestRuleDetail"];
+/** A test's page as the API sends it, with its settings decoded. */
+export type TestRuleDetail = Omit<components["schemas"]["TestRuleDetail"], "settings"> & { settings: TestSetting[] };
 export type TestRun = components["schemas"]["TestRun"];
 export type TestIntendedControl = components["schemas"]["TestIntendedControl"];
 export type TestStarterControl = components["schemas"]["TestStarterControl"];
@@ -44,5 +46,11 @@ export async function readRule(access: WorkspaceAccess, ruleId: string, after: s
   if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)
     || !Array.isArray(payload.intendedControls) || !Array.isArray(payload.starterControls)
     || !Array.isArray(payload.detachedControls)) throw new ApiError(500);
-  return payload as TestRuleDetail;
+  let settings: TestSetting[];
+  try {
+    settings = decodeSettings(payload.settings);
+  } catch {
+    throw new ApiError(500);
+  }
+  return { ...(payload as Omit<TestRuleDetail, "settings">), settings };
 }

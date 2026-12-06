@@ -32,7 +32,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
-  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },
+  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
@@ -99,6 +99,9 @@ export const sectionRequirements = {
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
   decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
+  changeTestSettings: {
+    route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",
+  },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },
