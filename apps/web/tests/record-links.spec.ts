@@ -62,7 +62,7 @@ test("a control link that names no revision opens the control's current revision
   await page.goto("/controls?control=12");
   await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Back to controls" })).toHaveCount(0);
 });
 
 test("a control link with a revision that is not a revision number still says the control is unavailable", async ({ page }) => {
