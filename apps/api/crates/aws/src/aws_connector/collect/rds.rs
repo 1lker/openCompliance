@@ -395,6 +395,7 @@ fn exposure(
     for (error, ids) in failed {
         findings.gaps.push(Gap {
             reason: error.reason(),
+            call: call.to_owned(),
             detail: format!("{call} {} for {}.", error.describe(), ids.join(", ")),
         });
     }
