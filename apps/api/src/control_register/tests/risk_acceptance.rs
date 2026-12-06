@@ -1445,10 +1445,12 @@ async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit(
                 .to_owned(),
         )
     };
+    let decide_c = format!("{path_c}/{acc_c_id}/decision");
+    let decide_d = format!("{path_d}/{acc_d_id}/decision");
     let (dec_c, dec_d) = tokio::join!(
         call(
             &app,
-            &format!("{path_c}/{acc_c_id}/decision"),
+            &decide_c,
             Some(&approver),
             Some(decision(
                 &workspace,
@@ -1460,7 +1462,7 @@ async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit(
         ),
         call(
             &app,
-            &format!("{path_d}/{acc_d_id}/decision"),
+            &decide_d,
             Some(&approver),
             Some(decision(
                 &workspace,
