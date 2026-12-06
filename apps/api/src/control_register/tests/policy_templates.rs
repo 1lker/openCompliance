@@ -88,6 +88,9 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("aicpa-soc2-security", "2017"),
         ("iso-iec-27001", "2022"),
         ("eu-gdpr", "2016-679"),
+        ("tr-kvkk", "6698-2024"),
+        ("tr-bgys", "1.1-2026-03"),
+        ("au-essential-eight", "2023-11-ism-2026.09.4"),
     ]
     .into_iter()
     .flat_map(|(framework, edition)| {

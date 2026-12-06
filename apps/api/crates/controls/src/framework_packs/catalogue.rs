@@ -278,10 +278,13 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 3] = [
+const SHIPPED: [(&str, &str); 6] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
+    shipped_pack!("tr-kvkk-6698-2024.json"),
+    shipped_pack!("tr-bgys-1.1-2026-03.json"),
+    shipped_pack!("au-essential-eight-2023-11-ism-2026.09.4.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -305,6 +308,9 @@ pub(crate) fn find(framework: &str, edition: &str) -> Option<&'static ValidPack>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Packs none of whose requirements asks for a policy document: they list no required policies.
+    const PACKS_ASKING_FOR_NO_POLICY: [&str; 1] = ["au-essential-eight"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -336,7 +342,12 @@ mod tests {
         };
         for shipped in shipped() {
             let file = &shipped.pack.file;
-            assert!(!shipped.required_policies.is_empty(), "{}", file.framework);
+            assert_eq!(
+                shipped.required_policies.is_empty(),
+                PACKS_ASKING_FOR_NO_POLICY.contains(&file.framework.as_str()),
+                "{}",
+                file.framework
+            );
             for item in &shipped.required_policies {
                 for code in &item.requirements {
                     assert!(
@@ -397,8 +408,132 @@ mod tests {
                     "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
                     43
                 ),
+                (
+                    "tr-kvkk",
+                    "6698-2024",
+                    "3411439ef92e3a388a6ce7e671c7aa97ba5b525db54f27a159912e1962ee0947",
+                    61
+                ),
+                (
+                    "tr-bgys",
+                    "1.1-2026-03",
+                    "4483661104e5214d4c028cc395eb5cedeccff971d7a61aa6541cb93f69db06a5",
+                    661
+                ),
+                (
+                    "au-essential-eight",
+                    "2023-11-ism-2026.09.4",
+                    "57d8b6996a22dba9bc8c500da73b364d75b3e8bed8c0ab8a528a1ce8ef920161",
+                    126
+                ),
             ]
         );
+    }
+
+    fn pack_of(framework: &str) -> &'static ValidPack {
+        all()
+            .iter()
+            .find(|pack| pack.file.framework == framework)
+            .unwrap_or_else(|| panic!("no shipped {framework} pack"))
+    }
+
+    /// What a requirement says about itself as the gap view returns it, under the field's name.
+    fn detail(requirement: &format::RequirementEntry, field: &str) -> Option<serde_json::Value> {
+        serde_json::to_value(requirement).ok()?.get(field).cloned()
+    }
+
+    #[test]
+    fn the_turkish_and_australian_packs_load_with_their_counts_edition_and_licence_credit() {
+        // Framework, total entries, requirements controls map to, and what the licence note must
+        // carry: the publisher's credit, the licence link and the notice of changes that
+        // Creative Commons Attribution 4.0 asks for, or the statute that frees the text.
+        let expected: [(&str, usize, i64, &[&str]); 3] = [
+            ("tr-kvkk", 69, 61, &["Law No. 5846"]),
+            (
+                "tr-bgys",
+                741,
+                661,
+                &[
+                    "T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı",
+                    "https://www.siberguvenlik.gov.tr",
+                    "https://creativecommons.org/licenses/by/4.0/",
+                    "Changes:",
+                ],
+            ),
+            (
+                "au-essential-eight",
+                135,
+                126,
+                &[
+                    "Commonwealth of Australia",
+                    "https://www.cyber.gov.au/ism/oscal",
+                    "https://creativecommons.org/licenses/by/4.0/",
+                    "Changes:",
+                ],
+            ),
+        ];
+        for (framework, entries, requirements, credits) in expected {
+            let pack = pack_of(framework);
+            assert_eq!(pack.file.requirements.len(), entries, "{framework}");
+            assert_eq!(pack.requirement_count(), requirements, "{framework}");
+            assert!(pack.file.source_edition.is_some(), "{framework}");
+            for credit in credits {
+                assert!(
+                    pack.file.licence_note.contains(credit),
+                    "{framework} licence note lacks {credit}"
+                );
+            }
+        }
+    }
+
+    fn mappable_requirements(pack: &ValidPack) -> Vec<&format::RequirementEntry> {
+        let mappable = pack.mappable();
+        pack.file
+            .requirements
+            .iter()
+            .filter(|requirement| mappable.contains(requirement.identifier.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn every_requirement_of_the_guide_and_the_maturity_model_states_its_level() {
+        let guide = pack_of("tr-bgys");
+        let model = pack_of("au-essential-eight");
+        for requirement in mappable_requirements(guide) {
+            let level = detail(requirement, "criticalityLevel");
+            let level = level.as_ref().and_then(serde_json::Value::as_str);
+            assert!(
+                matches!(level, Some("1" | "2" | "3" | "1,2,3")),
+                "{} has criticality level {level:?}",
+                requirement.identifier
+            );
+        }
+        for requirement in mappable_requirements(model) {
+            let levels: Vec<String> = detail(requirement, "maturityLevels")
+                .and_then(|levels| serde_json::from_value(levels).ok())
+                .unwrap_or_default();
+            assert!(
+                !levels.is_empty()
+                    && levels
+                        .iter()
+                        .all(|level| matches!(level.as_str(), "ML1" | "ML2" | "ML3")),
+                "{} has maturity levels {levels:?}",
+                requirement.identifier
+            );
+        }
+        for pack in [guide, model] {
+            let mappable = pack.mappable();
+            for requirement in &pack.file.requirements {
+                if !mappable.contains(requirement.identifier.as_str()) {
+                    assert!(
+                        detail(requirement, "criticalityLevel").is_none()
+                            && detail(requirement, "maturityLevels").is_none(),
+                        "section {} states a level",
+                        requirement.identifier
+                    );
+                }
+            }
+        }
     }
 
     #[test]

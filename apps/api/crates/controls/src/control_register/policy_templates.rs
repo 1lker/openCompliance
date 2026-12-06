@@ -463,7 +463,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(required_slugs.len(), 11);
+        assert_eq!(required_slugs.len(), 16);
 
         let library = library::require_valid().unwrap();
         let expected_controls: HashSet<&str> = library
