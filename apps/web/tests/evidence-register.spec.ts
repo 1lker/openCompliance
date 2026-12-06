@@ -271,7 +271,7 @@ test("a request left as it was keeps its name after the register is read again w
   await expect(table(page).getByRole("row")).toHaveCount(rows.length);
   await expect(page.getByText(`${rows[3]!.prompt}:`)).toBeVisible();
   // Nothing changed, so nothing is reported as changed.
-  await expect(notifications(page).getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
 
 test("choosing a second state keeps the filter open and the list on screen", { tag: "@matrix" }, async ({ page }) => {
