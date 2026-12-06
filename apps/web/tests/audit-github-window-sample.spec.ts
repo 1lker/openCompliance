@@ -148,7 +148,6 @@ test("manually samples exact checks, deduplicates existing pins, and releases sa
   await create.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await create.click();
-  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   const pinned = page.getByRole("region", { name: "Pinned GitHub collection window" });
   await expect(pinned).toContainText("Source coverage");
   await expect(pinned).toContainText("Complete");
@@ -182,7 +181,6 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   await expect(preview.getByRole("list", { name: "Window sample candidates" })).toHaveCount(0);
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
-  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.selections).toEqual([]);
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
@@ -221,7 +219,6 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   const preview = await reviewWindow(picker, "17");
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
-  await page.getByRole("dialog", { name: asOf.title }).getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("region", { name: "Pinned GitHub collection window" })).toBeVisible();
   expect(writes?.asOfOn).toBe("2026-10-12");
   expect(writes?.githubWindowSample).toEqual({ collectionRunId: "17", samples: [] });
@@ -294,7 +291,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await expect(invalidEvidence).toBeVisible();
   await expect(page.getByRole("heading", { name: second.title })).toHaveCount(0);
   replyWithSelectedCheck = true;
-  await selected.getByRole("button", { name: "Retry" }).click();
+  await invalidEvidence.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: check.title })).toBeVisible();
   expect(exactReceipts.length).toBeGreaterThan(0);
   expect(exactReceipts.every((actual) => actual === digest)).toBe(true);

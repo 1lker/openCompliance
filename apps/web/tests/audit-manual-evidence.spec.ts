@@ -112,7 +112,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();
-  await expect(page.getByRole("dialog", { name: engagement.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
@@ -172,10 +172,10 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   // The entry's author arrives as a member ID with no person: the ledger says so, never the ID.
   await expect(ledger.getByText("Unknown member")).toBeVisible();
   await expect(ledger.getByText(reviewer.memberId, { exact: true })).toHaveCount(0);
-  await ledger.getByRole("button", { name: `Actions for Follow-up on ${ledgerLabel}` }).click();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: "Open thread 71" }).click();
   await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
-  await ledger.getByRole("button", { name: `Actions for Follow-up on ${ledgerLabel}` }).click();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
   await expect(pinned.getByRole("heading")).toBeFocused();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
@@ -197,7 +197,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(pinned.getByText("Unselected private reference", { exact: true })).toHaveCount(0);
   expect(reads).toEqual(["23", "24"]);
   changedDigest = true;
-  await ledger.getByRole("button", { name: `Actions for Follow-up on ${ledgerLabel}` }).click();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${ledgerLabel}` }).click();
   await page.getByRole("menuitem", { name: `Inspect ${ledgerLabel}` }).click();
   const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
   await expect(mismatch).toBeVisible();

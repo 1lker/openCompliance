@@ -417,7 +417,6 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expectNoHorizontalOverflow(page);
 
   await submit.click();
-  await page.getByRole("dialog", { name: engagement.title }).getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pinned Prowler scanner results (2)" })).toBeVisible();

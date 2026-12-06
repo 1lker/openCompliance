@@ -77,7 +77,6 @@ test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, 
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
   await expect(drawer).toHaveCount(0);
-  await page.getByRole("dialog", { name: "FY2026 SOC 2 Type I" }).getByRole("link", { name: "Open full record" }).click();
   const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
   expect(created).toMatchObject({
     assuranceType: "soc2_type1", asOfOn: "2026-10-31", auditorFirm: "Halden & Partners LLP",

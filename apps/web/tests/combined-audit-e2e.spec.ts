@@ -188,7 +188,6 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(opPage.getByRole("heading", { name: "Pin evidence selections" })).toBeVisible();
     await opPage.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement", exact: true }).click();
 
-    await opPage.getByRole("dialog", { name: engagementTitle }).getByRole("link", { name: "Open full record" }).click();
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
     await expect(opPage.getByRole("heading", { name: "Selected evidence (2)", exact: true })).toBeVisible();
     const engagementId = new URL(opPage.url()).searchParams.get("engagement") ?? "";
@@ -244,7 +243,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     // 5. Operator responds to the follow-up thread
     await opPage.reload();
     await expect(opPage.getByRole("heading", { name: engagementTitle, exact: true, level: 1 })).toBeVisible();
-    await opPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up/ }).first().click();
+    await opPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
     await opPage.getByRole("menuitem", { name: /^Open thread / }).click();
     await expect(opPage.getByRole("heading", { name: "Follow-up thread", exact: true })).toBeVisible();
     await opPage.getByLabel("Operator response").fill("Fallback port 8443 enforces TLS 1.3 only.");
@@ -253,7 +252,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 6. Engagement Auditor resolves the follow-up thread
     await audPage.reload();
-    await audPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up/ }).first().click();
+    await audPage.getByRole("region", { name: "Feedback ledger" }).getByRole("button", { name: /^Actions for Follow-up question/ }).first().click();
     await audPage.getByRole("menuitem", { name: /^Open thread / }).click();
     await expect(audPage.getByText("Fallback port 8443 enforces TLS 1.3 only.", { exact: true }).first()).toBeVisible();
     await audPage.getByLabel("Resolution note").fill("Verified TLS 1.3 restriction in config.");

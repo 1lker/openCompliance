@@ -100,7 +100,17 @@ test("operator opens engagements via peek then full record page, pages with Pagi
       access: operator,
       engagement: activeEngagement,
       reviewers: [
-        { memberId: reviewer.memberId, displayName: "Daniel Okafor", lead: true, signedIn: true, invitedAt: "2026-11-01T09:00:00Z", removedAt: null, removedByDisplayName: null },
+        {
+          memberId: reviewer.memberId,
+          displayName: "Daniel Okafor",
+          lead: true,
+          signedIn: true,
+          invitedAt: "2026-11-01T09:00:00Z",
+          invitedByMemberId: operator.memberId,
+          invitedByDisplayName: "Priya Shah",
+          removedAt: null,
+          removedByDisplayName: null,
+        },
       ],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
     },
@@ -298,7 +308,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
   await expect(ledger).not.toContainText("Item:");
   await expect(ledger.getByRole("button", { name: /^Open thread / })).toHaveCount(0);
   await expect(ledger.getByRole("button", { name: /^Inspect / })).toHaveCount(0);
-  await ledger.getByRole("button", { name: `Actions for Follow-up on ${sampleCheck.title}` }).click();
+  await ledger.getByRole("button", { name: `Actions for Follow-up question on ${sampleCheck.title}` }).click();
   await page.getByRole("menuitem", { name: "Open thread 10", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
 

@@ -49,7 +49,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
     periodFrom: "2026-11-01", periodUntil: "2026-12-01", accessStartsOn: "2027-01-04", accessEndsOn: "2027-03-31",
     reviewerMemberId: "priya-shah",
   });
-  await expect(page.getByRole("dialog", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
 });
 
 test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", { tag: "@matrix" }, async ({ page }) => {

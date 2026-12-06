@@ -340,24 +340,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
   expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
   expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
 
-  // Create form retires immediately and opens the peek even when the subsequent list GET refresh fails
+  // Create form retires immediately and opens the record page even if the list refresh later fails
   await expect(page.getByRole("dialog", { name: "Create audit engagement" })).toHaveCount(0);
-  const peek = page.getByRole("dialog", { name: "January sample" });
-  await expect(peek).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-  await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
-
-  await page.getByRole("button", { name: "Retry" }).click();
-  expect(listCalls).toBeGreaterThanOrEqual(2);
-  const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
-  await pager.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
-  await pager.getByRole("button", { name: "Previous" }).click();
-  await page.getByRole("link", { name: "January sample", exact: true }).click();
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await page.getByRole("dialog", { name: "January sample" }).getByRole("link", { name: "Open full record" }).click();
-  }
   await expect(page.getByRole("heading", { name: "January sample", level: 1 })).toBeVisible();
 
   // Export a signed handoff package from its panel, then revoke while retaining operator read-only inspection
@@ -388,6 +372,15 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("button", { name: "More engagement actions" })).toHaveCount(0);
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+
+  // Return to the register via Breadcrumbs: handles list refresh failure, retries, and pages with Pagination
+  await page.getByRole("navigation", { name: "Audit engagement navigation" }).getByRole("link", { name: "Audit engagements", exact: true }).click();
+  await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  expect(listCalls).toBeGreaterThanOrEqual(2);
+  const pager = page.getByRole("navigation", { name: "Audit engagement pages" });
+  await pager.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("link", { name: "Prior Q4 engagement", exact: true })).toBeVisible();
 });
 
 test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", { tag: "@matrix" }, async ({ page }) => {
@@ -661,7 +654,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(ledger).not.toContainText("sha256:");
 
   // Thread pagination & 409 follow_up_resolved immediate control retirement
-  await ledger.getByRole("button", { name: "Actions for Follow-up on External report · External API penetration test, revision 1" }).click();
+  await ledger.getByRole("button", { name: "Actions for Follow-up question on External report · External API penetration test, revision 1" }).click();
   await page.getByRole("menuitem", { name: "Open thread 10" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
   await page.getByRole("button", { name: "Load older replies" }).click();
