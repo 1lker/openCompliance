@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -5,11 +6,13 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
+import { PageHeaderActions } from "../ui/PageHeader";
 import RetireScopeDialog from "./RetireScopeDialog";
 import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
@@ -18,12 +21,9 @@ import { ScopePageActions } from "./ScopeRecords";
 import ScopeTable from "./ScopeTable";
 import {
   createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
-  reviseScopeEntry, type ScopeDefinition, type ScopeRegisterEntry, type ScopeFilter, type ScopeOpenWork,
+  reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
 import { bounded, useScopeRecords } from "./useScopeRecords";
-import "./program-scope.css";
-import { useActionToast } from "../ui/feedback";
-import { PageHeaderActions } from "../ui/PageHeader";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -68,14 +68,8 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const toast = useActionToast();
   const busyRef = useRef(false);
   const requests = useRef(new Map<string, string>());
-  const addButton = useRef<HTMLButtonElement>(null);
-  const selectedButton = useRef<HTMLButtonElement>(null);
-  const detailHeading = useRef<HTMLHeadingElement>(null);
   const detailRequest = useRef<AbortController | null>(null);
-  const focusDetail = useRef(false);
-  const focusRow = useRef(false);
-  const [anchorId, setAnchorId] = useState<string | null>(null);
-  if (selectedId && selectedId !== anchorId) setAnchorId(selectedId);
+  const openWorkRequest = useRef<AbortController | null>(null);
 
   const loadDetail = useCallback(async (id: string) => {
     detailRequest.current?.abort();
@@ -101,34 +95,25 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     else detailRequest.current?.abort();
   }, [selectedId, loadDetail]);
 
-  useEffect(() => () => detailRequest.current?.abort(), []);
+  useEffect(() => () => {
+    detailRequest.current?.abort();
+    openWorkRequest.current?.abort();
+  }, []);
 
-  useLayoutEffect(() => {
-    if (!focusRow.current || selectedId || !records.page) return;
-    focusRow.current = false;
-    (selectedButton.current ?? addButton.current)?.focus();
-  }, [selectedId, records.page]);
-
-  useLayoutEffect(() => {
-    if (focusDetail.current && detail.status === "ready") {
-      focusDetail.current = false;
-      detailHeading.current?.focus();
-    }
-  }, [detail]);
-
-  function navigate(next: ScopeRoute) {
-    onNavigateSearch(buildScopeSearch(next));
+  function navigate(next: ScopeRoute, options?: { replace?: boolean }) {
+    onNavigateSearch(buildScopeSearch(next), options);
   }
 
-  function select(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
-    focusDetail.current = window.matchMedia("(width < 64rem)").matches;
+  function openEntry(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
     if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
     else navigate({ filter: nextFilter, entryId: entry.id });
   }
 
-  function back() {
-    focusRow.current = true;
-    navigate({ filter, entryId: null });
+  function closePeek() {
+    if (!selectedId) return;
+    setRetiring(false);
+    openWorkRequest.current?.abort();
+    navigate({ filter, entryId: null }, { replace: true });
   }
 
   async function write<T>(key: string, run: (requestId: string, signal: AbortSignal) => Promise<T>, done: (value: T) => void) {
@@ -176,7 +161,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
-        (entry) => { records.remember(entry); setForm(null); select(entry, "active"); toast.done("Scope entry saved."); });
+        (entry) => { records.remember(entry); setForm(null); openEntry(entry, "active"); toast.done("Scope entry saved."); });
     }
   }
 
@@ -185,9 +170,19 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     setError("");
     setRetiring(true);
     setOpenWork("loading");
+    openWorkRequest.current?.abort();
     const controller = new AbortController();
+    openWorkRequest.current = controller;
     readScopeOpenWork(access, selected.id, bounded(controller.signal))
-      .then(setOpenWork, (failure: unknown) => { if (!records.rejectScope(failure)) setOpenWork("error"); });
+      .then(
+        (result) => { if (!controller.signal.aborted) setOpenWork(result); },
+        (failure: unknown) => { if (!controller.signal.aborted && !records.rejectScope(failure)) setOpenWork("error"); },
+      );
+  }
+
+  function closeRetire() {
+    openWorkRequest.current?.abort();
+    setRetiring(false);
   }
 
   function retire(input: { retiredOn: string; reason: string }) {
@@ -199,7 +194,6 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         setRetiring(false);
         toast.done(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
         records.remember(entry);
-        focusDetail.current = true;
         void loadDetail(entry.id);
       });
   }
@@ -211,54 +205,63 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
   const cursor = records.page?.nextBefore ?? null;
   const items = records.page?.items ?? [];
+  const preview = selectedId ? items.find((item) => item.id === selectedId) : undefined;
+  const activeDetail: DetailState = detail.status === "ready" && detail.detail.entry.id !== selectedId
+    ? { status: "loading" }
+    : detail;
 
   return (
-    <VStack gap={4} className="scope-workspace">
-      <HStack gap={3} wrap="wrap" vAlign="end" hAlign="between" className="scope-toolbar">
-        <Selector label="Show" options={filterOptions} value={filter} width="16rem"
-          onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null })} />
-      </HStack>
+    <VStack gap={4} className="oc-whole-times">
       <PageHeaderActions>
-        <Button ref={addButton} label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
+        <Button label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
           onClick={() => { setError(""); setForm("create"); }} />
       </PageHeaderActions>
-      <div className={`scope-layout${selectedId ? " has-selection" : ""}`}>
-        <VStack gap={3} className="scope-list-panel">
-          {items.length > 0 && (
-            <>
-              <Text type="supporting">Showing {items.length} {items.length === 1 ? "entry" : "entries"}</Text>
-              <ScopeTable entries={items} selectedId={selectedId} anchorId={anchorId} anchorRef={selectedButton}
-                onSelect={(entry) => select(entry)} />
-            </>
-          )}
-          {records.page && items.length === 0 && (
-            <EmptyState headingLevel={2}
-              title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
-              description={filter === "active"
-                ? "Add the systems, organizational entities and environments the program covers."
-                : "Entries you retire appear here with their in-scope dates."} />
-          )}
-          <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
-            load={() => void records.load(cursor)} />
-        </VStack>
-        {selectedId && (
-          <ScopeEntryDetail state={detail} headingRef={detailHeading} onBack={back} onRetry={() => void loadDetail(selectedId)}
-            onEdit={() => { setError(""); setForm("edit"); }} onRetire={openRetire} />
+      <HStack gap={3} wrap="wrap" vAlign="end" justify="between">
+        <Selector label="Show" options={filterOptions} value={filter}
+          onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null }, { replace: true })} />
+        {items.length > 0 && (
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            Showing {items.length} {items.length === 1 ? "entry" : "entries"}
+          </Text>
         )}
-        {!selectedId && items.length > 0 && (
-          <VStack className="scope-detail scope-detail-placeholder" hAlign="center" vAlign="center">
-            <Heading level={2}>Select a scope entry</Heading>
-            <Text type="supporting">Its in-scope periods and history open here.</Text>
-          </VStack>
-        )}
-      </div>
+      </HStack>
+      {records.status === "error" && (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>{cursor ? "Could not load older scope entries." : "Could not load scope entries."}</Heading>}
+          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => void records.load(cursor)} />}
+        />
+      )}
+      {items.length > 0 && <ScopeTable entries={items} filter={filter} selectedId={selectedId} />}
+      {records.page && items.length === 0 && (
+        <EmptyState headingLevel={2}
+          title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
+          description={filter === "active"
+            ? "Add the systems, organizational entities and environments the program covers."
+            : "Entries you retire appear here with their in-scope dates."} />
+      )}
+      {records.status !== "error" && (
+        <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
+          load={() => void records.load(cursor)} />
+      )}
+      <ScopeEntryDetail
+        isOpen={Boolean(selectedId) && !form}
+        state={activeDetail}
+        preview={preview}
+        busy={busy}
+        onClose={closePeek}
+        onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
+        onEdit={() => { setError(""); setForm("edit"); }}
+        onRetire={openRetire}
+      />
       {form && (
         <ScopeEntryForm key={form === "edit" ? `edit-${selected?.id}` : "create"} editing={form === "edit" ? selected : undefined}
           busy={busy} error={error} save={save} close={() => setForm(null)} />
       )}
       {selected && (
         <RetireScopeDialog key={selected.id} isOpen={retiring} entry={selected} openWork={openWork} busy={busy} error={error}
-          confirm={retire} close={() => setRetiring(false)} />
+          confirm={retire} close={closeRetire} />
       )}
     </VStack>
   );

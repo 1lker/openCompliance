@@ -1,9 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
-import { DateInput } from "@astryxdesign/core/DateInput";
+import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
+import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { ScopeDay } from "./ScopeStatus";
 import { isScopeDay, trimProgramText, type ScopeRegisterEntry, type ScopeOpenWork } from "./transport";
@@ -55,7 +56,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
   }
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) close(); }} purpose="form" width={560}>
+    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) close(); }} purpose="form">
       <form noValidate onSubmit={submit}>
         <Layout
           header={<DialogHeader title={`Retire ${entry.name}?`} />}
@@ -69,15 +70,15 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                   assignments and collected evidence stay recorded, so earlier periods still show it in scope.
                 </Text>
                 <FormLayout defaultOptionality="required">
-                  <DateInput label="First day out of scope (UTC)" presentation="native" format={formatDate} isRequired isDisabled={busy}
-                    value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
+                  <DateField label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
+                    value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
                     description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
                     status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
                   <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
                     status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
                 </FormLayout>
-                <VStack gap={2}>
-                  <Text type="label" weight="semibold">Open evidence requests on assigned controls</Text>
+                <VStack as="section" gap={2} aria-labelledby="retire-scope-open-work-heading">
+                  <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
                   {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
                   {openWork === "error" && <Text type="supporting">Open evidence requests are not available right now.</Text>}
                   {typeof openWork === "object" && (openWork.total === 0
@@ -88,7 +89,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                           {openWork.total} open {openWork.total === 1 ? "request stays" : "requests stay"} open. Close or keep
                           {openWork.total === 1 ? " it" : " them"} from the control.
                         </Text>
-                        <List aria-label="Open evidence requests" hasDividers>
+                        <List aria-label="Open evidence requests" hasDividers edge="flush">
                           {openWork.requests.map((request) => (
                             <ListItem key={request.id} label={request.controlTitle}
                               description={<>Due <ScopeDay value={request.dueOn} /> · {request.prompt}</>} />
@@ -101,9 +102,9 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
             </LayoutContent>
           )}
           footer={(
-            <LayoutFooter>
-              <HStack gap={2} wrap="wrap" hAlign="end">
-                <Button type="button" label="Cancel" variant="secondary" isDisabled={busy} onClick={close} data-autofocus />
+            <LayoutFooter hasDivider>
+              <HStack gap={2} wrap="wrap" justify="end" vAlign="center">
+                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} data-autofocus />
                 <Button type="submit" label="Retire entry" variant="destructive" isLoading={busy} isDisabled={busy} />
               </HStack>
             </LayoutFooter>
