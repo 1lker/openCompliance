@@ -1,6 +1,7 @@
 //! The checks over the full Google user list through the real router with real session cookies,
 //! against the synthetic Google: every outcome, the starter control each result belongs to, the
-//! offline replay of each record, and who may read it.
+//! offline replay of each record, and who may read it. The leaver check also reads the people
+//! roster an HR connector recorded for the workspace.
 
 use std::{
     io::Write,
@@ -13,6 +14,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
+use open_compliance_connectors::hr_roster::{self, Person, Roster, Status};
 use open_compliance_google_workspace::{
     Directory, GROUP_MEMBER_SCOPE, POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE, oauth::OAuth,
     users::Parameters,
@@ -39,6 +41,7 @@ use tracing::subscriber::DefaultGuard;
 const ALL_USERS: &str = "google-workspace.all-users-2sv";
 const SUPER_ADMIN_COUNT: &str = "google-workspace.super-admin-count";
 const ENFORCEMENT: &str = "google-workspace.2sv-enforced-policy";
+const LEAVERS: &str = "google-workspace.leavers-suspended";
 const IN_FORCE: &str = "2026-01-15T00:00:00Z";
 
 /// A start time that is still in the future whenever the test runs, and the date a record shows
@@ -819,6 +822,183 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
     assert_eq!(
         receipt["missingScopes"],
         json!([GROUP_MEMBER_SCOPE, POLICY_SCOPE])
+    );
+    setup.assert_no_secret_leaked();
+}
+
+/// A person of the roster an HR connector read; `left` is their end date when they left.
+fn person(id: &str, email: &str, left: Option<chrono::NaiveDate>) -> Person {
+    Person {
+        id: id.to_owned(),
+        status: if left.is_some() {
+            Status::Leaver
+        } else {
+            Status::Active
+        },
+        source_status: if left.is_some() {
+            "TERMINATED"
+        } else {
+            "ACTIVE"
+        }
+        .to_owned(),
+        start_date: None,
+        end_date: left,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+    }
+}
+
+/// The roster Rippling read for the workspace now: 5001 is employed, 5002 left 30 days ago and
+/// can still sign in, 5003 left and is suspended, and a fourth person left with no account.
+fn leavers_roster() -> Vec<Person> {
+    let left = Some(chrono::Utc::now().date_naive() - chrono::Days::new(30));
+    vec![
+        person("w-5001", "admin-5001@northwind.example", None),
+        person("w-5002", "Admin-5002@Northwind.example", left),
+        person("w-5003", "admin-5003@northwind.example", left),
+        person("w-gone", "gone@northwind.example", left),
+    ]
+}
+
+fn leavers_directory() -> [(&'static str, User); 3] {
+    [
+        ("5001", user(true, "/Sales")),
+        ("5002", user(true, "/Sales")),
+        (
+            "5003",
+            User {
+                suspended: true,
+                ..user(true, "/Sales")
+            },
+        ),
+    ]
+}
+
+impl Setup {
+    /// Records `people` as the roster an HR connector read now.
+    async fn record_roster(&self, people: Vec<Person>, complete: bool) {
+        let mut connection = self.pool.acquire().await.unwrap();
+        hr_roster::record(
+            &mut connection,
+            &self.workspace,
+            crate::connector_contract::Provider::Rippling,
+            &Roster {
+                as_of: chrono::Utc::now(),
+                complete,
+                people,
+            },
+        )
+        .await
+        .unwrap();
+    }
+}
+
+fn label<'a>(record: &'a Value, key: &str) -> &'a str {
+    record["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| fact["key"] == key)
+        .unwrap_or_else(|| panic!("no {key} in {record}"))["label"]
+        .as_str()
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_leaver_check_reads_the_hr_roster_and_unset_grace_days_decide_only_an_active_account() {
+    let setup = setup(Parameters::default(), &leavers_directory()).await;
+
+    // No HR connector has recorded a roster: insufficient evidence, never a pass.
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["reasons"], json!(["source_unavailable"]));
+    assert_eq!(label(&record, "evidence-gap-roster"), "Evidence gap");
+    assert_eq!(
+        setup.replay(&check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+
+    // Rippling records its roster. The grace days are not set, so the account 5002 that can
+    // still sign in after its owner's end date is undecided; the others are judged.
+    setup.record_roster(leavers_roster(), true).await;
+    setup.client.consent(&setup.operator).await;
+    let (check, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "complete");
+    assert_eq!(
+        label(&record, "parameter-leaverGraceDays"),
+        "Parameter not set"
+    );
+    assert_eq!(label(&record, "leaver-w-5002"), "Undecided");
+    assert_eq!(label(&record, "leaver-w-5003"), "Account suspended");
+    assert_eq!(label(&record, "leaver-w-gone"), "No account");
+    assert!(!keys(&record).contains(&"leaver-w-5001"));
+    assert_eq!(
+        setup.replay(&check).await.outcome.as_str(),
+        "insufficient_evidence"
+    );
+
+    // Once 5002 is suspended no grace days would change the verdict: it passes unset.
+    setup.directory.lock().unwrap().users.insert(
+        "5002".into(),
+        User {
+            suspended: true,
+            ..user(true, "/Sales")
+        },
+    );
+    setup.client.consent(&setup.operator).await;
+    let (check, outcome, _) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "passed");
+    assert_eq!(setup.replay(&check).await.outcome.as_str(), "passed");
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_until_a_roster_read_in_part()
+ {
+    let setup = setup(
+        Parameters::default().with_leaver_grace_days(Some(14)),
+        &leavers_directory(),
+    )
+    .await;
+    setup.record_roster(leavers_roster(), true).await;
+    let (status, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let (failed, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "failed");
+    assert_eq!(label(&record, "leaver-w-5002"), "Account still active");
+    assert_eq!(
+        label(&record, "parameter-leaverGraceDays"),
+        "Leaver grace days"
+    );
+    assert_eq!(setup.replay(&failed).await.outcome.as_str(), "failed");
+
+    // A later roster read in part lists nobody: the next scheduled run decides nothing, and the
+    // earlier failure stays recorded.
+    setup.enable_schedule().await;
+    setup.record_roster(Vec::new(), false).await;
+    setup.run_scheduled().await;
+    let (partial, outcome, record) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "insufficient_evidence");
+    assert_eq!(record["coverage"]["state"], "unknown");
+    assert_ne!(partial, failed);
+    assert_eq!(setup.replay(&failed).await.outcome.as_str(), "failed");
+
+    // The test supports only what its reviewed mapping lists.
+    assert_eq!(
+        mapped_codes(&setup, LEAVERS).await,
+        [
+            ("aicpa-soc2-security", "CC6.2"),
+            ("aicpa-soc2-security", "CC6.3"),
+            ("iso-iec-27001", "A.5.18")
+        ]
+        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
     setup.assert_no_secret_leaked();
 }

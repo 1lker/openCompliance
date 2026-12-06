@@ -20,9 +20,11 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    connector_contract::Provider,
     route_guard_app::serving,
     test_catalog::tests::{app, get, post, sign_in},
 };
+use open_compliance_connectors::hr_roster::{self, Recorded, Status};
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
@@ -193,6 +195,17 @@ async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
         .unwrap()
 }
 
+/// The people roster the people tests of other connectors read for the workspace.
+async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
+    let mut connection = pool.acquire().await.unwrap();
+    let recorded = hr_roster::latest(&mut connection, workspace)
+        .await
+        .unwrap()
+        .expect("the run recorded no roster");
+    assert_eq!(recorded.provider, Provider::Rippling);
+    recorded
+}
+
 /// Waits, a bounded number of times, for the run Run now started to record.
 async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
     for _ in 0..200 {
@@ -273,6 +286,17 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["roster"]["complete"], true);
     assert_eq!(connection["roster"]["people"].as_array().unwrap().len(), 4);
+    // The run also recorded its roster where the people tests of other connectors read it.
+    let common = common_roster(&pool, &workspace).await;
+    assert!(common.roster.complete);
+    assert_eq!(common.roster.people.len(), 4);
+    assert!(
+        common
+            .roster
+            .people
+            .iter()
+            .any(|person| person.id == CLEO && person.status == Status::Leaver)
+    );
     assert!(
         connection["scopes"]
             .as_array()
@@ -369,6 +393,9 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
     assert_eq!(connection["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(connection["roster"]["complete"], false);
+    let common = common_roster(&pool, &workspace).await;
+    assert!(!common.roster.complete);
+    assert!(common.roster.people.is_empty());
     assert_eq!(connection["health"], "degraded");
     let (status, error) = listed(&state, &rippling, &operator, "2026-01-01", "2026-12-31")
         .await
@@ -385,6 +412,8 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     assert_eq!(connection["latestRun"]["failure"], "token_refused");
     assert_eq!(connection["health"], "revoked");
     assert_eq!(connection["roster"], Value::Null);
+    // A refused token read no roster: the people tests can no longer use the older one.
+    assert!(!common_roster(&pool, &workspace).await.roster.complete);
     assert!(
         connection["scopes"]
             .as_array()
