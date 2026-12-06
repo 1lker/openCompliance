@@ -905,14 +905,20 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(report["rippling"], "invalid");
     assert_eq!(report["entra"], "invalid");
     assert_eq!(report["okta"], "invalid");
-    assert_eq!(probe(&report, "rippling_connection")["code"], "token_file_missing");
+    assert_eq!(
+        probe(&report, "rippling_connection")["code"],
+        "token_file_missing"
+    );
     assert!(
         probe(&report, "rippling_connection")["hint"]
             .as_str()
             .unwrap()
             .contains("OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE")
     );
-    assert_eq!(probe(&report, "entra_connection")["code"], "tenant_id_missing");
+    assert_eq!(
+        probe(&report, "entra_connection")["code"],
+        "tenant_id_missing"
+    );
     assert!(
         probe(&report, "entra_connection")["hint"]
             .as_str()
@@ -984,16 +990,7 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(configured["rippling"], "configured");
     assert_eq!(configured["entra"], "configured");
     assert_eq!(configured["okta"], "configured");
-    assert_eq!(
-        probe(&configured, "rippling_connection")["status"],
-        "ok"
-    );
-    assert_eq!(
-        probe(&configured, "entra_connection")["status"],
-        "ok"
-    );
-    assert_eq!(
-        probe(&configured, "okta_connection")["status"],
-        "ok"
-    );
+    assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
+    assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
+    assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
 }

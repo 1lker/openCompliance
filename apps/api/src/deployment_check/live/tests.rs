@@ -1001,7 +1001,12 @@ fn rsa_certificate_pem() -> String {
         .arg(&key)
         .arg("-out")
         .arg(&certificate)
-        .args(["-subj", "/CN=open-compliance-setup-check-test", "-days", "1"])
+        .args([
+            "-subj",
+            "/CN=open-compliance-setup-check-test",
+            "-days",
+            "1",
+        ])
         .output()
         .unwrap();
     assert!(generated.status.success());
@@ -1029,7 +1034,12 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     let disabled = rippling::load_with(&policy, true, lookup(&[]));
     let probes = rippling::probes(&disabled, Scope::Installation).await;
-    assert_probe(&probes[0], ProbeId::RipplingConnection, Status::Skipped, "not_enabled");
+    assert_probe(
+        &probes[0],
+        ProbeId::RipplingConnection,
+        Status::Skipped,
+        "not_enabled",
+    );
 
     let public_demo = rippling::load_with(
         &demo,
@@ -1037,7 +1047,12 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
         lookup(&[("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind")]),
     );
     let probes = rippling::probes(&public_demo, Scope::Installation).await;
-    assert_probe(&probes[0], ProbeId::RipplingConnection, Status::Failed, "public_demo");
+    assert_probe(
+        &probes[0],
+        ProbeId::RipplingConnection,
+        Status::Failed,
+        "public_demo",
+    );
 
     let no_oidc = rippling::load_with(
         &policy,
@@ -1134,7 +1149,12 @@ async fn rippling_probe_reports_configured_missing_setting_unreadable_and_worksp
 
     std::fs::write(&token_path, "rippling-fixture-token\n").unwrap();
     let ready = rippling::probes(&configured, Scope::Workspace("northwind")).await;
-    assert_probe(&ready[0], ProbeId::RipplingConnection, Status::Ok, "configured");
+    assert_probe(
+        &ready[0],
+        ProbeId::RipplingConnection,
+        Status::Ok,
+        "configured",
+    );
     assert!(
         ready[0]
             .hint
@@ -1616,8 +1636,7 @@ async fn rippling_entra_and_okta_probes_never_leak_secrets_to_output_or_logs() {
 fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let read = |file: &str| {
-        std::fs::read_to_string(root.join(file))
-            .unwrap_or_else(|error| panic!("{file}: {error}"))
+        std::fs::read_to_string(root.join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
     };
     let compose = read("compose.yaml");
     for setting in [
@@ -1636,7 +1655,9 @@ fn compose_forwards_rippling_entra_and_okta_settings_with_secret_overlays() {
         "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
     ] {
         assert!(
-            compose.lines().any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
+            compose
+                .lines()
+                .any(|line| line.trim_start().starts_with(&format!("{setting}:"))),
             "compose.yaml does not forward {setting}"
         );
     }

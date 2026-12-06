@@ -153,8 +153,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("ok", "operator_present")
     );
     assert_eq!(status_of(&own, "oidc_discovery").0, "skipped");
-    assert_eq!(status_of(&own, "entra_connection"), ("skipped", "not_enabled"));
-    assert_eq!(status_of(&own, "okta_connection"), ("skipped", "not_enabled"));
+    assert_eq!(
+        status_of(&own, "entra_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "okta_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(
         status_of(&own, "rippling_connection"),
         ("skipped", "not_enabled")
@@ -475,14 +481,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::RipplingConnection,
     ] {
         let find = |report: &SetupCheck| {
-            serde_json::to_value(
-                report
-                    .probes
-                    .iter()
-                    .find(|probe| probe.id == id)
-                    .unwrap(),
-            )
-            .unwrap()
+            serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
+                .unwrap()
         };
         assert_eq!(find(&with_other), find(&without));
     }
@@ -504,7 +504,10 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&own_json, "entra_workspace"),
         ("ok", "workspace_exists")
     );
-    assert_eq!(status_of(&own_json, "okta_connection"), ("ok", "configured"));
+    assert_eq!(
+        status_of(&own_json, "okta_connection"),
+        ("ok", "configured")
+    );
     assert_eq!(
         status_of(&own_json, "okta_workspace"),
         ("ok", "workspace_exists")
