@@ -10,6 +10,7 @@ import { notifications } from "./support/toast";
 type Pack = components["schemas"]["PackSummary"];
 type Gaps = components["schemas"]["GapView"];
 type Requirement = components["schemas"]["Requirement"];
+type ControlTest = components["schemas"]["RequirementControlTest"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const recordedAt = "2026-12-03T10:00:00Z";
@@ -48,12 +49,12 @@ function mappedTo(source: Control) {
   };
 }
 
-function gaps(accessRuleMapped: boolean): Gaps {
+function gaps(accessRuleMapped: boolean, alsoMapped: Control[] = []): Gaps {
   const assets = requirement("A.5.9", "Inventory of information and other assets", "A.5", "mapped");
   assets.controls = [mappedTo(inventory)];
   const accessRule = requirement("A.5.15", "Access control", "A.5", accessRuleMapped ? "mapped" : "no_control");
   accessRule.description = "Rules to control physical and logical access to information are established and applied.";
-  if (accessRuleMapped) accessRule.controls = [mappedTo(control)];
+  if (accessRuleMapped) accessRule.controls = [mappedTo(control), ...alsoMapped.map(mappedTo)];
   const requirements = [
     requirement("A", "Annex A reference controls", null, "section"),
     requirement("A.5", "Organizational controls", "A", "section"),
@@ -88,7 +89,7 @@ async function mockSession(page: Page) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: boolean; writes: unknown[] }) {
+async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: boolean; writes: unknown[]; alsoMapped?: Control[] }) {
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs: packs(state.isoActive), nextBefore: null },
   }));
@@ -97,12 +98,16 @@ async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: b
     state.isoActive = true;
     return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
   });
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(state.mapped) }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({
+    json: gaps(state.mapped, state.alsoMapped),
+  }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => {
-    state.writes.push(route.request().postDataJSON());
-    state.mapped = true;
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    state.writes.push(body);
+    if (body.controlId === control.id) state.mapped = true;
+    else state.alsoMapped = [...(state.alsoMapped ?? []), inventory];
     return route.fulfill({ status: 201, json: { access: operator, mapping: {
-      id: "5", requirementIdentifier: "A.5.15", controlId: control.id, controlRevision: 1,
+      id: String(4 + state.writes.length), requirementIdentifier: body.requirementIdentifier, controlId: body.controlId, controlRevision: 1,
       mappedByMemberId: operator.memberId, mappedAt: recordedAt,
     } } });
   });
@@ -112,20 +117,53 @@ async function mockPackRoutes(page: Page, state: { isoActive: boolean; mapped: b
   await mockControlTests(page, () => []);
 }
 
-const codeScanning = {
-  ruleId: "github.code-scanning-enabled", title: "Code scanning enabled", provider: "github" as const,
-  controls: [{ controlId: control.id, title: control.title }],
+const testControl = (source: Control) => ({ controlId: source.id, controlRevision: source.revision, title: source.title });
+const codeScanning: ControlTest = {
+  ruleId: "github.code-scanning-enabled", title: "Code scanning enabled", provider: "github",
+  controls: [testControl(control)],
 };
 
-/** Answers each requirement's tests of mapped controls, and records which requirements were read. */
-async function mockControlTests(page: Page, tests: (identifier: string) => (typeof codeScanning)[]) {
+/**
+ * Answers each requirement's tests of mapped controls, or a status the read is refused with, and
+ * records which requirements were read.
+ */
+async function mockControlTests(page: Page, answer: (identifier: string) => ControlTest[] | number,
+  pack = "shipped/iso-iec-27001/2022") {
   const reads: string[] = [];
-  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements/*/control-tests", (route) => {
+  await page.route(`**/api/framework-packs/${pack}/requirements/*/control-tests`, (route) => {
     const identifier = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) ?? "");
     reads.push(identifier);
-    return route.fulfill({ json: { access: operator, tests: tests(identifier) } });
+    const answered = answer(identifier);
+    return typeof answered === "number"
+      ? route.fulfill({ status: answered, json: { error: answered === 401 ? "sign_in_required" : "unavailable" } })
+      : route.fulfill({ json: { access: operator, tests: answered } });
   });
   return reads;
+}
+
+/** Maps a control to the open requirement from its detail, as a person does. */
+async function mapFromDetail(page: Page, source: Control) {
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control" });
+  await drawer.getByRole("button", { name: /^Control/ }).click();
+  await page.getByRole("option", { name: new RegExp(source.title) }).click();
+  await drawer.getByRole("button", { name: "Map control" }).click();
+  await expect(drawer).toHaveCount(0);
+}
+
+/** What a control's page reads, so a link to the control can be followed to it. */
+async function routeControlPage(page: Page, source: Control) {
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(`**/api/controls/${source.id}/revisions*`, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [source], nextBefore: null } }));
+  await page.route(`**/api/controls/${source.id}/policies*`, (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${source.id}/reviews`, (route) => route.fulfill({ json: {
+    access: operator, reviews: [], nextBefore: null,
+    schedule: { intervalMonths: 12, dueOn: source.nextReviewOn, state: null, revision: source.revision, intervalMonthsMax: 12 },
+  } }));
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 }
 
 test("activates a shipped pack, lists requirements with no control and maps a control from the requirement", { tag: "@matrix" }, async ({ page }) => {
@@ -229,11 +267,15 @@ test("a requirement names the connectors whose tests would provide its evidence,
   expect(results.violations).toEqual([]);
 });
 
-test("a requirement lists the tests of its mapped controls apart from its automated tests, read once a control is mapped", async ({ page }) => {
+test("a requirement lists the tests of its mapped controls apart from its automated tests, read again whenever its mapped controls change", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
-  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[], alsoMapped: [] as Control[] };
+  await mockPackRoutes(page, state);
   await mockConnectorCoverage(page);
-  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" ? [codeScanning] : []);
+  await routeControlPage(page, control);
+  // Code scanning checks both controls, so the server lists it once the second is mapped too.
+  const both: ControlTest = { ...codeScanning, controls: [testControl(control), testControl(inventory)] };
+  const reads = await mockControlTests(page, (identifier) => identifier === "A.5.15" && state.alsoMapped.length > 0 ? [both] : []);
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const automated = page.getByRole("region", { name: "Automated tests" });
   const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
@@ -241,19 +283,97 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await expect(ofControls).toHaveCount(0);
   expect(reads).toEqual([]);
 
-  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
-  const drawer = page.getByRole("dialog", { name: "Map control" });
-  await drawer.getByRole("button", { name: /^Control/ }).click();
-  await page.getByRole("option", { name: new RegExp(control.title) }).click();
-  await drawer.getByRole("button", { name: "Map control" }).click();
+  const firstAnswer = page.waitForResponse(/\/requirements\/A\.5\.15\/control-tests$/);
+  await mapFromDetail(page, control);
+  await firstAnswer;
+  await expect(page.getByRole("region", { name: "Mapped controls" }).getByRole("link", { name: control.title })).toBeVisible();
 
+  await mapFromDetail(page, inventory);
   const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
   await expect(listed.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/connector-coverage?connector=github");
-  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}`);
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
+  await expect(listed.getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls?control=${inventory.id}&revision=1`);
   await expect(automated.getByText(codeScanning.title, { exact: false })).toHaveCount(0);
   expect([...new Set(reads)]).toEqual(["A.5.15"]);
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
+
+  await listed.getByRole("link", { name: control.title }).click();
+  await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
+});
+
+test("mapped controls with no test of their own are read and show no tests of mapped controls", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[], alsoMapped: [] as Control[] };
+  await mockPackRoutes(page, state);
+  await mockConnectorCoverage(page);
+  const reads = await mockControlTests(page, () => []);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const answered = page.waitForResponse(/\/requirements\/A\.5\.15\/control-tests$/);
+  await mapFromDetail(page, control);
+  await answered;
+  // Opening the drawer again takes several rounds through the page, so the empty answer has been drawn by then.
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  await expect(page.getByRole("dialog", { name: "Map control" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
+  expect([...new Set(reads)]).toEqual(["A.5.15"]);
+});
+
+test("tests of mapped controls that cannot be read say so with Retry, and a failed refresh keeps what they showed", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  const answers: (ControlTest[] | number)[] = [500, [codeScanning], 500];
+  await mockControlTests(page, (identifier) => identifier === "A.5.15" ? answers.shift() ?? [codeScanning] : []);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
+  const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
+  await expect(ofControls.getByRole("alert")).toBeVisible();
+  await expect(listed).toHaveCount(0);
+
+  await ofControls.getByRole("button", { name: "Retry" }).click();
+  await expect(listed).toBeVisible();
+  await expect(ofControls.getByRole("alert")).toHaveCount(0);
+
+  // Opening another requirement and coming back reads the tests again; that read fails.
+  await page.getByRole("treeitem", { name: /A\.5\.9/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.9/);
+  await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
+  await expect(ofControls.getByRole("alert").locator("time")).toBeVisible();
+  await expect(listed).toBeVisible();
+
+  await ofControls.getByRole("button", { name: "Retry" }).click();
+  await expect(ofControls.getByRole("alert")).toHaveCount(0);
+  await expect(listed).toBeVisible();
+});
+
+test("a session that ended while the tests of mapped controls load goes back to sign-in", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  await mockControlTests(page, (identifier) => identifier === "A.5.15" ? 401 : []);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
+});
+
+test("a custom framework's requirement lists the tests of its mapped controls and has no automated tests of its own", async ({ page }) => {
+  await mockSession(page);
+  const vendorAccess = requirement("NV-1", "Vendor access reviews", null, "mapped");
+  vendorAccess.controls = [mappedTo(control)];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: {
+    access: operator, pack: { ...custom, requirementCount: 1, mappedRequirementCount: 1 }, counts: { noControl: 0, mapped: 1 },
+    requirements: [vendorAccess], unmappedCitations: [],
+  } }));
+  const reads = await mockControlTests(page, () => [codeScanning], "custom/northwind-vendor-security/2026");
+  await page.goto("/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&requirement=NV-1");
+  const listed = page.getByRole("region", { name: "Tests of mapped controls" }).getByRole("listitem").filter({ hasText: codeScanning.title });
+  await expect(listed.getByRole("link", { name: control.title })).toHaveAttribute("href", `/controls?control=${control.id}&revision=1`);
+  await expect(page.getByRole("region", { name: "Automated tests" })).toHaveCount(0);
+  expect([...new Set(reads)]).toEqual(["NV-1"]);
 });
 
 test("gives every navigation item its own icon", { tag: "@matrix" }, async ({ page }) => {

@@ -1,4 +1,3 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -38,7 +37,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
     .map((test) => ({ connector, test })));
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-tested-by-heading">
-      <Heading id="framework-tested-by-heading" level={4}>Automated tests</Heading>
+      <Text id="framework-tested-by-heading" type="label" weight="semibold">Automated tests</Text>
       {testers.length === 0 ? (
         <Text type="supporting" color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
       ) : (

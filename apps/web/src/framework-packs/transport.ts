@@ -1,4 +1,5 @@
 import type { WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 
@@ -70,12 +71,24 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
   return payload as unknown as GapView;
 }
 
+function isTestControl(value: unknown) {
+  return isRecord(value) && typeof value.controlId === "string" && typeof value.title === "string"
+    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+}
+
+function isControlTest(value: unknown): value is RequirementControlTest {
+  return isRecord(value) && typeof value.ruleId === "string" && typeof value.title === "string"
+    && typeof value.provider === "string" && Object.hasOwn(providerDisplay, value.provider)
+    && Array.isArray(value.controls) && value.controls.length > 0 && value.controls.every(isTestControl);
+}
+
 /** The tests of the controls mapped to a requirement that do not count as its automated tests. */
 export async function readControlTests(access: WorkspaceAccess, pack: PackKey, identifier: string, signal: AbortSignal) {
   const { payload, status } = await requestControlResponse(
     packPath(pack, `requirements/${encodeURIComponent(identifier)}/control-tests`), access, { signal });
-  if (status !== 200 || !Array.isArray(payload.tests)) throw new ControlScopeError();
-  return payload.tests as RequirementControlTest[];
+  const tests = payload.tests;
+  if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new ControlScopeError();
+  return tests;
 }
 
 export async function mapControl(

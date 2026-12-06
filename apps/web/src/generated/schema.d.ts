@@ -9294,6 +9294,11 @@ export interface components {
         /** @description A mapped control that a test checks. */
         RequirementControlTestControl: {
             controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision, whose title is given.
+             */
+            controlRevision: number;
             title: string;
         };
         RequirementControlTests: {

@@ -90,7 +90,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-mapped-heading">
       <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
-        <Heading id="framework-mapped-heading" level={4}>Mapped controls</Heading>
+        <Text id="framework-mapped-heading" type="label" weight="semibold">Mapped controls</Text>
         <Button label="Map control" variant="secondary" size="sm" onClick={onMap} />
       </HStack>
       <Table
@@ -125,7 +125,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   const { policies } = requirement;
   return (
     <VStack as="section" gap={2} aria-labelledby="framework-policies-heading">
-      <Heading id="framework-policies-heading" level={4}>Linked policies</Heading>
+      <Text id="framework-policies-heading" type="label" weight="semibold">Linked policies</Text>
       {policies.length === 0 ? (
         <Text type="supporting">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} hasUnderline>Link one from Policies</Link></Text>
       ) : (
@@ -287,12 +287,12 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
                 </>
               )}
             {selected.state !== "section" && pack.origin === "shipped" && (
-              <>
-                <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
-                  identifier={selected.identifier} onAccessChange={onAccessChange} />
-                <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
-                  controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
-              </>
+              <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
+                identifier={selected.identifier} onAccessChange={onAccessChange} />
+            )}
+            {selected.state !== "section" && (
+              <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
+                controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
             )}
           </VStack>
         )}

@@ -43979,11 +43979,17 @@
         "description": "A mapped control that a test checks.",
         "required": [
           "controlId",
+          "controlRevision",
           "title"
         ],
         "properties": {
           "controlId": {
             "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision, whose title is given."
           },
           "title": {
             "type": "string"
