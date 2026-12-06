@@ -1,5 +1,6 @@
 mod approval_example;
 mod deployment_check;
+mod ops_health;
 mod route_guard_app;
 mod setup_check;
 
@@ -395,13 +396,13 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sqlx::{
     Postgres, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
-use utoipa::{OpenApi, ToSchema};
+use utoipa::OpenApi;
 
 #[cfg(test)]
 use open_compliance_connectors::collection_catch_up;
@@ -446,7 +447,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
 #[derive(OpenApi)]
 #[openapi(
     paths(
-        health,
+        ops_health::health,
+        ops_health::live,
+        ops_health::ready,
         workspace_overview,
         list_check_summaries,
         check_detail,
@@ -748,7 +751,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         platform_migration::routes::detail
     ),
     components(schemas(
-        Health,
+        ops_health::Health,
         ApiError,
         my_work::WorkState,
         vendors::VendorView,
@@ -757,17 +760,6 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
     info(title = "Open Compliance API")
 )]
 struct Api;
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-enum Health {
-    Ok,
-}
-
-#[derive(Serialize, ToSchema)]
-struct HealthResponse {
-    status: Health,
-}
 
 /// Runs the command the arguments name, or the server when they name none.
 pub async fn run() -> Result<(), Box<dyn Error>> {
@@ -1388,7 +1380,24 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/health",
-            route_guard::get(Public("probes readiness before anyone signs in"), health),
+            route_guard::get(
+                Public("probes readiness before anyone signs in"),
+                ops_health::health,
+            ),
+        )
+        .route(
+            "/health/live",
+            route_guard::get(
+                Public("probes process liveness before anyone signs in"),
+                ops_health::live,
+            ),
+        )
+        .route(
+            "/health/ready",
+            route_guard::get(
+                Public("probes readiness before anyone signs in"),
+                ops_health::ready,
+            ),
         )
         .route(
             "/connectors/google-workspace/runs/{id}/export",
@@ -3036,27 +3045,6 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     let mut contract = Api::openapi();
     route_guard::document(&mut contract, api_routes(&access).declared());
     Ok(contract)
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/health",
-    operation_id = "getHealth",
-    responses(
-        (status = 200, description = "Application and database are ready", body = HealthResponse),
-        (status = 503, description = "Database is unavailable", body = ApiError)
-    )
-)]
-async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, ApiFailure> {
-    sqlx::query("SELECT 1")
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            tracing::warn!("Database health check failed");
-            api_error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
-        })?;
-
-    Ok(Json(HealthResponse { status: Health::Ok }))
 }
 
 #[utoipa::path(

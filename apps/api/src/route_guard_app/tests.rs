@@ -944,9 +944,13 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 11] = [
+const PUBLIC_ROUTES: [(&str, &str); 13] = [
     // Readiness probes run before anyone signs in.
     ("GET", "/health"),
+    // Process liveness probes run before anyone signs in.
+    ("GET", "/health/live"),
+    // Readiness probes run before anyone signs in.
+    ("GET", "/health/ready"),
     // Google returns the browser here; the next step checks the session again.
     ("GET", "/connectors/google-workspace/callback"),
     // The sign-in page lists the sign-in methods before a session exists.

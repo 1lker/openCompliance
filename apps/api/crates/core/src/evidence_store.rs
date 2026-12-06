@@ -75,6 +75,15 @@ impl EvidenceStore {
         .map_err(io::Error::other)?
     }
 
+    /// Verifies that the evidence directory exists as a private directory and accepts writes,
+    /// removing its temporary probe file before returning.
+    pub async fn check_ready(&self) -> io::Result<()> {
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || check_directory_ready(&root))
+            .await
+            .map_err(io::Error::other)?
+    }
+
     pub async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
         if digests.is_empty() {
             return Ok(());
@@ -221,6 +230,29 @@ impl EvidenceStore {
         sync_directory(&objects)?;
         Ok(digest)
     }
+}
+
+fn check_directory_ready(root: &Path) -> io::Result<()> {
+    let store = EvidenceStore::open(root.to_path_buf())?;
+    require_owner_writable(&store.root)?;
+    if let Some(objects) = store.objects()? {
+        require_owner_writable(&objects)?;
+    }
+    let probe = tempfile::Builder::new()
+        .prefix(".health-probe-")
+        .tempfile_in(&store.root)?;
+    probe.close()
+}
+
+fn require_owner_writable(path: &Path) -> io::Result<()> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.permissions().mode() & 0o200 == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "evidence directory is not writable",
+        ));
+    }
+    Ok(())
 }
 
 fn invalid(message: &'static str) -> io::Error {

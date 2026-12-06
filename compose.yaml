@@ -50,6 +50,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "open-compliance-api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     ports:
       - "127.0.0.1:${OPEN_COMPLIANCE_PORT:-${PORTABLE_COMPLIANCE_PORT:-3000}}:3000"
 

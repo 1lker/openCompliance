@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::{DEFAULT_BIND, oidc_provider::REQUEST_TIMEOUT};
 
-const HEALTH_PATH: &str = "/api/health";
+const HEALTH_PATH: &str = "/api/health/ready";
 
 #[derive(Deserialize)]
 struct Health {
@@ -39,8 +39,8 @@ fn health_url(bind: &str) -> Option<String> {
     (valid_host && port.parse::<u16>().is_ok()).then(|| format!("http://{bind}{HEALTH_PATH}"))
 }
 
-/// Asks the API running in this container whether it and its database are ready, through the
-/// same `/api/health` endpoint the reverse proxy can use.
+/// Asks the API running in this container whether it, its database, its migrations and its
+/// evidence directory are ready, through the `/api/health/ready` readiness endpoint.
 pub(crate) async fn healthy() -> bool {
     let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
     let Some(url) = health_url(&bind) else {
@@ -71,15 +71,15 @@ mod tests {
     #[test]
     fn the_health_url_reaches_every_bind_address_the_server_accepts() {
         for (bind, url) in [
-            ("0.0.0.0:3000", Some("http://127.0.0.1:3000/api/health")),
-            ("[::]:3000", Some("http://[::1]:3000/api/health")),
-            ("127.0.0.1:8080", Some("http://127.0.0.1:8080/api/health")),
-            ("10.1.2.3:3000", Some("http://10.1.2.3:3000/api/health")),
-            ("[::1]:3000", Some("http://[::1]:3000/api/health")),
-            ("localhost:3000", Some("http://localhost:3000/api/health")),
+            ("0.0.0.0:3000", Some("http://127.0.0.1:3000/api/health/ready")),
+            ("[::]:3000", Some("http://[::1]:3000/api/health/ready")),
+            ("127.0.0.1:8080", Some("http://127.0.0.1:8080/api/health/ready")),
+            ("10.1.2.3:3000", Some("http://10.1.2.3:3000/api/health/ready")),
+            ("[::1]:3000", Some("http://[::1]:3000/api/health/ready")),
+            ("localhost:3000", Some("http://localhost:3000/api/health/ready")),
             (
                 "api.internal:3000",
-                Some("http://api.internal:3000/api/health"),
+                Some("http://api.internal:3000/api/health/ready"),
             ),
             ("localhost", None),
             (":3000", None),
