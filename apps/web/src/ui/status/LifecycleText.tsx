@@ -174,7 +174,7 @@ export const LIFECYCLES = {
   migration_disposition: { created: on("Created"), reused: plain("Reused") },
   migration_finding: {
     missing_link: attention("Missing link"),
-    unsupported_field: attention("Unsupported field"),
+    unsupported_field: attention("Unsupported"),
     unsupported_entity: attention("Unsupported item"),
     outside_period: attention("Outside period"),
     validation_rejected: attention("Validation rejected"),

@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -129,7 +128,7 @@ function ImportHistoryTable({
       key: "importedBy",
       header: "Imported by",
       width: proportional(1),
-      renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} inline />,
+      renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} />,
     },
     {
       key: "status",
@@ -288,6 +287,15 @@ export default function MigrationsView({
         <Region
           title="Past migrations"
           meta={`${count === 1 ? "1 migration" : `${count} migrations`}${list.nextBefore ? " shown" : ""} · newest first`}
+          actions={list.nextBefore && !list.pagingError ? (
+            <Button
+              label="Load older migrations"
+              variant="secondary"
+              isLoading={list.loadingMore}
+              isDisabled={list.busy}
+              onClick={list.loadMore}
+            />
+          ) : undefined}
         >
           <VStack gap={3}>
             <ImportHistoryTable imports={imports} onOpen={openReport} />
@@ -298,17 +306,6 @@ export default function MigrationsView({
                 title="Could not load older migrations."
                 endContent={<Button label="Retry" variant="secondary" onClick={list.loadMore} />}
               />
-            )}
-            {list.nextBefore && !list.pagingError && (
-              <HStack>
-                <Button
-                  label="Load older migrations"
-                  variant="secondary"
-                  isLoading={list.loadingMore}
-                  isDisabled={list.busy}
-                  onClick={list.loadMore}
-                />
-              </HStack>
             )}
           </VStack>
         </Region>

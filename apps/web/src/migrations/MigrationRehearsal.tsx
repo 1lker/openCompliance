@@ -23,7 +23,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeader } from "../ui/PageHeader";
+import { PageHeaderActions, PageWithHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import {
@@ -227,27 +227,28 @@ export default function MigrationRehearsal({
       <VStack gap={5}>
         <VStack gap={2}>
           {breadcrumbs}
-          <PageHeader
-            title="New migration"
-            description="Upload a CISO Assistant backup archive to rehearse what carries over before writing records."
-            headingRef={headingRef}
-            primaryAction={(
-              <Button
-                label="Preview migration"
-                variant="primary"
-                isLoading={previewMutation.isPending}
-                onClick={() => void runPreview()}
-              />
-            )}
-            secondaryActions={(
+          <PageWithHeader
+            header={{
+              title: "New migration",
+              description: "Upload a CISO Assistant backup archive to rehearse what carries over before writing records.",
+              headingRef,
+            }}
+          >
+            <PageHeaderActions>
               <Button
                 label="Cancel"
                 variant="ghost"
                 isDisabled={previewMutation.isPending}
                 onClick={onCancel}
               />
-            )}
-          />
+              <Button
+                label="Preview migration"
+                variant="primary"
+                isLoading={previewMutation.isPending}
+                onClick={() => void runPreview()}
+              />
+            </PageHeaderActions>
+          </PageWithHeader>
         </VStack>
 
         {stepper}
@@ -416,20 +417,14 @@ export default function MigrationRehearsal({
     <VStack gap={5}>
       <VStack gap={2}>
         {breadcrumbs}
-        <PageHeader
-          title="Preview migration"
-          description="Review preserved records, missing links, unsupported items, and period boundaries before confirming."
-          headingRef={headingRef}
-          primaryAction={(
-            <Button
-              label="Confirm import"
-              variant="primary"
-              isLoading={confirmMutation.isPending}
-              isDisabled={storageBlockedOnPreview}
-              onClick={() => void runConfirm()}
-            />
-          )}
-          secondaryActions={(
+        <PageWithHeader
+          header={{
+            title: "Preview migration",
+            description: "Review preserved records, missing links, unsupported items, and period boundaries before confirming.",
+            headingRef,
+          }}
+        >
+          <PageHeaderActions>
             <Button
               label="Back to upload"
               variant="secondary"
@@ -439,8 +434,15 @@ export default function MigrationRehearsal({
                 setServerError("");
               }}
             />
-          )}
-        />
+            <Button
+              label="Confirm import"
+              variant="primary"
+              isLoading={confirmMutation.isPending}
+              isDisabled={storageBlockedOnPreview}
+              onClick={() => void runConfirm()}
+            />
+          </PageHeaderActions>
+        </PageWithHeader>
       </VStack>
 
       {stepper}
