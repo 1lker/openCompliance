@@ -291,6 +291,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
     }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    [/\/api\/processing-activities(?:\?|$)/, {
+      summary: {
+        totalActive: 0, controllerCount: 0, processorCount: 0, withoutLegalBasis: 0, withoutRetention: 0,
+        overdueReview: 0, dueSoonReview: 0, neverReviewed: 0, dpiaRequiredPending: 0, dpiaCompleted: 0,
+        allActiveReviewedWithinInterval: false,
+      },
+      activities: [],
+      nextBefore: null,
+    }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
   await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({ json: {

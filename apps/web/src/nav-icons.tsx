@@ -159,3 +159,14 @@ export function MigrationsIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A register ledger with columns: records of processing activities under GDPR Article 30. */
+export function ProcessingActivitiesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M9 10v10" />
+    </NavIcon>
+  );
+}

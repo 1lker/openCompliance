@@ -38,6 +38,7 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  "processing-activities": "/processing-activities",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";
@@ -54,10 +55,28 @@ function trimTrailingSlash(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+const processingActivitiesPrefix = `${viewPaths["processing-activities"]}/`;
+
+/** True when `pathname` is a processing activity record route (`/processing-activities/<id>` or `$activityId`). */
+export function isProcessingActivityRecordPath(pathname: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  return path.startsWith(processingActivitiesPrefix) && path.length > processingActivitiesPrefix.length;
+}
+
+/** Link to a single processing activity record page with optional search parameters. */
+export function processingActivityRecordHref(
+  activityId: string,
+  params?: Record<string, string> | URLSearchParams,
+): string {
+  return withQuery(`${viewPaths["processing-activities"]}/${encodeURIComponent(activityId)}`, new URLSearchParams(params));
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
-  return path === homePath ? "overview" : viewByPath.get(path);
+  if (path === homePath) return "overview";
+  if (isProcessingActivityRecordPath(path)) return "processing-activities";
+  return viewByPath.get(path);
 }
 
 function withQuery(path: string, params: URLSearchParams) {

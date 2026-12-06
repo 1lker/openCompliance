@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import { sessionScopeKey } from "../data/queryClient";
-import { hrefForViewSearch, viewForPath, viewSearchForLocation } from "../routes/paths";
+import { hrefForViewSearch, isProcessingActivityRecordPath, viewForPath, viewSearchForLocation } from "../routes/paths";
 import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
@@ -39,6 +39,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "notifications"
     || requestedView === "tests"
     || requestedView === "connector-coverage"
+    || requestedView === "processing-activities"
     ? requestedView
     : "overview";
 }
@@ -52,7 +53,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "github";
+    || view === "connector-coverage" || view === "github" || view === "processing-activities";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -104,7 +105,7 @@ export function isRoleRestricted(
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "processing-activities")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -182,7 +183,10 @@ export function resolveInternalNavigationTarget(
   if (requested !== null && parseView(search) !== requested) {
     return null;
   }
-  return { href: hrefForViewSearch(search), search };
+  const href = isProcessingActivityRecordPath(destination.pathname)
+    ? `${destination.pathname}${destination.search}`
+    : hrefForViewSearch(search);
+  return { href, search };
 }
 
 function summarize(check: Check): CheckSummary {

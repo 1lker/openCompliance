@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -44,6 +44,7 @@ export const views = {
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -80,6 +81,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
   migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
+  "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
 };
 
 export function viewDescription(key: View): string | undefined {
@@ -122,6 +124,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connectors",
     "connector-coverage",
     "tests",
+    "processing-activities",
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
   tester: ["my-work", "findings"],
@@ -155,6 +158,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "frameworks",
+      "processing-activities",
     ],
   },
   {
@@ -190,6 +194,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   notifications: NotificationsIcon,
   tests: TestsIcon,
   "connector-coverage": ConnectorCoverageIcon,
+  "processing-activities": ProcessingActivitiesIcon,
 };
 
 export type ResolvedNavItem = {

@@ -48,6 +48,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+  "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
 };
 
 /** What creating a control requires: `POST /api/controls`. */

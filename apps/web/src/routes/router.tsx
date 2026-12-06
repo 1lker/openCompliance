@@ -273,6 +273,30 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const processingActivitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["processing-activities"],
+    validateSearch: searchParams(
+      "q",
+      "role",
+      "status",
+      "reviewState",
+      "dpiaStatus",
+      "missingLegalBasis",
+      "missingRetention",
+      "before",
+      "page",
+      "peek",
+      "new",
+    ),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivitiesScreen")),
+  });
+  const processingActivityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["processing-activities"]}/$activityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivityRecordScreen")),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -316,6 +340,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      processingActivitiesRoute,
+      processingActivityRecordRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },
