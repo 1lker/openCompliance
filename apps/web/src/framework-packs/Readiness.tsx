@@ -149,11 +149,17 @@ function ControlLink({ id, title }: { id: string; title: string }) {
 }
 
 type Column<T> = { key: string; header: string; renderCell: (row: T) => ReactNode };
+type Keyed<T> = T & { key: string };
+type RequirementRow = Keyed<FrameworkReadiness["requirements"][number]>;
+type ControlRow = Keyed<FrameworkReadiness["controls"]["missing"][number]>;
+type CheckRow = Keyed<FrameworkReadiness["checks"]["missing"][number]>;
+type PolicyRow = Keyed<FrameworkReadiness["policies"]["missing"][number]>;
+type DocumentRow = Keyed<FrameworkReadiness["evidenceDocuments"]["missing"][number]>;
 
 /** On a narrow screen every column stacks under the first one, so the list never scrolls sideways. */
 function stacked<T>(columns: Column<T>[], narrow: boolean): Column<T>[] {
-  if (!narrow) return columns;
   const [first, ...rest] = columns;
+  if (!narrow || !first) return columns;
   return [{
     key: first.key, header: first.header,
     renderCell: (row: T) => (
@@ -181,7 +187,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
       case "requirements":
         return (
           <Table data={readiness.requirements.map((row) => ({ ...row, key: row.identifier }))} idKey="key" emptyState={empty}
-            columns={stacked([
+            columns={stacked<RequirementRow>([
               {
                 key: "identifier", header: "Requirement",
                 renderCell: (row) => (
@@ -196,7 +202,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
       case "controls":
         return (
           <Table data={readiness.controls.missing.map((row) => ({ ...row, key: row.controlId }))} idKey="key" emptyState={empty}
-            columns={stacked([
+            columns={stacked<ControlRow>([
               { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
               { key: "owner", header: "Owner", renderCell: (row) => <Person person={row.owner} inline /> },
               { key: "freshness", header: "Evidence", renderCell: (row) => <FreshnessText state={row.freshness.state} date={row.freshness.date} /> },
@@ -206,7 +212,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
       case "checks":
         return (
           <Table data={readiness.checks.missing.map((row) => ({ ...row, key: `${row.controlId}:${row.checkId}` }))} idKey="key" emptyState={empty}
-            columns={stacked([
+            columns={stacked<CheckRow>([
               {
                 key: "title", header: "Check",
                 renderCell: (row) => (
@@ -224,7 +230,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
       case "policies":
         return (
           <Table data={readiness.policies.missing.map((row) => ({ ...row, key: row.policy.policyId }))} idKey="key" emptyState={empty}
-            columns={stacked([
+            columns={stacked<PolicyRow>([
               { key: "title", header: "Policy", renderCell: (row) => <Text type="body" dir="auto">{row.policy.title}</Text> },
               { key: "state", header: "Status", renderCell: (row) => <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} /> },
               {
@@ -243,7 +249,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
       case "documents":
         return (
           <Table data={readiness.evidenceDocuments.missing.map((row) => ({ ...row, key: row.itemId }))} idKey="key" emptyState={empty}
-            columns={stacked([
+            columns={stacked<DocumentRow>([
               {
                 key: "name", header: "Evidence item",
                 renderCell: (row) => (

@@ -834,3 +834,49 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
         .unwrap();
     assert_eq!(listed["overdue"], first_day < today);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_soc2_readiness_is_below_full_for_a_failed_check_and_missing_evidence() {
+    let (pool, _turn) = example_pool().await;
+    let state = state(&pool, true);
+    content::seed(&state).await.unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+    let view = get(
+        &app,
+        &operator,
+        "/api/framework-packs/shipped/aicpa-soc2-security/2017/readiness",
+    )
+    .await;
+    let readiness = &view["readiness"];
+    let figure = &readiness["figure"];
+    let (met, applicable) = (
+        figure["met"].as_i64().unwrap(),
+        figure["applicable"].as_i64().unwrap(),
+    );
+    assert!(applicable > 0 && met < applicable, "{figure}");
+    assert!(figure["percent"].as_i64().unwrap() < 100, "{figure}");
+    // One pinned check failed and one control lacks evidence; both hold SOC 2 back.
+    assert!(
+        items(&readiness["checks"], "missing")
+            .iter()
+            .any(|check| check["result"] == "failed"),
+        "{}",
+        readiness["checks"]
+    );
+    assert!(
+        items(&readiness["controls"], "missing")
+            .iter()
+            .any(|control| control["freshness"]["state"] == "never_provided"),
+        "{}",
+        readiness["controls"]
+    );
+    // The framework list shows the same figure.
+    let packs = get(&app, &operator, "/api/framework-packs").await;
+    let soc2 = items(&packs, "packs")
+        .iter()
+        .find(|pack| pack["framework"] == "aicpa-soc2-security")
+        .unwrap();
+    assert_eq!(&soc2["readiness"], figure);
+}

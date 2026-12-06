@@ -13,7 +13,7 @@ import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RequirementConnectors from "../connector-coverage/RequirementConnectors";
@@ -200,12 +200,6 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
   const queryClient = useQueryClient();
   const readiness = useQuery(readinessQuery(access, pack));
   const readinessKey = packKeys.readiness(access, pack);
-  const refusedReadiness = readiness.error instanceof ApiError && (readiness.error.status === 401 || readiness.error.status === 403)
-    ? readiness.error
-    : undefined;
-  useEffect(() => {
-    if (refusedReadiness) onAccessChange(refusedReadiness);
-  }, [refusedReadiness, onAccessChange]);
   // Controls the starter flow added change the figure, as a mapping does.
   const seenAdditions = useRef(additions);
   useEffect(() => {
