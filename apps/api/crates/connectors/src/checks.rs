@@ -53,7 +53,7 @@ pub struct Check {
 
 /// The custom rule and the API token behind a self-reported check, and the coverage the script
 /// stated.
-#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SelfReportedSource {
     rule_id: String,

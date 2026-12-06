@@ -420,6 +420,12 @@ for (const [part, patch] of [
   ["controls", (readiness: FrameworkReadiness) => {
     readiness.controls.missing = [{ controlId: control.id, title: control.title }] as FrameworkReadiness["controls"]["missing"];
   }],
+  ["checks", (readiness: FrameworkReadiness) => {
+    // A self-reported source that names no token.
+    readiness.checks.missing = [{
+      ...readiness.checks.missing[0]!, selfReported: { ruleId: "backups.restore-tested" },
+    }] as unknown as FrameworkReadiness["checks"]["missing"];
+  }],
   ["policies", (readiness: FrameworkReadiness) => {
     readiness.policies.missing = [{ title: "Access control policy", required: true, state: "no_policy_linked" }] as FrameworkReadiness["policies"]["missing"];
   }],
@@ -565,6 +571,26 @@ test("a check not passing opens in Evidence", async ({ page }) => {
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("link", { name: "Console users sign in with MFA" }))
     .toHaveAttribute("href", /check=31/);
+});
+
+test("a check not passing that a script reported says it was self-reported, on a narrow row as on a wide one, and a connector's does not", { tag: "@matrix" }, async ({ page }) => {
+  const readiness = isoReadiness();
+  readiness.checks.total += 1;
+  readiness.checks.missing.push({
+    controlId: control.id, controlTitle: control.title, checkId: "custom-1", title: "Backup restore tested",
+    result: "insufficient_evidence", checkedAt: recordedAt, requirements: ["A.5.15"],
+    selfReported: {
+      ruleId: "backups.restore-tested", ruleTitle: "Backup restore tested", tokenName: "Backup script",
+      coverage: "incomplete", coverageReason: "Two tables were skipped",
+    },
+  });
+  await openJudgedIso(page, () => readiness);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
+  const checks = page.getByRole("region", { name: "Checks not passing" });
+  const row = (title: string) => checks.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
+  await expect(row("Backup restore tested")).toContainText("Self-reported");
+  await expect(row("Console users sign in with MFA")).toBeVisible();
+  await expect(row("Console users sign in with MFA")).not.toContainText("Self-reported");
 });
 
 test("a requirement with evidence due soon counts as met, and the figure counts it as due soon beside the count", async ({ page }) => {

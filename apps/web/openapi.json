@@ -29631,6 +29631,17 @@
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
           },
+          "selfReported": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfReportedSource",
+                "description": "Present when a script reported the check for a custom rule through an API token: the\nresult is self-reported."
+              }
+            ]
+          },
           "title": {
             "type": "string"
           }

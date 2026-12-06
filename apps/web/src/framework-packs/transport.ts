@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import { isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 
@@ -100,9 +100,11 @@ function isControlGap(value: unknown) {
     && (value.owner == null || isPerson(value.owner)) && isTexts(value.requirements);
 }
 
+/** A check not passing; one a script reported names its custom rule and token, as every check read does. */
 function isCheckGap(value: unknown) {
   return isRecord(value) && isText(value.checkId) && isText(value.title) && isText(value.checkedAt) && isText(value.result)
-    && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements);
+    && isText(value.controlId) && isText(value.controlTitle) && isTexts(value.requirements)
+    && isOptionalSelfReported(value.selfReported);
 }
 
 function isPolicyGap(value: unknown) {

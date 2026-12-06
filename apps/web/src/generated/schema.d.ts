@@ -4999,6 +4999,7 @@ export interface components {
             controlTitle: string;
             requirements: string[];
             result: components["schemas"]["CheckStatus"];
+            selfReported?: null | components["schemas"]["SelfReportedSource"];
             title: string;
         };
         CheckPart: {

@@ -1079,6 +1079,80 @@ async fn a_pushed_result_is_labelled_self_reported_in_check_lists_pins_and_engag
     }
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pushed_check_a_framework_counts_as_not_passing_is_labelled_self_reported() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let answer = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "failed",
+        &result("orders-db", "failed", complete(), 1),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let pushed = answer.body["resultId"].as_str().unwrap().to_owned();
+    // A connector's failed check beside it.
+    let connector = format!("fixture-{}", "c".repeat(72));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Branch protection','Synthetic','northwind/payments-api',statement_timestamp(),'failed','Fixture')",
+    )
+    .bind(&workspace)
+    .bind(&connector)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Each check is pinned to its own control, mapped to the requirement of an active framework.
+    let imported = send(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "readiness-pack",
+            "format": "csv", "content": "identifier,title,parent\nR1,Backups restore,\n",
+            "framework": "readiness-ops", "name": "Readiness operations", "edition": "2026",
+            "sourceNote": "Written by the operator", "licenceNote": "Internal use",
+        })),
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.text);
+    let pack = "/api/framework-packs/custom/readiness-ops/2026";
+    for check in [&pushed, &connector] {
+        let control = pin_to_control(&pool, &workspace, check).await;
+        let mapped = send(
+            &app,
+            Method::POST,
+            &format!("{pack}/mappings"),
+            Credentials::Session(&cookie),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": format!("map-{control}"),
+                "requirementIdentifier": "R1", "controlId": control,
+            })),
+        )
+        .await;
+        assert_eq!(mapped.status, StatusCode::CREATED, "{}", mapped.text);
+    }
+
+    // Checks not passing names both; only the pushed one says it was self-reported.
+    let readiness = get(&app, &cookie, &format!("{pack}/readiness")).await;
+    assert_eq!(readiness.status, StatusCode::OK, "{}", readiness.text);
+    let missing = &readiness.body["readiness"]["checks"]["missing"];
+    assert_self_reported(find_by(missing, "checkId", &pushed));
+    assert_not_self_reported(find_by(missing, "checkId", &connector));
+}
+
 /// The custom-rule checks My Work asks the operator about.
 /// The given checks My work lists, each with whether it is labelled self-reported.
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
