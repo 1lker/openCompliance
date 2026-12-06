@@ -38,12 +38,12 @@ use super::{
         ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
         DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-        RestoreJob, RestoreTestingPlan, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
-        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -2001,24 +2001,6 @@ impl Source for Session {
         essential_eight::restore_jobs(&self.regional(region), token).await
     }
 
-    async fn restore_testing_plans(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> Result<Page<RestoreTestingPlan>, CallError> {
-        essential_eight::restore_testing_plans(&self.regional(region), token).await
-    }
-
-    async fn restore_testing_selection_types(
-        &self,
-        region: &str,
-        plan_name: &str,
-        token: Option<String>,
-    ) -> Result<Page<String>, CallError> {
-        essential_eight::restore_testing_selection_types(&self.regional(region), plan_name, token)
-            .await
-    }
-
     async fn managed_instances(
         &self,
         region: &str,
@@ -2081,8 +2063,9 @@ impl Source for Session {
         log_group: &str,
         start_ms: i64,
         end_ms: i64,
-    ) -> Result<bool, CallError> {
-        essential_eight::has_log_events(self, region, log_group, start_ms, end_ms).await
+        token: Option<String>,
+    ) -> Result<LogEventsPage, CallError> {
+        essential_eight::has_log_events(self, region, log_group, start_ms, end_ms, token).await
     }
 
     async fn s3_buckets(&self, token: Option<String>) -> Result<Page<S3Bucket>, CallError> {
@@ -2095,6 +2078,13 @@ impl Source for Session {
         bucket_region: Option<&str>,
     ) -> Result<S3ObjectLockRead, CallError> {
         essential_eight::s3_object_lock(self, bucket, bucket_region).await
+    }
+
+    async fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> Result<Vec<SecurityHubControlStatus>, CallError> {
+        essential_eight::security_hub_runtime_controls(&self.regional(region)).await
     }
 
     async fn security_hub_runtime_findings(

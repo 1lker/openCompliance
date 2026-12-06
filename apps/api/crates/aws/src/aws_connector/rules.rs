@@ -6,6 +6,16 @@ use crate::connector_contract::{
     catalog::{CatalogRule, RuleVersion},
 };
 
+/// Opt-in log-content and agent-configuration reads. Excluded from the default read-only
+/// role, probed by Verify only when their setting is configured, and missing them makes
+/// only `aws-cloudwatch-app-control-event-logging` insufficient evidence without degrading
+/// connector health.
+pub(crate) const OPT_IN_PERMISSIONS: &[&str] = &["logs:FilterLogEvents", "ssm:GetParameter"];
+
+pub(crate) fn is_opt_in_permission(action: &str) -> bool {
+    OPT_IN_PERMISSIONS.contains(&action)
+}
+
 const fn identity(
     id: &'static str,
     version: &'static str,
@@ -632,8 +642,6 @@ pub(crate) const BACKUP_RESTORE_TESTING: RuleIdentity = identity(
         "ec2:DescribeRegions",
         "backup:ListProtectedResources",
         "backup:ListRestoreJobs",
-        "backup:ListRestoreTestingPlans",
-        "backup:ListRestoreTestingSelections",
     ],
     "AWS Backup periodic restore testing",
     "Every resource type protected by AWS Backup has a completed and validated restore job within the configured restore-testing interval.",
@@ -700,6 +708,7 @@ pub(crate) const UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: RuleIdentity = identity(
         "ec2:DescribeRegions",
         "securityhub:DescribeHub",
         "securityhub:GetEnabledStandards",
+        "securityhub:BatchGetSecurityControls",
         "securityhub:GetFindings",
     ],
     "Supported runtimes on AWS Lambda and Amazon EKS",
@@ -1495,13 +1504,13 @@ pub const CATALOG_BACKUP_PLAN_COVERAGE_AND_JOBS: CatalogRule = catalog(
 pub const CATALOG_BACKUP_RESTORE_TESTING: CatalogRule = catalog(
     BACKUP_RESTORE_TESTING,
     REGION_SCOPE,
-    "Grant the supplementary backup:ListRestore* read permissions from deploy/aws/open-compliance-read-only-role.yaml, set OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS, and run periodic AWS Backup restore testing across every protected resource type.",
+    "Grant the supplementary backup:ListRestoreJobs read permission from deploy/aws/open-compliance-read-only-role.yaml, set OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS, and run periodic AWS Backup restore testing across every protected resource type.",
     &[RuleVersion {
         version: "aws-backup-restore-testing@1",
-        checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreTestingPlans, ListRestoreTestingSelections, and ListRestoreJobs in each selected Region within the configured restore-testing interval (ISM-1515).",
-        passes_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is configured, protected resources exist, and every protected resource type has at least one COMPLETED restore job created within the interval whose ValidationStatus (when present) is SUCCESSFUL.",
-        fails_when: "A protected resource type has no COMPLETED restore job within the configured interval (with none currently VALIDATING), or any restore job within the interval reports ValidationStatus FAILED or TIMED_OUT.",
-        insufficient_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is not configured, the connector role lacks backup:ListRestoreJobs / backup:ListRestoreTesting* permissions, no protected resources exist in any selected Region, a restore job is still VALIDATING with no prior passing restore in the window, or an AWS Backup call could not be read.",
+        checks: "AWS Backup protected resource types from ListProtectedResources against ListRestoreJobs in each selected Region within the configured restore-testing interval (ISM-1515).",
+        passes_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is configured, protected resources exist, and every protected resource type's newest restore job within the interval is COMPLETED with ValidationStatus SUCCESSFUL (when reported).",
+        fails_when: "A protected resource type has no COMPLETED restore job within the configured interval (with none currently VALIDATING), or its newest restore job within the interval reports ValidationStatus FAILED or TIMED_OUT.",
+        insufficient_when: "OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS is not configured, the connector role lacks backup:ListRestoreJobs, no protected resources exist in any selected Region, a restore job is still VALIDATING with no newer passing restore in the window, or an AWS Backup call could not be read.",
     }],
 );
 
@@ -1560,12 +1569,12 @@ pub const CATALOG_S3_OBJECT_LOCK_COMPLIANCE: CatalogRule = catalog(
 pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = catalog(
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     REGION_SCOPE,
-    "Enable AWS Security Hub CSPM with a standard covering Lambda.2, EKS.2, and EKS.9 in every selected Region and upgrade or decommission any Lambda function or EKS cluster/node group using an unsupported runtime or Kubernetes version.",
+    "Enable AWS Security Hub CSPM with Lambda.2, EKS.2, and EKS.9 enabled in every selected Region and upgrade or decommission any Lambda function or EKS cluster/node group using an unsupported runtime or Kubernetes version.",
     &[RuleVersion {
         version: "aws-unsupported-online-service-runtimes@1",
-        checks: "Active AWS Security Hub CSPM findings for controls Lambda.2 (supported Lambda runtimes), EKS.2 (supported EKS cluster Kubernetes versions), and EKS.9 (supported EKS node group Kubernetes versions) across every selected Region (ISM-1905). Covers AWS Lambda and Amazon EKS via AWS's live support schedules; RDS engines and custom container/EC2 runtimes are outside Security Hub's coverage.",
-        passes_when: "Security Hub CSPM is enabled with at least one ready standard in every selected Region and zero active non-suppressed findings for Lambda.2, EKS.2, or EKS.9 report FAILED, WARNING, or NOT_AVAILABLE.",
+        checks: "AWS Security Hub CSPM control enablement (BatchGetSecurityControls) and active findings (GetFindings) for controls Lambda.2 (supported Lambda runtimes), EKS.2 (supported EKS cluster Kubernetes versions), and EKS.9 (supported EKS node group Kubernetes versions) across every selected Region (ISM-1905). Covers AWS Lambda and Amazon EKS via AWS's live support schedules; RDS engines and custom container/EC2 runtimes are outside Security Hub's coverage.",
+        passes_when: "Security Hub CSPM is enabled with a ready standard and Lambda.2, EKS.2, and EKS.9 enabled in every selected Region, and zero active non-suppressed findings for those controls report FAILED, WARNING, or NOT_AVAILABLE.",
         fails_when: "Any active non-suppressed Security Hub finding for Lambda.2, EKS.2, or EKS.9 reports FAILED.",
-        insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
+        insufficient_when: "Security Hub CSPM is not enabled or has no ready standard in a selected Region (paid service), any of Lambda.2, EKS.2, or EKS.9 is disabled or cannot be verified as enabled, any active finding reports WARNING or NOT_AVAILABLE or an undocumented status, or a Security Hub call could not be read to its last page.",
     }],
 );

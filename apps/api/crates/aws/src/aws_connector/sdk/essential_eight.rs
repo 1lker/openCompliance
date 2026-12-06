@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use aws_config::SdkConfig;
 use aws_sdk_ec2::operation::describe_instances::builders::DescribeInstancesFluentBuilder;
-use aws_sdk_securityhub::types::{AwsSecurityFindingFilters, StringFilter, StringFilterComparison};
+use aws_sdk_securityhub::types::{
+    AwsSecurityFindingFilters, StringFilter, StringFilterComparison, UnprocessedErrorCode,
+};
 use aws_sdk_ssm::types::{ComplianceQueryOperatorType, ComplianceStringFilter};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -20,9 +22,9 @@ use crate::aws_connector::{
     source::{
         BackupJob, BackupPlan, BackupPlanRule, BackupSelection, BackupVaultDetails, CallError,
         Ec2Instance, InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource,
-        InspectorFinding, LogGroup, ManagedInstance, Page, ProtectedResource, RestoreJob,
-        RestoreTestingPlan, S3Bucket, S3ObjectLockRead, SecurityHubRuntimeFinding, SsmAssociation,
-        SsmComplianceItem,
+        InspectorFinding, LogEventsPage, LogGroup, ManagedInstance, Page, ProtectedResource,
+        RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem,
     },
 };
 
@@ -86,8 +88,6 @@ pub(crate) enum EssentialEightProbe {
     ProtectedResources,
     BackupJobs,
     RestoreJobs,
-    RestoreTestingPlans,
-    RestoreTestingSelections,
     ManagedInstances,
     InventoryEntries,
     ComplianceItems,
@@ -98,6 +98,7 @@ pub(crate) enum EssentialEightProbe {
     FilterLogEvents,
     S3Buckets,
     S3ObjectLock,
+    SecurityHubControls,
     SecurityHubFindings,
 }
 
@@ -118,8 +119,6 @@ impl EssentialEightProbe {
             "backup:ListProtectedResources" => Self::ProtectedResources,
             "backup:ListBackupJobs" => Self::BackupJobs,
             "backup:ListRestoreJobs" => Self::RestoreJobs,
-            "backup:ListRestoreTestingPlans" => Self::RestoreTestingPlans,
-            "backup:ListRestoreTestingSelections" => Self::RestoreTestingSelections,
             "ssm:DescribeInstanceInformation" => Self::ManagedInstances,
             "ssm:ListInventoryEntries" => Self::InventoryEntries,
             "ssm:ListComplianceItems" => Self::ComplianceItems,
@@ -130,6 +129,7 @@ impl EssentialEightProbe {
             "logs:FilterLogEvents" => Self::FilterLogEvents,
             "s3:ListAllMyBuckets" => Self::S3Buckets,
             "s3:GetBucketObjectLockConfiguration" => Self::S3ObjectLock,
+            "securityhub:BatchGetSecurityControls" => Self::SecurityHubControls,
             "securityhub:GetFindings" => Self::SecurityHubFindings,
             _ => return None,
         })
@@ -271,11 +271,41 @@ fn inspector_url(region: &str, path: &str) -> Result<Url, CallError> {
 }
 
 fn parse_inspector_account_status(body: &Value) -> Result<InspectorAccountStatus, CallError> {
-    let account = body
+    if let Some(failed_value) = body.get("failedAccounts") {
+        let failed = failed_value.as_array().ok_or(CallError::Unavailable)?;
+        if !failed.is_empty() {
+            let mut saw_throttled = false;
+            for entry in failed {
+                let code = json_str(entry.get("errorCode"))
+                    .map(|value| value.to_ascii_uppercase())
+                    .unwrap_or_default();
+                if code == "ACCESS_DENIED" {
+                    return Err(CallError::Denied);
+                }
+                if matches!(
+                    code.as_str(),
+                    "SSM_THROTTLED"
+                        | "EVENTBRIDGE_THROTTLED"
+                        | "THROTTLING"
+                        | "THROTTLING_EXCEPTION"
+                        | "TOO_MANY_REQUESTS"
+                ) || code.contains("THROTTL")
+                {
+                    saw_throttled = true;
+                }
+            }
+            return Err(if saw_throttled {
+                CallError::Throttled
+            } else {
+                CallError::Unavailable
+            });
+        }
+    }
+    let accounts = body
         .get("accounts")
         .and_then(Value::as_array)
-        .and_then(|arr| arr.first());
-    let Some(account) = account else {
+        .ok_or(CallError::Unavailable)?;
+    let Some(account) = accounts.first() else {
         return Ok(InspectorAccountStatus {
             account_status: Some("DISABLED".to_owned()),
             ec2_status: Some("DISABLED".to_owned()),
@@ -720,55 +750,6 @@ pub(super) async fn restore_jobs(
     })
 }
 
-pub(super) async fn restore_testing_plans(
-    config: &SdkConfig,
-    token: Option<String>,
-) -> Result<Page<RestoreTestingPlan>, CallError> {
-    let output = aws_sdk_backup::Client::new(config)
-        .list_restore_testing_plans()
-        .max_results(BACKUP_PAGE)
-        .set_next_token(token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    let items = output
-        .restore_testing_plans()
-        .iter()
-        .map(|plan| RestoreTestingPlan {
-            name: plan.restore_testing_plan_name().to_owned(),
-            last_execution_time: plan.last_execution_time().and_then(smithy_datetime),
-        })
-        .collect();
-    Ok(Page {
-        items,
-        next: next_page(output.next_token()),
-    })
-}
-
-pub(super) async fn restore_testing_selection_types(
-    config: &SdkConfig,
-    plan_name: &str,
-    token: Option<String>,
-) -> Result<Page<String>, CallError> {
-    let output = aws_sdk_backup::Client::new(config)
-        .list_restore_testing_selections()
-        .restore_testing_plan_name(plan_name)
-        .max_results(BACKUP_PAGE)
-        .set_next_token(token)
-        .send()
-        .await
-        .map_err(|error| classify(&error))?;
-    let items = output
-        .restore_testing_selections()
-        .iter()
-        .map(|sel| sel.protected_resource_type().to_owned())
-        .collect();
-    Ok(Page {
-        items,
-        next: next_page(output.next_token()),
-    })
-}
-
 pub(super) async fn managed_instances(
     config: &SdkConfig,
     token: Option<String>,
@@ -831,6 +812,17 @@ pub(super) async fn inventory_entries(
     })
 }
 
+fn parse_compliance_item(
+    item: &aws_sdk_ssm::types::ComplianceItem,
+) -> Result<SsmComplianceItem, CallError> {
+    Ok(SsmComplianceItem {
+        compliance_type: named(item.compliance_type())?,
+        resource_id: named(item.resource_id())?,
+        id: item.id().filter(|id| !id.is_empty()).map(str::to_owned),
+        status: item.status().map(|s| s.as_str().to_owned()),
+    })
+}
+
 pub(super) async fn compliance_items(
     config: &SdkConfig,
     compliance_type: &str,
@@ -853,13 +845,7 @@ pub(super) async fn compliance_items(
     let items = output
         .compliance_items()
         .iter()
-        .map(|item| {
-            Ok(SsmComplianceItem {
-                compliance_type: named(item.compliance_type())?,
-                resource_id: named(item.resource_id())?,
-                status: item.status().map(|s| s.as_str().to_owned()),
-            })
-        })
+        .map(parse_compliance_item)
         .collect::<Result<_, _>>()?;
     Ok(Page {
         items,
@@ -1008,21 +994,36 @@ pub(super) async fn log_groups(
     parse_log_groups_page(&body)
 }
 
+fn parse_filter_log_events_page(body: &Value) -> Result<LogEventsPage, CallError> {
+    let events = body
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or(CallError::Unavailable)?;
+    Ok(LogEventsPage {
+        has_events: !events.is_empty(),
+        next: json_str(body.get("nextToken")),
+    })
+}
+
 pub(super) async fn has_log_events(
     session: &Session,
     region: &str,
     log_group: &str,
     start_ms: i64,
     end_ms: i64,
-) -> Result<bool, CallError> {
+    token: Option<String>,
+) -> Result<LogEventsPage, CallError> {
     let url = logs_url(region)?;
     let creds = session.signing_credentials().await?;
-    let payload = json!({
+    let mut payload = json!({
         "logGroupName": log_group,
         "startTime": start_ms,
         "endTime": end_ms,
         "limit": 1,
     });
+    if let Some(next) = token {
+        payload["nextToken"] = Value::String(next);
+    }
     let request = JsonPost {
         url: &url,
         region,
@@ -1033,11 +1034,7 @@ pub(super) async fn has_log_events(
     let body = sigv4::post_json(session.http(), &request, &payload, &creds)
         .await
         .map_err(|err| err.classify())?;
-    let events = body
-        .get("events")
-        .and_then(Value::as_array)
-        .ok_or(CallError::Unavailable)?;
-    Ok(!events.is_empty())
+    parse_filter_log_events_page(&body)
 }
 
 fn s3_bucket_url(bucket: &str, region: &str) -> Result<Url, CallError> {
@@ -1109,6 +1106,63 @@ pub(super) async fn s3_object_lock(
     }
 }
 
+fn parse_security_hub_controls_output(
+    output: &aws_sdk_securityhub::operation::batch_get_security_controls::BatchGetSecurityControlsOutput,
+) -> Result<Vec<SecurityHubControlStatus>, CallError> {
+    let mut items =
+        Vec::with_capacity(output.security_controls().len() + output.unprocessed_ids().len());
+    let mut saw_throttled = false;
+    let mut saw_unavailable = false;
+    for unprocessed in output.unprocessed_ids() {
+        match unprocessed.error_code() {
+            Some(UnprocessedErrorCode::AccessDenied) => return Err(CallError::Denied),
+            Some(UnprocessedErrorCode::LimitExceeded) => saw_throttled = true,
+            Some(UnprocessedErrorCode::ResourceNotFound | UnprocessedErrorCode::NotFound) => {
+                if let Some(control_id) = unprocessed
+                    .security_control_id()
+                    .filter(|id| !id.is_empty())
+                {
+                    items.push(SecurityHubControlStatus {
+                        control_id: control_id.to_owned(),
+                        status: Some("NOT_FOUND".to_owned()),
+                        update_status: None,
+                    });
+                }
+            }
+            _ => saw_unavailable = true,
+        }
+    }
+    if saw_throttled {
+        return Err(CallError::Throttled);
+    }
+    if saw_unavailable {
+        return Err(CallError::Unavailable);
+    }
+    for control in output.security_controls() {
+        let control_id = named(control.security_control_id())?;
+        items.push(SecurityHubControlStatus {
+            control_id,
+            status: control
+                .security_control_status()
+                .map(|s| s.as_str().to_owned()),
+            update_status: control.update_status().map(|s| s.as_str().to_owned()),
+        });
+    }
+    Ok(items)
+}
+
+pub(super) async fn security_hub_runtime_controls(
+    config: &SdkConfig,
+) -> Result<Vec<SecurityHubControlStatus>, CallError> {
+    let client = aws_sdk_securityhub::Client::new(config);
+    let mut builder = client.batch_get_security_controls();
+    for control_id in SECURITY_HUB_RUNTIME_CONTROLS {
+        builder = builder.security_control_ids(*control_id);
+    }
+    let output = builder.send().await.map_err(|error| classify(&error))?;
+    parse_security_hub_controls_output(&output)
+}
+
 pub(super) async fn security_hub_runtime_findings(
     config: &SdkConfig,
     token: Option<String>,
@@ -1165,6 +1219,37 @@ pub(super) async fn security_hub_runtime_findings(
     })
 }
 
+fn inspector_probe_answer(
+    answer: Result<Value, AwsHttpError>,
+    check_account_status: bool,
+) -> Result<(), CallError> {
+    match answer {
+        Ok(body) if check_account_status => parse_inspector_account_status(&body).map(drop),
+        Ok(_) => Ok(()),
+        Err(err) => http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND),
+    }
+}
+
+async fn probe_inspector_post(
+    session: &Session,
+    region: &str,
+    path: &str,
+    payload: &Value,
+    check_account_status: bool,
+) -> Result<(), CallError> {
+    let url = inspector_url(region, path)?;
+    let creds = session.signing_credentials().await?;
+    let request = JsonPost {
+        url: &url,
+        region,
+        service: "inspector2",
+        content_type: "application/json",
+        amz_target: None,
+    };
+    let answer = sigv4::post_json(session.http(), &request, payload, &creds).await;
+    inspector_probe_answer(answer, check_account_status)
+}
+
 /// Probes one Essential Eight AWS action with a harmless, bounded read.
 pub(super) async fn probe(
     session: &Session,
@@ -1179,79 +1264,37 @@ pub(super) async fn probe(
                 .await,
         ),
         EssentialEightProbe::InspectorAccountStatus => {
-            let url = inspector_url(region, "/status/batch/get")?;
-            let creds = session.signing_credentials().await?;
-            let request = JsonPost {
-                url: &url,
+            probe_inspector_post(
+                session,
                 region,
-                service: "inspector2",
-                content_type: "application/json",
-                amz_target: None,
-            };
-            sigv4::post_json(
-                session.http(),
-                &request,
+                "/status/batch/get",
                 &json!({ "accountIds": [session.account()] }),
-                &creds,
+                true,
             )
             .await
-            .map(drop)
-            .or_else(|err| http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND))
         }
         EssentialEightProbe::InspectorFindings => {
-            let url = inspector_url(region, "/findings/list")?;
-            let creds = session.signing_credentials().await?;
-            let request = JsonPost {
-                url: &url,
+            probe_inspector_post(
+                session,
                 region,
-                service: "inspector2",
-                content_type: "application/json",
-                amz_target: None,
-            };
-            sigv4::post_json(
-                session.http(),
-                &request,
+                "/findings/list",
                 &json!({ "maxResults": 1 }),
-                &creds,
+                false,
             )
             .await
-            .map(drop)
-            .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorCoverage => {
-            let url = inspector_url(region, "/coverage/list")?;
-            let creds = session.signing_credentials().await?;
-            let request = JsonPost {
-                url: &url,
+            probe_inspector_post(
+                session,
                 region,
-                service: "inspector2",
-                content_type: "application/json",
-                amz_target: None,
-            };
-            sigv4::post_json(
-                session.http(),
-                &request,
+                "/coverage/list",
                 &json!({ "maxResults": 1 }),
-                &creds,
+                false,
             )
             .await
-            .map(drop)
-            .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorConfiguration => {
-            let url = inspector_url(region, "/configuration/get")?;
-            let creds = session.signing_credentials().await?;
-            let request = JsonPost {
-                url: &url,
-                region,
-                service: "inspector2",
-                content_type: "application/json",
-                amz_target: None,
-            };
-            sigv4::post_json(session.http(), &request, &json!({}), &creds)
-                .await
-                .map(drop)
-                .or_else(|err| http_granted_or_not_found(&err, missing::INSPECTOR_NOT_FOUND))
+            probe_inspector_post(session, region, "/configuration/get", &json!({}), false).await
         }
         EssentialEightProbe::BackupVaultDetails => aws_sdk_backup::Client::new(&config)
             .describe_backup_vault()
@@ -1318,21 +1361,6 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .map_err(|err| classify(&err)),
-        EssentialEightProbe::RestoreTestingPlans => aws_sdk_backup::Client::new(&config)
-            .list_restore_testing_plans()
-            .max_results(PROBE_PAGE)
-            .send()
-            .await
-            .map(drop)
-            .map_err(|err| classify(&err)),
-        EssentialEightProbe::RestoreTestingSelections => aws_sdk_backup::Client::new(&config)
-            .list_restore_testing_selections()
-            .restore_testing_plan_name(PROBE_NAME)
-            .max_results(PROBE_PAGE)
-            .send()
-            .await
-            .map(drop)
-            .or_else(|err| granted_or_not_found(&err, missing::BACKUP_RESOURCE)),
         EssentialEightProbe::ManagedInstances => aws_sdk_ssm::Client::new(&config)
             .describe_instance_information()
             .max_results(SSM_INSTANCE_PROBE_PAGE)
@@ -1438,6 +1466,17 @@ pub(super) async fn probe(
                 .map(drop)
                 .or_else(|err| http_granted_or_not_found(&err, missing::S3_OBJECT_LOCK))
         }
+        EssentialEightProbe::SecurityHubControls => {
+            match aws_sdk_securityhub::Client::new(&config)
+                .batch_get_security_controls()
+                .security_control_ids(SECURITY_HUB_RUNTIME_CONTROLS[0])
+                .send()
+                .await
+            {
+                Ok(output) => parse_security_hub_controls_output(&output).map(drop),
+                Err(err) => granted_or_not_found(&err, missing::SECURITY_HUB_INACTIVE),
+            }
+        }
         EssentialEightProbe::SecurityHubFindings => aws_sdk_securityhub::Client::new(&config)
             .get_findings()
             .max_results(PROBE_PAGE)
@@ -1450,16 +1489,25 @@ pub(super) async fn probe(
 
 #[cfg(test)]
 mod tests {
+    use aws_sdk_securityhub::{
+        operation::batch_get_security_controls::BatchGetSecurityControlsOutput,
+        types::{
+            ControlStatus, SecurityControl, UnprocessedErrorCode, UnprocessedSecurityControl,
+            UpdateStatus,
+        },
+    };
+    use aws_sdk_ssm::types::{ComplianceItem, ComplianceStatus};
     use chrono::{TimeZone, Utc};
     use serde_json::json;
 
     use super::{
-        AwsHttpError, EssentialEightProbe, http_granted_or_not_found, missing,
+        AwsHttpError, EssentialEightProbe, http_granted_or_not_found, inspector_probe_answer,
+        missing, parse_compliance_item, parse_filter_log_events_page,
         parse_inspector_account_status, parse_inspector_configuration,
         parse_inspector_coverage_page, parse_inspector_findings_page, parse_json_timestamp,
-        parse_log_groups_page, s3_bucket_url,
+        parse_log_groups_page, parse_security_hub_controls_output, s3_bucket_url,
     };
-    use crate::aws_connector::source::CallError;
+    use crate::aws_connector::source::{CallError, LogEventsPage, SecurityHubControlStatus};
 
     #[test]
     fn http_probe_grants_only_on_documented_not_found_never_on_unknown_or_expired() {
@@ -1610,6 +1658,186 @@ mod tests {
         );
         assert!(EssentialEightProbe::of("backup:ListRestoreJobs").is_some());
         assert!(EssentialEightProbe::of("logs:FilterLogEvents").is_some());
+        assert_eq!(
+            EssentialEightProbe::of("securityhub:BatchGetSecurityControls"),
+            Some(EssentialEightProbe::SecurityHubControls)
+        );
+        assert_eq!(
+            EssentialEightProbe::of("backup:ListRestoreTestingPlans"),
+            None
+        );
+        assert_eq!(
+            EssentialEightProbe::of("backup:ListRestoreTestingSelections"),
+            None
+        );
         assert_eq!(EssentialEightProbe::of("s3:DeleteBucket"), None);
+    }
+
+    #[test]
+    fn parse_inspector_account_status_checks_failed_accounts_and_requires_accounts_array() {
+        assert_eq!(
+            parse_inspector_account_status(&json!({
+                "accounts": [],
+                "failedAccounts": [{ "accountId": "111122223333", "errorCode": "ACCESS_DENIED" }]
+            })),
+            Err(CallError::Denied)
+        );
+        assert_eq!(
+            parse_inspector_account_status(&json!({
+                "accounts": [],
+                "failedAccounts": [{ "accountId": "111122223333", "errorCode": "SSM_THROTTLED" }]
+            })),
+            Err(CallError::Throttled)
+        );
+        assert_eq!(
+            parse_inspector_account_status(&json!({
+                "accounts": [],
+                "failedAccounts": [{ "accountId": "111122223333", "errorCode": "INTERNAL_ERROR" }]
+            })),
+            Err(CallError::Unavailable)
+        );
+        assert_eq!(
+            parse_inspector_account_status(&json!({})),
+            Err(CallError::Unavailable)
+        );
+        let disabled = parse_inspector_account_status(&json!({ "accounts": [] })).unwrap();
+        assert_eq!(disabled.account_status.as_deref(), Some("DISABLED"));
+    }
+
+    #[test]
+    fn inspector_probes_handle_inactive_service_identically_and_catch_denied_failed_accounts() {
+        let not_found = AwsHttpError {
+            status: 404,
+            code: Some("ResourceNotFoundException".to_owned()),
+        };
+        assert_eq!(inspector_probe_answer(Err(not_found.clone()), true), Ok(()));
+        assert_eq!(inspector_probe_answer(Err(not_found), false), Ok(()));
+
+        let denied = AwsHttpError {
+            status: 403,
+            code: Some("AccessDeniedException".to_owned()),
+        };
+        assert_eq!(
+            inspector_probe_answer(Err(denied.clone()), true),
+            Err(CallError::Denied)
+        );
+        assert_eq!(
+            inspector_probe_answer(Err(denied), false),
+            Err(CallError::Denied)
+        );
+
+        let failed_account_denied = json!({
+            "accounts": [],
+            "failedAccounts": [{ "accountId": "111122223333", "errorCode": "ACCESS_DENIED" }]
+        });
+        assert_eq!(
+            inspector_probe_answer(Ok(failed_account_denied), true),
+            Err(CallError::Denied)
+        );
+    }
+
+    #[test]
+    fn filter_log_events_parser_preserves_next_token_on_empty_pages() {
+        assert_eq!(
+            parse_filter_log_events_page(&json!({ "events": [], "nextToken": "tok-2" })),
+            Ok(LogEventsPage {
+                has_events: false,
+                next: Some("tok-2".to_owned()),
+            })
+        );
+        assert_eq!(
+            parse_filter_log_events_page(&json!({ "events": [{ "message": "allowed" }] })),
+            Ok(LogEventsPage {
+                has_events: true,
+                next: None,
+            })
+        );
+        assert_eq!(
+            parse_filter_log_events_page(&json!({})),
+            Err(CallError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn ssm_compliance_item_parser_preserves_association_id() {
+        let item = ComplianceItem::builder()
+            .compliance_type("Association")
+            .resource_id("i-0123456789abcdef0")
+            .id("assoc-wdac-001")
+            .status(ComplianceStatus::Compliant)
+            .build();
+        let parsed = parse_compliance_item(&item).unwrap();
+        assert_eq!(parsed.compliance_type, "Association");
+        assert_eq!(parsed.resource_id, "i-0123456789abcdef0");
+        assert_eq!(parsed.id.as_deref(), Some("assoc-wdac-001"));
+        assert_eq!(parsed.status.as_deref(), Some("COMPLIANT"));
+
+        let empty_id = ComplianceItem::builder()
+            .compliance_type("Association")
+            .resource_id("i-0123456789abcdef0")
+            .id("")
+            .status(ComplianceStatus::Compliant)
+            .build();
+        assert_eq!(parse_compliance_item(&empty_id).unwrap().id, None);
+    }
+
+    #[test]
+    fn security_hub_controls_parser_maps_statuses_and_unprocessed_errors() {
+        let ok_output = BatchGetSecurityControlsOutput::builder()
+            .security_controls(
+                SecurityControl::builder()
+                    .security_control_id("Lambda.2")
+                    .security_control_status(ControlStatus::Enabled)
+                    .update_status(UpdateStatus::Ready)
+                    .build(),
+            )
+            .unprocessed_ids(
+                UnprocessedSecurityControl::builder()
+                    .security_control_id("EKS.9")
+                    .error_code(UnprocessedErrorCode::ResourceNotFound)
+                    .build(),
+            )
+            .build();
+        assert_eq!(
+            parse_security_hub_controls_output(&ok_output).unwrap(),
+            vec![
+                SecurityHubControlStatus {
+                    control_id: "EKS.9".to_owned(),
+                    status: Some("NOT_FOUND".to_owned()),
+                    update_status: None,
+                },
+                SecurityHubControlStatus {
+                    control_id: "Lambda.2".to_owned(),
+                    status: Some("ENABLED".to_owned()),
+                    update_status: Some("READY".to_owned()),
+                },
+            ]
+        );
+
+        let denied_output = BatchGetSecurityControlsOutput::builder()
+            .unprocessed_ids(
+                UnprocessedSecurityControl::builder()
+                    .security_control_id("Lambda.2")
+                    .error_code(UnprocessedErrorCode::AccessDenied)
+                    .build(),
+            )
+            .build();
+        assert_eq!(
+            parse_security_hub_controls_output(&denied_output),
+            Err(CallError::Denied)
+        );
+
+        let throttled_output = BatchGetSecurityControlsOutput::builder()
+            .unprocessed_ids(
+                UnprocessedSecurityControl::builder()
+                    .security_control_id("EKS.2")
+                    .error_code(UnprocessedErrorCode::LimitExceeded)
+                    .build(),
+            )
+            .build();
+        assert_eq!(
+            parse_security_hub_controls_output(&throttled_output),
+            Err(CallError::Throttled)
+        );
     }
 }

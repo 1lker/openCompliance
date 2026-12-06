@@ -24,7 +24,8 @@ use crate::{
             normalize_os_entry, normalize_os_key, normalize_token,
         },
         source::{
-            CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance, Source, StandardStatus,
+            CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
+            SecurityHubControlStatus, Source, StandardStatus,
         },
     },
     connector_contract::Outcome,
@@ -45,6 +46,7 @@ const LOG_GROUPS_CALL: &str = "CloudWatch Logs DescribeLogGroups";
 const FILTER_LOG_EVENTS_CALL: &str = "CloudWatch Logs FilterLogEvents";
 const SECURITYHUB_HUB_CALL: &str = "Security Hub DescribeHub";
 const SECURITYHUB_STANDARDS_CALL: &str = "Security Hub GetEnabledStandards";
+const SECURITYHUB_CONTROLS_CALL: &str = "Security Hub BatchGetSecurityControls";
 const SECURITYHUB_FINDINGS_CALL: &str = "Security Hub GetFindings";
 
 pub(crate) type RegionalEc2 = Vec<(String, Result<Vec<Ec2Instance>, CallError>)>;
@@ -103,6 +105,18 @@ pub(crate) async fn read_inspector_status<S: Source>(
 
 fn is_enabled(status: Option<&str>) -> bool {
     status.is_some_and(|s| normalize_token(s) == "enabled")
+}
+
+/// Normalized IDs of EC2 instances that EC2 reports as not running (`running == false`), which
+/// are excluded from the Systems Manager checks (Decision 6).
+fn non_running_ec2_ids(ec2: Option<&[Ec2Instance]>) -> BTreeSet<String> {
+    ec2.map(|list| {
+        list.iter()
+            .filter(|inst| !inst.running)
+            .map(|inst| normalize_token(&inst.id))
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Helper to build a Region verdict from failures, unproven items, and read gaps.
@@ -413,7 +427,14 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                     Some(ref d)
                         if matches!(
                             d.as_str(),
-                            "lifetime" | "days_14" | "days_30" | "days_60" | "days_90" | "days_180"
+                            "lifetime"
+                                | "days_3"
+                                | "days_7"
+                                | "days_14"
+                                | "days_30"
+                                | "days_60"
+                                | "days_90"
+                                | "days_180"
                         ) => {}
                     Some(other) => unproven.push(format!(
                         "Inspector GetConfiguration reported an undocumented ECR rescanDuration: {other}."
@@ -653,12 +674,14 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                 }
             }
         }
+        let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
         let mut checked_windows: usize = 0;
         if let Some(managed_list) = managed {
             for inst in managed_list.iter().filter(|m| {
-                m.platform_type
-                    .as_deref()
-                    .is_some_and(|p| normalize_token(p) == "windows")
+                !non_running_ec2.contains(&normalize_token(&m.id))
+                    && m.platform_type
+                        .as_deref()
+                        .is_some_and(|p| normalize_token(p) == "windows")
             }) {
                 let Some(next) = checked_windows.checked_add(1) else {
                     unproven.push("Windows instance count overflowed.".to_owned());
@@ -812,6 +835,19 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         );
     }
     let compliance_type = compliance_type_param.unwrap_or("Association");
+    let expected_type = normalize_token(compliance_type);
+    let is_association_type = expected_type == "association";
+    if is_association_type && association_param.is_none() {
+        return Evaluation::account(
+            Outcome::InsufficientEvidence,
+            vec![fact(
+                "app-control-config",
+                "SSM application control configuration",
+                "OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE is set to Association without OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION; cannot isolate application control items from unrelated State Manager associations.",
+                "Connector settings",
+            )],
+        );
+    }
     let mut verdicts = Vec::with_capacity(managed_by_region.len());
     for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
@@ -843,6 +879,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
         let running_ec2: Vec<&Ec2Instance> = ec2
             .map(|list| list.iter().filter(|i| i.running).collect())
             .unwrap_or_default();
+        let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
         if let (Some(managed_list), Some(_)) = (managed, ec2) {
             let managed_ids: BTreeSet<String> = managed_list
                 .iter()
@@ -857,29 +894,35 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                 }
             }
         }
-        let online_servers: Vec<&ManagedInstance> = managed
+        let active_managed: Vec<&ManagedInstance> = managed
             .map(|list| {
-                let mut online = Vec::new();
-                for inst in list {
-                    if inst
-                        .ping_status
-                        .as_deref()
-                        .is_some_and(|s| normalize_token(s) == "online")
-                    {
-                        online.push(inst);
-                    } else {
-                        unproven.push(format!(
-                            "Managed instance {} is not Online in Systems Manager ({}).",
-                            inst.id,
-                            inst.ping_status.as_deref().unwrap_or("missing")
-                        ));
-                    }
-                }
-                online
+                list.iter()
+                    .filter(|inst| !non_running_ec2.contains(&normalize_token(&inst.id)))
+                    .collect()
             })
             .unwrap_or_default();
+        let mut online_servers: Vec<&ManagedInstance> = Vec::new();
+        for inst in &active_managed {
+            if inst
+                .ping_status
+                .as_deref()
+                .is_some_and(|s| normalize_token(s) == "online")
+            {
+                online_servers.push(*inst);
+            } else {
+                unproven.push(format!(
+                    "Managed instance {} is not Online in Systems Manager ({}).",
+                    inst.id,
+                    inst.ping_status.as_deref().unwrap_or("missing")
+                ));
+            }
+        }
 
-        if running_ec2.is_empty() && managed.is_some_and(Vec::is_empty) && gaps.is_empty() {
+        if running_ec2.is_empty()
+            && managed.is_some()
+            && active_managed.is_empty()
+            && gaps.is_empty()
+        {
             verdicts.push((
                 region.clone(),
                 RegionVerdict::Pass("No EC2 or SSM-managed servers in this Region.".to_owned()),
@@ -887,6 +930,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             continue;
         }
 
+        let mut matched_association_ids: Option<BTreeSet<String>> = None;
         if let Some(expected_assoc) = association_param {
             let expected_norm = normalize_token(expected_assoc);
             match by(
@@ -901,6 +945,8 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
                         .iter()
                         .filter(|a| normalize_token(&a.name) == expected_norm)
                         .collect();
+                    matched_association_ids =
+                        Some(matching.iter().map(|a| normalize_token(&a.id)).collect());
                     if matching.is_empty() {
                         failures.push(format!(
                             "No SSM State Manager association named {expected_assoc} exists in this Region."
@@ -943,55 +989,87 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
             }
         }
 
-        match by(
-            deadline,
-            all_pages(|token| source.compliance_items(region, compliance_type, token)),
-        )
-        .await
-        {
-            Ok(items) => {
-                read_any = true;
-                let expected_type = normalize_token(compliance_type);
-                let mut by_instance: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-                for item in &items {
-                    if normalize_token(&item.compliance_type) == expected_type {
+        if !(is_association_type && matched_association_ids.is_none()) {
+            match by(
+                deadline,
+                all_pages(|token| source.compliance_items(region, compliance_type, token)),
+            )
+            .await
+            {
+                Ok(items) => {
+                    read_any = true;
+                    let mut by_instance: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+                    let mut missing_id_servers: BTreeSet<String> = BTreeSet::new();
+                    for item in &items {
+                        if normalize_token(&item.compliance_type) != expected_type {
+                            continue;
+                        }
+                        if is_association_type {
+                            let Some(allowed_ids) = &matched_association_ids else {
+                                continue;
+                            };
+                            match item.id.as_deref().map(normalize_token) {
+                                Some(ref id) if !id.is_empty() => {
+                                    if !allowed_ids.contains(id) {
+                                        continue;
+                                    }
+                                }
+                                _ => {
+                                    missing_id_servers.insert(normalize_token(&item.resource_id));
+                                    continue;
+                                }
+                            }
+                        }
                         by_instance
                             .entry(normalize_token(&item.resource_id))
                             .or_default()
                             .push(item.status.as_deref().unwrap_or(""));
                     }
-                }
-                for server in &online_servers {
-                    let Some(statuses) = by_instance.get(&normalize_token(&server.id)) else {
-                        failures.push(format!(
-                            "Managed server {} has no SSM compliance item for {compliance_type}.",
-                            server.id
-                        ));
-                        continue;
+                    let label = if is_association_type {
+                        association_param.unwrap_or(compliance_type)
+                    } else {
+                        compliance_type
                     };
-                    let mut saw_non_compliant = false;
-                    let mut saw_unknown = false;
-                    for raw in statuses {
-                        match normalize_token(raw).as_str() {
-                            "compliant" => {}
-                            "non_compliant" => saw_non_compliant = true,
-                            _ => saw_unknown = true,
+                    for server in &online_servers {
+                        let server_key = normalize_token(&server.id);
+                        let Some(statuses) = by_instance.get(&server_key) else {
+                            if missing_id_servers.contains(&server_key) {
+                                unproven.push(format!(
+                                    "Managed server {} returned an Association compliance item without an AssociationId; cannot prove compliance for {label}.",
+                                    server.id
+                                ));
+                            } else {
+                                failures.push(format!(
+                                    "Managed server {} has no SSM compliance item for {label}.",
+                                    server.id
+                                ));
+                            }
+                            continue;
+                        };
+                        let mut saw_non_compliant = false;
+                        let mut saw_unknown = false;
+                        for raw in statuses {
+                            match normalize_token(raw).as_str() {
+                                "compliant" => {}
+                                "non_compliant" => saw_non_compliant = true,
+                                _ => saw_unknown = true,
+                            }
+                        }
+                        if saw_non_compliant {
+                            failures.push(format!(
+                                "Managed server {} reports NON_COMPLIANT for {label}.",
+                                server.id
+                            ));
+                        } else if saw_unknown {
+                            unproven.push(format!(
+                                "Managed server {} reported an undocumented compliance status for {label}.",
+                                server.id
+                            ));
                         }
                     }
-                    if saw_non_compliant {
-                        failures.push(format!(
-                            "Managed server {} reports NON_COMPLIANT for {compliance_type}.",
-                            server.id
-                        ));
-                    } else if saw_unknown {
-                        unproven.push(format!(
-                            "Managed server {} reported an undocumented compliance status for {compliance_type}.",
-                            server.id
-                        ));
-                    }
                 }
+                Err(error) => gaps.push(Gap::call(SSM_COMPLIANCE_CALL, error)),
             }
-            Err(error) => gaps.push(Gap::call(SSM_COMPLIANCE_CALL, error)),
         }
 
         let passes = format!(
@@ -1083,9 +1161,13 @@ pub(crate) fn ssm_os_version_and_eol(
                 }
             }
         }
+        let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
         let mut checked: usize = 0;
         if let Some(managed_list) = managed {
             for inst in managed_list {
+                if non_running_ec2.contains(&normalize_token(&inst.id)) {
+                    continue;
+                }
                 let Some(next) = checked.checked_add(1) else {
                     unproven.push("Managed instance count overflowed.".to_owned());
                     break;
@@ -1264,6 +1346,38 @@ fn inspect_cloudwatch_agent_config(raw: &str) -> Result<AgentAppControlConfig, (
     Ok(out)
 }
 
+/// Paginates CloudWatch Logs `FilterLogEvents` through `nextToken` until an event is found or
+/// `nextToken` is absent, bounded by the run's deadline with a repeated-token loop guard.
+async fn log_group_has_events<S: Source>(
+    source: &S,
+    region: &str,
+    log_group: &str,
+    start_ms: i64,
+    end_ms: i64,
+    deadline: Instant,
+) -> Result<bool, CallError> {
+    let mut token = None;
+    let mut seen = Vec::new();
+    loop {
+        let page = by(
+            deadline,
+            source.has_log_events(region, log_group, start_ms, end_ms, token.clone()),
+        )
+        .await?;
+        if page.has_events {
+            return Ok(true);
+        }
+        match page.next {
+            None => return Ok(false),
+            Some(next) if seen.contains(&next) => return Err(CallError::Unavailable),
+            Some(next) => {
+                seen.push(next.clone());
+                token = Some(next);
+            }
+        }
+    }
+}
+
 /// #11 `aws-cloudwatch-app-control-event-logging` (`ISM-1660`).
 /// `logs:FilterLogEvents` and `ssm:GetParameter` remain opt-in (Decision #3) so this test
 /// reports `insufficient_evidence` (`MissingPermission`) without them.
@@ -1330,6 +1444,11 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
             }
             Err(error) => {
                 gaps.push(Gap::call_for(SSM_PARAMETER_CALL, param_name, error));
+                if error == CallError::Denied {
+                    unproven.push(format!(
+                        "Opt-in permission ssm:GetParameter was denied for {param_name}."
+                    ));
+                }
                 None
             }
         };
@@ -1351,15 +1470,29 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                         "No AmazonCloudWatch-ManageAgent SSM State Manager association exists."
                             .to_owned(),
                     );
-                } else if cw_assocs.iter().any(|a| {
-                    a.overview_status
-                        .as_deref()
-                        .is_some_and(|s| normalize_token(s) == "failed")
-                }) {
-                    failures.push(
-                        "An AmazonCloudWatch-ManageAgent SSM association reports overview status Failed."
-                            .to_owned(),
-                    );
+                } else {
+                    for assoc in cw_assocs {
+                        match assoc
+                            .overview_status
+                            .as_deref()
+                            .map(normalize_token)
+                            .as_deref()
+                        {
+                            Some("success") => {}
+                            Some("failed") => failures.push(format!(
+                                "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status Failed.",
+                                assoc.id
+                            )),
+                            Some(other) => unproven.push(format!(
+                                "AmazonCloudWatch-ManageAgent SSM association ({}) reports overview status {other}.",
+                                assoc.id
+                            )),
+                            None => unproven.push(format!(
+                                "AmazonCloudWatch-ManageAgent SSM association ({}) omitted overview status.",
+                                assoc.id
+                            )),
+                        }
+                    }
                 }
             }
             Err(error) => gaps.push(Gap::call(SSM_ASSOCIATIONS_CALL, error)),
@@ -1407,11 +1540,8 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                 }
                 match (params.cw_app_control_event_window_hours, start_ms) {
                     (Some(hours), Some(start)) => {
-                        match by(
-                            deadline,
-                            source.has_log_events(region, group, start, end_ms),
-                        )
-                        .await
+                        match log_group_has_events(source, region, group, start, end_ms, deadline)
+                            .await
                         {
                             Ok(true) => {
                                 read_any = true;
@@ -1427,6 +1557,11 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                             }
                             Err(error) => {
                                 gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
+                                if error == CallError::Denied {
+                                    unproven.push(format!(
+                                        "Opt-in permission logs:FilterLogEvents was denied for {group}."
+                                    ));
+                                }
                             }
                         }
                     }
@@ -1510,89 +1645,128 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
             }
             Ok(_) => {}
         }
+        let mut failures = Vec::new();
+        let mut unproven = Vec::new();
+        let mut gaps = Vec::new();
+        match by(deadline, source.security_hub_runtime_controls(region)).await {
+            Ok(controls) => {
+                let by_id: BTreeMap<String, &SecurityHubControlStatus> = controls
+                    .iter()
+                    .map(|ctrl| (normalize_token(&ctrl.control_id), ctrl))
+                    .collect();
+                for required in SECURITY_HUB_RUNTIME_CONTROLS {
+                    match by_id.get(&normalize_token(required)) {
+                        Some(ctrl) => {
+                            let status_norm = ctrl.status.as_deref().map(normalize_token);
+                            let update_norm = ctrl.update_status.as_deref().map(normalize_token);
+                            match status_norm.as_deref() {
+                                Some("enabled") => {
+                                    if matches!(update_norm.as_deref(), Some("updating")) {
+                                        unproven.push(format!(
+                                            "Security Hub control {required} is still updating and cannot be proven enabled."
+                                        ));
+                                    }
+                                }
+                                Some("disabled") => unproven.push(format!(
+                                    "Security Hub control {required} is DISABLED in this Region; cannot pass on zero findings."
+                                )),
+                                Some("not_found") => unproven.push(format!(
+                                    "Security Hub control {required} is not enabled by any active standard in this Region; cannot pass on zero findings."
+                                )),
+                                other => unproven.push(format!(
+                                    "Security Hub control {required} reported an unknown or missing status ({}); cannot prove control enablement.",
+                                    other.unwrap_or("missing")
+                                )),
+                            }
+                        }
+                        None => unproven.push(format!(
+                            "Security Hub control {required} was not returned as enabled in this Region; cannot pass on zero findings."
+                        )),
+                    }
+                }
+            }
+            Err(error) => gaps.push(Gap::call(SECURITYHUB_CONTROLS_CALL, error)),
+        }
         let findings = match by(
             deadline,
             all_pages(|token| source.security_hub_runtime_findings(region, token)),
         )
         .await
         {
-            Ok(list) => list,
+            Ok(list) => Some(list),
             Err(error) => {
-                verdicts.push((
-                    region.clone(),
-                    RegionVerdict::Unread(error, SECURITYHUB_FINDINGS_CALL.to_owned()),
-                ));
-                continue;
+                gaps.push(Gap::call(SECURITYHUB_FINDINGS_CALL, error));
+                None
             }
         };
-        let mut failures = Vec::new();
-        let mut unproven = Vec::new();
         let mut passed_count: usize = 0;
-        for finding in &findings {
-            let control_matches = SECURITY_HUB_RUNTIME_CONTROLS
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case(&finding.control_id));
-            if !control_matches {
-                continue;
-            }
-            if finding
-                .record_state
-                .as_deref()
-                .is_some_and(|s| normalize_token(s) == "archived")
-            {
-                continue;
-            }
-            if finding
-                .workflow_status
-                .as_deref()
-                .is_some_and(|s| normalize_token(s) == "suppressed")
-            {
-                continue;
-            }
-            let resource = finding.resource_id.as_deref().unwrap_or("unnamed resource");
-            match finding
-                .compliance_status
-                .as_deref()
-                .map(normalize_token)
-                .as_deref()
-            {
-                Some("passed") => {
-                    if let Some(next) = passed_count.checked_add(1) {
-                        passed_count = next;
-                    }
+        if let Some(findings) = &findings {
+            for finding in findings {
+                let control_matches = SECURITY_HUB_RUNTIME_CONTROLS
+                    .iter()
+                    .any(|c| c.eq_ignore_ascii_case(&finding.control_id));
+                if !control_matches {
+                    continue;
                 }
-                Some("failed") => failures.push(format!(
-                    "Security Hub control {} FAILED for {resource} (unsupported runtime or Kubernetes version).",
-                    finding.control_id
-                )),
-                Some("warning" | "not_available") => unproven.push(format!(
-                    "Security Hub control {} reported {} for {resource}.",
-                    finding.control_id,
-                    finding.compliance_status.as_deref().unwrap_or("unknown")
-                )),
-                _ => unproven.push(format!(
-                    "Security Hub control {} reported an undocumented or missing compliance status for {resource}.",
-                    finding.control_id
-                )),
+                if finding
+                    .record_state
+                    .as_deref()
+                    .is_some_and(|s| normalize_token(s) == "archived")
+                {
+                    continue;
+                }
+                if finding
+                    .workflow_status
+                    .as_deref()
+                    .is_some_and(|s| normalize_token(s) == "suppressed")
+                {
+                    continue;
+                }
+                let resource = finding.resource_id.as_deref().unwrap_or("unnamed resource");
+                match finding
+                    .compliance_status
+                    .as_deref()
+                    .map(normalize_token)
+                    .as_deref()
+                {
+                    Some("passed") => {
+                        if let Some(next) = passed_count.checked_add(1) {
+                            passed_count = next;
+                        }
+                    }
+                    Some("failed") => failures.push(format!(
+                        "Security Hub control {} FAILED for {resource} (unsupported runtime or Kubernetes version).",
+                        finding.control_id
+                    )),
+                    Some("warning" | "not_available") => unproven.push(format!(
+                        "Security Hub control {} reported {} for {resource}.",
+                        finding.control_id,
+                        finding.compliance_status.as_deref().unwrap_or("unknown")
+                    )),
+                    _ => unproven.push(format!(
+                        "Security Hub control {} reported an undocumented or missing compliance status for {resource}.",
+                        finding.control_id
+                    )),
+                }
             }
         }
         let passes = if passed_count == 0 {
-            "Security Hub CSPM is ready; zero active failed findings for Lambda.2, EKS.2, or EKS.9."
+            "Security Hub CSPM controls Lambda.2, EKS.2, and EKS.9 are enabled; zero active failed findings."
                 .to_owned()
         } else {
             format!(
-                "Security Hub CSPM is ready; {} passed across Lambda.2, EKS.2, and EKS.9 with zero failures.",
+                "Security Hub CSPM controls Lambda.2, EKS.2, and EKS.9 are enabled; {} passed with zero failures.",
                 counted(passed_count, "runtime finding")
             )
         };
         verdicts.push((
             region.clone(),
-            settle_region(failures, unproven, Vec::new(), true, passes),
+            settle_region(failures, unproven, gaps, true, passes),
         ));
     }
     regional(
         "Supported Lambda and EKS runtimes",
-        "AWS Security Hub DescribeHub, GetEnabledStandards and GetFindings",
+        "AWS Security Hub DescribeHub, GetEnabledStandards, BatchGetSecurityControls and GetFindings",
         verdicts,
     )
 }

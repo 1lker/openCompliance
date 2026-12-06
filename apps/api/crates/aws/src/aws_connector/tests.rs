@@ -20,12 +20,12 @@ use super::{
         ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
         DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
         InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup,
-        RestoreJob, RestoreTestingPlan, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
-        SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation, SsmComplianceItem,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
@@ -142,9 +142,6 @@ struct Fake {
     protected_resources: HashMap<(String, Option<String>), Answer<Page<ProtectedResource>>>,
     backup_jobs: HashMap<(String, Option<String>), Answer<Page<BackupJob>>>,
     restore_jobs: HashMap<(String, Option<String>), Answer<Page<RestoreJob>>>,
-    restore_testing_plans: HashMap<(String, Option<String>), Answer<Page<RestoreTestingPlan>>>,
-    restore_testing_selection_types:
-        HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     managed_instances: HashMap<(String, Option<String>), Answer<Page<ManagedInstance>>>,
     inventory_entries: InventoryAnswers,
     compliance_items: HashMap<(String, String, Option<String>), Answer<Page<SsmComplianceItem>>>,
@@ -152,9 +149,10 @@ struct Fake {
     describe_ssm_association: HashMap<(String, String), Answer<SsmAssociation>>,
     ssm_parameters: HashMap<(String, String), Answer<Option<String>>>,
     log_groups: HashMap<(String, Option<String>), Answer<Page<LogGroup>>>,
-    has_log_events: HashMap<(String, String), Answer<bool>>,
+    has_log_events: HashMap<(String, String, Option<String>), Answer<LogEventsPage>>,
     s3_buckets: HashMap<Option<String>, Answer<Page<S3Bucket>>>,
     s3_object_lock: HashMap<String, Answer<S3ObjectLockRead>>,
+    security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
     security_hub_runtime_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
 }
@@ -503,8 +501,6 @@ fn healthy() -> Fake {
         protected_resources: HashMap::new(),
         backup_jobs: HashMap::new(),
         restore_jobs: HashMap::new(),
-        restore_testing_plans: HashMap::new(),
-        restore_testing_selection_types: HashMap::new(),
         managed_instances: HashMap::new(),
         inventory_entries: HashMap::new(),
         compliance_items: HashMap::new(),
@@ -515,6 +511,7 @@ fn healthy() -> Fake {
         has_log_events: HashMap::new(),
         s3_buckets: HashMap::new(),
         s3_object_lock: HashMap::new(),
+        security_hub_runtime_controls: HashMap::new(),
         security_hub_runtime_findings: HashMap::new(),
     };
     essential_eight::healthy_account(&mut fake);
@@ -925,24 +922,6 @@ impl Source for Fake {
     async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
         get(&self.restore_jobs, &(region.to_owned(), token))
     }
-    async fn restore_testing_plans(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> Answer<Page<RestoreTestingPlan>> {
-        get(&self.restore_testing_plans, &(region.to_owned(), token))
-    }
-    async fn restore_testing_selection_types(
-        &self,
-        region: &str,
-        plan_name: &str,
-        token: Option<String>,
-    ) -> Answer<Page<String>> {
-        get(
-            &self.restore_testing_selection_types,
-            &(region.to_owned(), plan_name.to_owned(), token),
-        )
-    }
     async fn managed_instances(
         &self,
         region: &str,
@@ -1007,10 +986,11 @@ impl Source for Fake {
         log_group: &str,
         _start_ms: i64,
         _end_ms: i64,
-    ) -> Answer<bool> {
+        token: Option<String>,
+    ) -> Answer<LogEventsPage> {
         get(
             &self.has_log_events,
-            &(region.to_owned(), log_group.to_owned()),
+            &(region.to_owned(), log_group.to_owned(), token),
         )
     }
     async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
@@ -1022,6 +1002,12 @@ impl Source for Fake {
         _bucket_region: Option<&str>,
     ) -> Answer<S3ObjectLockRead> {
         get(&self.s3_object_lock, &bucket.to_owned())
+    }
+    async fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> Answer<Vec<SecurityHubControlStatus>> {
+        get(&self.security_hub_runtime_controls, &region.to_owned())
     }
     async fn security_hub_runtime_findings(
         &self,
@@ -4513,23 +4499,6 @@ impl Source for Hanging {
     async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
         self.0.restore_jobs(region, token).await
     }
-    async fn restore_testing_plans(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> Answer<Page<RestoreTestingPlan>> {
-        self.0.restore_testing_plans(region, token).await
-    }
-    async fn restore_testing_selection_types(
-        &self,
-        region: &str,
-        plan_name: &str,
-        token: Option<String>,
-    ) -> Answer<Page<String>> {
-        self.0
-            .restore_testing_selection_types(region, plan_name, token)
-            .await
-    }
     async fn managed_instances(
         &self,
         region: &str,
@@ -4586,9 +4555,10 @@ impl Source for Hanging {
         log_group: &str,
         start_ms: i64,
         end_ms: i64,
-    ) -> Answer<bool> {
+        token: Option<String>,
+    ) -> Answer<LogEventsPage> {
         self.0
-            .has_log_events(region, log_group, start_ms, end_ms)
+            .has_log_events(region, log_group, start_ms, end_ms, token)
             .await
     }
     async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
@@ -4600,6 +4570,12 @@ impl Source for Hanging {
         bucket_region: Option<&str>,
     ) -> Answer<S3ObjectLockRead> {
         self.0.s3_object_lock(bucket, bucket_region).await
+    }
+    async fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> Answer<Vec<SecurityHubControlStatus>> {
+        self.0.security_hub_runtime_controls(region).await
     }
     async fn security_hub_runtime_findings(
         &self,
@@ -4683,11 +4659,19 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
         lease(),
     )
     .await;
-    let (_, cw_eval) = evaluations
+    let (cw_rule, cw_eval) = evaluations
         .iter()
         .find(|(rule, _)| rule.id == rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id)
         .expect("cloudwatch app-control evaluation present");
-    assert_eq!(cw_eval.outcome, Outcome::InsufficientEvidence);
+    let settled_cw = collect::result(
+        ACCOUNT,
+        &regions(),
+        *cw_rule,
+        cw_eval.clone(),
+        fake.now_utc,
+        fake.now_utc,
+    );
+    assert_eq!(settled_cw.outcome(), Outcome::InsufficientEvidence);
     assert!(
         cw_eval
             .coverage
@@ -4718,6 +4702,248 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
     let degraded = super::run_health(None, &degraded_evals);
     assert_eq!(degraded.state, HealthState::Degraded);
     assert_eq!(degraded.reason, Some(CoverageReason::MissingPermission));
+}
+
+#[tokio::test]
+async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions() {
+    use std::{collections::BTreeSet, path::PathBuf};
+
+    use super::routes::{PermissionProbe, verify_with};
+    use crate::connector_contract::health::{HealthChange, HealthState};
+
+    /// Actions from AWS managed `SecurityAudit` policy used by the shipped AWS rules
+    /// (excluding opt-in `logs:FilterLogEvents` and `ssm:GetParameter`, and excluding
+    /// `backup:ListRestoreJobs`, which comes from the narrow inline policy).
+    const SECURITY_AUDIT_ACTIONS: &[&str] = &[
+        "access-analyzer:ListAnalyzers",
+        "backup:DescribeBackupVault",
+        "backup:GetBackupPlan",
+        "backup:GetBackupSelection",
+        "backup:GetBackupVaultAccessPolicy",
+        "backup:ListBackupJobs",
+        "backup:ListBackupPlans",
+        "backup:ListBackupSelections",
+        "backup:ListBackupVaults",
+        "backup:ListProtectedResources",
+        "backup:ListRecoveryPointsByBackupVault",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetEventSelectors",
+        "cloudtrail:GetTrailStatus",
+        "config:DescribeConfigurationRecorderStatus",
+        "config:DescribeConfigurationRecorders",
+        "config:DescribeDeliveryChannels",
+        "dax:DescribeClusters",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstances",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeSnapshots",
+        "ec2:DescribeVolumes",
+        "ec2:GetEbsEncryptionByDefault",
+        "ec2:GetImageBlockPublicAccessState",
+        "ec2:GetSnapshotBlockPublicAccessState",
+        "ecr:DescribeRepositories",
+        "ecr:GetRepositoryPolicy",
+        "elasticache:DescribeReplicationGroups",
+        "elasticfilesystem:DescribeFileSystems",
+        "es:DescribeDomain",
+        "es:ListDomainNames",
+        "guardduty:GetDetector",
+        "guardduty:ListDetectors",
+        "iam:GenerateCredentialReport",
+        "iam:GetAccountAuthorizationDetails",
+        "iam:GetAccountPasswordPolicy",
+        "iam:GetAccountSummary",
+        "iam:GetCredentialReport",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:GetConfiguration",
+        "inspector2:ListCoverage",
+        "inspector2:ListFindings",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:ListKeys",
+        "lambda:GetPolicy",
+        "lambda:ListFunctionUrlConfigs",
+        "lambda:ListFunctions",
+        "logs:DescribeLogGroups",
+        "rds:DescribeDBClusterSnapshotAttributes",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusters",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBSnapshotAttributes",
+        "rds:DescribeDBSnapshots",
+        "redshift-serverless:ListWorkgroups",
+        "redshift:DescribeClusters",
+        "s3:GetAccountPublicAccessBlock",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:ListAllMyBuckets",
+        "securityhub:BatchGetSecurityControls",
+        "securityhub:DescribeHub",
+        "securityhub:GetEnabledStandards",
+        "securityhub:GetFindings",
+        "sns:GetTopicAttributes",
+        "sns:ListTopics",
+        "sqs:GetQueueAttributes",
+        "sqs:ListQueues",
+        "ssm:DescribeAssociation",
+        "ssm:DescribeDocumentPermission",
+        "ssm:DescribeInstanceInformation",
+        "ssm:GetServiceSetting",
+        "ssm:ListAssociations",
+        "ssm:ListComplianceItems",
+        "ssm:ListDocuments",
+        "ssm:ListInventoryEntries",
+    ];
+
+    struct DefaultRoleProbe {
+        granted: BTreeSet<String>,
+        probed: Mutex<Vec<String>>,
+    }
+
+    impl PermissionProbe for DefaultRoleProbe {
+        async fn probe(&self, action: &str) -> Option<CallError> {
+            self.probed.lock().unwrap().push(action.to_owned());
+            if self.granted.contains(action) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+    }
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../..")
+        .canonicalize()
+        .expect("workspace root");
+    let yaml = std::fs::read_to_string(repo_root.join("deploy/aws/open-compliance-read-only-role.yaml"))
+        .expect("read deploy/aws/open-compliance-read-only-role.yaml");
+    let script = std::fs::read_to_string(repo_root.join("deploy/aws/create-read-only-role.sh"))
+        .expect("read deploy/aws/create-read-only-role.sh");
+    assert!(yaml.contains("arn:${AWS::Partition}:iam::aws:policy/SecurityAudit"));
+    assert!(script.contains("arn:aws:iam::aws:policy/SecurityAudit"));
+
+    // Extract inline policy actions from CloudFormation template.
+    let policies_block = yaml
+        .split_once("Policies:")
+        .expect("Policies block")
+        .1
+        .split_once("Outputs:")
+        .expect("Outputs block")
+        .0;
+    let yaml_inline: BTreeSet<String> = policies_block
+        .lines()
+        .filter_map(|line| {
+            let item = line.trim().strip_prefix("- ")?.trim();
+            let (service, action) = item.split_once(':')?;
+            (!service.is_empty()
+                && !action.is_empty()
+                && service
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && action.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .then(|| item.to_owned())
+        })
+        .collect();
+
+    // Extract inline policy actions from AWS CLI script JSON.
+    let policy_json = script
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("backup_restore_policy='")?
+                .strip_suffix('\'')
+        })
+        .expect("backup_restore_policy JSON in create-read-only-role.sh");
+    let parsed: serde_json::Value =
+        serde_json::from_str(policy_json).expect("valid inline policy JSON");
+    let script_inline: BTreeSet<String> = parsed["Statement"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|stmt| stmt["Action"].as_array().into_iter().flatten())
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect();
+
+    assert_eq!(
+        yaml_inline, script_inline,
+        "CloudFormation template and CLI script must grant identical inline actions"
+    );
+    assert_eq!(
+        yaml_inline,
+        BTreeSet::from(["backup:ListRestoreJobs".to_owned()]),
+        "inline policy must contain only backup:ListRestoreJobs (no restore-testing plans/selections or opt-in actions)"
+    );
+
+    let mut granted: BTreeSet<String> = SECURITY_AUDIT_ACTIONS
+        .iter()
+        .map(|action| (*action).to_owned())
+        .collect();
+    granted.extend(yaml_inline);
+
+    // Default unset settings: opt-in actions are not probed and default role verifies healthy.
+    let default_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, missing, change) =
+        verify_with(&default_probe, &EssentialEightParameters::default()).await;
+    assert!(
+        missing.is_empty(),
+        "default AWS role must have zero missing actions on Verify: {missing:?}"
+    );
+    assert_eq!(
+        change,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+    let probed = default_probe.probed.lock().unwrap().clone();
+    assert!(!probed.iter().any(|action| action == "logs:FilterLogEvents"));
+    assert!(!probed.iter().any(|action| action == "ssm:GetParameter"));
+    assert!(probed.iter().any(|action| action == "backup:ListRestoreJobs"));
+    assert!(
+        probed
+            .iter()
+            .any(|action| action == "securityhub:BatchGetSecurityControls")
+    );
+
+    // Opt-in settings configured without granting opt-in permissions: probed and listed in
+    // `missing`, but connector health remains Verified (never Degraded).
+    let opt_in_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, opt_in_missing, opt_in_change) =
+        verify_with(&opt_in_probe, &essential_eight::healthy_params()).await;
+    assert_eq!(opt_in_missing, vec!["logs:FilterLogEvents", "ssm:GetParameter"]);
+    assert_eq!(
+        opt_in_change,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+
+    // Missing a required permission (e.g. backup:ListRestoreJobs) degrades connector health.
+    let mut missing_required_set = granted;
+    missing_required_set.remove("backup:ListRestoreJobs");
+    let required_probe = DefaultRoleProbe {
+        granted: missing_required_set,
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, req_missing, req_change) =
+        verify_with(&required_probe, &EssentialEightParameters::default()).await;
+    assert_eq!(req_missing, vec!["backup:ListRestoreJobs"]);
+    assert_eq!(
+        req_change,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
 }
 
 mod settings {

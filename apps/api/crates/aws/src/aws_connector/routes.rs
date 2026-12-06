@@ -1,7 +1,7 @@
 //! Operator routes of the AWS connection: read its state, verify the connection, run the
 //! tests now and set the schedule.
 
-use std::sync::Arc;
+use std::{future::Future, sync::Arc};
 
 use axum::{
     Extension, Json,
@@ -14,8 +14,11 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, RunCheck, Trigger, rules,
+    Config, Failure, RunCheck, Trigger,
+    essential_eight_constants::EssentialEightParameters,
+    rules,
     sdk::{Session, SessionError},
+    source::CallError,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -112,8 +115,8 @@ pub struct Connection {
 #[serde(rename_all = "camelCase")]
 #[schema(as = AwsPermission)]
 pub(crate) struct Permission {
-    action: &'static str,
-    granted: bool,
+    pub(crate) action: &'static str,
+    pub(crate) granted: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -329,6 +332,85 @@ async fn record_health(
     tx.commit().await.map_err(access::unavailable)
 }
 
+/// Actions Verify probes for the configured settings. Opt-in log-reading actions
+/// (`ssm:GetParameter` and `logs:FilterLogEvents`) are probed only when their corresponding
+/// CloudWatch application control setting is set.
+pub(crate) fn verify_actions(params: &EssentialEightParameters) -> Vec<&'static str> {
+    let probe_ssm_param = params
+        .cw_app_control_parameter
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty());
+    let probe_log_events = params.cw_app_control_event_window_hours.is_some();
+    let mut actions: Vec<&'static str> = rules::ALL
+        .iter()
+        .flat_map(|rule| rule.permissions.iter().copied())
+        .filter(|action| match *action {
+            "ssm:GetParameter" => probe_ssm_param,
+            "logs:FilterLogEvents" => probe_log_events,
+            _ => true,
+        })
+        .collect();
+    actions.sort_unstable();
+    actions.dedup();
+    actions
+}
+
+/// Summarizes probed permissions into the missing list and connector health.
+/// Missing opt-in permissions are listed so operators see why the opt-in test records
+/// insufficient evidence, but they never degrade connector health.
+pub(crate) fn verification_health(
+    permissions: &[Permission],
+) -> (Vec<&'static str>, HealthChange) {
+    let missing: Vec<&'static str> = permissions
+        .iter()
+        .filter(|permission| !permission.granted)
+        .map(|permission| permission.action)
+        .collect();
+    let required_missing = missing
+        .iter()
+        .any(|action| !rules::is_opt_in_permission(action));
+    let change = if required_missing {
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    } else {
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    };
+    (missing, change)
+}
+
+pub(crate) trait PermissionProbe: Sync {
+    fn probe(&self, action: &str) -> impl Future<Output = Option<CallError>> + Send;
+}
+
+struct SessionProbe<'a> {
+    session: &'a Session,
+    region: &'a str,
+}
+
+impl PermissionProbe for SessionProbe<'_> {
+    async fn probe(&self, action: &str) -> Option<CallError> {
+        self.session.probe(action, self.region).await
+    }
+}
+
+pub(crate) async fn verify_with(
+    probe: &impl PermissionProbe,
+    params: &EssentialEightParameters,
+) -> (Vec<Permission>, Vec<&'static str>, HealthChange) {
+    let mut permissions = Vec::new();
+    for action in verify_actions(params) {
+        let granted = probe.probe(action).await.is_none();
+        permissions.push(Permission { action, granted });
+    }
+    let (missing, change) = verification_health(&permissions);
+    (permissions, missing, change)
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/aws/verify",
@@ -386,33 +468,14 @@ pub async fn verify(
         .first()
         .cloned()
         .ok_or_else(|| api_error(StatusCode::BAD_GATEWAY, "aws_region_missing"))?;
-    let mut actions: Vec<&'static str> = rules::ALL
-        .iter()
-        .flat_map(|rule| rule.permissions.iter().copied())
-        .collect();
-    actions.sort_unstable();
-    actions.dedup();
-    let mut permissions = Vec::new();
-    for action in actions {
-        let granted = session.probe(action, &home).await.is_none();
-        permissions.push(Permission { action, granted });
-    }
-    let missing: Vec<&'static str> = permissions
-        .iter()
-        .filter(|permission| !permission.granted)
-        .map(|permission| permission.action)
-        .collect();
-    let change = if missing.is_empty() {
-        HealthChange {
-            state: HealthState::Verified,
-            reason: None,
-        }
-    } else {
-        HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::MissingPermission),
-        }
-    };
+    let (permissions, missing, change) = verify_with(
+        &SessionProbe {
+            session: &session,
+            region: &home,
+        },
+        config.essential_eight(),
+    )
+    .await;
     record_health(&state, &headers, &member, change).await?;
     Ok(Json(Verification {
         access: member,

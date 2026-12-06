@@ -82,13 +82,25 @@ pub(crate) const SECURITY_HUB_RUNTIME_CONTROLS: &[&str] = &["Lambda.2", "EKS.2",
 /// AWS Backup read and restore IAM actions restricted to backup administrators by
 /// `ISM-1705`, `ISM-1706`, `ISM-1812`, and `ISM-1813` (normalized lowercase).
 ///
+/// Metadata-only listing (`backup:ListRecoveryPointsByBackupVault`) is intentionally excluded
+/// because it cannot read or restore backup data and is granted by AWS's managed `SecurityAudit`
+/// role.
+///
 /// Source: https://docs.aws.amazon.com/aws-backup/latest/devguide/create-a-vault-access-policy.html
 pub(crate) const BACKUP_READ_RESTORE_ACTIONS: &[&str] = &[
     "backup:copyfrombackupvault",
     "backup:describerecoverypoint",
     "backup:getrecoverypointrestoremetadata",
-    "backup:listrecoverypointsbybackupvault",
     "backup:startrestorejob",
+];
+
+/// AWS Backup vault access-policy administration IAM actions that Compliance-mode Vault Lock
+/// does not block (`ISM-1707`, `ISM-1814`, normalized lowercase).
+///
+/// Source: https://docs.aws.amazon.com/aws-backup/latest/devguide/create-a-vault-access-policy.html
+pub(crate) const BACKUP_VAULT_POLICY_ADMIN_ACTIONS: &[&str] = &[
+    "backup:deletebackupvaultaccesspolicy",
+    "backup:putbackupvaultaccesspolicy",
 ];
 
 /// AWS Backup modify, delete, and vault-policy administration IAM actions restricted by
@@ -327,12 +339,22 @@ mod tests {
     use chrono::{TimeZone, Utc};
 
     use super::{
-        BackupResilienceMode, CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
+        BACKUP_MODIFY_DELETE_ACTIONS, BACKUP_READ_RESTORE_ACTIONS,
+        BACKUP_VAULT_POLICY_ADMIN_ACTIONS, BackupResilienceMode,
+        CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         FORTNIGHTLY_SCAN_INTERVAL_DAYS, INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS,
         ONE_MONTH_REMEDIATION_DAYS, elapsed_seconds_checked, exceeds_days_checked,
         exceeds_hours_checked, normalize_list, normalize_os_key, normalize_token,
         s3_retention_days_checked,
     };
+
+    #[test]
+    fn backup_action_sets_exclude_metadata_listing_and_cover_vault_policy_admin() {
+        assert!(!BACKUP_READ_RESTORE_ACTIONS.contains(&"backup:listrecoverypointsbybackupvault"));
+        for action in BACKUP_VAULT_POLICY_ADMIN_ACTIONS {
+            assert!(BACKUP_MODIFY_DELETE_ACTIONS.contains(action), "{action}");
+        }
+    }
 
     #[test]
     fn sourced_ism_constants_match_essential_eight_controls() {

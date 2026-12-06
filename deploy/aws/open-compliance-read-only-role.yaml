@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Read-only role Open Compliance assumes to run its AWS tests. It holds the AWS managed
-  SecurityAudit policy plus a narrow inline read-only policy for AWS Backup restore testing
-  actions that SecurityAudit omits. Optional log-content and parameter reads remain opt-in
-  and are not granted here. The role can only be assumed by the trusted principal and only
-  with the external ID.
+  SecurityAudit policy plus a narrow inline read-only policy for AWS Backup restore job
+  listing (backup:ListRestoreJobs) that SecurityAudit omits. Optional log-content and
+  parameter reads remain opt-in and are not granted here. The role can only be assumed by
+  the trusted principal and only with the external ID.
 
 Parameters:
   TrustedPrincipalArn:
@@ -53,8 +53,6 @@ Resources:
                 Effect: Allow
                 Action:
                   - backup:ListRestoreJobs
-                  - backup:ListRestoreTestingPlans
-                  - backup:ListRestoreTestingSelections
                 Resource: "*"
 
 Outputs:

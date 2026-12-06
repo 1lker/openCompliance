@@ -131,34 +131,45 @@ fn aws_uri_encode(input: &str, encode_slash: bool) -> String {
     out
 }
 
-fn canonical_uri(url: &Url) -> String {
-    let path = url.path();
+fn canonical_uri_path(path: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
     if path.is_empty() {
-        "/".to_owned()
-    } else {
-        let mut out = String::with_capacity(path.len());
-        let bytes = path.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'%'
-                && i + 2 < bytes.len()
-                && bytes[i + 1].is_ascii_hexdigit()
-                && bytes[i + 2].is_ascii_hexdigit()
-            {
-                let hi = (bytes[i + 1] as char).to_ascii_uppercase();
-                let lo = (bytes[i + 2] as char).to_ascii_uppercase();
-                out.push('%');
-                out.push(hi);
-                out.push(lo);
-                i += 3;
-            } else {
-                let s = std::str::from_utf8(&bytes[i..=i]).unwrap_or("");
-                out.push_str(&aws_uri_encode(s, false));
-                i += 1;
-            }
-        }
-        out
+        return "/".to_owned();
     }
+    let mut out = String::with_capacity(path.len());
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && bytes[i + 1].is_ascii_hexdigit()
+            && bytes[i + 2].is_ascii_hexdigit()
+        {
+            let hi = (bytes[i + 1] as char).to_ascii_uppercase();
+            let lo = (bytes[i + 2] as char).to_ascii_uppercase();
+            out.push('%');
+            out.push(hi);
+            out.push(lo);
+            i += 3;
+        } else {
+            let byte = bytes[i];
+            let keep =
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/');
+            if keep {
+                out.push(byte as char);
+            } else {
+                out.push('%');
+                out.push(HEX[usize::from(byte >> 4)] as char);
+                out.push(HEX[usize::from(byte & 0x0f)] as char);
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+fn canonical_uri(url: &Url) -> String {
+    canonical_uri_path(url.path())
 }
 
 fn canonical_query(url: &Url) -> String {
@@ -576,8 +587,9 @@ mod tests {
     use url::Url;
 
     use super::{
-        SignInput, SigningCredentials, aws_uri_encode, canonical_query, classify_http_error,
-        extract_error_code, parse_s3_buckets_xml, parse_s3_object_lock_xml, sign_headers,
+        SignInput, SigningCredentials, aws_uri_encode, canonical_query, canonical_uri,
+        canonical_uri_path, classify_http_error, extract_error_code, parse_s3_buckets_xml,
+        parse_s3_object_lock_xml, sign_headers,
     };
     use crate::aws_connector::source::{CallError, S3Bucket, S3ObjectLock};
 
@@ -778,5 +790,20 @@ mod tests {
             parse_s3_object_lock_xml("<ObjectLockConfiguration><ObjectLockEnabled>Enabled"),
             Err(CallError::Unavailable)
         );
+    }
+
+    #[test]
+    fn canonical_uri_percent_encodes_non_ascii_utf8_bytes_and_preserves_hex_escapes() {
+        assert_eq!(canonical_uri_path(""), "/");
+        assert_eq!(
+            canonical_uri_path("/café/v1+2/%2f/%zz"),
+            "/caf%C3%A9/v1%2B2/%2F/%25zz"
+        );
+        assert_eq!(
+            canonical_uri_path("/日本語/test~-._"),
+            "/%E6%97%A5%E6%9C%AC%E8%AA%9E/test~-._"
+        );
+        let url = Url::parse("https://example.com/a/b%2fc+d").unwrap();
+        assert_eq!(canonical_uri(&url), "/a/b%2Fc%2Bd");
     }
 }

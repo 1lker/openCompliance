@@ -596,13 +596,6 @@ pub(crate) struct RestoreJob {
     pub(crate) completion_date: Option<DateTime<Utc>>,
 }
 
-/// One AWS Backup restore testing plan (`backup:ListRestoreTestingPlans`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RestoreTestingPlan {
-    pub(crate) name: String,
-    pub(crate) last_execution_time: Option<DateTime<Utc>>,
-}
-
 /// One SSM managed instance (`ssm:DescribeInstanceInformation`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ManagedInstance {
@@ -619,6 +612,8 @@ pub(crate) struct ManagedInstance {
 pub(crate) struct SsmComplianceItem {
     pub(crate) compliance_type: String,
     pub(crate) resource_id: String,
+    /// Item identifier: for `ComplianceType == "Association"`, the State Manager `AssociationId`.
+    pub(crate) id: Option<String>,
     /// `COMPLIANT`, `NON_COMPLIANT`, etc.
     pub(crate) status: Option<String>,
 }
@@ -636,6 +631,13 @@ pub(crate) struct SsmAssociation {
 pub(crate) struct LogGroup {
     pub(crate) name: String,
     pub(crate) retention_days: Option<i32>,
+}
+
+/// One page of CloudWatch Logs `FilterLogEvents` (`logs:FilterLogEvents`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LogEventsPage {
+    pub(crate) has_events: bool,
+    pub(crate) next: Option<String>,
 }
 
 /// One S3 bucket listed by `s3:ListAllMyBuckets`.
@@ -676,6 +678,17 @@ pub(crate) struct SecurityHubRuntimeFinding {
     /// `ACTIVE` or `ARCHIVED`.
     pub(crate) record_state: Option<String>,
     pub(crate) resource_id: Option<String>,
+}
+
+/// Enablement status of one AWS Security Hub CSPM security control (`Lambda.2`, `EKS.2`,
+/// `EKS.9`) from `securityhub:BatchGetSecurityControls`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecurityHubControlStatus {
+    pub(crate) control_id: String,
+    /// `ENABLED`, `DISABLED`, or `NOT_FOUND` (absent from enabled standards).
+    pub(crate) status: Option<String>,
+    /// `READY`, `UPDATING`, etc.
+    pub(crate) update_status: Option<String>,
 }
 
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
@@ -1002,20 +1015,6 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<RestoreJob>, CallError>> + Send;
-    /// One page of AWS Backup restore testing plans (`backup:ListRestoreTestingPlans`).
-    fn restore_testing_plans(
-        &self,
-        region: &str,
-        token: Option<String>,
-    ) -> impl Future<Output = Result<Page<RestoreTestingPlan>, CallError>> + Send;
-    /// One page of protected resource types selected by one restore testing plan
-    /// (`backup:ListRestoreTestingSelections`).
-    fn restore_testing_selection_types(
-        &self,
-        region: &str,
-        plan_name: &str,
-        token: Option<String>,
-    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
     /// One page of SSM managed instances (`ssm:DescribeInstanceInformation`).
     fn managed_instances(
         &self,
@@ -1064,7 +1063,7 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<LogGroup>, CallError>> + Send;
-    /// Checks whether a CloudWatch Logs group received at least one event in
+    /// Reads one page of CloudWatch Logs `FilterLogEvents` for a log group in
     /// `[start_ms, end_ms]` (`logs:FilterLogEvents`; opt-in permission).
     fn has_log_events(
         &self,
@@ -1072,7 +1071,8 @@ pub(crate) trait Source: Sync {
         log_group: &str,
         start_ms: i64,
         end_ms: i64,
-    ) -> impl Future<Output = Result<bool, CallError>> + Send;
+        token: Option<String>,
+    ) -> impl Future<Output = Result<LogEventsPage, CallError>> + Send;
     /// One page of S3 buckets owned by the account (`s3:ListAllMyBuckets`).
     fn s3_buckets(
         &self,
@@ -1084,6 +1084,12 @@ pub(crate) trait Source: Sync {
         bucket: &str,
         bucket_region: Option<&str>,
     ) -> impl Future<Output = Result<S3ObjectLockRead, CallError>> + Send;
+    /// Enablement state of runtime controls (`Lambda.2`, `EKS.2`, `EKS.9`) in a Region
+    /// (`securityhub:BatchGetSecurityControls`).
+    fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Vec<SecurityHubControlStatus>, CallError>> + Send;
     /// One page of AWS Security Hub CSPM runtime support findings (`Lambda.2`, `EKS.2`, `EKS.9`)
     /// from `securityhub:GetFindings`.
     fn security_hub_runtime_findings(

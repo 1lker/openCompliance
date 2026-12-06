@@ -15,7 +15,7 @@ pub mod source;
 #[cfg(test)]
 mod tests;
 
-use std::{fmt, ops::RangeInclusive, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, fmt, ops::RangeInclusive, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,7 +35,7 @@ use crate::{
 use collect::Evaluation;
 use essential_eight_constants::{
     AWS_BACKUP_JOB_HISTORY_WINDOW_DAYS, BackupResilienceMode, EssentialEightParameters,
-    normalize_list, normalize_token,
+    normalize_list, normalize_os_entry, normalize_token,
 };
 use sdk::{Session, SessionError};
 use source::CallError;
@@ -158,7 +158,7 @@ fn region_shape(value: &str) -> bool {
 
 /// Why the AWS settings were refused. The server does not start with any of these, and
 /// Setup check names which one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigError {
     /// The public demo never holds provider credentials.
     PublicDemo,
@@ -166,6 +166,11 @@ pub enum ConfigError {
     SignInRequired,
     /// A setting is missing or has the wrong shape; names the setting.
     Invalid(&'static str),
+    /// One entry in a list setting has the wrong shape; names both the setting and the entry.
+    InvalidEntry {
+        setting: &'static str,
+        entry: String,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -177,6 +182,10 @@ impl fmt::Display for ConfigError {
             Self::SignInRequired => formatter
                 .write_str("configure shared OIDC sign-in before enabling the AWS connector"),
             Self::Invalid(setting) => write!(formatter, "invalid AWS connector setting {setting}"),
+            Self::InvalidEntry { setting, entry } => write!(
+                formatter,
+                "invalid AWS connector setting {setting}: malformed entry '{entry}' (expected <platform>:<version>)"
+            ),
         }
     }
 }
@@ -248,6 +257,36 @@ fn optional_list_setting(
     }
 }
 
+fn optional_os_version_list(
+    read: &impl Fn(&str) -> Option<String>,
+    key: &'static str,
+) -> Result<Option<Vec<String>>, ConfigError> {
+    match read(key) {
+        None => Ok(None),
+        Some(value) => {
+            let mut normalized = BTreeSet::new();
+            for raw in value
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+            {
+                let Some(canon) = normalize_os_entry(raw) else {
+                    return Err(ConfigError::InvalidEntry {
+                        setting: key,
+                        entry: raw.to_owned(),
+                    });
+                };
+                normalized.insert(canon);
+            }
+            if normalized.is_empty() {
+                Err(ConfigError::Invalid(key))
+            } else {
+                Ok(Some(normalized.into_iter().collect()))
+            }
+        }
+    }
+}
+
 fn essential_eight_settings(
     read: &impl Fn(&str) -> Option<String>,
 ) -> Result<EssentialEightParameters, ConfigError> {
@@ -280,15 +319,13 @@ fn essential_eight_settings(
             read,
             "OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION",
         )?,
-        supported_os_versions: optional_list_setting(
+        supported_os_versions: optional_os_version_list(
             read,
             "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
-            true,
         )?,
-        unsupported_os_versions: optional_list_setting(
+        unsupported_os_versions: optional_os_version_list(
             read,
             "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
-            true,
         )?,
         backup_min_retention_days: optional_positive_u32(
             read,
@@ -456,6 +493,10 @@ impl Config {
         self.regions.as_deref()
     }
 
+    pub(crate) fn essential_eight(&self) -> &EssentialEightParameters {
+        &self.essential_eight
+    }
+
     /// The session name CloudTrail records for the reads: it names the workspace.
     fn session_name(&self) -> String {
         let mut name = format!("open-compliance-{}", self.workspace);
@@ -534,8 +575,42 @@ fn session_failure(error: SessionError) -> (Failure, CallError, &'static str) {
     }
 }
 
+/// Coverage reasons from one evaluation that should affect AWS connector health.
+/// Opt-in log/parameter permissions (`ssm:GetParameter`, `logs:FilterLogEvents`) on
+/// `aws-cloudwatch-app-control-event-logging` make only that test insufficient evidence; they
+/// never degrade connector health.
+fn health_reasons<'a>(
+    rule_id: &str,
+    evaluation: &'a Evaluation,
+) -> impl Iterator<Item = CoverageReason> + 'a {
+    let opt_in_only_denied = rule_id == rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id
+        && evaluation
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+        && evaluation.facts.iter().any(|fact| {
+            fact.detail.contains("SSM GetParameter")
+                || fact.detail.contains("CloudWatch Logs FilterLogEvents")
+        })
+        && !evaluation.facts.iter().any(|fact| {
+            fact.detail.contains("SSM ListAssociations was denied.")
+                || fact
+                    .detail
+                    .contains("CloudWatch Logs DescribeLogGroups was denied.")
+                || fact.key == "call-failed"
+        });
+    evaluation
+        .coverage
+        .reasons()
+        .iter()
+        .copied()
+        .filter(move |reason| {
+            !(opt_in_only_denied && *reason == CoverageReason::MissingPermission)
+        })
+}
+
 /// Health after a run: refused credentials revoke the connection, gaps degrade it.
-fn run_health(
+pub(crate) fn run_health(
     failure: Option<(Failure, CallError)>,
     evaluations: &[(crate::connector_contract::RuleIdentity, Evaluation)],
 ) -> HealthChange {
@@ -552,7 +627,7 @@ fn run_health(
         },
         None => match evaluations
             .iter()
-            .flat_map(|(_, evaluation)| evaluation.coverage.reasons().iter().copied())
+            .flat_map(|(rule, evaluation)| health_reasons(rule.id, evaluation))
             .min()
         {
             None => HealthChange {

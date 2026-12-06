@@ -13,20 +13,21 @@ use super::{
     ACCOUNT, Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, CallError,
     CoverageReason, CoverageState, EU, Ec2Instance, Fake, InspectorAccountStatus,
     InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LogGroup, ManagedInstance,
-    Outcome, ProtectedResource, RestoreJob, RestoreTestingPlan, S3Bucket, S3ObjectLockRead,
-    SecurityHubRuntimeFinding, SsmAssociation, SsmComplianceItem, StandardStatus, US, healthy,
-    inline, page, principal, rules, settled, settled_with,
+    Outcome, ProtectedResource, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityHubRuntimeFinding,
+    SsmAssociation, SsmComplianceItem, StandardStatus, US, healthy, inline, page, principal, rules,
+    settled, settled_with,
 };
 use crate::aws_connector::{
     Config, ConfigError,
     essential_eight_constants::{BackupResilienceMode, EssentialEightParameters},
-    source::{BackupPlanRule, RecoveryPoint, S3ObjectLock},
+    source::{
+        BackupPlanRule, LogEventsPage, RecoveryPoint, S3ObjectLock, SecurityHubControlStatus,
+    },
 };
 
 const VAULT: &str = "Default";
 const BACKUP_PLAN_ID: &str = "plan-e8-primary";
 const BACKUP_SELECTION_ID: &str = "sel-e8-all";
-const RESTORE_PLAN_NAME: &str = "monthly-restore-test";
 const PROTECTED_EBS_ARN: &str = "arn:aws:ec2:us-east-1:111122223333:volume/vol-0123456789abcdef0";
 const PROTECTED_EBS_ARN_EU: &str =
     "arn:aws:ec2:eu-west-1:111122223333:volume/vol-0123456789abcdef1";
@@ -103,6 +104,17 @@ fn protected_arn_for(region: &str) -> String {
     } else {
         PROTECTED_EBS_ARN_EU.to_owned()
     }
+}
+
+fn enabled_runtime_controls() -> Vec<SecurityHubControlStatus> {
+    ["Lambda.2", "EKS.2", "EKS.9"]
+        .into_iter()
+        .map(|id| SecurityHubControlStatus {
+            control_id: id.to_owned(),
+            status: Some("ENABLED".to_owned()),
+            update_status: Some("READY".to_owned()),
+        })
+        .collect()
 }
 
 /// Account-level Essential Eight fixtures for a healthy account.
@@ -279,17 +291,6 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             creation_date: Some(now - ChronoDuration::days(1) - ChronoDuration::hours(1)),
         }]),
     );
-    fake.restore_testing_plans.insert(
-        (r.clone(), None),
-        page(vec![RestoreTestingPlan {
-            name: RESTORE_PLAN_NAME.to_owned(),
-            last_execution_time: Some(now - ChronoDuration::days(5)),
-        }]),
-    );
-    fake.restore_testing_selection_types.insert(
-        (r.clone(), RESTORE_PLAN_NAME.to_owned(), None),
-        page(vec!["EBS".to_owned()]),
-    );
     fake.restore_jobs.insert(
         (r.clone(), None),
         page(vec![RestoreJob {
@@ -349,11 +350,13 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             SsmComplianceItem {
                 compliance_type: APP_CONTROL_COMPLIANCE.to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: None,
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: APP_CONTROL_COMPLIANCE.to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: None,
                 status: Some("COMPLIANT".to_owned()),
             },
         ]),
@@ -392,10 +395,17 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             retention_days: Some(90),
         }]),
     );
-    fake.has_log_events
-        .insert((r.clone(), CW_LOG_GROUP.to_owned()), Ok(true));
+    fake.has_log_events.insert(
+        (r.clone(), CW_LOG_GROUP.to_owned(), None),
+        Ok(LogEventsPage {
+            has_events: true,
+            next: None,
+        }),
+    );
 
-    // Security Hub runtime findings (Lambda.2 PASSED).
+    // Security Hub runtime controls enabled and Lambda.2 PASSED.
+    fake.security_hub_runtime_controls
+        .insert(r.clone(), Ok(enabled_runtime_controls()));
     fake.security_hub_runtime_findings.insert(
         (r, None),
         page(vec![SecurityHubRuntimeFinding {
@@ -462,11 +472,13 @@ pub(super) fn failing_account(fake: &mut Fake) {
             SsmComplianceItem {
                 compliance_type: APP_CONTROL_COMPLIANCE.to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: None,
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: APP_CONTROL_COMPLIANCE.to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: None,
                 status: Some("NON_COMPLIANT".to_owned()),
             },
         ]),
@@ -537,8 +549,13 @@ pub(super) fn failing_account(fake: &mut Fake) {
     );
 
     // #11: Zero application control events in CloudWatch log group.
-    fake.has_log_events
-        .insert((US.to_owned(), CW_LOG_GROUP.to_owned()), Ok(false));
+    fake.has_log_events.insert(
+        (US.to_owned(), CW_LOG_GROUP.to_owned(), None),
+        Ok(LogEventsPage {
+            has_events: false,
+            next: None,
+        }),
+    );
 
     // #12: S3 bucket uses GOVERNANCE Object Lock instead of COMPLIANCE.
     fake.s3_object_lock.insert(
@@ -588,8 +605,6 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
         .insert((r.clone(), None), Err(CallError::Denied));
     fake.restore_jobs
         .insert((r.clone(), None), Err(CallError::Denied));
-    fake.restore_testing_plans
-        .insert((r.clone(), None), Err(CallError::Denied));
     fake.managed_instances
         .insert((r.clone(), None), Err(CallError::Denied));
     fake.compliance_items.insert(
@@ -604,8 +619,12 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     );
     fake.log_groups
         .insert((r.clone(), None), Err(CallError::Denied));
-    fake.has_log_events
-        .insert((r.clone(), CW_LOG_GROUP.to_owned()), Err(CallError::Denied));
+    fake.has_log_events.insert(
+        (r.clone(), CW_LOG_GROUP.to_owned(), None),
+        Err(CallError::Denied),
+    );
+    fake.security_hub_runtime_controls
+        .insert(r.clone(), Err(CallError::Denied));
     fake.security_hub_runtime_findings
         .insert((r, None), Err(CallError::Denied));
 }
@@ -698,14 +717,17 @@ fn deploy_role_template_and_cli_script_include_backup_restore_reads_and_keep_opt
             content.contains("SecurityAudit"),
             "{label} must attach SecurityAudit"
         );
-        for required in [
-            "backup:ListRestoreJobs",
+        assert!(
+            content.contains("backup:ListRestoreJobs"),
+            "{label} must include backup:ListRestoreJobs"
+        );
+        for removed in [
             "backup:ListRestoreTestingPlans",
             "backup:ListRestoreTestingSelections",
         ] {
             assert!(
-                content.contains(required),
-                "{label} must include Decision #3 action {required}"
+                !content.contains(removed),
+                "{label} must drop unused action {removed} (Decision 7)"
             );
         }
         for opt_in in ["logs:FilterLogEvents", "ssm:GetParameter"] {
@@ -828,6 +850,8 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
         ("OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK", "maybe"),
         ("OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS", " ,  , "),
         ("OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER", "   "),
+        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", " , , "),
+        ("OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS", " , , "),
     ] {
         let mut invalid = base();
         invalid.insert(key, bad_value);
@@ -835,6 +859,41 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
             load(&invalid).unwrap_err(),
             ConfigError::Invalid(key),
             "{key}={bad_value}"
+        );
+    }
+
+    // Malformed OS version entries (<platform>:<version>) fail startup naming both setting and entry (281-17).
+    for (key, raw, bad_entry) in [
+        (
+            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
+            "ubuntu 20.04,windows server 2012 r2",
+            "ubuntu 20.04",
+        ),
+        (
+            "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
+            "amazon linux:2023,ubuntu 24.04",
+            "ubuntu 24.04",
+        ),
+        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", "ubuntu:", "ubuntu:"),
+        ("OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS", ":20.04", ":20.04"),
+        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", ":", ":"),
+    ] {
+        let mut invalid = base();
+        invalid.insert(key, raw);
+        let err = load(&invalid).unwrap_err();
+        assert_eq!(
+            err,
+            ConfigError::InvalidEntry {
+                setting: key,
+                entry: bad_entry.to_owned(),
+            },
+            "{key}={raw}"
+        );
+        let msg = err.to_string();
+        assert!(msg.contains(key), "error message must name setting: {msg}");
+        assert!(
+            msg.contains(bad_entry),
+            "error message must name malformed entry: {msg}"
         );
     }
 }
@@ -1470,6 +1529,7 @@ async fn ssm_app_control_compliance_verifies_association_and_per_server_items() 
         page(vec![SsmComplianceItem {
             compliance_type: APP_CONTROL_COMPLIANCE.to_owned(),
             resource_id: LINUX_INSTANCE_ID.to_owned(),
+            id: None,
             status: Some("COMPLIANT".to_owned()),
         }]),
     );
@@ -2096,7 +2156,7 @@ async fn cloudwatch_app_control_logging_checks_channels_retention_and_opt_in_per
     // Opt-in logs:FilterLogEvents denied -> InsufficientEvidence (MissingPermission).
     let mut no_filter = healthy();
     no_filter.has_log_events.insert(
-        (US.to_owned(), CW_LOG_GROUP.to_owned()),
+        (US.to_owned(), CW_LOG_GROUP.to_owned(), None),
         Err(CallError::Denied),
     );
     assert_eq!(
@@ -2305,7 +2365,7 @@ async fn unsupported_online_service_runtimes_evaluates_security_hub_controls() {
 }
 
 // ---------------------------------------------------------------------------
-// P1 regression tests (281-3, 281-4)
+// P1 regression tests (281-3, 281-4) and P2/P3 tests (281-10, 281-12, 281-13)
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
@@ -2346,11 +2406,13 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
         ]),
@@ -2363,11 +2425,13 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: Some("assoc-inventory".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
         ]),
@@ -2378,6 +2442,42 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
             .0,
         Outcome::Failed,
         "unrelated compliant Association item must not pass app-control-wdac (281-3)"
+    );
+
+    // An Association compliance item missing AssociationId yields InsufficientEvidence, never Pass.
+    fake.compliance_items.insert(
+        (US.to_owned(), "Association".to_owned(), None),
+        page(vec![
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: None,
+                status: Some("COMPLIANT".to_owned()),
+            },
+        ]),
+    );
+    assert_eq!(
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params)
+            .await
+            .0,
+        Outcome::InsufficientEvidence
+    );
+
+    // Explicit compliance_type="Association" without app_control_association yields InsufficientEvidence.
+    let mut assoc_type_only = healthy_params();
+    assoc_type_only.app_control_compliance_type = Some("Association".to_owned());
+    assoc_type_only.app_control_association = None;
+    assert_eq!(
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &assoc_type_only)
+            .await
+            .0,
+        Outcome::InsufficientEvidence
     );
 }
 
@@ -2419,11 +2519,13 @@ async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_complia
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
         ]),
@@ -2436,16 +2538,19 @@ async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_complia
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: Some("assoc-wdac".to_owned()),
                 status: Some("COMPLIANT".to_owned()),
             },
             SsmComplianceItem {
                 compliance_type: "Association".to_owned(),
                 resource_id: WIN_INSTANCE_ID.to_owned(),
+                id: Some("assoc-agent-update".to_owned()),
                 status: Some("NON_COMPLIANT".to_owned()),
             },
         ]),
@@ -2465,6 +2570,8 @@ async fn p1_281_4_unsupported_online_service_runtimes_does_not_pass_without_cont
     // Lambda.2, EKS.2, or EKS.9, so GetFindings returns empty.
     fake.standards
         .insert((US.to_owned(), None), page(vec![StandardStatus::Ready]));
+    fake.security_hub_runtime_controls
+        .insert(US.to_owned(), Ok(Vec::new()));
     fake.security_hub_runtime_findings
         .insert((US.to_owned(), None), page(Vec::new()));
 
@@ -2477,4 +2584,330 @@ async fn p1_281_4_unsupported_online_service_runtimes_does_not_pass_without_cont
         ),
         "must not pass on zero findings without proving Lambda.2, EKS.2, and EKS.9 are enabled (281-4)"
     );
+
+    // FSBP enabled with EKS.9 disabled and zero findings -> still InsufficientEvidence.
+    let mut partial = healthy();
+    partial.security_hub_runtime_controls.insert(
+        US.to_owned(),
+        Ok(vec![
+            SecurityHubControlStatus {
+                control_id: "Lambda.2".to_owned(),
+                status: Some("ENABLED".to_owned()),
+                update_status: Some("READY".to_owned()),
+            },
+            SecurityHubControlStatus {
+                control_id: "EKS.2".to_owned(),
+                status: Some("ENABLED".to_owned()),
+                update_status: Some("READY".to_owned()),
+            },
+            SecurityHubControlStatus {
+                control_id: "EKS.9".to_owned(),
+                status: Some("DISABLED".to_owned()),
+                update_status: Some("READY".to_owned()),
+            },
+        ]),
+    );
+    partial
+        .security_hub_runtime_findings
+        .insert((US.to_owned(), None), page(Vec::new()));
+    assert_eq!(
+        settled(&partial, rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+
+    // Real active FAILED finding still fails even if another runtime control is disabled.
+    partial.security_hub_runtime_findings.insert(
+        (US.to_owned(), None),
+        page(vec![SecurityHubRuntimeFinding {
+            control_id: "Lambda.2".to_owned(),
+            compliance_status: Some("FAILED".to_owned()),
+            workflow_status: Some("NEW".to_owned()),
+            record_state: Some("ACTIVE".to_owned()),
+            resource_id: Some("eol-python-fn".to_owned()),
+        }]),
+    );
+    assert_eq!(
+        settled(&partial, rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES)
+            .await
+            .0,
+        Outcome::Failed
+    );
+
+    // All three controls enabled + zero active findings (no Lambda/EKS resources) passes.
+    let mut all_enabled_empty = healthy();
+    all_enabled_empty
+        .security_hub_runtime_findings
+        .insert((US.to_owned(), None), page(Vec::new()));
+    assert_eq!(
+        settled(
+            &all_enabled_empty,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES
+        )
+        .await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // Denied BatchGetSecurityControls -> MissingPermission gap.
+    let mut denied_controls = healthy();
+    denied_controls
+        .security_hub_runtime_controls
+        .insert(US.to_owned(), Err(CallError::Denied));
+    assert_eq!(
+        settled(&denied_controls, rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+}
+
+#[tokio::test]
+async fn p2_281_10_cloudwatch_filter_log_events_paginates_and_checks_manage_agent_status() {
+    // First FilterLogEvents page returns empty events with nextToken; second page finds an event -> Passed.
+    let mut paged = healthy();
+    paged.has_log_events.insert(
+        (US.to_owned(), CW_LOG_GROUP.to_owned(), None),
+        Ok(LogEventsPage {
+            has_events: false,
+            next: Some("tok-2".to_owned()),
+        }),
+    );
+    paged.has_log_events.insert(
+        (
+            US.to_owned(),
+            CW_LOG_GROUP.to_owned(),
+            Some("tok-2".to_owned()),
+        ),
+        Ok(LogEventsPage {
+            has_events: true,
+            next: Some("tok-3".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&paged, rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+
+    // Repeated nextToken stops via loop guard -> InsufficientEvidence (SourceUnavailable).
+    let mut looping = healthy();
+    looping.has_log_events.insert(
+        (US.to_owned(), CW_LOG_GROUP.to_owned(), None),
+        Ok(LogEventsPage {
+            has_events: false,
+            next: Some("tok-loop".to_owned()),
+        }),
+    );
+    looping.has_log_events.insert(
+        (
+            US.to_owned(),
+            CW_LOG_GROUP.to_owned(),
+            Some("tok-loop".to_owned()),
+        ),
+        Ok(LogEventsPage {
+            has_events: false,
+            next: Some("tok-loop".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&looping, rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // AmazonCloudWatch-ManageAgent association stuck in Pending or missing status -> InsufficientEvidence.
+    for status in [Some("Pending".to_owned()), None] {
+        let mut pending = healthy();
+        pending.ssm_associations.insert(
+            (US.to_owned(), None),
+            page(vec![
+                SsmAssociation {
+                    id: "assoc-app-control".to_owned(),
+                    name: APP_CONTROL_ASSOC.to_owned(),
+                    overview_status: Some("Success".to_owned()),
+                },
+                SsmAssociation {
+                    id: "assoc-cw-agent".to_owned(),
+                    name: "AmazonCloudWatch-ManageAgent".to_owned(),
+                    overview_status: status,
+                },
+            ]),
+        );
+        assert_eq!(
+            settled(&pending, rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Complete,
+                Vec::new()
+            )
+        );
+    }
+}
+
+#[tokio::test]
+async fn p2_281_12_ssm_tests_exclude_stopped_ec2_instances_but_flag_offline_running_and_hybrid() {
+    // Stopped Windows EC2 instance lingering in SSM with ConnectionLost (and EOL OS) is excluded
+    // from all 3 SSM tests.
+    let mut stopped_ec2 = healthy();
+    stopped_ec2.ec2_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            Ec2Instance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                running: true,
+                public_ip: true,
+                is_windows: false,
+            },
+            Ec2Instance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                running: true,
+                public_ip: false,
+                is_windows: true,
+            },
+            Ec2Instance {
+                id: "i-0stoppedwin000001".to_owned(),
+                running: false,
+                public_ip: false,
+                is_windows: true,
+            },
+        ]),
+    );
+    stopped_ec2.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Amazon Linux".to_owned()),
+                platform_version: Some("2023".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: "i-0stoppedwin000001".to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2012 R2 Standard".to_owned()),
+                platform_version: Some("6.3.9600".to_owned()),
+                ping_status: Some("ConnectionLost".to_owned()),
+            },
+        ]),
+    );
+    for rule in [
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+    ] {
+        assert_eq!(
+            settled(&stopped_ec2, rule).await,
+            (Outcome::Passed, CoverageState::Complete, Vec::new()),
+            "stopped EC2 instance must be excluded from {}",
+            rule.id
+        );
+    }
+
+    // Running EC2 instance with ConnectionLost is still flagged across all 3 SSM tests.
+    let mut offline_running = healthy();
+    offline_running.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Amazon Linux".to_owned()),
+                platform_version: Some("2023".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("ConnectionLost".to_owned()),
+            },
+        ]),
+    );
+    for rule in [
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+    ] {
+        assert_eq!(
+            settled(&offline_running, rule).await.0,
+            Outcome::InsufficientEvidence,
+            "offline running EC2 instance must still be flagged in {}",
+            rule.id
+        );
+    }
+
+    // Offline non-EC2 hybrid (mi-*) node is still flagged across all 3 SSM tests.
+    let mut offline_hybrid = healthy();
+    offline_hybrid.managed_instances.insert(
+        (US.to_owned(), None),
+        page(vec![
+            ManagedInstance {
+                id: LINUX_INSTANCE_ID.to_owned(),
+                platform_type: Some("Linux".to_owned()),
+                platform_name: Some("Amazon Linux".to_owned()),
+                platform_version: Some("2023".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: WIN_INSTANCE_ID.to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("Online".to_owned()),
+            },
+            ManagedInstance {
+                id: "mi-0123456789abcdef0".to_owned(),
+                platform_type: Some("Windows".to_owned()),
+                platform_name: Some("Microsoft Windows Server 2022 Standard".to_owned()),
+                platform_version: Some("10.0.20348".to_owned()),
+                ping_status: Some("ConnectionLost".to_owned()),
+            },
+        ]),
+    );
+    for rule in [
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+    ] {
+        assert_eq!(
+            settled(&offline_hybrid, rule).await.0,
+            Outcome::InsufficientEvidence,
+            "offline hybrid mi-* node must still be flagged in {}",
+            rule.id
+        );
+    }
+}
+
+#[tokio::test]
+async fn p2_281_13_inspector_scanning_coverage_accepts_days_3_and_days_7_ecr_rescan() {
+    for duration in ["DAYS_3", "DAYS_7"] {
+        let mut fake = healthy();
+        fake.inspector_configuration.insert(
+            US.to_owned(),
+            Ok(InspectorConfiguration {
+                ecr_rescan_duration: Some(duration.to_owned()),
+            }),
+        );
+        assert_eq!(
+            settled(&fake, rules::INSPECTOR_SCANNING_COVERAGE).await,
+            (Outcome::Passed, CoverageState::Complete, Vec::new()),
+            "Inspector ECR rescanDuration={duration} must pass (281-13)"
+        );
+    }
 }
