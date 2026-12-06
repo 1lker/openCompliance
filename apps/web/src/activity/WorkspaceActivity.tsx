@@ -282,9 +282,11 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
           {targetLines(namedTargets(event)).map((line) => line.length === 1
             ? <ActivityText key={line[0]!.label} label={line[0]!.label} value={line[0]!.value} />
             : (
-              <HStack key={line.map(({ label }) => label).join()} gap={3} wrap="wrap">
-                {line.map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
-              </HStack>
+              <Text type="supporting" key={line.map(({ label }) => label).join()}>
+                {line.map(({ label, value }, index) => (
+                  <span key={label}>{index > 0 && " · "}{label}: <bdi>{value}</bdi></span>
+                ))}
+              </Text>
             ))}
           {event.githubRepositoryName !== null && (
             <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>
