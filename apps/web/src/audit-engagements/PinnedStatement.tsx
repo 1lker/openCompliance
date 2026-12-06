@@ -41,7 +41,7 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
   if (controls.status === "unavailable") {
     return (
       <Banner status="warning" role="alert" title="Pinned statement unavailable"
-        endContent={<Button label="Retry pinned statement" variant="secondary" onClick={retry} />} />
+        endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
     );
   }
   return (

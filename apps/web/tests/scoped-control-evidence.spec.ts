@@ -492,7 +492,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   await page.goto("/");
   const section = panel(page);
   await expect(section.getByRole("alert").filter({ hasText: "Could not load scoped control evidence." })).toBeVisible();
-  await section.getByRole("button", { name: "Retry loading scoped control evidence", exact: true }).press("Enter");
+  await section.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
   await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);

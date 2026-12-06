@@ -7,6 +7,7 @@ import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import { listStatementControls, type Statement } from "./transport";
 import { useStatementControls } from "./useStatementControls";
+import { useRecordTitle } from "../ui/documentTitle";
 
 export default function StatementDetail({ access, statement, onAccessError }: {
   access: WorkspaceAccess; statement: Statement; onAccessError: (failure: unknown) => void;
@@ -17,6 +18,7 @@ export default function StatementDetail({ access, statement, onAccessError }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const cursor = controls.page?.nextBefore ?? null;
   useLayoutEffect(() => { heading.current?.focus(); }, []);
+  useRecordTitle(statement.title);
 
   return (
     <VStack as="section" aria-label="Statement details" gap={3}>

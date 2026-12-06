@@ -191,6 +191,7 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
 
   await page.goto(assignedView);
   const detail = await openAssigned(page);
+  await expect(page).toHaveTitle(/^Production custody policy · /);
   await detail.getByRole("button", { name: "Acknowledge revision", exact: true }).press("Enter");
   const confirmation = detail.getByRole("region", { name: "Confirm acknowledgement", exact: true });
   const heading = confirmation.getByRole("heading", { name: "Confirm acknowledgement", exact: true });

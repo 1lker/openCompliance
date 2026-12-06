@@ -6,9 +6,9 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -68,6 +68,11 @@ function verifyFailure(error: unknown): VerifyFailure {
   }
 }
 
+/** A signed-out or refused write: the shared mutation path already sends it to the sign-in or the refusal. */
+function isAccessFailure(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 function regionList(regions: readonly string[]): string {
   return regions.length === 0 ? "Every Region enabled for the account" : regions.join(", ");
 }
@@ -78,12 +83,9 @@ export default function AwsConnection({ access, onHeaderAction }: {
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const toast = useActionToast();
-  const [starting, setStarting] = useState(false);
-  const [verifying, setVerifying] = useState(false);
   const [verification, setVerification] = useState<AwsVerification | null>(null);
   const [verifyFailed, setVerifyFailed] = useState<VerifyFailure | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
 
   const queryClient = useQueryClient();
@@ -107,23 +109,31 @@ export default function AwsConnection({ access, onHeaderAction }: {
     [access, queryClient],
   );
 
-  const runNow = useCallback(() => {
-    setStarting(true);
-    runAwsTests(access)
-      .then((connection) => {
-        setConnection(connection);
-        toast.done("Run started");
-      })
-      .catch((error) => {
+  const { mutate: mutateRun, isPending: starting } = useMutation({
+    mutationFn: () => runAwsTests(access),
+    onSuccess: (connection) => {
+      setConnection(connection);
+      toast.done("Run started");
+    },
+  });
+  const runNow = useCallback(function runNow() {
+    mutateRun(undefined, {
+      onError: (error) => {
+        if (isAccessFailure(error)) return;
         if (error instanceof ControlApiError && error.code === "aws_run_in_progress") {
           toast.failed("A run is already in progress");
           refresh();
         } else {
           toast.failed("The AWS tests could not run.", { retry: runNow });
         }
-      })
-      .finally(() => setStarting(false));
-  }, [access, setConnection, refresh, toast]);
+      },
+    });
+  }, [mutateRun, refresh, toast]);
+  const { mutate: mutateVerify, isPending: verifying } = useMutation({ mutationFn: () => verifyAwsConnection(access) });
+  const { mutate: mutateSchedule, isPending: scheduleBusy } = useMutation({
+    mutationFn: ({ intervalHours, enabled }: { intervalHours: number; enabled: boolean }) =>
+      scheduleAwsTests(access, intervalHours, enabled),
+  });
 
   const configured = load.kind === "ready" && load.connection.configured;
   const running = load.kind === "ready" && load.connection.running;
@@ -135,32 +145,33 @@ export default function AwsConnection({ access, onHeaderAction }: {
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
   function verify() {
-    setVerifying(true);
     setVerifyFailed(null);
-    verifyAwsConnection(access)
-      .then((result) => {
+    mutateVerify(undefined, {
+      onSuccess: (result) => {
         setVerification(result);
         refresh();
-      })
-      .catch((error) => {
+      },
+      onError: (error) => {
+        if (isAccessFailure(error)) return;
         setVerification(null);
         setVerifyFailed(verifyFailure(error));
         refresh();
-      })
-      .finally(() => setVerifying(false));
+      },
+    });
   }
 
   function saveSchedule(intervalHours: number, enabled: boolean) {
-    setScheduleBusy(true);
     setScheduleError("");
-    scheduleAwsTests(access, intervalHours, enabled)
-      .then((connection) => {
+    mutateSchedule({ intervalHours, enabled }, {
+      onSuccess: (connection) => {
         setConnection(connection);
         setScheduleOpen(false);
         toast.done(enabled ? "Schedule saved" : "Schedule turned off");
-      })
-      .catch(() => setScheduleError("The schedule could not be saved. Try again."))
-      .finally(() => setScheduleBusy(false));
+      },
+      onError: (error) => {
+        if (!isAccessFailure(error)) setScheduleError("The schedule could not be saved. Try again.");
+      },
+    });
   }
 
   if (load.kind === "loading") return <WorkspacePending view="aws" />;

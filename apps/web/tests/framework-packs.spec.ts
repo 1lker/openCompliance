@@ -167,6 +167,7 @@ test("maps a control from an unmapped citation with the requirement and control 
   await expect(drawer.getByRole("button", { name: /^Control/ })).toContainText(control.title);
   await drawer.getByRole("button", { name: "Map control" }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
+  await expect(page).toHaveTitle(/^A\.5\.15 Access control · ISO\/IEC 27001 · /);
   expect(state.writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.15", controlId: control.id })]);
 });
 
@@ -268,6 +269,7 @@ test("filters to requirements with no control", async ({ page }) => {
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: gaps(true) }));
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
+  await expect(page).toHaveTitle(/^ISO\/IEC 27001 · /);
   await page.getByRole("radio", { name: "No control" }).click();
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /A\.5\.1 / })).toBeVisible();

@@ -21,7 +21,8 @@ type Snapshot = {
 };
 
 export type ExampleRoleSwitch = Snapshot & {
-  switchTo: (member: ExampleRosterMember) => void;
+  /** Enters `member`'s role and loads the page at `destination` (the role's start screen when none is given). */
+  switchTo: (member: ExampleRosterMember, destination?: (access: WorkspaceAccess) => string) => void;
 };
 
 /** Marks a browser tab that entered a role through the example switch. */
@@ -68,15 +69,14 @@ function enteredThroughExampleSwitch(workspaceId: string): boolean {
   }
 }
 
-function switchTo(member: ExampleRosterMember) {
+function switchTo(member: ExampleRosterMember, destination: (access: WorkspaceAccess) => string = startHref) {
   if (snapshot.pendingMemberId !== null || snapshot.state.kind !== "ready") return;
   const { workspaceId } = snapshot.state.roster;
   update({ pendingMemberId: member.memberId, failed: false });
   switchExampleRole(member.memberId).then(
     () => {
       rememberSwitchedWorkspace(workspaceId);
-      // The switch is a sign-in: it opens the role's start screen.
-      window.location.assign(startHref({ workspaceId, memberId: member.memberId, role: member.role }));
+      window.location.assign(destination({ workspaceId, memberId: member.memberId, role: member.role }));
     },
     () => update({ pendingMemberId: null, failed: true }),
   );

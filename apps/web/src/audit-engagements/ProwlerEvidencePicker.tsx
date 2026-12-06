@@ -151,7 +151,7 @@ export function ProwlerEvidenceChoices({
           endContent={
             <Button
               type="button"
-              label="Retry loading controls"
+              label="Retry"
               variant="secondary"
               isDisabled={disabled}
               onClick={() => void loadControls(null)}
@@ -242,7 +242,7 @@ export function ProwlerEvidenceChoices({
               endContent={
                 <Button
                   type="button"
-                  label="Retry loading older controls"
+                  label="Retry"
                   variant="secondary"
                   isDisabled={disabled}
                   onClick={() => void loadControls(controlsState.page.nextBefore)}
@@ -281,7 +281,7 @@ export function ProwlerEvidenceChoices({
             <HStack gap={2} wrap="wrap">
               <Button
                 type="button"
-                label="Retry loading Prowler results"
+                label="Retry"
                 variant="secondary"
                 isDisabled={disabled}
                 onClick={() => {
@@ -429,7 +429,7 @@ export function ProwlerEvidenceChoices({
               endContent={
                 <Button
                   type="button"
-                  label="Retry loading older Prowler results"
+                  label="Retry"
                   variant="secondary"
                   isDisabled={disabled}
                   onClick={() => void loadRecords(recordsState.control, recordsState.page.nextBefore)}

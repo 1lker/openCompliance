@@ -90,6 +90,8 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
+  const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
@@ -132,6 +134,7 @@ function WorkspaceApp({
     onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
     onAwsHeaderAction: setAwsHeaderAction,
     onOktaHeaderAction: setOktaHeaderAction,
+    onOwnPageHeader: setScreenOwnsHeader,
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -184,12 +187,12 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} refused={refusedConnector} />;
+    content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
   } else if (isProtectedView(view) && hideProtectedContent) {
     content = <WorkspacePending view={view} />;
   } else {
     content = <WorkspaceRouteOutlet view={view} />;
-    vendorHeader = view === "vendors" && !verifyingNavigation
+    vendorHeader = view === "vendors" && screenOwnsHeader && !verifyingNavigation
       && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo";
   }
 
