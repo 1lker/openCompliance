@@ -123,7 +123,10 @@ function catalogPicker(drawer: Locator) {
   return drawer.getByRole("combobox", { name: /^Start from a catalog vendor/ });
 }
 
+/** Picks a catalog vendor, as an operator would: a vendor picked before is cleared from the picker first. */
 async function pickVendor(page: Page, drawer: Locator, name: string) {
+  const clear = drawer.getByRole("button", { name: "Clear selection" }).first();
+  if (await clear.isVisible()) await clear.click();
   await catalogPicker(drawer).click();
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
 }
@@ -445,7 +448,7 @@ test("clearing the picked vendor removes its catalog reference and keeps what th
   const drawer = await openAddDrawer(page);
   await pickVendor(page, drawer, "Paperlane");
   await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toBeVisible();
-  await drawer.getByRole("button", { name: "Clear selection" }).click();
+  await drawer.getByRole("button", { name: "Clear selection" }).first().click();
   await expect(catalogPicker(drawer)).toHaveValue("");
   await expect(drawer.getByRole("region", { name: "Paperlane", exact: true })).toHaveCount(0);
   await expect(field(drawer, "Name")).toHaveValue("Paperlane");
@@ -522,6 +525,20 @@ test("when the register cannot be checked nothing is filled in, the picker says 
   await pickVendor(page, drawer, "Paperlane");
   await expect(field(drawer, "Name")).toHaveValue("Paperlane");
   await expect(picker).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("a register that answers with a page cursor it gave before ends the check instead of reading forever", async ({ page }) => {
+  const { reads } = await openRegister(page, {
+    registerPages: (search) => ({ vendors: [], nextBefore: search === null ? null : "4" }),
+  });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(catalogPicker(drawer)).toHaveAttribute("aria-invalid", "true");
+  await expect(field(drawer, "Name")).toHaveValue("");
+  expect(reads.filter(({ search }) => search !== null)).toEqual([
+    { search: "Paperlane", before: null },
+    { search: "Paperlane", before: "4" },
+  ]);
 });
 
 test("a member without program management cannot open the vendors view and never reads the catalog", { tag: "@matrix" }, async ({ page }) => {
