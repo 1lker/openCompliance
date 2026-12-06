@@ -1014,16 +1014,16 @@ test("editing a request to clear all restricted PII fields sends requesterDetail
 
   await page.getByRole("button", { name: "More actions for DSR-2026-009" }).click();
   await page.getByRole("menuitem", { name: "Edit request" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit DSR-2026-009" });
+  const drawer = page.getByRole("dialog", { name: "Edit data subject request" });
   await expect(drawer).toBeVisible();
 
   await drawer.getByRole("textbox", { name: /^Full name/ }).fill("");
   await drawer.getByRole("textbox", { name: /^Contact email/ }).fill("");
-  await drawer.getByRole("textbox", { name: /^Other contact details/ }).fill("");
+  await drawer.getByRole("textbox", { name: /^Contact details/ }).fill("");
   await drawer.getByRole("textbox", { name: /^Identifying notes/ }).fill("");
   await drawer.getByRole("button", { name: "Save changes", exact: true }).click();
 
-  await expect(notifications(page).getByText("Request details updated.")).toBeVisible();
+  await expect(notifications(page).getByText("DSR-2026-009 updated.")).toBeVisible();
   expect(putBodies).toHaveLength(1);
   expect(putBodies[0] && "requesterDetails" in putBodies[0]).toBe(true);
   expect(putBodies[0]?.requesterDetails).toBeNull();
@@ -1154,18 +1154,21 @@ test("scope picker follows nextBefore pages, retries on error, and formats off-p
   await page.goto("/data-subject-requests?request=211");
   await page.getByRole("button", { name: "More actions for DSR-2026-011" }).click();
   await page.getByRole("menuitem", { name: "Edit request" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit DSR-2026-011" });
+  const drawer = page.getByRole("dialog", { name: "Edit data subject request" });
   await expect(drawer).toBeVisible();
 
-  // First load fails: warning banner appears while off-page selected system shows readable kind label ("Data store").
+  // First load fails: warning banner appears with Retry while off-page selection stays visible.
   await expect(drawer).toContainText("Legacy warehouse");
-  await expect(drawer).toContainText("Data store");
-  await expect(drawer).not.toContainText("data_store");
+  await expect(drawer).toContainText("Could not load program scope");
   const retry = drawer.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
 
-  // Retry fetches page 1 and follows nextBefore to page 2.
+  // Retry fetches page 1 and follows nextBefore to page 2; opening the picker shows all options and readable kind.
   await retry.click();
-  await expect(drawer).toContainText("Customer billing service");
-  await expect(drawer).toContainText("Support desk provider");
+  await expect(drawer.getByText("Could not load program scope")).toHaveCount(0);
+  await drawer.getByRole("button", { name: /Affected systems/i }).click();
+  await expect(page.getByRole("option", { name: /Legacy warehouse/i })).toContainText("Data store");
+  await expect(page.getByRole("option", { name: /Legacy warehouse/i })).not.toContainText("data_store");
+  await expect(page.getByRole("option", { name: /Customer billing service/i })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Support desk provider/i })).toBeVisible();
 });

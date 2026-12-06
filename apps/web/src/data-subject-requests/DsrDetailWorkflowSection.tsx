@@ -344,7 +344,6 @@ function UpdateWorkflowDrawer({
                   label={`${system.name} execution note`}
                   isOptional
                   value={system.note}
-                  maxLength={DSR_TEXT_MAX}
                   onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
                   isDisabled={busy}
                   width="100%"

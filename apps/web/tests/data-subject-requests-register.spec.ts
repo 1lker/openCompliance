@@ -397,8 +397,10 @@ test("opens peek drawer with link href to full record, navigates next/previous, 
 
   await page.keyboard.press("k");
   await expect(page).toHaveURL(/peek=101/);
+  await expect(page.getByRole("dialog", { name: /DSR-2026-001/ })).toBeVisible();
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/peek=102/);
+  await expect(secondPeek).toBeVisible();
 
   // Escape closes the peek and removes peek from the URL while keeping the register mounted.
   await page.keyboard.press("Escape");
@@ -481,8 +483,8 @@ test("triggers pseudonymised period export and renders the timeliness summary", 
   await expect(dialog).toBeVisible();
 
   // Same-day inclusive export (periodFrom === periodUntil) is accepted.
-  await dialog.getByLabel(/^From \(UTC\)/).fill("2026-11-01");
-  await dialog.getByLabel(/^Until \(UTC\)/).fill("2026-11-01");
+  await dialog.getByLabel(/^Period start \(UTC\)/).fill("2026-11-01");
+  await dialog.getByLabel(/^Period end \(UTC\)/).fill("2026-11-01");
   await dialog.getByRole("button", { name: "Export pseudonymised log", exact: true }).click();
   await expect(dialog).toContainText("dsr-q4-2026.json");
   await expect(dialog).toContainText("1 request");

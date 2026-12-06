@@ -185,6 +185,7 @@ export function DsrExportDialog({
                 <FormLayout defaultOptionality="required">
                   <DateField
                     label="Period start (UTC)"
+                    presentation="native"
                     value={periodFrom}
                     onChange={(value) => {
                       setPeriodFrom(value);
@@ -195,6 +196,7 @@ export function DsrExportDialog({
                   />
                   <DateField
                     label="Period end (UTC)"
+                    presentation="native"
                     value={periodUntil}
                     onChange={(value) => {
                       setPeriodUntil(value);

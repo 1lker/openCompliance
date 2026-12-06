@@ -220,7 +220,6 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
         isOptional
         description="Prefer an authenticated account session or verified account email over government ID."
         value={method}
-        maxLength={DSR_TEXT_MAX}
         onChange={(value) => { setMethod(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy}
         width="100%"
@@ -786,7 +785,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             isOptional
             description="For example GDPR Art. 12(5) manifestly unfounded or Art. 17(3) statutory retention."
             value={refusalLegalBasis}
-            maxLength={DSR_TEXT_MAX}
             onChange={(value) => { setRefusalLegalBasis(value); mutation.clearErrors(); }}
             isDisabled={mutation.busy || request.clockPaused}
             width="100%"
@@ -798,7 +796,6 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         isOptional
         description="Delivery proof, ticket ID, or document reference for what was sent. Never paste personal data."
         value={evidenceRef}
-        maxLength={DSR_TEXT_MAX}
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || request.clockPaused}
         width="100%"

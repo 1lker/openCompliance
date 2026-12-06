@@ -267,6 +267,18 @@ function DsrFormDrawerBody({
   const systemsError = fields.affectedSystemIds.length > DSR_MAX_AFFECTED_SYSTEMS
     ? `Select ${DSR_MAX_AFFECTED_SYSTEMS} affected systems or fewer.`
     : "";
+  const methodError = !isEdit && [...fields.identityVerificationMethod.trim()].length > DSR_TEXT_MAX
+    ? `Keep the verification method to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+    : "";
+  const fullNameError = [...fields.fullName.trim()].length > DSR_TITLE_MAX
+    ? `Keep the full name to ${DSR_TITLE_MAX} characters or fewer.`
+    : "";
+  const emailError = [...fields.contactEmail.trim()].length > DSR_EMAIL_MAX
+    ? `Keep the contact email to ${DSR_EMAIL_MAX} characters or fewer.`
+    : "";
+  const contactDetailsError = [...fields.contactDetails.trim()].length > DSR_TEXT_MAX
+    ? `Keep contact details to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+    : "";
 
   const isDirty =
     fields.requesterRef !== opened.requesterRef
@@ -296,7 +308,16 @@ function DsrFormDrawerBody({
 
   async function submit() {
     setSubmitted(true);
-    if (receivedDateError || rightsError || summaryError || refError || ownerError || systemsError) {
+    if (
+      receivedDateError
+      || rightsError
+      || summaryError
+      || refError
+      || ownerError
+      || systemsError
+      || methodError
+      || (canEditRequesterDetails && (fullNameError || emailError || contactDetailsError))
+    ) {
       focusInvalid();
       return;
     }
@@ -405,7 +426,6 @@ function DsrFormDrawerBody({
             isOptional
             description="Leave blank to generate a reference automatically. Never enter a name or email here."
             value={fields.requesterRef}
-            maxLength={DSR_REF_MAX}
             onChange={set("requesterRef")}
             status={submitted && refError ? { type: "error", message: refError } : undefined}
             isDisabled={busy}
@@ -502,8 +522,8 @@ function DsrFormDrawerBody({
             isOptional
             description="How identity will be or was verified (for example authenticated session or account email)."
             value={fields.identityVerificationMethod}
-            maxLength={DSR_TEXT_MAX}
             onChange={set("identityVerificationMethod")}
+            status={submitted && methodError ? { type: "error", message: methodError } : undefined}
             isDisabled={busy}
             width="100%"
           />
@@ -552,8 +572,8 @@ function DsrFormDrawerBody({
                 label="Full name"
                 isOptional
                 value={fields.fullName}
-                maxLength={DSR_TITLE_MAX}
                 onChange={set("fullName")}
+                status={submitted && fullNameError ? { type: "error", message: fullNameError } : undefined}
                 isDisabled={busy}
                 width="100%"
               />
@@ -562,8 +582,8 @@ function DsrFormDrawerBody({
                 isOptional
                 type="email"
                 value={fields.contactEmail}
-                maxLength={DSR_EMAIL_MAX}
                 onChange={set("contactEmail")}
+                status={submitted && emailError ? { type: "error", message: emailError } : undefined}
                 isDisabled={busy}
                 width="100%"
               />
@@ -572,8 +592,8 @@ function DsrFormDrawerBody({
                 isOptional
                 description="Postal address, support handle, or preferred response channel if different from email."
                 value={fields.contactDetails}
-                maxLength={DSR_TEXT_MAX}
                 onChange={set("contactDetails")}
+                status={submitted && contactDetailsError ? { type: "error", message: contactDetailsError } : undefined}
                 isDisabled={busy}
                 width="100%"
               />
