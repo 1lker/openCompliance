@@ -77,8 +77,7 @@ function recorded(input: CreateRisk, entries: ScopeEntry[], overrides: Partial<R
 }
 
 async function openForm(page: Page) {
-  // The page header's action; an empty register offers the same one.
-  await page.getByRole("button", { name: "Add risk", exact: true }).first().click();
+  await page.getByRole("button", { name: "Add risk", exact: true }).click();
   return page.getByRole("region", { name: "Add risk", exact: true });
 }
 
@@ -491,7 +490,7 @@ for (const mode of ["create", "reassess"] as const) {
     }
 
     await page.goto("/?view=risk-register");
-    await page.getByRole("button", { name: isCreate ? "Add risk" : "Reassess risk", exact: true }).first().click();
+    await page.getByRole("button", { name: isCreate ? "Add risk" : "Reassess risk", exact: true }).click();
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");

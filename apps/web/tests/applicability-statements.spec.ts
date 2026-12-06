@@ -86,8 +86,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(page.getByRole("heading", { name: "Statement of Applicability", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No applicability statements yet" })).toBeVisible();
   expect(catalogCursors).toHaveLength(0);
-  // The page header's action; the empty state offers the same one.
-  await page.getByRole("button", { name: "New statement" }).first().click();
+  await page.getByRole("button", { name: "New statement" }).click();
   const form = page.getByRole("region", { name: "New statement" });
   await form.getByRole("textbox", { name: /^Title/ }).fill(` ${header.title} `);
   await form.getByRole("button", { name: "Review Current control definition (control 93)" }).click();

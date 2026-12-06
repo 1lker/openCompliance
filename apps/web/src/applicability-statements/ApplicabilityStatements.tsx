@@ -115,8 +115,7 @@ export default function ApplicabilityStatements({ access, onAccessChange }: {
           </List>
         ) : (
           <EmptyState title="No applicability statements yet" headingLevel={2}
-            description="Record which controls apply to the program and why in a new statement."
-            actions={<Button label="New statement" variant="secondary" isDisabled={statements.status === "loading"} onClick={openForm} />} />
+            description="Record which controls apply to the program and why in a new statement." />
         )
       )}
       {!formOpen && (

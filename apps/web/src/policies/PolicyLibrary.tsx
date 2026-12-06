@@ -133,8 +133,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       {requiredState.status !== "loading" && (
         <Region title="All policies" headingId="all-policies-heading">
           {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} canCreate={vm.canChoose}
-              onOpen={vm.select} onCreate={vm.create} rowRef={rowRef} />
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={vm.select} rowRef={rowRef} />
           )}
           <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
             disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
