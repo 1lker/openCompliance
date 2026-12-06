@@ -1,8 +1,9 @@
-//! HR system connectors: the people roster an HR system holds, in one shape every people test
-//! reads, and each system's own check. Rippling is the first; it uses `core` and `connectors`.
+//! HR system connectors: each reads the people roster an HR system holds into the common shape
+//! of `connectors::hr_roster`, which every people test reads, and runs the system's own checks.
+//! Rippling is the first; it uses `core` and `connectors`.
 
-pub mod hr_roster;
 pub mod rippling;
 
+pub use open_compliance_connectors::hr_roster;
 use open_compliance_connectors::{connector_contract, connector_inventory};
 use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error, config, valid_id};

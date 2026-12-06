@@ -20,9 +20,11 @@ use super::{
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    connector_contract::Provider,
     route_guard_app::serving,
     test_catalog::tests::{app, get, post, sign_in},
 };
+use open_compliance_connectors::hr_roster::{self, Recorded, Status};
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
@@ -193,6 +195,69 @@ async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
         .unwrap()
 }
 
+/// The people roster the people tests of other connectors read for the workspace.
+async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
+    let mut connection = pool.acquire().await.unwrap();
+    let recorded = hr_roster::latest(&mut connection, workspace)
+        .await
+        .unwrap()
+        .expect("the run recorded no roster");
+    assert_eq!(recorded.provider, Provider::Rippling);
+    recorded
+}
+
+/// The outcome of each end date check recorded for the workspace, oldest first, as its exported
+/// record replays offline; the replay must agree with the recorded outcome.
+async fn end_date_checks(state: &AppState, operator: &HeaderMap, workspace: &str) -> Vec<String> {
+    let recorded: Vec<(String, String)> = sqlx::query_as(
+        "SELECT record.check_id, checks.status::text FROM connector_check_records record
+         JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY checks.checked_at, record.check_id",
+    )
+    .bind(workspace)
+    .bind(crate::rippling::leavers::END_DATE_RULE.id)
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    let mut outcomes = Vec::new();
+    for (check_id, outcome) in recorded {
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed = crate::connector_contract::portable::verify(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+        )
+        .unwrap();
+        assert_eq!(replayed.outcome.as_str(), outcome);
+        outcomes.push(outcome);
+    }
+    outcomes
+}
+
 /// Waits, a bounded number of times, for the run Run now started to record.
 async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
     for _ in 0..200 {
@@ -273,6 +338,17 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     assert_eq!(connection["health"], "verified");
     assert_eq!(connection["roster"]["complete"], true);
     assert_eq!(connection["roster"]["people"].as_array().unwrap().len(), 4);
+    // The run also recorded its roster where the people tests of other connectors read it.
+    let common = common_roster(&pool, &workspace).await;
+    assert!(common.roster.complete);
+    assert_eq!(common.roster.people.len(), 4);
+    assert!(
+        common
+            .roster
+            .people
+            .iter()
+            .any(|person| person.id == CLEO && person.status == Status::Leaver)
+    );
     assert!(
         connection["scopes"]
             .as_array()
@@ -300,6 +376,11 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
         )
         .await,
         1
+    );
+    // The same run records the end date check of its workers: the one who left has an end date.
+    assert_eq!(
+        end_date_checks(&state, &operator, &workspace).await,
+        ["passed".to_owned()]
     );
 
     let (_, period) = listed(&state, &rippling, &operator, "2026-01-01", "2026-03-31")
@@ -340,8 +421,10 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     }
 }
 
-/// A run whose roster listing stopped part-way records insufficient evidence, lists no joiners
-/// or leavers, and a revoked token shows no scope as granted.
+/// A complete run records the whole roster; a later run whose roster listing stopped part-way
+/// records insufficient evidence, lists no joiners or leavers and replaces that roster with one
+/// that lists nobody. After another complete run, a revoked token replaces the roster the same
+/// way and shows no scope as granted.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_scope() {
@@ -349,48 +432,201 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let state = app_state(&pool);
     let workspace = access::random_token().unwrap();
     let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let (_directory, file) = token_file();
     let fake = FakeRippling::start().await;
     fake.only_encrypted();
-    fake.set(
-        "/workers/?limit=100&cursor=page-2",
-        vec![Page::status(StatusCode::BAD_GATEWAY)],
-    );
-    let (_directory, file) = token_file();
     let rippling = Some(Config::fixture(
         &workspace,
         fake.origin.clone(),
+        file.clone(),
+        parameters(),
+    ));
+    // The same company, whose second page of workers fails.
+    let broken = FakeRippling::start().await;
+    broken.only_encrypted();
+    broken.set(
+        "/workers/?limit=100&cursor=page-2",
+        vec![Page::status(StatusCode::BAD_GATEWAY)],
+    );
+    let stopping = Some(Config::fixture(
+        &workspace,
+        broken.origin.clone(),
         file,
         parameters(),
     ));
+
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
         .unwrap();
     recorded_run(&pool, &workspace, 1).await;
-    let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
+    let complete = common_roster(&pool, &workspace).await;
+    assert!(complete.roster.complete);
+    assert!(!complete.roster.people.is_empty());
+
+    started(&state, &stopping, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+    let (_, connection) = shown(&state, &stopping, &operator).await.unwrap();
     assert_eq!(connection["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(connection["roster"]["complete"], false);
+    let common = common_roster(&pool, &workspace).await;
+    assert!(!common.roster.complete);
+    assert!(common.roster.people.is_empty());
+    assert!(common.roster.as_of > complete.roster.as_of);
+    assert_eq!(
+        end_date_checks(&state, &operator, &workspace).await,
+        ["passed".to_owned(), "insufficient_evidence".to_owned()]
+    );
     assert_eq!(connection["health"], "degraded");
-    let (status, error) = listed(&state, &rippling, &operator, "2026-01-01", "2026-12-31")
+    let (status, error) = listed(&state, &stopping, &operator, "2026-01-01", "2026-12-31")
         .await
         .unwrap_err();
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["error"], "roster_incomplete");
 
+    started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 3).await;
+    let complete = common_roster(&pool, &workspace).await;
+    assert!(complete.roster.complete);
+    assert!(!complete.roster.people.is_empty());
+
     fake.revoke();
     started(&state, &rippling, &operator, &workspace, "priya")
         .await
         .unwrap();
-    recorded_run(&pool, &workspace, 2).await;
+    recorded_run(&pool, &workspace, 4).await;
     let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
     assert_eq!(connection["latestRun"]["failure"], "token_refused");
     assert_eq!(connection["health"], "revoked");
     assert_eq!(connection["roster"], Value::Null);
+    // A refused token read no roster: the people tests can no longer use the older one.
+    let revoked = common_roster(&pool, &workspace).await;
+    assert!(!revoked.roster.complete);
+    assert!(revoked.roster.people.is_empty());
+    assert!(revoked.roster.as_of > complete.roster.as_of);
     assert!(
         connection["scopes"]
             .as_array()
             .unwrap()
             .iter()
             .all(|scope| scope["granted"].is_null())
+    );
+}
+
+/// A roster read earlier never replaces one read later, in whatever order they are recorded: a
+/// newer roster replaces an older one, and an older one recorded late leaves the newer in place.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_older_roster_never_replaces_a_newer_one() {
+    use open_compliance_connectors::hr_roster::{Person, Roster};
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    session(&pool, &workspace, "priya", Role::Operator).await;
+    let now = chrono::Utc::now();
+    let roster = |as_of, complete: bool| Roster {
+        as_of,
+        complete,
+        people: if complete {
+            vec![Person {
+                id: CLEO.to_owned(),
+                status: Status::Leaver,
+                source_status: "TERMINATED".to_owned(),
+                start_date: None,
+                end_date: None,
+                work_email: Some("cleo@northwind.example".to_owned()),
+                manager_id: None,
+                department: None,
+                title: None,
+            }]
+        } else {
+            Vec::new()
+        },
+    };
+    let mut connection = pool.acquire().await.unwrap();
+    for (as_of, complete, latest_complete) in [
+        (now - chrono::Duration::hours(3), true, true),
+        // A newer roster read in part replaces the older complete one.
+        (now - chrono::Duration::hours(2), false, false),
+        // An older complete roster recorded late does not replace it.
+        (now - chrono::Duration::hours(3), true, false),
+        // A newer complete roster does.
+        (now, true, true),
+        // Nor does a roster read in part before it.
+        (now - chrono::Duration::hours(1), false, true),
+    ] {
+        hr_roster::record(
+            &mut connection,
+            &workspace,
+            Provider::Rippling,
+            &roster(as_of, complete),
+        )
+        .await
+        .unwrap();
+        let latest = hr_roster::latest(&mut connection, &workspace)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(latest.roster.complete, latest_complete, "{as_of}");
+        assert_eq!(latest.roster.people.len(), usize::from(latest_complete));
+    }
+}
+
+/// The end date check fails when a worker who left has no end date and is not applicable when
+/// nobody has left; each record replays offline to the outcome it recorded.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_end_date_check_fails_or_is_not_applicable_and_each_record_replays() {
+    use super::test_support::{DEV, worker};
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let (_directory, file) = token_file();
+    let fake = FakeRippling::start().await;
+    fake.only_encrypted();
+    let rippling = Some(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+        parameters(),
+    ));
+    let last_page = |workers| vec![Page::ok(listing(workers, None))];
+    // Cleo left with no end date recorded.
+    fake.set(
+        "/workers/?limit=100&cursor=page-2",
+        last_page(vec![worker(
+            CLEO,
+            "TERMINATED",
+            "2024-06-01",
+            None,
+            "cleo@northwind.example",
+        )]),
+    );
+    started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+    // Nobody has left.
+    fake.set(
+        "/workers/?limit=100&cursor=page-2",
+        last_page(vec![worker(
+            DEV,
+            "HIRED",
+            "2027-01-04",
+            None,
+            "dev@northwind.example",
+        )]),
+    );
+    started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+    assert_eq!(
+        end_date_checks(&state, &operator, &workspace).await,
+        ["failed".to_owned(), "not_applicable".to_owned()]
     );
 }
 
