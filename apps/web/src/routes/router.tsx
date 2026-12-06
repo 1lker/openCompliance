@@ -243,6 +243,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
   });
+  const migrationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.migrations,
+    validateSearch: searchParams("new", "import"),
+    ...screenOptions("migrations", () => import("./screens/MigrationsScreen")),
+  });
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
@@ -305,6 +311,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       oktaRoute,
       ripplingRoute,
       setupCheckRoute,
+      migrationsRoute,
       connectorsRoute,
       notificationsRoute,
       testsRoute,
