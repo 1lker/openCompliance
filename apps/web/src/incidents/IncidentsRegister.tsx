@@ -355,7 +355,7 @@ export default function IncidentsRegister({
       {
         key: "title",
         header: "Incident",
-        width: proportional(2.6, { minWidth: 0 }),
+        width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
         renderCell: titleCell,
       },
       {
@@ -367,7 +367,7 @@ export default function IncidentsRegister({
       {
         key: "state",
         header: "Status",
-        width: proportional(1.0, { minWidth: 0 }),
+        width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 0 }),
         renderCell: (incident) => <IncidentStateText state={incident.state} />,
       },
       ...(!belowWide
@@ -472,7 +472,7 @@ export default function IncidentsRegister({
             <TextInput
               label="Search incidents"
               isLabelHidden
-              placeholder="Search title or reference"
+              placeholder="Search incidents"
               type="search"
               startIcon="search"
               hasClear
