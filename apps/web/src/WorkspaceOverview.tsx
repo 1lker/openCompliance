@@ -6,7 +6,6 @@ import type { Overview } from "./api";
 import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
-import { PageHeaderDescription } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
 import { Region } from "./ui/Region";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
@@ -15,6 +14,8 @@ import "./workspace-overview.css";
 import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
+
+export const OVERVIEW_DESCRIPTION = "Recorded check results and recent checks for this workspace.";
 
 export function CalendarDate({ value }: { value: string }) {
   return <DateText value={value} />;
@@ -95,9 +96,6 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
 
   return (
     <VStack gap={6} className="workspace-overview">
-      <PageHeaderDescription>
-        Recorded check results and recent checks for this workspace.
-      </PageHeaderDescription>
       <Region
         title="Check results"
         headingId="check-results-heading"
