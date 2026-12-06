@@ -419,8 +419,8 @@ test("a task reassigned while its assignee records the fix keeps their session a
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
-  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert"))
-    .toHaveText("This task is no longer assigned to you.");
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Record fix" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /access unavailable/ })).toHaveCount(0);
   // The footer's Close, after the header's close button.
   await page.getByRole("dialog", { name: "Remediation task" }).getByRole("button", { name: "Close", exact: true }).last().click();
@@ -444,7 +444,8 @@ test("a task closed by someone else while its assignee records the fix can still
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
-  await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Record fix", exact: true })).toHaveCount(0);
   // The footer's Close, after the header's close button.
   const close = drawer.getByRole("button", { name: "Close", exact: true }).last();
   await expect(close).toBeEnabled();

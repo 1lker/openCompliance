@@ -86,14 +86,14 @@ async fn an_assignee_reads_the_exceptions_and_revisions_of_every_run_their_conne
         "{}",
         answers[0]
     );
-    assert_eq!(listed(&answers[0], "earlier"), [exception.clone()]);
+    assert_eq!(listed(&answers[0], "earlier"), [exception.as_str()]);
     assert_eq!(
         answers[1]["exception"]["id"],
         exception.as_str(),
         "{}",
         answers[1]
     );
-    assert_eq!(listed(&answers[2], "earlier"), [exception.clone()]);
+    assert_eq!(listed(&answers[2], "earlier"), [exception.as_str()]);
     assert_eq!(
         answers[3]["runs"][0]["checkId"],
         covered.as_str(),

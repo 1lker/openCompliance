@@ -446,7 +446,7 @@ async fn a_fix_recorded_by_its_due_date_is_not_overdue_and_a_late_one_is_until_v
     );
     assert_eq!(
         attention(&app, &priya, "overdueRemediations").await,
-        [late.clone()]
+        [late.as_str()]
     );
 
     // The late fix reads overdue until it is verified.
