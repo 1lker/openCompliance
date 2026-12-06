@@ -191,22 +191,25 @@ async fn seed_scope_entry(
     answer.body["entry"]["id"].as_str().unwrap().to_owned()
 }
 
-async fn seed_evidence_document(
+async fn seed_evidence_document_with_classification(
     pool: &PgPool,
     workspace: &str,
     member: &str,
     request_id: &str,
     title: &str,
     file_name: &str,
+    classification: &str,
+    digest_char: char,
 ) -> String {
     let doc_id: i64 = sqlx::query_scalar(
         "INSERT INTO evidence_documents
              (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
-         VALUES ($1, $2, 'internal', $3, $3, $4)
+         VALUES ($1, $2, $3::evidence_document_classification, $4, $4, $5)
          RETURNING id",
     )
     .bind(workspace)
     .bind(title)
+    .bind(classification)
     .bind(member)
     .bind(request_id)
     .fetch_one(pool)
@@ -220,7 +223,7 @@ async fn seed_evidence_document(
     )
     .bind(workspace)
     .bind(doc_id)
-    .bind("a".repeat(64))
+    .bind(digest_char.to_string().repeat(64))
     .bind(file_name)
     .bind(member)
     .bind(format!("{request_id}-v1"))
@@ -228,6 +231,20 @@ async fn seed_evidence_document(
     .await
     .unwrap();
     doc_id.to_string()
+}
+
+async fn seed_evidence_document(
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    request_id: &str,
+    title: &str,
+    file_name: &str,
+) -> String {
+    seed_evidence_document_with_classification(
+        pool, workspace, member, request_id, title, file_name, "internal", 'a',
+    )
+    .await
 }
 
 #[tokio::test]
@@ -1870,4 +1887,1135 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     .await;
     assert_eq!(after_demotion.status, StatusCode::UNAUTHORIZED);
     assert_eq!(after_demotion.error(), "api_token_invalid");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let bob = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "bob",
+        "Bob Approver",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. Draft and awaiting_approval edits succeed and record audit context in history.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-a",
+            "title": "Original IAM policy change",
+            "description": "Original scoped description",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "rollbackPlan": "Restore IAM JSON snapshot",
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let id_a = created.body["change"]["id"].as_str().unwrap().to_owned();
+
+    let draft_edit = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        Some(json!({
+            "title": "Refined IAM policy change",
+            "description": "Original scoped description",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "rollbackPlan": "Restore IAM JSON snapshot",
+        })),
+    )
+    .await;
+    assert_eq!(draft_edit.status, StatusCode::OK, "{}", draft_edit.text);
+
+    let detail_after_edit = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(detail_after_edit.status, StatusCode::OK);
+    let edit_event = &detail_after_edit.body["history"][0];
+    assert_eq!(edit_event["action"], "edited");
+    assert!(
+        edit_event["note"]
+            .as_str()
+            .is_some_and(|note| note.to_lowercase().contains("title")),
+        "expected edit history note to record changed field context, got: {}",
+        edit_event
+    );
+
+    // Submit and independently approve -> state = approved.
+    let sub = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_a}/submit"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "edit-guard-sub-a" })),
+    )
+    .await;
+    assert_eq!(sub.status, StatusCode::OK, "{}", sub.text);
+    let app_res = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_a}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "edit-guard-app-a" })),
+    )
+    .await;
+    assert_eq!(app_res.status, StatusCode::OK, "{}", app_res.text);
+    assert_eq!(app_res.body["change"]["state"], "approved");
+
+    let tamper_payload = json!({
+        "title": "Unapproved production IAM escalation",
+        "description": "Tampered after approval",
+        "category": "cloud-console-and-iam",
+        "changeType": "normal",
+        "rollbackPlan": "None",
+    });
+
+    // Approved: PUT must be refused with 409 invalid_state_transition and preserve approved fields.
+    let edit_approved = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        Some(tamper_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_approved.status, edit_approved.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "approved edit: {}",
+        edit_approved.text
+    );
+    let check_a = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(check_a.body["change"]["title"], "Refined IAM policy change");
+
+    // Implemented: PUT must be refused.
+    let impl_a = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_a}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-impl-a",
+            "actualAt": "2026-12-06T10:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(impl_a.status, StatusCode::OK, "{}", impl_a.text);
+    let edit_implemented = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        Some(tamper_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_implemented.status, edit_implemented.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "implemented edit: {}",
+        edit_implemented.text
+    );
+
+    // Closed: PUT must be refused.
+    let close_a = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_a}/close"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "edit-guard-close-a" })),
+    )
+    .await;
+    assert_eq!(close_a.status, StatusCode::OK, "{}", close_a.text);
+    let edit_closed = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_a}"),
+        Auth::Session(&alice),
+        Some(tamper_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_closed.status, edit_closed.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "closed edit: {}",
+        edit_closed.text
+    );
+
+    // ImplementedWithoutApproval: PUT must be refused.
+    let created_b = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-b",
+            "title": "Unapproved firewall edit",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+        })),
+    )
+    .await;
+    let id_b = created_b.body["change"]["id"].as_str().unwrap().to_owned();
+    let impl_b = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_b}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-impl-b",
+            "actualAt": "2026-12-06T11:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(
+        impl_b.body["change"]["state"],
+        "implemented_without_approval"
+    );
+    let edit_unapproved = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_b}"),
+        Auth::Session(&alice),
+        Some(tamper_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_unapproved.status, edit_unapproved.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "implemented_without_approval edit: {}",
+        edit_unapproved.text
+    );
+
+    // Rejected: PUT must be refused.
+    let created_c = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-c",
+            "title": "Rejected SSO tweak",
+            "category": "idp-and-sso-policies",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    let id_c = created_c.body["change"]["id"].as_str().unwrap().to_owned();
+    let rej_c = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_c}/reject"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "edit-guard-rej-c", "reason": "Insufficient rollback plan" })),
+    )
+    .await;
+    assert_eq!(rej_c.status, StatusCode::OK, "{}", rej_c.text);
+    let edit_rejected = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{id_c}"),
+        Auth::Session(&alice),
+        Some(tamper_payload),
+    )
+    .await;
+    assert_eq!(
+        (edit_rejected.status, edit_rejected.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "rejected edit: {}",
+        edit_rejected.text
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn emergency_review_window_has_no_default_and_no_upper_bound() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice OnCall",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let bob = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "bob",
+        "Bob Lead",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // Unset workspace has NO default emergency review window.
+    let unset = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(unset.status, StatusCode::OK, "{}", unset.text);
+    assert!(
+        unset.body["settings"]["emergencyApprovalWindowHours"].is_null(),
+        "expected null emergencyApprovalWindowHours before configuration, got: {}",
+        unset.text
+    );
+
+    // Emergency change implemented while unset shows waiting for review (pending) with no due time.
+    let e1 = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-unset-1",
+            "title": "Emergency WAF rule with unset window",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "emergency",
+        })),
+    )
+    .await;
+    assert_eq!(e1.status, StatusCode::CREATED, "{}", e1.text);
+    let e1_id = e1.body["change"]["id"].as_str().unwrap().to_owned();
+
+    let e1_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{e1_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-unset-impl-1",
+            "actualAt": (Utc::now() - Duration::hours(100)).to_rfc3339(),
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(e1_impl.status, StatusCode::OK, "{}", e1_impl.text);
+    assert!(e1_impl.body["change"]["emergencyApprovalWindowHours"].is_null());
+    assert!(e1_impl.body["change"]["emergencyApprovalDueAt"].is_null());
+    assert_eq!(
+        e1_impl.body["change"]["emergencyApprovalStatus"], "pending",
+        "unconfigured emergency change must wait for review without due time: {}",
+        e1_impl.text
+    );
+
+    // Approving an emergency change that had no due time must NOT falsely claim approved_on_time.
+    let e1_app = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{e1_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "emg-unset-app-1", "note": "Reviewed post-hoc" })),
+    )
+    .await;
+    assert_eq!(e1_app.status, StatusCode::OK, "{}", e1_app.text);
+    assert_eq!(
+        e1_app.body["change"]["emergencyApprovalStatus"], "approved",
+        "approved emergency change without a deadline must report approved, not approved_on_time: {}",
+        e1_app.text
+    );
+
+    // Zero and negative values are still refused; values above 720 hours (e.g., 840 = 35 days) succeed.
+    for bad in [0, -12] {
+        let res = send(
+            &app,
+            Method::PUT,
+            &format!("{CHANGES}/settings"),
+            Auth::Session(&alice),
+            Some(json!({ "emergencyApprovalWindowHours": bad })),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::BAD_REQUEST, "bad={bad}");
+    }
+    let set_840 = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": 840 })),
+    )
+    .await;
+    assert_eq!(set_840.status, StatusCode::OK, "{}", set_840.text);
+    assert_eq!(
+        set_840.body["settings"]["emergencyApprovalWindowHours"],
+        840
+    );
+
+    // New emergency change uses the configured 840-hour window.
+    let e2 = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-840-1",
+            "title": "Emergency IAM break-glass under 840h window",
+            "category": "cloud-console-and-iam",
+            "changeType": "emergency",
+        })),
+    )
+    .await;
+    let e2_id = e2.body["change"]["id"].as_str().unwrap().to_owned();
+    let e2_impl = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{e2_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-840-impl",
+            "actualAt": (Utc::now() - Duration::hours(10)).to_rfc3339(),
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(e2_impl.status, StatusCode::OK, "{}", e2_impl.text);
+    assert_eq!(e2_impl.body["change"]["emergencyApprovalWindowHours"], 840);
+    assert!(e2_impl.body["change"]["emergencyApprovalDueAt"].is_string());
+    assert_eq!(e2_impl.body["change"]["emergencyApprovalStatus"], "pending");
+
+    let e2_app = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{e2_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "emg-840-app" })),
+    )
+    .await;
+    assert_eq!(e2_app.status, StatusCode::OK, "{}", e2_app.text);
+    assert_eq!(
+        e2_app.body["change"]["emergencyApprovalStatus"],
+        "approved_on_time"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn linked_evidence_document_visibility_enforced_for_participant_and_reviewer() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "op",
+        "Op Owner",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let participant = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "part",
+        "Pat Requester",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let reviewer = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "auditor",
+        "External Auditor",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
+
+    let restricted_doc = seed_evidence_document_with_classification(
+        &pool,
+        &workspace,
+        "op",
+        "doc-restricted",
+        "Restricted Firewall Export",
+        "fw-secret.pdf",
+        "restricted",
+        'b',
+    )
+    .await;
+    let selected_doc = seed_evidence_document_with_classification(
+        &pool,
+        &workspace,
+        "op",
+        "doc-selected",
+        "Selected Audit Proof",
+        "selected-proof.pdf",
+        "confidential",
+        'c',
+    )
+    .await;
+
+    // Participant requests a change; operator implements it with both evidence documents linked.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&participant),
+        Some(json!({
+            "requestId": "vis-part-chg",
+            "title": "Update production firewall rules",
+            "category": "cloud-console-and-iam",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let change_id = created.body["change"]["id"].as_str().unwrap().to_owned();
+
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/approve"),
+        Auth::Session(&operator),
+        Some(json!({ "requestId": "vis-app" })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+
+    let implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/implement"),
+        Auth::Session(&operator),
+        Some(json!({
+            "requestId": "vis-impl",
+            "actualAt": "2026-12-06T12:00:00Z",
+            "outcome": "successful",
+            "evidenceDocumentIds": [restricted_doc, selected_doc],
+        })),
+    )
+    .await;
+    assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
+
+    // Operator sees both linked documents.
+    let op_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(op_detail.status, StatusCode::OK);
+    assert_eq!(
+        op_detail.body["evidenceDocuments"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(op_detail.body["change"]["evidenceDocumentCount"], 2);
+
+    // Participant NEVER receives linked evidence document metadata.
+    let part_detail = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(part_detail.status, StatusCode::OK, "{}", part_detail.text);
+    assert_eq!(part_detail.body["evidenceDocuments"], json!([]));
+    assert_eq!(part_detail.body["change"]["evidenceDocumentCount"], 0);
+    assert!(!part_detail.text.contains("Restricted Firewall Export"));
+    assert!(!part_detail.text.contains("fw-secret.pdf"));
+    assert!(!part_detail.text.contains("Selected Audit Proof"));
+
+    // Sample the change into an open audit engagement for the reviewer, WITHOUT selecting documents yet.
+    let eng_id = "eng-doc-vis";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+              created_by_member_id, request_id, request_digest,
+              released_at, released_by_member_id)
+         VALUES ($1, $2, 'Doc Visibility Audit', DATE '2026-01-01', DATE '2026-12-31', 'auditor',
+                 'op', 'eng-doc-vis-req', decode(repeat('22', 32), 'hex'),
+                 statement_timestamp(), 'op')",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'auditor', true, 'op')",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_changes (workspace_id, engagement_id, change_id)
+         VALUES ($1, $2, $3::bigint)",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(&change_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Reviewer sees NO document details while neither version is selected into their engagement.
+    let rev_before = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_before.status, StatusCode::OK, "{}", rev_before.text);
+    assert_eq!(rev_before.body["evidenceDocuments"], json!([]));
+    assert_eq!(rev_before.body["change"]["evidenceDocumentCount"], 0);
+    assert!(!rev_before.text.contains("Restricted Firewall Export"));
+    assert!(!rev_before.text.contains("Selected Audit Proof"));
+
+    // Create a control, pin selected_doc v1, and select that version into the reviewer's engagement.
+    let ctrl = send(
+        &app,
+        Method::POST,
+        "/api/controls",
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "vis-ctrl-1",
+            "title": "Non-code change control",
+            "objective": "Verify non-code change evidence.",
+            "scope": "Production",
+            "ownerMemberId": "op",
+            "applicability": "applicable",
+            "nextReviewOn": "2027-03-01",
+        })),
+    )
+    .await;
+    assert_eq!(ctrl.status, StatusCode::CREATED, "{}", ctrl.text);
+    let ctrl_id = ctrl.body["control"]["id"].as_str().unwrap().to_owned();
+
+    let pin = send(
+        &app,
+        Method::POST,
+        &format!("/api/controls/{ctrl_id}/document-pins"),
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op",
+            "requestId": "vis-pin-1",
+            "expectedRevision": 1,
+            "documentId": selected_doc,
+            "version": 1,
+            "evidenceOn": "2026-12-06",
+        })),
+    )
+    .await;
+    assert_eq!(pin.status, StatusCode::CREATED, "{}", pin.text);
+    let pin_id: i64 = pin.body["pin"]["id"].as_str().unwrap().parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO audit_engagement_document_versions
+             (workspace_id, engagement_id, control_id, pin_id, document_id, document_version,
+              content_digest, evidence_on)
+         SELECT workspace_id, $2, control_id, id, document_id, document_version, content_digest, evidence_on
+         FROM control_document_pins
+         WHERE workspace_id = $1 AND id = $3",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(pin_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Reviewer now sees ONLY selected_doc, and still NEVER sees restricted_doc.
+    let rev_after = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_after.status, StatusCode::OK, "{}", rev_after.text);
+    let rev_docs = rev_after.body["evidenceDocuments"].as_array().unwrap();
+    assert_eq!(rev_docs.len(), 1, "{}", rev_after.text);
+    assert_eq!(rev_docs[0]["documentId"], selected_doc);
+    assert_eq!(rev_docs[0]["title"], "Selected Audit Proof");
+    assert_eq!(rev_after.body["change"]["evidenceDocumentCount"], 1);
+    assert!(!rev_after.text.contains("Restricted Firewall Export"));
+    assert!(!rev_after.text.contains("fw-secret.pdf"));
+
+    // Withdrawing the selection removes visibility again.
+    sqlx::query(
+        "UPDATE audit_engagement_document_versions
+         SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = 'op'
+         WHERE workspace_id = $1 AND engagement_id = $2 AND pin_id = $3",
+    )
+    .bind(&workspace)
+    .bind(eng_id)
+    .bind(pin_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rev_withdrawn = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(rev_withdrawn.status, StatusCode::OK);
+    assert_eq!(rev_withdrawn.body["evidenceDocuments"], json!([]));
+    assert_eq!(rev_withdrawn.body["change"]["evidenceDocumentCount"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rejected_implemented_emergency_change_sets_rejected_approval_status_and_blocks_self_rejection()
+ {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice OnCall",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let bob = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "bob",
+        "Bob Approver",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    let set_win = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(set_win.status, StatusCode::OK, "{}", set_win.text);
+
+    let emg = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-rej-1",
+            "title": "Emergency production DB override",
+            "category": "production-database-manual",
+            "changeType": "emergency",
+        })),
+    )
+    .await;
+    let emg_id = emg.body["change"]["id"].as_str().unwrap().to_owned();
+
+    // Implement 72h ago so it starts overdue.
+    let implemented = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{emg_id}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "emg-rej-impl",
+            "actualAt": (Utc::now() - Duration::hours(72)).to_rfc3339(),
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(implemented.status, StatusCode::OK, "{}", implemented.text);
+    assert_eq!(implemented.body["change"]["emergencyApprovalStatus"], "overdue");
+
+    // Requester cannot self-reject their own implemented emergency change.
+    let self_reject = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{emg_id}/reject"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "emg-self-rej", "reason": "Self rejecting" })),
+    )
+    .await;
+    assert_eq!(
+        (self_reject.status, self_reject.error()),
+        (StatusCode::FORBIDDEN, "self_rejection_not_allowed"),
+        "self-rejection must be refused: {}",
+        self_reject.text
+    );
+
+    // Independent approver rejects the implemented emergency change; status becomes rejected (never overdue/pending).
+    let rejected = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{emg_id}/reject"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "emg-bob-rej", "reason": "Missing rollback verification" })),
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::OK, "{}", rejected.text);
+    assert_eq!(rejected.body["change"]["state"], "rejected");
+    assert_eq!(
+        rejected.body["change"]["emergencyApprovalStatus"], "rejected",
+        "rejected emergency change must not stay pending/overdue: {}",
+        rejected.text
+    );
+
+    let reread = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{emg_id}"),
+        Auth::Session(&bob),
+        None,
+    )
+    .await;
+    assert_eq!(reread.body["change"]["emergencyApprovalStatus"], "rejected");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn csv_import_classifies_normal_without_actual_at_and_evaluates_emergency_window_on_approved_rows()
+ {
+    let pool = database().await;
+    let app = app(&pool);
+    let ws_with_window = access::random_token().unwrap();
+    let ws_without_window = access::random_token().unwrap();
+
+    let op1 = sign_in_member(
+        &pool,
+        &app,
+        &ws_with_window,
+        "op1",
+        "Op One",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let op2 = sign_in_member(
+        &pool,
+        &app,
+        &ws_without_window,
+        "op2",
+        "Op Two",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // Configure 24h emergency window in ws_with_window.
+    let set_win = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&op1),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(set_win.status, StatusCode::OK, "{}", set_win.text);
+
+    let csv_text = "external_ref,title,category,change_type,actual_at,approved_at,outcome\n\
+                    NORM-NO-ACTUAL,Normal missing actual time,cloud-console-and-iam,normal,,2026-12-05T10:00:00Z,successful\n\
+                    NORM-PRE-APP,Normal pre-approved,cloud-console-and-iam,normal,2026-12-01T10:00:00Z,2026-12-01T09:00:00Z,successful\n\
+                    NORM-LATE-APP,Normal approved after actual,cloud-console-and-iam,normal,2026-12-01T10:00:00Z,2026-12-02T10:00:00Z,successful\n\
+                    EMG-LATE,Emergency approved 19 days late,production-database-manual,emergency,2026-12-01T10:00:00Z,2026-12-20T10:00:00Z,successful\n\
+                    EMG-ONTIME,Emergency approved within 24h,production-database-manual,emergency,2026-12-01T10:00:00Z,2026-12-01T18:00:00Z,successful\n";
+
+    let commit1 = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports"),
+        Auth::Session(&op1),
+        Some(json!({ "requestId": "csv-class-1", "sourceName": "Jira", "csvText": csv_text })),
+    )
+    .await;
+    assert_eq!(commit1.status, StatusCode::CREATED, "{}", commit1.text);
+
+    let list1 = send(&app, Method::GET, CHANGES, Auth::Session(&op1), None).await;
+    let rows1 = list1.body["changes"].as_array().unwrap();
+    let find_row = |ext: &str| {
+        rows1
+            .iter()
+            .find(|r| r["externalRef"] == ext)
+            .unwrap_or_else(|| panic!("missing {ext}"))
+    };
+
+    let norm_no_actual = find_row("NORM-NO-ACTUAL");
+    assert_eq!(norm_no_actual["state"], "implemented_without_approval");
+    assert_eq!(norm_no_actual["implementedWithoutApproval"], true);
+
+    let norm_pre = find_row("NORM-PRE-APP");
+    assert_eq!(norm_pre["state"], "implemented");
+    assert_eq!(norm_pre["implementedWithoutApproval"], false);
+
+    let norm_late = find_row("NORM-LATE-APP");
+    assert_eq!(norm_late["state"], "implemented_without_approval");
+    assert_eq!(norm_late["implementedWithoutApproval"], true);
+
+    let emg_late = find_row("EMG-LATE");
+    assert_eq!(emg_late["emergencyApprovalWindowHours"], 24);
+    assert!(emg_late["emergencyApprovalDueAt"].is_string());
+    assert_eq!(
+        emg_late["emergencyApprovalStatus"], "approved_late",
+        "late approved emergency CSV row must be approved_late: {}",
+        emg_late
+    );
+
+    let emg_ontime = find_row("EMG-ONTIME");
+    assert_eq!(emg_ontime["emergencyApprovalStatus"], "approved_on_time");
+
+    // In a workspace with NO emergency window configured, approved emergency CSV row must report
+    // 'approved' (never falsely 'approved_on_time').
+    let unset_csv = "external_ref,title,category,change_type,actual_at,approved_at,outcome\n\
+                     EMG-UNSET-APP,Emergency approved with no window,dns-tls-and-email-auth,emergency,2026-12-01T10:00:00Z,2026-12-20T10:00:00Z,successful\n";
+    let commit2 = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports"),
+        Auth::Session(&op2),
+        Some(json!({ "requestId": "csv-class-2", "sourceName": "Jira", "csvText": unset_csv })),
+    )
+    .await;
+    assert_eq!(commit2.status, StatusCode::CREATED, "{}", commit2.text);
+    let list2 = send(&app, Method::GET, CHANGES, Auth::Session(&op2), None).await;
+    let emg_unset = &list2.body["changes"][0];
+    assert!(emg_unset["emergencyApprovalDueAt"].is_null());
+    assert_eq!(
+        emg_unset["emergencyApprovalStatus"], "approved",
+        "emergency CSV row without configured window must not claim approved_on_time: {}",
+        emg_unset
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn csv_import_commit_conflict_safe_and_system_lookup_active_deterministic() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // Seed a retired entry S1 named "Core Billing", followed by two active entries S2 and S3 with
+    // the same name, plus a retired-only entry S4 named "Retired Only System".
+    let create_entry = |req_id: &'static str, name: &'static str| {
+        let app = app.clone();
+        let alice = alice.clone();
+        let workspace = workspace.clone();
+        async move {
+            let res = send(
+                &app,
+                Method::POST,
+                "/api/program/scope",
+                Auth::Session(&alice),
+                Some(json!({
+                    "workspaceId": workspace,
+                    "memberId": "alice",
+                    "requestId": req_id,
+                    "kind": "system",
+                    "name": name,
+                    "description": "Scope entry for CSV lookup test",
+                    "inScopeFrom": "2026-01-01",
+                })),
+            )
+            .await;
+            assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
+            (
+                res.body["entry"]["id"].as_str().unwrap().to_owned(),
+                res.body["entry"]["latestPeriodId"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            )
+        }
+    };
+
+    let (s1_id, s1_period) = create_entry("scope-s1", "Core Billing").await;
+    let retire_s1 = send(
+        &app,
+        Method::POST,
+        &format!("/api/program/scope/{s1_id}/retirement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "retire-s1",
+            "periodId": s1_period,
+            "retiredOn": "2026-07-01",
+            "reason": "Replaced by active Core Billing instance",
+        })),
+    )
+    .await;
+    assert_eq!(retire_s1.status, StatusCode::CREATED, "{}", retire_s1.text);
+
+    let (s2_id, _) = create_entry("scope-s2", "Core Billing").await;
+    let (_s3_id, _) = create_entry("scope-s3", "Core Billing").await;
+
+    let (s4_id, s4_period) = create_entry("scope-s4", "Retired Only System").await;
+    let retire_s4 = send(
+        &app,
+        Method::POST,
+        &format!("/api/program/scope/{s4_id}/retirement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "retire-s4",
+            "periodId": s4_period,
+            "retiredOn": "2026-07-01",
+            "reason": "Decommissioned",
+        })),
+    )
+    .await;
+    assert_eq!(retire_s4.status, StatusCode::CREATED, "{}", retire_s4.text);
+
+    // Retired-only system (by name or by ID) must NOT resolve in active-only CSV lookup.
+    let retired_csv = format!(
+        "external_ref,title,category,change_type,system\n\
+         RET-1,Change on retired name,cloud-console-and-iam,normal,Retired Only System\n\
+         RET-2,Change on retired id,cloud-console-and-iam,normal,{s1_id}\n"
+    );
+    let retired_preview = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/imports/preview"),
+        Auth::Session(&alice),
+        Some(json!({ "sourceName": "Jira", "csvText": retired_csv })),
+    )
+    .await;
+    assert_eq!(retired_preview.status, StatusCode::OK, "{}", retired_preview.text);
+    assert_eq!(
+        retired_preview.body["summary"]["invalidCount"], 2,
+        "retired systems must not resolve in CSV import: {}",
+        retired_preview.text
+    );
+
+    // "Core Billing" must deterministically resolve to the lowest-ID active entry (S2, not retired S1).
+    let active_csv = "external_ref,title,category,change_type,system\n\
+                      ACT-1,Billing DB failover,production-database-manual,normal,Core Billing\n";
+    let (r1, r2, r3, r4) = tokio::join!(
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/imports"),
+            Auth::Session(&alice),
+            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+        ),
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/imports"),
+            Auth::Session(&alice),
+            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+        ),
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/imports"),
+            Auth::Session(&alice),
+            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+        ),
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/imports"),
+            Auth::Session(&alice),
+            Some(json!({ "requestId": "concurrent-imp-1", "sourceName": "Jira", "csvText": active_csv })),
+        ),
+    );
+    let mut import_ids = Vec::new();
+    for res in [&r1, &r2, &r3, &r4] {
+        assert!(
+            res.status == StatusCode::CREATED || res.status == StatusCode::OK,
+            "concurrent CSV commit with same requestId must replay cleanly, got {}: {}",
+            res.status,
+            res.text
+        );
+        import_ids.push(res.body["importId"].as_str().unwrap().to_owned());
+    }
+    assert!(
+        import_ids.iter().all(|id| id == &import_ids[0]),
+        "all concurrent replays must return the same importId: {import_ids:?}"
+    );
+
+    // Verify created change resolved deterministically to active S2 (not retired S1).
+    let list = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
+    assert_eq!(list.body["total"], 1);
+    assert_eq!(
+        list.body["changes"][0]["systemScopeEntryId"], s2_id,
+        "expected deterministic active system S2 ({s2_id}), got: {}",
+        list.body["changes"][0]
+    );
 }
