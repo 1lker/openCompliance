@@ -84,7 +84,7 @@ const kinds: RecordKind[] = [
   },
   {
     name: "control",
-    list: "/?view=controls",
+    list: "/controls?peek=control%3A12",
     record: "/?view=controls&control=12&revision=1",
     title: releases.title,
     setup: async (page) => {
@@ -105,8 +105,18 @@ const kinds: RecordKind[] = [
         route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
       await page.route("**/api/controls/12/evidence-items/library-changes", (route) =>
         route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+      await page.route("**/api/controls/12/evidence-links*", (route) =>
+        route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+      await page.route("**/api/controls/12/evidence-requests*", (route) =>
+        route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+      await page.route("**/api/controls/12/manual-evidence*", (route) =>
+        route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+      await page.route("**/api/controls/12/document-pins*", (route) =>
+        route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+      await page.route("**/api/controls/12/prowler-evidence*", (route) =>
+        route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
     },
-    opener: (page) => page.getByRole("button", { name: releases.title }),
+    opener: (page) => page.getByRole("link", { name: "Open full record", exact: true }),
   },
   {
     name: "engagement",

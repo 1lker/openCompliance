@@ -162,6 +162,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let (status, proposal) = call(&app, &route, &operator, Some(json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"history","evidenceRevisionDigest":check_digest,
         "ownerMemberId":"owner","expiresAt":(Utc::now()+Duration::days(1)).to_rfc3339(),
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
         "reason":"Sensitive historic proposal"
     }))).await;
     assert_eq!(status, StatusCode::CREATED, "{proposal}");

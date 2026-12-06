@@ -59,7 +59,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
                 <EvidenceDates evidence={item} />
                 <Text type="supporting"><Code>{item.documentReference}</Code></Text>
                 <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
-                  variant={selected?.id === item.id ? "primary" : "secondary"} onClick={() => onSelect(item)} />
+                  variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />
               </VStack>
             )} />
           ))}

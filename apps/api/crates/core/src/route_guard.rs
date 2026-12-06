@@ -273,6 +273,12 @@ pub const ADMINISTER_AND_ASSIGNED_WORK: Admits = Admits {
     ]),
     external: &[],
 };
+/// Any internal member of the workspace, regardless of preset; the handler enforces record
+/// ownership (such as a risk owner accepting residual risk on a risk they own).
+pub const ANY_INTERNAL_MEMBER: Admits = Admits {
+    internal: Internal::Anyone,
+    external: &[],
+};
 /// Every member, each reading only their own.
 pub const ANY_MEMBER: Admits = Admits {
     internal: Internal::Anyone,
