@@ -2,12 +2,14 @@
 //! a workspace has active.
 //!
 //! The list is built from the shipped test catalog, so a connector that merges with its rules
-//! appears here without a change to this module. Requirement codes come through the starter
-//! control library, the same source the catalog reads. A connector's state comes from the
-//! health the connector inventory records, and a test counts as coverage only when its connector
-//! is set up and not failing and the test's own latest result read its whole scope in every scope
-//! the connector reads now (every subscription, project, repository or domain it is configured
-//! for).
+//! appears here without a change to this module. Requirement codes come only from each test's
+//! direct mappings, the same source the catalog reads: a requirement a control maps to is never
+//! one the control's tests support. Two counts stay apart: a requirement has an automated test
+//! when a test maps to it directly, and is covered only when such a test counts now. A
+//! connector's state comes from the health the connector inventory records, and a test counts
+//! only when its connector is set up and not failing and the test's own latest result read its
+//! whole scope in every scope the connector reads now (every subscription, project, repository or
+//! domain it is configured for).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,9 +20,8 @@ use utoipa::ToSchema;
 use crate::{
     access::Member,
     connector_contract::{CoverageReason, Provider, health::HealthState},
-    control_register::starter_controls::library::Library,
     framework_packs::Origin,
-    test_catalog::{CatalogRule, LibraryRule, requirement_names},
+    test_catalog::{CatalogRule, DirectMappings},
     test_catalog_view::{IntendedControl, StarterControl},
 };
 
@@ -132,9 +133,9 @@ pub(crate) struct Framework {
     edition: String,
     name: String,
     requirement_count: i64,
-    /// Requirements with at least one intended automated test.
+    /// Requirements a shipped test maps to directly, whether or not its connector is connected.
     with_test: i64,
-    /// Requirements with no intended automated test, so with manual evidence only.
+    /// Requirements no shipped test maps to directly, so with manual evidence only.
     manual_only: i64,
     /// Requirements covered by a test whose connector is set up and not failing and whose latest
     /// result read its whole scope in every scope the connector reads now.
@@ -192,24 +193,27 @@ pub struct RuleControls {
 
 type Code = (String, String, String);
 
-/// The requirements of the active shipped frameworks a rule is mapped to, in the library's order.
-fn supported(rule: &CatalogRule, library: &Library, packs: &[ActivePack]) -> Vec<Requirement> {
-    rule.requirements(library)
+/// The requirements of the active shipped frameworks a rule maps to directly, in the order of its
+/// mappings.
+fn supported(
+    rule: &CatalogRule,
+    direct: &DirectMappings,
+    packs: &[ActivePack],
+) -> Vec<Requirement> {
+    direct
+        .of(rule.rule.id)
         .iter()
-        .filter(|requirement| {
+        .filter(|supported| {
             packs
                 .iter()
-                .any(|pack| pack.names(requirement.framework, requirement.edition))
+                .any(|pack| pack.names(supported.framework, supported.edition))
         })
-        .filter_map(|requirement| {
-            let (framework_name, title) = requirement_names(requirement)?;
-            Some(Requirement {
-                framework: requirement.framework.to_owned(),
-                framework_name: framework_name.to_owned(),
-                edition: requirement.edition.to_owned(),
-                identifier: requirement.identifier.to_owned(),
-                title: title.to_owned(),
-            })
+        .map(|supported| Requirement {
+            framework: supported.framework.to_owned(),
+            framework_name: supported.framework_name.to_owned(),
+            edition: supported.edition.to_owned(),
+            identifier: supported.identifier.to_owned(),
+            title: supported.title.to_owned(),
         })
         .collect()
 }
@@ -244,10 +248,11 @@ pub struct Assembled {
 }
 
 /// Builds the connector list and the requirement codes behind the framework counts from the
-/// catalog, the library, what each rule has done in the workspace and its active frameworks.
+/// catalog, its direct mappings, what each rule has done in the workspace and its active
+/// frameworks.
 pub fn assemble(
     rules: &[CatalogRule],
-    library: &Library,
+    direct: &DirectMappings,
     packs: &[ActivePack],
     progress: &[Progress],
     mut controls: BTreeMap<&'static str, RuleControls>,
@@ -285,7 +290,7 @@ pub fn assemble(
             let read_whole_scope =
                 progress_of(rule.rule.id).is_some_and(|item| item.read_whole_scope);
             let covers = state.counts() && read_whole_scope;
-            let requirements = supported(rule, library, packs);
+            let requirements = supported(rule, direct, packs);
             for requirement in &requirements {
                 providers_of_code
                     .entry(code(requirement))

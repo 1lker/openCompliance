@@ -1,0 +1,2119 @@
+{
+  "formatVersion": 1,
+  "version": 1,
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list is copied from the connector research of 4 December 2026: the requirements field of the named test in the named research file. A test never supports a requirement through a control that maps to it.",
+  "rules": [
+    {
+      "rule": "aws-access-analyzer-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-access-analyzer-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18",
+            "A.8.11",
+            "A.8.12",
+            "A.8.2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-cloudtrail-all-regions",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-cloudtrail-all-regions"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-config-recorder-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-config-recorder-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC5.2",
+            "CC6.1",
+            "CC6.8",
+            "CC7.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.37",
+            "A.5.9",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17",
+            "A.8.19",
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-default-encryption",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-default-encryption"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-snapshots-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-snapshots-not-public"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.11",
+            "A.8.12"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-ebs-volumes-encrypted",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-ebs-volumes-encrypted"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-admin-ports-open",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-admin-ports-open"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-high-risk-ports-open",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-high-risk-ports-open"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-ec2-no-public-amis",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-ec2-no-public-amis"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.11",
+            "A.8.12"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-guardduty-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-guardduty-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC3.2",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.7",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-admin-users-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-admin-users-mfa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.18",
+            "A.8.2",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-console-users-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-console-users-mfa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-no-full-admin-custom-policies",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-no-full-admin-custom-policies"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.18",
+            "A.8.2",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-iam-password-policy",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-iam-password-policy"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-root-mfa",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-root-mfa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.18",
+            "A.8.2",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-root-no-access-keys",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-root-no-access-keys"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.18",
+            "A.8.2",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-s3-account-public-access-block",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-s3-account-public-access-block"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.11",
+            "A.8.12",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-securityhub-enabled",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-securityhub-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.37",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17",
+            "A.8.19",
+            "A.8.8",
+            "A.8.9"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-activitylog-diagnostic-setting",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-activitylog-diagnostic-setting"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-alert-notifications",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-alert-notifications"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC7.2",
+            "CC7.3",
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.24",
+            "A.5.25",
+            "A.5.26",
+            "A.6.8",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-plans-enabled",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-plans-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8",
+            "CC7.1",
+            "CC2.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-defender-security-contact",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-defender-security-contact"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3",
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.24",
+            "A.5.25",
+            "A.5.26",
+            "A.6.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-keyvault-recoverable",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-keyvault-recoverable"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7",
+            "CC7.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13",
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-nsg-no-rdp-from-internet",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-nsg-no-rdp-from-internet"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-nsg-no-ssh-from-internet",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-nsg-no-ssh-from-internet"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-sql-public-network",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-sql-public-network"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-min-tls",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-min-tls"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-no-public-blob-access",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-no-public-blob-access"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.11",
+            "A.8.12",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "azure-storage-secure-transfer",
+      "source": {
+        "file": "tests-azure.json",
+        "test": "azure-storage-secure-transfer"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dkim-key-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dkim-key-published"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dkim-key-strength",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dkim-key-strength"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-aggregate-report-address",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-aggregate-report-address"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-failure-report-address",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-failure-report-address"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-policy-reject",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-policy-reject"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-record-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-record-published"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-report-destination-authorised",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-report-destination-authorised"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-dmarc-subdomain-policy",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-dmarc-subdomain-policy"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-parked-domains-reject-mail",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-parked-domains-reject-mail"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-fails-unapproved-senders",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-fails-unapproved-senders"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-record-published",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-record-published"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "email-domain-spf-within-dns-lookup-limit",
+      "source": {
+        "file": "tests-email-domain.json",
+        "test": "email-domain-spf-within-dns-lookup-limit"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.change-approval",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-change-approval"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.code-owner-review-required",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-owner-review-required"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1",
+            "CC5.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32",
+            "A.5.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.code-scanning-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-code-scanning-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-25"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.29",
+            "A.8.33",
+            "A.8.25",
+            "A.8.26",
+            "A.8.27",
+            "A.8.28"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.dependabot-alerts-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-dependabot-alerts-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.force-push-and-deletion-blocked",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-force-push-and-deletion-blocked"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.members-without-2fa",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-members-without-2fa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.org-2fa-required",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-org-2fa-required"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.outside-collaborators-without-2fa",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-outside-collaborators-without-2fa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.production-branch-protected",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-production-branch-protected"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.required-approving-reviews",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-required-approving-reviews"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1",
+            "CC5.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32",
+            "A.5.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.required-status-checks",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-required-status-checks"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1",
+            "CC5.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.29",
+            "A.8.33",
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.secret-scanning-enabled",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-secret-scanning-enabled"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5",
+            "A.8.11",
+            "A.8.12"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.stale-approvals-dismissed",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-stale-approvals-dismissed"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.bucket-not-public",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-bucket-not-public"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.11",
+            "A.8.12",
+            "A.5.15",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.bucket-uniform-access",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-bucket-uniform-access"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.fw-no-public-rdp",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-fw-no-public-rdp"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.fw-no-public-ssh",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-fw-no-public-ssh"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.iam-basic-roles-not-used",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-iam-basic-roles-not-used"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.18",
+            "A.5.15",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.iam-sa-keys-rotated",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-iam-sa-keys-rotated"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.no-default-network",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-no-default-network"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23",
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.sql-not-open-to-internet",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-sql-not-open-to-internet"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-cloud.sql-ssl-enforced",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-sql-ssl-enforced"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.2sv-enforced-policy",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-2sv-enforced-policy"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.all-users-2sv",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-all-users-2sv"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.selected-super-admin-2sv",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-super-admin-2sv"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "google-workspace.super-admin-count",
+      "source": {
+        "file": "tests-google-workspace.json",
+        "test": "google-workspace-super-admin-count"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-admin-mfa",
+      "source": {
+        "file": "tests-microsoft-entra-id.json",
+        "test": "microsoft-entra-id-admin-mfa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5",
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.admin-mfa",
+      "source": {
+        "file": "tests-okta.json",
+        "test": "okta-admin-mfa"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5",
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.admins-2fa-or-sso",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-admins-2fa-or-sso"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5",
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.all-users-2fa-or-sso",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-all-users-2fa-or-sso"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "slack.owner-admin-count",
+      "source": {
+        "file": "tests-slack.json",
+        "test": "slack-owner-admin-count"
+      },
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    }
+  ]
+}

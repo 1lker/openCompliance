@@ -17,6 +17,7 @@ use axum::{
     routing::{self, MethodRouter},
 };
 use tower_http::{
+    compression::CompressionLayer,
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
@@ -565,6 +566,7 @@ impl ApiRoutes {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-store"),
             ))
+            .layer(CompressionLayer::new())
             .with_state(state);
 
         Router::new()
