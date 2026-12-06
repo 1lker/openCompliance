@@ -9982,6 +9982,11 @@ export interface components {
              */
             fixedAt?: string | null;
             fixedBy?: null | components["schemas"]["RemediationPerson"];
+            /**
+             * @description Whether the member who recorded the fix may verify it, because no other member holds
+             *     program management; false before a fix is recorded.
+             */
+            fixerMayVerify: boolean;
             /** @description Assignments, owner changes and recorded closures, oldest first. */
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
@@ -9992,6 +9997,12 @@ export interface components {
             proofCheckedAt?: string | null;
             /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
             provider?: string | null;
+            /**
+             * @description Whether the member who recorded the fix also verified it: allowed only while no other
+             *     member held program management. A fix closed in one step before fixes were verified
+             *     separately reads the same way.
+             */
+            selfVerified: boolean;
             severity?: null | components["schemas"]["Severity"];
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;

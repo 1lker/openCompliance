@@ -26,7 +26,7 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 /// The migration that adds presets.
 const PRESETS_MIGRATION: i64 = 108;
 /// The migration that splits recording a remediation fix from verifying it.
-const FIX_VERIFICATION_MIGRATION: i64 = 136;
+const FIX_VERIFICATION_MIGRATION: i64 = 137;
 
 fn state(pool: PgPool) -> AppState {
     AppState {
@@ -1668,6 +1668,8 @@ async fn verify_fix(
     .await
 }
 
+mod fix_verification;
+
 /// The rows of `cookie`'s work queue that name the task `task`, with their action.
 async fn queued(app: &Router, cookie: &str, task: &str) -> Vec<String> {
     let (status, work) = call(app, Method::GET, "/api/my-work", cookie, None).await;
@@ -1935,6 +1937,17 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .run(&pool)
         .await
         .unwrap();
+    // The task reads back through the API as closed by its evidence.
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let (status, read) = call(
+        &app,
+        Method::GET,
+        &format!("/api/remediations/{task}"),
+        &priya,
+        None,
+    )
+    .await;
     let (fixed_by, fixed_at, verified_at): (Option<String>, Option<String>, Option<String>) =
         sqlx::query_as(
             "SELECT fixed_by, fixed_at::text, verified_at::text FROM remediation_tasks
@@ -1945,6 +1958,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .fetch_one(&pool)
         .await
         .unwrap();
+    drop(app);
     drop(pool);
     sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
         .execute(&admin)
@@ -1954,4 +1968,22 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     assert_eq!(fixed_by.as_deref(), Some("priya"));
     assert!(verified_at.is_some());
     assert_eq!(fixed_at, verified_at);
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(
+        (
+            &read["status"],
+            &read["closedBy"],
+            &read["fixedBy"]["id"],
+            &read["verifiedBy"]["id"],
+            &read["selfVerified"],
+        ),
+        (
+            &json!("verified"),
+            &json!("evidence"),
+            &json!("priya"),
+            &json!("priya"),
+            &json!(true),
+        ),
+        "{read}"
+    );
 }

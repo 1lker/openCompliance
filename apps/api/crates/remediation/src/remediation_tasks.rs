@@ -180,7 +180,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Source unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Source not failing or already fixed, severity or due date fixed, or request reused", body = ApiError),
+        (status = 409, description = "Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded", body = ApiError),
         (status = 500, description = "RemediationTask could not be recorded", body = ApiError)
     )
 )]
@@ -269,7 +269,7 @@ pub async fn due_dates(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task or document version unavailable in this workspace, or the task is assigned to another member", body = ApiError),
-        (status = 409, description = "The source closes only by a later complete passing run, or the task's fix was recorded with other evidence", body = ApiError),
+        (status = 409, description = "The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix)", body = ApiError),
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
 )]
@@ -304,7 +304,7 @@ pub async fn fix(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or program management refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace", body = ApiError),
-        (status = 409, description = "No fix is recorded yet, or the source closes by a passing run or a decision", body = ApiError),
+        (status = 409, description = "No fix is recorded yet, the source closes by a passing run or a decision, or the member recorded the fix while another member holds program management", body = ApiError),
         (status = 500, description = "Verification could not be recorded", body = ApiError)
     )
 )]
@@ -372,7 +372,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
-        (status = 409, description = "The task closes by a passing run or a decision, already has a fix, or the request ID belongs to a different upload", body = ApiError),
+        (status = 409, description = "The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),
@@ -524,6 +524,11 @@ fn store_error(error: store::Error) -> ApiFailure {
         }
         store::Error::Conflict => api_error(StatusCode::CONFLICT, "remediation_conflict"),
         store::Error::NotFixed => api_error(StatusCode::CONFLICT, "remediation_not_fixed"),
+        store::Error::NotAssignee => api_error(StatusCode::CONFLICT, "remediation_not_assignee"),
+        store::Error::FixRecorded => api_error(StatusCode::CONFLICT, "remediation_fix_recorded"),
+        store::Error::SelfVerification => {
+            api_error(StatusCode::CONFLICT, "remediation_self_verification")
+        }
         store::Error::Storage(error) => access::unavailable(error),
     }
 }

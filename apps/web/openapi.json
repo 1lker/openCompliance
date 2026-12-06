@@ -46619,6 +46619,8 @@
           "unowned",
           "overdue",
           "status",
+          "selfVerified",
+          "fixerMayVerify",
           "checkDetail",
           "vendor",
           "history"
@@ -46715,6 +46717,10 @@
               }
             ]
           },
+          "fixerMayVerify": {
+            "type": "boolean",
+            "description": "Whether the member who recorded the fix may verify it, because no other member holds\nprogram management; false before a fix is recorded."
+          },
           "history": {
             "type": "array",
             "items": {
@@ -46758,6 +46764,10 @@
               "null"
             ],
             "description": "`github` for GitHub checks; otherwise the connector; absent for findings."
+          },
+          "selfVerified": {
+            "type": "boolean",
+            "description": "Whether the member who recorded the fix also verified it: allowed only while no other\nmember held program management. A fix closed in one step before fixes were verified\nseparately reads the same way."
           },
           "severity": {
             "oneOf": [

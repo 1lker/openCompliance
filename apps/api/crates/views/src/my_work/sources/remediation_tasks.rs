@@ -1,6 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     needs_attention::open_remediations,
+    remediation_tasks::store::{another_verifier, fixed_on_time},
     route_guard::{ASSIGNED_WORK, MANAGE_PROGRAM},
 };
 
@@ -24,7 +25,9 @@ fn items() -> String {
 }
 
 /// Fixes an assignee recorded that no one has verified yet: the separate step that closes the
-/// task, asked of the members whom `POST /api/remediations/{id}/verify` admits.
+/// task, asked of the members whom `POST /api/remediations/{id}/verify` admits, other than the
+/// member who recorded the fix while another of them may verify it. A fix recorded by its due
+/// date waits from the day it was recorded, so it is not overdue; a later fix keeps its due date.
 pub(super) const VERIFICATIONS: Source = Source {
     kind: WorkKind::RemediationTask,
     action: WorkAction::VerifyFix,
@@ -34,7 +37,20 @@ pub(super) const VERIFICATIONS: Source = Source {
 };
 
 fn verifications() -> String {
-    open("task.fixed_at IS NOT NULL")
+    let on_time = fixed_on_time("task.fixed_at", "task.due_on");
+    format!(
+        "SELECT task.id::text AS id,COALESCE(task.vendor_id,task.control_id) AS parent_id,
+                task.control_revision AS revision,
+                task.failure_check_id AS check_id,NULL::text AS evidence_revision_digest,
+                task.title AS title,task.vendor_name AS detail,
+                CASE WHEN {on_time} THEN NULL ELSE task.due_on END AS due_on,
+                CASE WHEN {on_time} THEN (task.fixed_at AT TIME ZONE 'UTC')::date END AS waiting_since
+         FROM ({open_remediations}) task
+         WHERE task.fixed_at IS NOT NULL
+           AND (task.fixed_by IS DISTINCT FROM $2 OR NOT {another})",
+        open_remediations = open_remediations(),
+        another = another_verifier("$2"),
+    )
 }
 
 /// Open remediation tasks of the workspace that match `filter`, a predicate on `task`.

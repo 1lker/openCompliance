@@ -921,6 +921,8 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     assert_eq!(closed["closedBy"], "evidence");
     assert_eq!(closed["fixedBy"]["id"], "operator");
     assert_eq!(closed["verifiedBy"]["id"], "operator");
+    // The only member with program management verified their own fix, and the task says so.
+    assert_eq!(closed["selfVerified"], true);
     assert_eq!(closed["history"][2]["kind"], "verified");
     assert_eq!(
         f.call(&verify, &operator, Some(verifying)).await,
@@ -1312,6 +1314,7 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
+mod assignee_check;
 mod exception_coverage;
 mod exception_coverage_races;
 mod exception_lapsed;
