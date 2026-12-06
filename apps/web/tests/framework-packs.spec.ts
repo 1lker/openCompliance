@@ -2088,3 +2088,18 @@ test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-se
   await drawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
   await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
 });
+
+test("Map control hides Select all in its single-select record picker while keeping single selection working", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: false, writes: [] });
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: /^Select all/i })).toHaveCount(0);
+
+  await drawer.getByRole("checkbox", { name: control.title, exact: true }).check();
+  await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText("1 of 1 selected");
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeDisabled();
+});
