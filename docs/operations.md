@@ -61,7 +61,7 @@ Store the token on a single line in a private file readable by UID/GID `10001`, 
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `OPEN_COMPLIANCE_METRICS_BIND` | unset (off) | Dedicated `host:port` listener serving `GET /metrics` (for example `127.0.0.1:9090`). Non-loopback addresses require `OPEN_COMPLIANCE_METRICS_TOKEN_FILE`. |
+| `OPEN_COMPLIANCE_METRICS_BIND` | unset (off) | Dedicated `ip:port` listener serving `GET /metrics` (for example `127.0.0.1:9090`). Non-loopback addresses require `OPEN_COMPLIANCE_METRICS_TOKEN_FILE`. |
 | `OPEN_COMPLIANCE_METRICS_TOKEN_FILE` | unset | Path to a file containing the Bearer token required on metrics scrapes (verified in constant time). |
 | `OPEN_COMPLIANCE_METRICS_PUBLIC` | `false` | Set to `true` (with `OPEN_COMPLIANCE_METRICS_TOKEN_FILE`) to serve `GET /api/metrics` on the main HTTP listener. |
 
@@ -116,7 +116,7 @@ In `json` mode, each line is a JSON object with `timestamp` (UTC RFC 3339), `lev
 
 ### Request ID correlation
 
-Every HTTP response (including `401`, `403`, `404`, `429`, `500`, and `503` errors) carries a fresh server-generated 128-bit RFC 9562 UUIDv4 in the `x-request-id` header, matching the `request_id` field recorded on every log line emitted during that request. Untrusted client `x-request-id` headers are ignored so callers cannot forge correlation IDs or inject arbitrary text into logs.
+Every HTTP response on the main HTTP listener (including `401`, `403`, `404`, `429`, `500`, and `503` errors) carries a fresh server-generated 128-bit RFC 9562 UUIDv4 in the `x-request-id` header, matching the `request_id` field recorded on every log line emitted during that request (the minimal dedicated metrics listener configured via `OPEN_COMPLIANCE_METRICS_BIND` does not attach `x-request-id`). Untrusted client `x-request-id` headers are ignored so callers cannot forge correlation IDs or inject arbitrary text into logs.
 
 ### Log redaction
 

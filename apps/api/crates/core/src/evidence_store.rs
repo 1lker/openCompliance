@@ -269,13 +269,18 @@ impl EvidenceStore {
 
 fn check_directory_ready(root: &Path) -> io::Result<()> {
     let store = EvidenceStore::open(root.to_path_buf())?;
-    require_owner_writable(&store.root)?;
+    probe_writable_directory(&store.root)?;
     if let Some(objects) = store.objects()? {
-        require_owner_writable(&objects)?;
+        probe_writable_directory(&objects)?;
     }
+    Ok(())
+}
+
+fn probe_writable_directory(path: &Path) -> io::Result<()> {
+    require_owner_writable(path)?;
     let probe = tempfile::Builder::new()
         .prefix(".health-probe-")
-        .tempfile_in(&store.root)?;
+        .tempfile_in(path)?;
     probe.close()
 }
 
@@ -740,5 +745,46 @@ mod tests {
             assert!(target.restore(bad.as_slice(), &sha256(&bad)).is_err());
             assert!(!target.root.join("objects").exists());
         }
+    }
+
+    fn has_health_probe(dir: &Path) -> bool {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".health-probe-")
+            })
+    }
+
+    #[tokio::test]
+    async fn check_ready_verifies_write_access_in_root_and_objects_without_leaving_probes() {
+        let (_root, store) = store();
+        store.check_ready().await.unwrap();
+        assert!(!has_health_probe(&store.root));
+
+        let digest = store.write(b"evidence".to_vec()).await.unwrap();
+        let objects = store.root.join("objects");
+        store.check_ready().await.unwrap();
+        assert!(!has_health_probe(&store.root));
+        assert!(!has_health_probe(&objects));
+        let stats = store.stats().await.unwrap();
+        assert_eq!(stats.bytes, 8);
+        assert_eq!(stats.objects, 1);
+        assert_eq!(store.read(&digest).await.unwrap(), b"evidence");
+
+        // Unwritable objects/ (0500) must fail readiness even while root remains writable (0700).
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o500)).unwrap();
+        let unwritable = store.check_ready().await;
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(unwritable.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+
+        // Non-private objects/ (0755) must also fail readiness.
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o755)).unwrap();
+        let non_private = store.check_ready().await;
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(non_private.unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 }
