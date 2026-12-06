@@ -317,9 +317,10 @@ test("an adopted starter control is not offered again, and one revised away from
 test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await mockCatalog(page, operator, [{ ...github, state: "never_run", scopes: [] }, google]);
   await page.goto("/?view=tests");
-  await expect(page.getByText("Not run", { exact: true })).toBeVisible();
-  await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
-  await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByText("Not run", { exact: true })).toBeVisible();
+  await expect(testsTable.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(testsTable.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
 test("a disabled test's record sends the operator to connect its source", { tag: "@matrix" }, async ({ page }) => {
