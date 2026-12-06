@@ -369,6 +369,10 @@ async fn validate_reports_the_repository_a_credential_lost_and_the_one_it_still_
             .is_empty()
     );
     assert_eq!(validation["connector"]["health"], "degraded");
+    assert_eq!(
+        validation["connector"]["healthReason"],
+        "missing_permission"
+    );
 }
 
 #[tokio::test]
@@ -416,9 +420,98 @@ async fn partial_collection_is_degraded_and_does_not_advance_the_last_complete_r
 
     let after = inventory(&test).await;
     assert_eq!(after["health"], "degraded");
+    assert_eq!(after["healthReason"], "rate_limit");
     assert_eq!(after["lastRunCoverage"], "incomplete");
     assert_eq!(after["lastCompleteRunAt"], before["lastCompleteRunAt"]);
     assert_ne!(after["lastAttemptAt"], before["lastAttemptAt"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_removed_installation_fails_the_next_run_with_its_reason_and_keeps_earlier_results() {
+    let test = fixture().await;
+    let inventory = || async {
+        github(
+            &json_call(
+                &test.router,
+                &test.operator,
+                Method::GET,
+                "/api/connectors/inventory",
+                None,
+            )
+            .await
+            .1,
+        )
+    };
+    let configured = inventory().await;
+    assert_eq!(configured["health"], "unchecked");
+    assert_eq!(configured["healthReason"], Value::Null);
+
+    seed_run(&test.pool, &test.workspace, 1, "2026-11-01T00:00:00Z", true).await;
+    let mut tx = test.pool.begin().await.unwrap();
+    github::finish_job(
+        &mut tx,
+        &test.workspace,
+        &[(true, Some("no_changes"))],
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let verified = inventory().await;
+    assert_eq!(verified["health"], "healthy");
+    assert_eq!(verified["healthReason"], Value::Null);
+    assert_ne!(verified["lastCompleteRunAt"], Value::Null);
+
+    // GitHub answers a token request for an installation that was removed with 404, which a
+    // run records as `source_scope_unavailable`.
+    let check = format!("github-approval-{}", access::random_token().unwrap());
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Independent approval','Approved before merge','example/app',
+                 '2026-11-01','passed','Independent approval')",
+    )
+    .bind(&test.workspace)
+    .bind(&check)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let mut tx = test.pool.begin().await.unwrap();
+    github::finish_job(
+        &mut tx,
+        &test.workspace,
+        &[(false, Some("source_scope_unavailable"))],
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let revoked = inventory().await;
+    assert_eq!(revoked["health"], "failing");
+    assert_eq!(revoked["healthReason"], "missing_permission");
+    assert_eq!(revoked["lastCompleteRunAt"], verified["lastCompleteRunAt"]);
+    let (status, _) = json_call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        &format!("/api/checks/{check}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A disconnected connector shows no reason, whatever its last health was.
+    let (status, change) = json_call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/inventory/github/disconnect",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(change["connector"]["health"], "disconnected");
+    assert_eq!(change["connector"]["healthReason"], Value::Null);
 }
 
 #[tokio::test]

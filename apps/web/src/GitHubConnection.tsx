@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
 import { EvidenceSignIn } from "./EvidenceAccess";
@@ -28,6 +29,7 @@ import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
+import { DateText } from "./ui/DateText";
 import { NotSetUp } from "./ui/NotSetUp";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
@@ -84,7 +86,10 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
 
 function sameConnector(previous: Connector | undefined, next: Connector | undefined) {
   const facts = (connector: Connector | undefined) =>
-    JSON.stringify([connector?.collection, connector?.disconnected, connector?.collectedResource]);
+    JSON.stringify([
+      connector?.collection, connector?.disconnected, connector?.collectedResource,
+      connector?.health, connector?.healthReason, connector?.lastRunCoverage, connector?.lastCompleteRunAt,
+    ]);
   return facts(previous) === facts(next);
 }
 
@@ -198,11 +203,23 @@ function ConfiguredView({
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
       <VStack gap={6} maxWidth="26rem">
         {connector && <CollectionNotice connector={connector} />}
-        {connection.repository && bootstrapRead && (
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Repository">
-              <Code>{connection.repository}</Code>
-            </MetadataListItem>
+        {((connector && connector.collection !== "disconnected") || (connection.repository && bootstrapRead)) && (
+          <MetadataList orientation="horizontal">
+            {connector && connector.collection !== "disconnected" && (
+              <>
+                <MetadataListItem label="Connection">
+                  <ConnectionStateText connector={connector} />
+                </MetadataListItem>
+                <MetadataListItem label="Last complete run">
+                  {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : "None yet"}
+                </MetadataListItem>
+              </>
+            )}
+            {connection.repository && bootstrapRead && (
+              <MetadataListItem label="Repository">
+                <Code>{connection.repository}</Code>
+              </MetadataListItem>
+            )}
           </MetadataList>
         )}
         <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>

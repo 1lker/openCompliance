@@ -28835,6 +28835,7 @@
           "provider",
           "collection",
           "health",
+          "healthReason",
           "resources",
           "secretReference",
           "previousSecretReference",
@@ -28878,6 +28879,17 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "The provider's reason category for a degraded or failing health, as the latest\nvalidation or run recorded it: a permission missing, the source unreachable, a rate\nlimit or an incomplete listing. Null for any other health, and for a credential the\nprovider refused, which records no category."
+              }
+            ]
           },
           "lastAttemptAt": {
             "type": [

@@ -8,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
+import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { DateText } from "../ui/DateText";
 import { PageHeaderDescription } from "../ui/PageHeader";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -166,10 +167,19 @@ export default function GoogleWorkspaceConnector({
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
       {collectionBlock(viewState.connector) !== "disconnected" && (
-        <MetadataList label={{ position: "top" }}>
+        <MetadataList orientation="horizontal">
           <MetadataListItem label="Connection">
-            <ConnectorHealthText state={viewState.health} />
+            {viewState.connector
+              ? <ConnectionStateText connector={viewState.connector} />
+              : <ConnectorHealthText state={viewState.health} />}
           </MetadataListItem>
+          {viewState.connector && (
+            <MetadataListItem label="Last complete run">
+              {viewState.connector.lastCompleteRunAt
+                ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
+                : "None yet"}
+            </MetadataListItem>
+          )}
         </MetadataList>
       )}
 

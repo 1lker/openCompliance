@@ -4929,6 +4929,7 @@ export interface components {
             collection: components["schemas"]["ConnectorCollectionState"];
             disconnected: null | components["schemas"]["ConnectorDisconnection"];
             health: components["schemas"]["ConnectorInventoryHealth"];
+            healthReason: null | components["schemas"]["ConnectorCoverageReason"];
             /** Format: date-time */
             lastAttemptAt: string | null;
             /**

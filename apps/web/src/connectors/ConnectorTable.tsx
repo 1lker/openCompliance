@@ -10,6 +10,7 @@ import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { connectionState } from "./connectionState";
 import { Mark } from "../ui/marks/Mark";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
@@ -27,10 +28,10 @@ export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "
 export type ConnectorLayout = "wide" | "medium" | "narrow";
 
 /**
- * The inventory's health, drawn as connection health: the kit decides the form, and the
+ * One repository's own health, drawn as connection health: the kit decides the form, and the
  * inventory keeps what it knows about the state as a supporting line.
  */
-const inventoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
+const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
   unchecked: { state: "configured", detail: "Not checked yet" },
   healthy: { state: "verified" },
   degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
@@ -45,7 +46,7 @@ const secretProblemTexts: Record<SecretProblem, string> = {
 };
 
 export function HealthText({ health }: { health: ConnectorHealth }) {
-  const { state, detail } = inventoryHealth[health];
+  const { state, detail } = repositoryHealth[health];
   return (
     <VStack gap={0.5}>
       <ConnectorHealthText state={state} />
@@ -102,7 +103,7 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /** Connected, needs attention or not connected, drawn as connection health, with `reason` after it where given. */
 function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
-  if (row.kind === "inventory") return <ConnectorHealthText state={inventoryHealth[row.connector.health].state} reason={reason} />;
+  if (row.kind === "inventory") return <ConnectorHealthText state={connectionState(row.connector).state} reason={reason} />;
   if (row.kind === "not_enabled") return <ConnectorHealthText state="not_configured" reason={reason} />;
   if (row.read.status === "loading") {
     return reason ? <HStack gap={2} vAlign="center"><Pending /><Text type="supporting">{reason}</Text></HStack> : <Pending />;
@@ -124,7 +125,7 @@ function statusDetail(row: ConnectorRow): ReactNode {
     return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
   }
   if (connector.health === "disconnected") return undefined;
-  return inventoryHealth[connector.health].detail ?? (connector.lastRunCoverage === "incomplete" ? "Last run incomplete" : undefined);
+  return connectionState(connector).detail;
 }
 
 function StateCell({ row }: { row: ConnectorRow }) {
