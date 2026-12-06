@@ -1239,9 +1239,16 @@ fn replay_refuses_judged_inputs_no_complete_listing_gives() {
         ),
         (
             &enforcement,
-            json!({"policies": {"targets": 0, "unitPolicy": true, "notInForce": 1, "unreadable": 0},
-                   "accounts": all_enforced}),
+            json!({"policies": in_force,
+                   "accounts": {"enforced": usize::MAX, "notEnforced": ["2"]}}),
             "failed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": {"targets": 0, "unitPolicy": true, "notInForce": 0, "unreadable": 0},
+                   "accounts": all_enforced}),
+            "insufficient_evidence",
             false,
         ),
         (

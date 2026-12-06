@@ -362,8 +362,9 @@ impl SuperAdminInputs {
 
 impl EnforcementInputs {
     /// Whether one policy list and one user list could give these inputs: a unit's policy is a
-    /// target, a target is either off, unreadable or neither, and each account without
-    /// enforcement is a different user.
+    /// target, a target is either off, unreadable or neither, each account without enforcement
+    /// is a different user, and the accounts with and without enforcement can be counted
+    /// together.
     fn consistent(&self) -> bool {
         self.policies.as_ref().is_none_or(|policies| {
             (policies.targets > 0 || !policies.unit_policy)
@@ -371,10 +372,13 @@ impl EnforcementInputs {
                     .not_in_force
                     .checked_add(policies.unreadable)
                     .is_some_and(|counted| counted <= policies.targets)
-        }) && self
-            .accounts
-            .as_ref()
-            .is_none_or(|accounts| each_once(&accounts.not_enforced))
+        }) && self.accounts.as_ref().is_none_or(|accounts| {
+            each_once(&accounts.not_enforced)
+                && accounts
+                    .enforced
+                    .checked_add(accounts.not_enforced.len())
+                    .is_some()
+        })
     }
 }
 
@@ -445,10 +449,14 @@ fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcom
     let failing = inputs.accounts.as_ref().map_or(0, |accounts| {
         outside(&accounts.not_enforced, excluded).count()
     });
-    let judged = inputs
-        .accounts
-        .as_ref()
-        .map(|accounts| accounts.enforced + failing);
+    // Whether any account was judged, `None` while the user list was not read. A count past the
+    // largest number is still some accounts.
+    let any_judged = inputs.accounts.as_ref().map(|accounts| {
+        accounts
+            .enforced
+            .checked_add(failing)
+            .is_none_or(|judged| judged > 0)
+    });
     let Some(policies) = &inputs.policies else {
         return if failing > 0 {
             Outcome::Failed
@@ -459,14 +467,14 @@ fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcom
     if policies.not_in_force > 0 || failing > 0 {
         Outcome::Failed
     } else if policies.targets == 0 {
-        if judged.is_none() {
+        if any_judged.is_none() {
             Outcome::Failed
         } else {
             Outcome::InsufficientEvidence
         }
     } else if !policies.unit_policy {
         Outcome::Failed
-    } else if judged.is_none_or(|judged| judged == 0) || policies.unreadable > 0 {
+    } else if any_judged != Some(true) || policies.unreadable > 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
