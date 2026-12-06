@@ -1926,3 +1926,165 @@ test("every framework register row fills its Coverage cell for active, inactive,
     expect((await row.getByRole("cell").nth(coverageCol).innerText()).trim()).not.toBe("");
   }
 });
+
+test("gap view clears a stale requirement on mismatched URL load, reload, and after mapping under No control", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  let accessMapped = true;
+  let identityMapped = false;
+  const writes: unknown[] = [];
+
+  const packView = (): Gaps => {
+    const accessRule = requirement("A.5.15", "Access control", "A.5", accessMapped ? "mapped" : "no_control");
+    if (accessMapped) accessRule.controls = [mappedTo(control)];
+    const identity = requirement("A.5.16", "Identity management", "A.5", identityMapped ? "mapped" : "no_control");
+    if (identityMapped) identity.controls = [mappedTo(inventory)];
+    const requirements = [
+      requirement("A", "Annex A reference controls", null, "section"),
+      requirement("A.5", "Organizational controls", "A", "section"),
+      accessRule,
+      identity,
+    ];
+    const mapped = requirements.filter((item) => item.state === "mapped").length;
+    const noControl = requirements.filter((item) => item.state === "no_control").length;
+    return {
+      access: operator,
+      pack: { ...iso, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt }, requirementCount: mapped + noControl },
+      counts: { noControl, mapped },
+      requirements,
+      unmappedCitations: [],
+    };
+  };
+
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: packView() }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => {
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    writes.push(body);
+    if (body.requirementIdentifier === "A.5.16") identityMapped = true;
+    return route.fulfill({ status: 201, json: { access: operator, mapping: {
+      id: "41", requirementIdentifier: body.requirementIdentifier, controlId: body.controlId, controlRevision: 1,
+      mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+    } } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, controls: [control, inventory], nextBefore: null },
+  }));
+  await mockControlTests(page, () => []);
+
+  // Direct URL whose requirement does not match the active state filter clears the stale requirement.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15&state=no_control");
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("region", { name: /A\.5\.15 Access control/ })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
+
+  // Direct URL whose requirement does not match the active search query clears the stale requirement too.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15&q=Identity");
+  await expect(page).toHaveURL(/q=Identity/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("region", { name: /A\.5\.15 Access control/ })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
+
+  // Reloading a previously open requirement whose state changed so it no longer matches the URL filter clears it.
+  accessMapped = false;
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15&state=no_control");
+  await expect(page.getByRole("region", { name: /A\.5\.15 Access control/ })).toBeVisible();
+  accessMapped = true;
+  await page.reload();
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("region", { name: /A\.5\.15 Access control/ })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
+
+  // Mapping the only unmapped requirement while No control is active clears it instead of leaving it beside No requirements match.
+  await page.getByRole("treeitem", { name: /A\.5\.16/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.16/);
+  const detail = page.getByRole("region", { name: /A\.5\.16 Identity management/ });
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Map control" }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  await drawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Map control" }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.16", controlId: inventory.id })]);
+  await expect(page).toHaveURL(/state=no_control/);
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("region", { name: /A\.5\.16 Identity management/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
+});
+
+test("Map control keeps page-1 rows on page-2 failure, blocks an unloaded pre-selected control, suppresses false all-mapped copy, and resumes on Retry", async ({ page }) => {
+  await mockSession(page);
+  let mapped = false;
+  const writes: unknown[] = [];
+  const cursors: (string | null)[] = [];
+  let failPage2 = true;
+
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => {
+    const view = gaps(mapped);
+    view.unmappedCitations = mapped ? [] : [{
+      controlId: inventory.id, controlTitle: inventory.title, edition: "2022", referenceCode: "A.5.15", requirementIdentifier: "A.5.15",
+    }];
+    return route.fulfill({ json: view });
+  });
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/mappings", (route) => {
+    const body = route.request().postDataJSON() as { requirementIdentifier: string; controlId: string };
+    writes.push(body);
+    mapped = true;
+    return route.fulfill({ status: 201, json: { access: operator, mapping: {
+      id: "51", requirementIdentifier: body.requirementIdentifier, controlId: body.controlId, controlRevision: 1,
+      mappedByMemberId: operator.memberId, mappedAt: recordedAt,
+    } } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    if (!before) return route.fulfill({ json: { access: operator, controls: [control], nextBefore: control.id } });
+    if (failPage2) {
+      failPage2 = false;
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    return route.fulfill({ json: { access: operator, controls: [inventory], nextBefore: null } });
+  });
+  await mockControlTests(page, () => []);
+
+  // Part 1: Pre-selected control on page 2 fails to load; page 1 stays visible/selectable, submission is blocked with a reason, Retry resumes from the failed cursor.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.getByRole("button", { name: `Map ${inventory.title} to A.5.15` }).click();
+  const drawer = page.getByRole("dialog", { name: "Map control", exact: true });
+  const alert = drawer.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("status").filter({ hasText: /retry|choose/i })).toBeVisible();
+
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(alert).toHaveCount(0);
+  expect(cursors).toEqual([null, control.id, control.id]);
+  await expect(drawer.getByRole("checkbox", { name: control.title, exact: true })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeChecked();
+  await expect(drawer.getByRole("region", { name: "Selected items" })).toContainText(inventory.title);
+  await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Map control", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(writes).toEqual([expect.objectContaining({ requirementIdentifier: "A.5.15", controlId: inventory.id })]);
+  await expect(notifications(page)).toContainText(`${inventory.title} mapped to A.5.15.`);
+
+  // Part 2: When page 1 controls are all mapped and page 2 fails, do not falsely say all controls are already mapped; Retry loads page 2.
+  cursors.length = 0;
+  failPage2 = true;
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  await page.getByRole("region", { name: /A\.5\.15 Access control/ }).getByRole("button", { name: "Map control" }).click();
+  await expect(alert).toBeVisible();
+  await expect(drawer).not.toContainText(/All controls are already mapped/i);
+  await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeDisabled();
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(alert).toHaveCount(0);
+  expect(cursors).toEqual([null, control.id, control.id]);
+  await expect(drawer.getByRole("checkbox", { name: inventory.title, exact: true })).toBeVisible();
+  await drawer.getByRole("checkbox", { name: inventory.title, exact: true }).check();
+  await expect(drawer.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
+});
