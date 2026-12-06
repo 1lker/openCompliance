@@ -103,18 +103,18 @@ test("a version a token uploaded names the token, and a member's upload does not
     fileName: `register-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedBy: person(operator.memberId, "Priya Shah"),
     uploadedAt: `2026-12-0${number + 1}T09:00:00Z`, ...extra,
   });
-  const byScript = version(2, { uploadedThrough: "Backup script" });
-  const byMember = version(1, {});
+  const byScript = version(1, { uploadedThrough: "Backup script" });
+  const byMember = version(2, {});
   const document: EvidenceDocument = {
     id: "7", title: "Access register", classification: "internal", ownerMemberId: operator.memberId,
     owner: person(operator.memberId, "Priya Shah"), createdByMemberId: operator.memberId,
-    createdBy: person(operator.memberId, "Priya Shah"), createdAt: byMember.uploadedAt, versionCount: 2, currentVersion: byScript,
+    createdBy: person(operator.memberId, "Priya Shah"), createdAt: byScript.uploadedAt, versionCount: 2, currentVersion: byMember,
   };
   await page.route(documentsPath, (route) => route.fulfill({
     json: { access: operator, limits, documents: [document], total: 1, nextBefore: null },
   }));
   await page.route(/\/api\/documents\/7(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, limits, document, versions: [byScript, byMember], nextBefore: null },
+    json: { access: operator, limits, document, versions: [byMember, byScript], nextBefore: null },
   }));
   await page.goto("/?view=evidence&section=documents&document=7");
   const versions = page.getByRole("table", { name: "Versions" });

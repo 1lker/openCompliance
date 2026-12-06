@@ -270,7 +270,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace & contribution:own_controls"
       }
     },
     "/api/api-tokens/upload-targets/evidence-requests": {
@@ -352,7 +352,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace & contribution:assigned_work"
       }
     },
     "/api/api-tokens/{token_id}/revoke": {

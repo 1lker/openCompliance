@@ -56,6 +56,9 @@ test("every view hides by the capability its route requires in the contract", ()
   // Defining a custom rule is program management; its catalog page reads like the test catalog.
   expect(contractRequirement("POST /api/custom-rules")).toBe(MANAGE_CONTROL_REQUIRES);
   expect(contractRequirement("GET /api/test-catalog/custom-rules")).toBe(viewRequirements.tests?.requires);
+  for (const [section, requirement] of Object.entries(sectionRequirements)) {
+    expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
+  }
 });
 
 test("every operation in the contract names its required capability", () => {
@@ -113,6 +116,22 @@ test("a member's served capabilities decide which views they see", () => {
   ]), "tests")).toBe(false);
   expect(lacksViewCapability(member([{ capability: "workspace_administration", reach: "workspace" }]), "tests")).toBe(true);
   expect(changesControl(manager, { ownerMemberId: "priya" })).toBe(true);
+  // Conjunction requirements (" & ") need every joined capability at its stated reach.
+  const pureAdmin = member([{ capability: "workspace_administration", reach: "workspace" }]);
+  const adminContributor = member([
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "contribution", reach: "assigned_work" },
+  ]);
+  const adminOwner = member([
+    { capability: "workspace_administration", reach: "workspace" },
+    { capability: "contribution", reach: "own_controls" },
+  ]);
+  expect(meets(pureAdmin, sectionRequirements.uploadTokenControls.requires)).toBe(false);
+  expect(meets(pureAdmin, sectionRequirements.uploadTokenEvidenceRequests.requires)).toBe(false);
+  expect(meets(adminContributor, sectionRequirements.uploadTokenControls.requires)).toBe(false);
+  expect(meets(adminContributor, sectionRequirements.uploadTokenEvidenceRequests.requires)).toBe(true);
+  expect(meets(adminOwner, sectionRequirements.uploadTokenControls.requires)).toBe(true);
+  expect(meets(adminOwner, sectionRequirements.uploadTokenEvidenceRequests.requires)).toBe(true);
 });
 
 const controlOwner: WorkspaceAccess = {
@@ -385,7 +404,7 @@ test("a task closed by someone else while its assignee records the fix can still
   await signedInAs(page, contributor);
   await queueOf(page, contributor, item);
   await page.route(/\/api\/remediations\/43(?:\?|$)/, (route) => route.fulfill({ json: closed
-    ? { ...assigned, status: "verified", fixDocument: { id: "90", version: 1, title: "Settings export" } }
+    ? { ...assigned, status: "verified", fixDocument: { id: "90", version: 1, title: "Settings export", uploadedThrough: "Fix uploader" } }
     : assigned }));
   await page.route(/\/api\/remediations\/43\/documents\?/, (route) => {
     closed = true;
@@ -397,6 +416,7 @@ test("a task closed by someone else while its assignee records the fix can still
   const drawer = page.getByRole("dialog", { name: item.title });
   await chooseFixDocument(drawer);
   await expect(drawer.getByText("This task is closed.", { exact: true })).toBeVisible();
+  await expect(drawer).toContainText("Fix uploader");
   // The footer's Close, after the header's close button.
   const close = drawer.getByRole("button", { name: "Close", exact: true }).last();
   await expect(close).toBeEnabled();

@@ -34,7 +34,7 @@ export function isStoredFile(value: unknown): value is StoredEvidenceFile | null
   if (typeof value !== "object") return false;
   const { documentId, version, digest: fileDigest, fileName, contentType, sizeBytes, uploadedThrough } = value as Record<string, unknown>;
   return typeof documentId === "string" && recordId.test(documentId)
-    && (uploadedThrough == null || (typeof uploadedThrough === "string" && uploadedThrough !== ""))
+    && (uploadedThrough === undefined || (typeof uploadedThrough === "string" && uploadedThrough.trim() !== ""))
     && typeof version === "number" && Number.isSafeInteger(version) && version > 0
     && typeof fileDigest === "string" && digest.test(fileDigest)
     && typeof fileName === "string" && fileName.length > 0 && typeof contentType === "string"

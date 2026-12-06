@@ -128,7 +128,7 @@ test("a version a token uploaded names the token in the pinned list and in the p
   });
   await page.route((url) => url.pathname === "/api/documents/7", (route) => route.fulfill({ json: {
     access: operator, document: { id: "7", title: pin.documentTitle }, limits, nextBefore: null,
-    versions: [version(2, "2026-11-02T08:00:00Z", throughToken), version(1, "2026-03-02T08:00:00Z")],
+    versions: [version(2, "2026-11-02T08:00:00Z"), version(1, "2026-03-02T08:00:00Z", throughToken)],
   } }));
 
   await page.goto("/?view=controls");
@@ -147,9 +147,41 @@ test("a version a token uploaded names the token in the pinned list and in the p
   await page.getByRole("option", { name: pin.documentTitle }).click();
   const versions = drawer.getByRole("combobox", { name: "Version" });
   await expect(versions).toContainText("Version 2");
-  await expect(versions).toContainText(throughToken);
+  await expect(versions).not.toContainText(/API token/);
   await versions.click();
-  await expect(page.getByRole("option", { name: /^Version 1/ })).not.toContainText(/API token/);
+  await expect(page.getByRole("option", { name: /^Version 1/ })).toContainText(throughToken);
+});
+
+test("pinned document and audit engagement decoders reject null or blank uploadedThrough", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  for (const invalid of [null, "   "]) {
+    await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
+      json: { access: operator, pins: [{ ...pin, uploadedThrough: invalid }], nextBefore: null },
+    }));
+    await page.goto("/?view=controls");
+    await page.getByRole("button", { name: control.title, exact: true }).click();
+    await page.getByRole("button", { name: "View manual evidence" }).click();
+    const section = page.getByRole("region", { name: "Pinned documents", exact: true });
+    await expect(section.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+    await expect(section.getByRole("listitem")).toHaveCount(0);
+  }
+  await mockSession(page, reviewer);
+  let detailReads = 0;
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => {
+    detailReads += 1;
+    return route.fulfill({
+      json: { access: reviewer, engagement, selections: [], documentVersions: [{ ...selected, uploadedThrough: "   " }] },
+    });
+  });
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+    route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } }));
+  await page.goto("/?view=engagements&engagement=audit-1");
+  await expect.poll(() => detailReads).toBeGreaterThan(0);
+  await expect(page.getByText(selected.documentTitle)).toHaveCount(0);
 });
 
 test("the engagement picker names the token that uploaded a pinned version, and not a member's upload", async ({ page }) => {

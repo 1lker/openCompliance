@@ -105,28 +105,37 @@ export const sectionRequirements = {
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },
+  uploadTokenControls: {
+    route: "GET /api/api-tokens/upload-targets/controls",
+    requires: "workspace_administration:workspace & contribution:own_controls",
+  },
+  uploadTokenEvidenceRequests: {
+    route: "GET /api/api-tokens/upload-targets/evidence-requests",
+    requires: "workspace_administration:workspace & contribution:assigned_work",
+  },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;
 
 /**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement
- * the contract names: any of its ` | ` alternatives. External roles in it never admit an
- * internal member, and external members keep their own role rules, so only `any_internal_member`
- * and capability alternatives are answered here. A session without capabilities hides nothing
- * and leaves the refusal to the API.
+ * the contract names: any of its ` | ` alternatives, where each alternative may require every
+ * ` & ` clause it joins. External roles in it never admit an internal member, and external members
+ * keep their own role rules, so only `any_internal_member` and capability clauses are answered
+ * here. A session without capabilities hides nothing and leaves the refusal to the API.
  */
 export function meets(access: WorkspaceAccess, requires: string): boolean {
   if (access.role !== "operator") return false;
   const held = access.capabilities;
-  return requires.split(" | ").some((alternative) => {
-    if (alternative === "any_internal_member") return true;
-    const [capability, reach] = alternative.split(":");
-    if (reach === undefined) return false;
-    if (held === undefined) return true;
-    const needed = REACH_ORDER.indexOf(reach as Reach);
-    return held.some((grant) => grant.capability === capability && REACH_ORDER.indexOf(grant.reach) >= needed);
-  });
+  return requires.split(" | ").some((alternative) =>
+    alternative.split(" & ").every((clause) => {
+      if (clause === "any_internal_member") return true;
+      const [capability, reach] = clause.split(":");
+      if (reach === undefined) return false;
+      if (held === undefined) return true;
+      const needed = REACH_ORDER.indexOf(reach as Reach);
+      return held.some((grant) => grant.capability === capability && REACH_ORDER.indexOf(grant.reach) >= needed);
+    }));
 }
 
 /** An internal member whose capabilities do not reach the view's first read. */

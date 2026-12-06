@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -33,7 +34,12 @@ function Closure({ task }: { task: RemediationTask }) {
     );
   }
   if (task.closedBy === "evidence" && task.fixDocument) {
-    return <Text type="body">{task.fixDocument.title} · version {task.fixDocument.version}</Text>;
+    return (
+      <Text type="body" dir="auto">
+        {task.fixDocument.title} · version {task.fixDocument.version}
+        {task.fixDocument.uploadedThrough && <> · Uploaded<ThroughApiToken name={task.fixDocument.uploadedThrough} /></>}
+      </Text>
+    );
   }
   return <Text type="body" color="secondary">Not available</Text>;
 }

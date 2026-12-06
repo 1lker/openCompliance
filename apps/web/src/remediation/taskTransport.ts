@@ -12,7 +12,7 @@ export type AssignedTask = {
   sourceKind: string;
   status: "open" | "verified";
   dueOn: string | null;
-  fixDocument: { id: string; version: number; title: string } | null;
+  fixDocument: { id: string; version: number; title: string; uploadedThrough?: string } | null;
   checkDetail: { result: TaskCheckResult; description: string; observations: TaskObservation[] } | null;
 };
 
@@ -53,7 +53,16 @@ function decodeFixDocument(value: unknown): AssignedTask["fixDocument"] {
   if (value === null || value === undefined) return null;
   const document = record(value);
   if (typeof document.version !== "number") throw new TaskShapeError();
-  return { id: text(document.id), version: document.version, title: text(document.title) };
+  const { uploadedThrough } = document;
+  if (uploadedThrough !== undefined && (typeof uploadedThrough !== "string" || uploadedThrough.trim() === "")) {
+    throw new TaskShapeError();
+  }
+  return {
+    id: text(document.id),
+    version: document.version,
+    title: text(document.title),
+    ...(uploadedThrough !== undefined ? { uploadedThrough } : {}),
+  };
 }
 
 export function decodeTask(value: unknown, id: string): AssignedTask {

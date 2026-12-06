@@ -12,6 +12,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -134,7 +135,14 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
             <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
           )}
           {task.dueOn && <MetadataListItem label="Due"><DateText value={task.dueOn} /></MetadataListItem>}
-          {task.fixDocument && <MetadataListItem label="Fix document"><Text>{task.fixDocument.title}</Text></MetadataListItem>}
+          {task.fixDocument && (
+            <MetadataListItem label="Fix document">
+              <Text dir="auto">
+                {task.fixDocument.title}
+                {task.fixDocument.uploadedThrough && <> · Uploaded<ThroughApiToken name={task.fixDocument.uploadedThrough} /></>}
+              </Text>
+            </MetadataListItem>
+          )}
         </MetadataList>
       )}
       {task.checkDetail && <TaskCheck check={task.checkDetail} />}

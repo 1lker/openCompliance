@@ -745,7 +745,7 @@ test("a file, document or evidence event a token caused names the token, and a m
   };
   const controlTarget = { controlId: "9007199254740993", controlTitle: "Quarterly access review", controlRevision: 2 };
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
-    { ...base, id: "9007199254740997", kind: "document_uploaded", documentId: "7", documentTitle: "Access register", documentVersion: 3,
+    { ...base, id: "9007199254740997", kind: "document_uploaded", documentId: "7", documentTitle: "Access register", documentVersion: 1,
       apiTokenName: "Backup script" },
     { ...base, id: "9007199254740996", kind: "control_evidence_attached", ...controlTarget, apiTokenName: "Backup script" },
     { ...base, id: "9007199254740995", kind: "control_evidence_submitted", ...controlTarget, apiTokenName: "Backup script" },

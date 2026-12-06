@@ -7241,6 +7241,8 @@ export interface components {
             documentId: string;
             fileName: string;
             title: string;
+            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -7459,6 +7461,8 @@ export interface components {
         FixDocument: {
             id: string;
             title: string;
+            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
@@ -8429,6 +8433,8 @@ export interface components {
              */
             evidenceOn: string;
             title: string;
+            /** @description Name of the API token that uploaded this version, absent when a member uploaded it. */
+            uploadedThrough?: string;
             /** Format: int32 */
             version: number;
         };
