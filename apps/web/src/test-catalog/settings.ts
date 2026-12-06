@@ -40,13 +40,13 @@ export type SettingChange =
   | { state: "none" }
   | { state: "cleared" };
 
-/** The most days a parameter holds: the API stores days as a 16-bit whole number. */
-export const MAX_DAYS = 65535;
+/** The most a whole-number parameter holds (days, or the bounds of a count): the API stores each as a 16-bit whole number. */
+export const MAX_WHOLE_NUMBER = 65535;
 
 const kinds: ReadonlySet<string> = new Set(["days", "names", "range", "label"]);
 
 const wholeNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_DAYS;
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_WHOLE_NUMBER;
 
 export function decodeValue(value: unknown): ParameterValue {
   if (!isRecord(value)) throw new Error("Invalid test setting");

@@ -1,16 +1,32 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { REQUEST_TIMEOUT_MS } from "../src/requestTimeout";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Entry = components["schemas"]["TestCatalogEntry"];
 
-const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
-const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
-const controlOwner = {
-  ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+/** Sessions as the API serves them: each preset with the capabilities its row of the matrix grants. */
+const administrator = {
+  workspaceId: "northwind", memberId: "ada-lovelace", role: "operator", presets: ["administrator"],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }, { capability: "test_settings", reach: "workspace" }],
 } satisfies WorkspaceAccess;
+const complianceManager = {
+  workspaceId: "northwind", memberId: "priya-shah", role: "operator", presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
+const controlOwner = {
+  workspaceId: "northwind", memberId: "omar-haddad", role: "operator", presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+} satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 
 const ruleId = "google-workspace.super-admin-count";
 const version = `${ruleId}@1`;
@@ -36,45 +52,87 @@ const changeApproval: Entry = {
   versions: [{ version: "github.change-approval@1", checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
 };
 
-function settings(): TestSetting[] {
-  return [
-    {
-      key: "break_glass_accounts", label: "Break-glass accounts", description: "Emergency super admin accounts the count leaves out.",
-      kind: "names", nameHint: "Google Directory user ID", current: { state: "unset" }, default: null, setBy: null, setAt: null,
-    },
-    {
-      key: "super_admin_range", label: "Super admins allowed", description: "The fewest and the most active super admins that pass.",
-      kind: "range", nameHint: "", current: { state: "default", ...defaultRange }, default: defaultRange, setBy: null, setAt: null,
-    },
-  ];
+/** A test judged with a number of days and a label, the two kinds the other tests do not have. */
+const securityIssues: Entry = {
+  ...superAdmins, ruleId: "github.security-issues-resolved-within-time", title: "Security issues resolved in time",
+  provider: "github", version: "github.security-issues-resolved-within-time@1",
+  versions: [{ version: "github.security-issues-resolved-within-time@1", checks: "-", passesWhen: "-", failsWhen: "-", insufficientWhen: "-" }],
+};
+
+function settings(): Record<string, TestSetting[]> {
+  const unset = { current: { state: "unset" } as SettingState, default: null, setBy: null, setAt: null };
+  return {
+    [ruleId]: [
+      {
+        key: "break_glass_accounts", label: "Break-glass accounts", description: "Emergency super admin accounts the count leaves out.",
+        kind: "names", nameHint: "Google Directory user ID", ...unset,
+      },
+      {
+        key: "super_admin_range", label: "Super admins allowed", description: "The fewest and the most active super admins that pass.",
+        kind: "range", nameHint: "", current: { state: "default", ...defaultRange }, default: defaultRange, setBy: null, setAt: null,
+      },
+    ],
+    [securityIssues.ruleId]: [
+      {
+        key: "resolution_days", label: "Days to resolve", description: "How many days a labelled issue may stay open.",
+        kind: "days", nameHint: "", ...unset,
+      },
+      {
+        key: "security_label", label: "Security label", description: "The label that marks an issue as a security issue.",
+        kind: "label", nameHint: "", ...unset,
+      },
+    ],
+  };
 }
 
-/** The workspace's settings as the API keeps them: a change applies to the next read. */
-async function mockTest(page: Page, access: WorkspaceAccess, options: { status?: number; entries?: Entry[] } = {}) {
+type Recorded = { method: string; ruleId: string; key: string; body: SettingChange };
+const put = (key: string, body: SettingChange, rule = ruleId): Recorded => ({ method: "PUT", ruleId: rule, key, body });
+
+/**
+ * The workspace's settings as the API keeps them: a change applies to the next read. `fail` answers the
+ * next change with a status, a 401 also ending the session; `hold` keeps the next change unanswered.
+ */
+async function mockTest(page: Page, access: WorkspaceAccess, options: { entries?: Entry[]; withSettings?: boolean } = {}) {
   const entries = options.entries ?? [superAdmins];
   const current = settings();
-  const changes: { key: string; body: SettingChange }[] = [];
+  const changes: Recorded[] = [];
+  const failures: number[] = [];
+  const held: Route[] = [];
+  let holdNext = false;
+  let brokenRead: unknown;
+  let signedIn = true;
   let sessionReads = 0;
   await page.route("**/api/session", (route) => {
     sessionReads += 1;
-    return route.fulfill({ json: access });
+    return signedIn ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: { access, entries, unknown: [] } }));
   for (const entry of entries) {
-    await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({
-      json: {
-        access, entry, runs: [], controls: [], intendedControls: [], starterControls: [], detachedControls: [],
-        ...(entry.ruleId === ruleId ? { settings: current } : {}),
-      },
-    }));
+    await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => {
+      const broken = brokenRead;
+      brokenRead = undefined;
+      return route.fulfill({
+        json: {
+          access, entry, runs: [], controls: [], intendedControls: [], starterControls: [], detachedControls: [],
+          settings: broken ?? (options.withSettings === false ? [] : current[entry.ruleId] ?? []),
+        },
+      });
+    });
   }
-  await page.route(`**/api/test-catalog/${ruleId}/settings/*`, (route) => {
-    const key = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
+  await page.route(/\/api\/test-catalog\/[^/]+\/settings\/[^/?]+$/, (route) => {
+    const [, , , rule = "", , key = ""] = new URL(route.request().url()).pathname.split("/").map(decodeURIComponent);
     const body = route.request().postDataJSON() as SettingChange;
-    changes.push({ key, body });
-    if (options.status) return route.fulfill({ status: options.status, json: { error: "refused" } });
-    const setting = current.find((item) => item.key === key)!;
+    changes.push({ method: route.request().method(), ruleId: rule, key, body });
+    if (holdNext) {
+      holdNext = false;
+      held.push(route);
+      return;
+    }
+    const status = failures.shift();
+    if (status === 401) signedIn = false;
+    if (status) return route.fulfill({ status, json: { error: status === 401 ? "sign_in_required" : "refused" } });
+    const setting = current[rule]!.find((item) => item.key === key)!;
     const next: SettingState = body.state === "operator" ? { state: "operator", value: body.value }
       : body.state === "none" ? { state: "none" }
         : setting.default ? { state: "default", ...setting.default } : { state: "unset" };
@@ -84,14 +142,24 @@ async function mockTest(page: Page, access: WorkspaceAccess, options: { status?:
       setBy: stored ? { id: access.memberId, displayName: "Priya Shah", active: true } : null,
       setAt: stored ? new Date(Date.now() - 60_000).toISOString() : null,
     });
-    return route.fulfill({ json: { ruleId, settings: current } });
+    return route.fulfill({ json: { ruleId: rule, settings: current[rule] } });
   });
-  return { changes, sessionReads: () => sessionReads };
+  return {
+    changes,
+    sessionReads: () => sessionReads,
+    fail: (status: number) => { failures.push(status); },
+    hold: () => { holdNext = true; },
+    breakNextRead: (value: unknown) => { brokenRead = value; },
+  };
 }
 
-async function openSettings(page: Page) {
-  await page.goto(`/?view=tests&rule=${ruleId}`);
-  await expect(page.getByRole("heading", { name: "Super admin count", level: 2 })).toBeVisible();
+async function openTest(page: Page, entry: Entry = superAdmins) {
+  await page.goto(`/?view=tests&rule=${entry.ruleId}`);
+  await expect(page.getByRole("heading", { name: entry.title, level: 2 })).toBeVisible();
+}
+
+async function openSettings(page: Page, entry: Entry = superAdmins) {
+  await openTest(page, entry);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   return page.getByRole("region", { name: "Settings" });
 }
@@ -99,34 +167,43 @@ async function openSettings(page: Page) {
 const row = (section: ReturnType<Page["getByRole"]>, label: string) =>
   section.getByRole("row").filter({ hasText: label });
 
-test("an operator sets, confirms none and returns each setting to its default, and each value shows where it comes from", { tag: "@matrix" }, async ({ page }) => {
-  const api = await mockTest(page, operator);
+async function menu(page: Page, section: ReturnType<Page["getByRole"]>, setting: string, item: string) {
+  await section.getByRole("button", { name: `More actions for ${setting.toLowerCase()}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+async function workspaceNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    return page.getByRole("dialog", { name: "Navigation", exact: true });
+  }
+  return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+}
+
+test("a compliance manager sets, confirms none and returns each setting to its default, and each value shows where it comes from", { tag: "@matrix" }, async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
   const section = await openSettings(page);
+  await expect(section.getByRole("table", { name: "Settings" })).toBeVisible();
   await expect(row(section, "Break-glass accounts")).toContainText("Not set");
   await expect(row(section, "Super admins allowed")).toContainText("2 to 8");
   await expect(row(section, "Super admins allowed")).toContainText(cisa.version);
   expect((await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]))).violations).toEqual([]);
 
-  await section.getByRole("button", { name: "More actions for break-glass accounts" }).click();
-  await page.getByRole("menuitem", { name: "Change break-glass accounts" }).click();
+  await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill(" 1002\n\n1003 ");
   await dialog.getByRole("button", { name: "Save setting" }).click();
   await expect(dialog).toHaveCount(0);
-  expect(api.changes.at(-1)).toEqual({
-    key: "break_glass_accounts", body: { state: "operator", value: { kind: "names", names: ["1002", "1003"] } },
-  });
+  expect(api.changes.at(-1)).toEqual(put("break_glass_accounts", { state: "operator", value: { kind: "names", names: ["1002", "1003"] } }));
   await expect(row(section, "Break-glass accounts")).toContainText("1002, 1003");
   await expect(row(section, "Break-glass accounts")).toContainText("Priya Shah");
 
-  await section.getByRole("button", { name: "More actions for break-glass accounts" }).click();
-  await page.getByRole("menuitem", { name: "Confirm none" }).click();
-  await expect.poll(() => api.changes.at(-1)).toEqual({ key: "break_glass_accounts", body: { state: "none" } });
+  await menu(page, section, "Break-glass accounts", "Confirm none");
+  await expect.poll(() => api.changes.at(-1)).toEqual(put("break_glass_accounts", { state: "none" }));
   await expect(row(section, "Break-glass accounts").getByText("None", { exact: true })).toBeVisible();
 
-  await section.getByRole("button", { name: "More actions for break-glass accounts" }).click();
-  await page.getByRole("menuitem", { name: "Clear setting" }).click();
-  await expect.poll(() => api.changes.at(-1)).toEqual({ key: "break_glass_accounts", body: { state: "cleared" } });
+  await menu(page, section, "Break-glass accounts", "Clear setting");
+  await expect.poll(() => api.changes.at(-1)).toEqual(put("break_glass_accounts", { state: "cleared" }));
   await expect(row(section, "Break-glass accounts")).toContainText("Not set");
 
   await section.getByRole("button", { name: "More actions for super admins allowed" }).click();
@@ -139,35 +216,100 @@ test("an operator sets, confirms none and returns each setting to its default, a
   await dialog.getByRole("textbox", { name: "Most" }).fill("7");
   await dialog.getByRole("button", { name: "Save setting" }).click();
   await expect(dialog).toHaveCount(0);
-  expect(api.changes.at(-1)).toEqual({ key: "super_admin_range", body: { state: "operator", value: { kind: "range", min: 6, max: 7 } } });
+  expect(api.changes.at(-1)).toEqual(put("super_admin_range", { state: "operator", value: { kind: "range", min: 6, max: 7 } }));
   await expect(row(section, "Super admins allowed")).toContainText("6 to 7");
   await expect(row(section, "Super admins allowed")).not.toContainText(cisa.version);
 
-  await section.getByRole("button", { name: "More actions for super admins allowed" }).click();
-  await page.getByRole("menuitem", { name: "Use the default" }).click();
-  await expect.poll(() => api.changes.at(-1)).toEqual({ key: "super_admin_range", body: { state: "cleared" } });
+  await menu(page, section, "Super admins allowed", "Use the default");
+  await expect.poll(() => api.changes.at(-1)).toEqual(put("super_admin_range", { state: "cleared" }));
   await expect(row(section, "Super admins allowed")).toContainText("2 to 8");
   await expect(row(section, "Super admins allowed")).toContainText(cisa.version);
-  expect(api.changes).toHaveLength(5);
+  expect(api.changes.map((change) => change.method)).toEqual(["PUT", "PUT", "PUT", "PUT", "PUT"]);
 });
 
-for (const [who, access] of [["a reviewer", reviewer], ["an operator whose presets do not grant test settings", controlOwner]] as const) {
-  test(`${who} reads each setting and where it comes from, with nothing to change`, async ({ page }) => {
+for (const [who, access] of [["an administrator", administrator], ["a compliance manager", complianceManager]] as const) {
+  test(`${who} finds Tests in the navigation, opens a test and changes its setting`, { tag: "@matrix" }, async ({ page }) => {
     const api = await mockTest(page, access);
-    const section = await openSettings(page);
-    await expect(row(section, "Break-glass accounts")).toContainText("Not set");
-    await expect(row(section, "Super admins allowed")).toContainText("2 to 8");
-    await expect(row(section, "Super admins allowed")).toContainText(cisa.version);
-    await expect(section.getByRole("button", { name: /^More actions for/ })).toHaveCount(0);
-    expect(api.changes).toHaveLength(0);
+    await page.goto("/tests");
+    const navigation = await workspaceNavigation(page);
+    await expect(navigation.getByRole("link", { name: "Tests", exact: true })).toBeVisible();
+    if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: superAdmins.title, exact: true }).click();
+    await expect(page.getByRole("heading", { name: superAdmins.title, level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const section = page.getByRole("region", { name: "Settings" });
+    await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("1002");
+    await dialog.getByRole("button", { name: "Save setting" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(api.changes).toEqual([put("break_glass_accounts", { state: "operator", value: { kind: "names", names: ["1002"] } })]);
+    await expect(row(section, "Break-glass accounts")).toContainText("1002");
   });
 }
 
-test("a value the API refuses keeps the dialog open with its reason", async ({ page }) => {
-  const api = await mockTest(page, operator, { status: 400 });
+test("a reviewer whose test carries no settings sees no Settings section and no error", async ({ page }) => {
+  await mockTest(page, reviewer, { withSettings: false });
+  await openTest(page);
+  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a member whose presets do not grant test settings reads each setting and where it comes from, with nothing to change", async ({ page }) => {
+  const api = await mockTest(page, controlOwner);
   const section = await openSettings(page);
-  await section.getByRole("button", { name: "More actions for break-glass accounts" }).click();
-  await page.getByRole("menuitem", { name: "Change break-glass accounts" }).click();
+  await expect(row(section, "Break-glass accounts")).toContainText("Not set");
+  await expect(row(section, "Super admins allowed")).toContainText("2 to 8");
+  await expect(row(section, "Super admins allowed")).toContainText(cisa.version);
+  await expect(section.getByRole("button", { name: /^More actions for/ })).toHaveCount(0);
+  expect(api.changes).toHaveLength(0);
+});
+
+test("a number of days and a label are checked before they are sent, and show as saved", async ({ page }) => {
+  const api = await mockTest(page, complianceManager, { entries: [securityIssues] });
+  const section = await openSettings(page, securityIssues);
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Save setting" });
+
+  await menu(page, section, "Days to resolve", "Change days to resolve");
+  const days = dialog.getByRole("textbox", { name: "Days" });
+  await expect(save).toBeDisabled();
+  for (const refused of ["abc", "-1", "2.5", "65536"]) {
+    await days.fill(refused);
+    await expect(save, refused).toBeDisabled();
+  }
+  await days.fill(" 1 ");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.changes.at(-1)).toEqual(put("resolution_days", { state: "operator", value: { kind: "days", days: 1 } }, securityIssues.ruleId));
+  await expect(row(section, "Days to resolve")).toContainText("1 day");
+
+  await menu(page, section, "Days to resolve", "Change days to resolve");
+  await expect(days).toHaveValue("1");
+  await days.fill("30");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.changes.at(-1)).toEqual(put("resolution_days", { state: "operator", value: { kind: "days", days: 30 } }, securityIssues.ruleId));
+  await expect(row(section, "Days to resolve")).toContainText("30 days");
+
+  await menu(page, section, "Security label", "Change security label");
+  const label = dialog.getByRole("textbox", { name: "Label" });
+  await label.fill("   ");
+  await expect(save).toBeDisabled();
+  await label.fill(" security ");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.changes.at(-1)).toEqual(put("security_label", { state: "operator", value: { kind: "label", label: "security" } }, securityIssues.ruleId));
+  await expect(row(section, "Security label").getByText("security", { exact: true })).toBeVisible();
+  expect(api.changes).toHaveLength(3);
+});
+
+test("a value the API refuses keeps the dialog open with its reason", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  api.fail(400);
+  const section = await openSettings(page);
+  await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("not-an-id");
   await dialog.getByRole("button", { name: "Save setting" }).click();
@@ -177,12 +319,78 @@ test("a value the API refuses keeps the dialog open with its reason", async ({ p
   await expect(row(section, "Break-glass accounts")).toContainText("Not set");
 });
 
+test("a save that fails keeps the dialog and its value, and saving again sends the same change", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  api.fail(500);
+  const section = await openSettings(page);
+  await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("1002");
+  await dialog.getByRole("button", { name: "Save setting" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveValue("1002");
+  await expect(row(section, "Break-glass accounts")).toContainText("Not set");
+  await dialog.getByRole("button", { name: "Save setting" }).click();
+  await expect(dialog).toHaveCount(0);
+  const change = put("break_glass_accounts", { state: "operator", value: { kind: "names", names: ["1002"] } });
+  expect(api.changes).toEqual([change, change]);
+  await expect(row(section, "Break-glass accounts")).toContainText("1002");
+});
+
+test("a menu change that fails offers Retry, which sends the same change again", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  const section = await openSettings(page);
+  const retry = notifications(page).getByRole("button", { name: "Retry" });
+
+  api.fail(500);
+  await menu(page, section, "Break-glass accounts", "Confirm none");
+  await retry.click();
+  await expect(row(section, "Break-glass accounts").getByText("None", { exact: true })).toBeVisible();
+  expect(api.changes).toEqual([put("break_glass_accounts", { state: "none" }), put("break_glass_accounts", { state: "none" })]);
+
+  api.fail(500);
+  await menu(page, section, "Break-glass accounts", "Clear setting");
+  await retry.click();
+  await expect(row(section, "Break-glass accounts")).toContainText("Not set");
+  expect(api.changes.slice(2)).toEqual([put("break_glass_accounts", { state: "cleared" }), put("break_glass_accounts", { state: "cleared" })]);
+
+  await menu(page, section, "Super admins allowed", "Change super admins allowed");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Most" }).fill("5");
+  await dialog.getByRole("button", { name: "Save setting" }).click();
+  await expect(row(section, "Super admins allowed")).toContainText("2 to 5");
+  api.fail(500);
+  await menu(page, section, "Super admins allowed", "Use the default");
+  await retry.click();
+  await expect(row(section, "Super admins allowed")).toContainText("2 to 8");
+  expect(api.changes.slice(5)).toEqual([put("super_admin_range", { state: "cleared" }), put("super_admin_range", { state: "cleared" })]);
+  await expect(retry).toHaveCount(0);
+});
+
+for (const where of ["the dialog", "the menu"] as const) {
+  test(`a change from ${where} after the session ended goes to sign-in`, async ({ page }) => {
+    const api = await mockTest(page, complianceManager);
+    const section = await openSettings(page);
+    api.fail(401);
+    if (where === "the dialog") {
+      await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
+      await page.getByRole("dialog").getByRole("textbox").fill("1002");
+      await page.getByRole("dialog").getByRole("button", { name: "Save setting" }).click();
+    } else {
+      await menu(page, section, "Break-glass accounts", "Confirm none");
+    }
+    await expect(page.getByRole("heading", { name: "Sign in to view tests" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(api.changes).toHaveLength(1);
+  });
+}
+
 test("a change the session no longer allows closes the dialog and reads the session again", async ({ page }) => {
-  const api = await mockTest(page, operator, { status: 403 });
+  const api = await mockTest(page, complianceManager);
+  api.fail(403);
   const section = await openSettings(page);
   const before = api.sessionReads();
-  await section.getByRole("button", { name: "More actions for break-glass accounts" }).click();
-  await page.getByRole("menuitem", { name: "Change break-glass accounts" }).click();
+  await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("1002");
   await dialog.getByRole("button", { name: "Save setting" }).click();
@@ -190,8 +398,67 @@ test("a change the session no longer allows closes the dialog and reads the sess
   await expect.poll(() => api.sessionReads()).toBeGreaterThan(before);
 });
 
+test("settings the API sends malformed fail the read with Retry, never the whole view", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  const valid = settings()[ruleId]![0]!;
+  for (const broken of [
+    null,
+    "none",
+    [{ ...valid, kind: "percent" }],
+    [{ ...valid, current: { state: "operator" } }],
+    [{ ...valid, current: { state: "default", value: { kind: "range", min: 2, max: 8 } } }],
+    [{ ...valid, current: { state: "operator", value: { kind: "days", days: -1 } } }],
+  ]) {
+    api.breakNextRead(broken);
+    await page.goto(`/?view=tests&rule=${ruleId}`);
+    const failure = page.getByRole("alert");
+    await expect(failure.getByRole("button", { name: "Retry" }), JSON.stringify(broken)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Test navigation" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Could not load this view" })).toHaveCount(0);
+    await failure.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("heading", { name: superAdmins.title, level: 2 })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+});
+
+test("a change still in flight when the settings close is cancelled, and its outcome is never reported", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  const section = await openSettings(page);
+  api.hold();
+  await menu(page, section, "Break-glass accounts", "Confirm none");
+  await expect.poll(() => api.changes.length).toBe(1);
+  const sessionReads = api.sessionReads();
+  const cancelled = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await page.getByRole("button", { name: "Runs", exact: true }).click();
+  await cancelled;
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await menu(page, section, "Break-glass accounts", "Confirm none");
+  await expect(row(section, "Break-glass accounts").getByText("None", { exact: true })).toBeVisible();
+  expect(api.changes).toEqual([put("break_glass_accounts", { state: "none" }), put("break_glass_accounts", { state: "none" })]);
+  await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect(api.sessionReads()).toBe(sessionReads);
+});
+
+test("a change the API never answers gives up after the request timeout and leaves the dialog free to close", async ({ page }) => {
+  const api = await mockTest(page, complianceManager);
+  const section = await openSettings(page);
+  api.hold();
+  await menu(page, section, "Break-glass accounts", "Change break-glass accounts");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("1002");
+  await dialog.getByRole("button", { name: "Save setting" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible({ timeout: REQUEST_TIMEOUT_MS * 2 });
+  await expect(dialog.getByRole("button", { name: "Save setting" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row(section, "Break-glass accounts")).toContainText("Not set");
+  expect(api.changes).toHaveLength(1);
+});
+
 test("a test with no settings has no Settings section", async ({ page }) => {
-  await mockTest(page, operator, { entries: [superAdmins, changeApproval] });
+  await mockTest(page, complianceManager, { entries: [superAdmins, changeApproval] });
   await page.goto("/?view=tests&rule=github.change-approval");
   await expect(page.getByRole("heading", { name: "Change approval", level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mappings", exact: true })).toBeVisible();

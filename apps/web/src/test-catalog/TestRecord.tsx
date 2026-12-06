@@ -28,7 +28,7 @@ import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRul
 import { viewForPath, workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
-import { decodeSettings, type TestSetting } from "./settings";
+import type { TestSetting } from "./settings";
 import { TestSettingsSection } from "./TestSettings";
 
 type Section = "runs" | "details" | "settings" | "mappings" | "versions";
@@ -303,7 +303,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
   const current = entry.versions[0];
   const settings = changed && changed.loadedAt === detail.data!.loadedAt
     ? changed.settings
-    : decodeSettings(loaded.settings);
+    : loaded.settings;
   const runs = [...loaded.runs, ...older.runs];
   const nextAfter = older.nextAfter === undefined ? loaded.nextAfter : older.nextAfter;
   const lastComplete = lastCompleteRun(entry.scopes);

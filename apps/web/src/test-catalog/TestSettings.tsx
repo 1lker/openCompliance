@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -12,14 +11,17 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
+import { withRequestTimeout } from "../requestTimeout";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Person } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import {
-  changeSetting, MAX_DAYS, originText, stateValueText,
+  changeSetting, MAX_WHOLE_NUMBER, originText, stateValueText,
   type ParameterValue, type SettingChange, type TestSetting,
 } from "./settings";
 
@@ -28,14 +30,20 @@ export function changesSettings(access: WorkspaceAccess): boolean {
   return meets(access, sectionRequirements.changeTestSettings.requires);
 }
 
-const DAYS_RULE = `Enter a whole number of days from 0 to ${MAX_DAYS}.`;
-const RANGE_RULE = `Enter whole numbers from 0 to ${MAX_DAYS}, the fewest no more than the most.`;
+const DAYS_RULE = `A whole number of days from 0 to ${MAX_WHOLE_NUMBER}.`;
+const RANGE_RULE = `Whole numbers from 0 to ${MAX_WHOLE_NUMBER}, the fewest no more than the most.`;
 
 function whole(text: string): number | null {
   const trimmed = text.trim();
   if (!/^[0-9]+$/.test(trimmed)) return null;
   const value = Number(trimmed);
-  return value <= MAX_DAYS ? value : null;
+  return value <= MAX_WHOLE_NUMBER ? value : null;
+}
+
+/** How a list's field asks for its names: one per line, and what one name is when the setting says. */
+function namesRule(setting: TestSetting): string {
+  const hint = setting.nameHint.trim();
+  return hint ? `One per line: ${hint}.` : "One per line.";
 }
 
 /** The form's text for a value, so a change starts from what is set now. */
@@ -50,12 +58,15 @@ function initial(setting: TestSetting) {
   };
 }
 
-/** The value the form holds, or the reason it cannot be saved. */
-function formValue(setting: TestSetting, form: ReturnType<typeof initial>): ParameterValue | string {
+/**
+ * The value the form holds; otherwise the reason it cannot be saved, or null where the field's own
+ * description already states the rule.
+ */
+function formValue(setting: TestSetting, form: ReturnType<typeof initial>): ParameterValue | string | null {
   switch (setting.kind) {
     case "days": {
       const days = whole(form.days);
-      return days === null ? DAYS_RULE : { kind: "days", days };
+      return days === null ? null : { kind: "days", days };
     }
     case "names": {
       const names = form.names.split(/[\n,]/).map((name) => name.trim()).filter((name) => name.length > 0);
@@ -64,7 +75,7 @@ function formValue(setting: TestSetting, form: ReturnType<typeof initial>): Para
     case "range": {
       const min = whole(form.min);
       const max = whole(form.max);
-      return min === null || max === null || min > max ? RANGE_RULE : { kind: "range", min, max };
+      return min === null || max === null || min > max ? null : { kind: "range", min, max };
     }
     case "label": {
       const label = form.label.trim();
@@ -83,13 +94,13 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
 }) {
   const [form, setForm] = useState(() => initial(setting));
   const value = formValue(setting, form);
-  const valid = typeof value !== "string";
+  const valid = value !== null && typeof value !== "string";
   const close = () => { if (!busy) onClose(); };
   const edit = (field: keyof typeof form) => (text: string) => setForm((previous) => ({ ...previous, [field]: text }));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (valid && !busy) onSave(value);
+    if (value !== null && typeof value !== "string" && !busy) onSave(value);
   }
 
   return (
@@ -107,7 +118,7 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
                     value={form.days} onChange={edit("days")} isDisabled={busy} width="100%" />
                 )}
                 {setting.kind === "names" && (
-                  <TextArea label={setting.label} description={`One ${setting.nameHint} per line.`}
+                  <TextArea label={setting.label} description={namesRule(setting)}
                     value={form.names} onChange={edit("names")} isDisabled={busy} />
                 )}
                 {setting.kind === "range" && (
@@ -127,7 +138,7 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
           footer={(
             <LayoutFooter hasDivider>
               <VStack gap={2}>
-                {!valid && <Text type="supporting" role="status">{value}</Text>}
+                {typeof value === "string" && <Text type="supporting" role="status">{value}</Text>}
                 <Text type="supporting" color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
                 <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
                   <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
@@ -142,16 +153,18 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
   );
 }
 
-/** Where the value comes from, and for an operator's value who set it and when. */
+/** Where the value comes from, on one supporting line: for an operator's value, who set it and when. */
 function Origin({ setting }: { setting: TestSetting }) {
   const { current, setBy, setAt } = setting;
+  const origin = originText(current);
+  if ((current.state !== "operator" && current.state !== "none") || !setBy) {
+    return <Text type="supporting" color="secondary">{origin}</Text>;
+  }
   return (
-    <VStack gap={1}>
-      <Text type="supporting" color="secondary">{originText(current)}</Text>
-      {(current.state === "operator" || current.state === "none") && setBy && (
-        <Person person={setBy} inline secondary={setAt ? <DateText value={setAt} /> : undefined} />
-      )}
-    </VStack>
+    <HStack gap={1} vAlign="center" wrap="wrap">
+      <Text type="supporting" color="secondary">{origin} ·</Text>
+      <Person person={setBy} inline secondary={setAt ? <DateText value={setAt} /> : undefined} />
+    </HStack>
   );
 }
 
@@ -173,15 +186,30 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
   const [editing, setEditing] = useState<TestSetting | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** The one change in flight. Leaving the section, or another test or session, cancels it. */
+  const writing = useRef<AbortController | null>(null);
+  const scope = sessionScopeKey(access).join("\n");
+
+  useEffect(() => () => {
+    writing.current?.abort();
+    writing.current = null;
+    setBusy(false);
+  }, [ruleId, scope]);
 
   async function apply(setting: TestSetting, change: SettingChange, done: string) {
+    if (writing.current) return;
+    const request = new AbortController();
+    writing.current = request;
     setBusy(true);
     setError("");
     try {
-      onChanged(await changeSetting(access, ruleId, setting.key, change));
+      const next = await changeSetting(access, ruleId, setting.key, change, withRequestTimeout(request.signal));
+      if (request.signal.aborted) return;
+      onChanged(next);
       setEditing(null);
       toast.done(done);
     } catch (failure) {
+      if (request.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         setEditing(null);
         onAccessChange(failure);
@@ -193,7 +221,10 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
       if (editing) setError(message);
       else toast.failed(message, { retry: () => void apply(setting, change, done) });
     } finally {
-      setBusy(false);
+      if (writing.current === request) {
+        writing.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -227,30 +258,32 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
       <Origin setting={setting} />
     </VStack>
   );
-  const settingCell = (setting: TestSetting) => (
+  const about = (setting: TestSetting) => (
     <VStack gap={1}>
       <Text type="body">{setting.label}</Text>
       <Text type="supporting" color="secondary">{setting.description}</Text>
-      {narrow && valueCell(setting)}
     </VStack>
   );
+  const settingCell = (setting: TestSetting) => narrow
+    ? <VStack gap={3}>{about(setting)}{valueCell(setting)}</VStack>
+    : about(setting);
   const actionsCell = (setting: TestSetting) => (
     <HStack justify="end"><MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} items={items(setting)} /></HStack>
   );
 
   return (
-    <VStack as="section" gap={3} aria-labelledby="test-settings-heading">
-      <VStack gap={1}>
-        <Heading level={3} id="test-settings-heading">Settings</Heading>
-        <Text type="supporting" color="secondary">
-          {changes
-            ? "The values this test judges with. A change applies from the next run, and Activity records it."
-            : "The values this test judges with. Only an administrator or a compliance manager changes them."}
-        </Text>
-      </VStack>
+    <Region level={3} headingId="test-settings-heading" title="Settings"
+      description={changes
+        ? "The values this test judges with. A change applies from the next run, and Activity records it."
+        : "The values this test judges with. Only an administrator or a compliance manager changes them."}>
       <Table
         data={settings}
         idKey="key"
+        aria-labelledby="test-settings-heading"
+        density="compact"
+        dividers="rows"
+        hasHover
+        verticalAlign="top"
         columns={[
           { key: "label", header: "Setting", renderCell: settingCell },
           ...(narrow ? [] : [{ key: "value", header: "Value", renderCell: valueCell }]),
@@ -262,6 +295,6 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
           onSave={(value) => void apply(editing, { state: "operator", value }, `${editing.label} saved`)}
           onClose={() => setEditing(null)} />
       )}
-    </VStack>
+    </Region>
   );
 }
