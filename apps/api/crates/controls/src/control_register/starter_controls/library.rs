@@ -331,6 +331,110 @@ mod tests {
         println!("starter library coverage: {}", report.join("; "));
     }
 
+    /// Control, framework and requirement of a mapping a starter control must not have: the
+    /// control's own text, or the policy it asks for, does not meet what the requirement asks
+    /// of its maker, importer, distributor or deployer, so the requirement stays a visible gap.
+    const TEXT_DOES_NOT_MEET: [(&str, &str, &str); 21] = [
+        ("logging-and-monitoring-policy", "eu-ai-act", "ART-12(1)-(2)"),
+        ("supplier-security-policy", "eu-ai-act", "ART-23(1)"),
+        ("supplier-security-policy", "eu-ai-act", "ART-24(1)"),
+        ("data-protection-policy", "eu-ai-act", "ART-27(3)"),
+        ("external-contacts", "eu-ai-act", "ART-27(3)"),
+        ("change-management-policy", "eu-ai-act", "ART-17(1)(a)"),
+        ("roles-and-responsibilities", "eu-ai-act", "ART-26(2)"),
+        ("supplier-security-policy", "eu-cra", "ANNEX-I.P2.1"),
+        ("risk-management-policy", "eu-cra", "ART-13(4)"),
+        ("risk-management-policy", "eu-cra", "ANNEX-VII.3"),
+        ("change-management-policy", "eu-cra", "ART-13(14)"),
+        ("change-management-policy", "eu-cra", "ANNEX-I.P2.7"),
+        ("secure-development", "eu-cra", "ART-13(1)"),
+        ("supplier-security-policy", "eu-cra", "ART-13(6)"),
+        ("vulnerability-management", "eu-cra", "ART-13(6)"),
+        ("external-contacts", "eu-cra", "ART-19(3)"),
+        ("external-contacts", "eu-cra", "ART-20(3)"),
+        ("records-protection", "eu-cra", "ART-23(1)-(2)"),
+        ("customer-communication", "eu-cra", "ANNEX-I.P2.8"),
+        ("privileged-access", "uk-cyber-essentials", "CE-1.3"),
+        ("remote-working", "uk-cyber-essentials", "CE-1.7"),
+    ];
+
+    #[test]
+    fn a_control_does_not_stand_in_for_a_duty_its_own_text_does_not_meet() {
+        let library = parse(SHIPPED).unwrap();
+        for (control, framework, code) in TEXT_DOES_NOT_MEET {
+            let entry = library
+                .entries
+                .iter()
+                .find(|entry| entry.id == control)
+                .unwrap_or_else(|| panic!("{control} is not in the library"));
+            let pack = catalogue::all()
+                .iter()
+                .find(|pack| pack.file.framework == framework)
+                .unwrap_or_else(|| panic!("{framework} is not shipped"));
+            // A code the pack does not have would make the check below mean nothing.
+            assert!(
+                pack.file
+                    .requirements
+                    .iter()
+                    .any(|requirement| requirement.identifier == code),
+                "{framework} has no {code}"
+            );
+            assert!(
+                !entry
+                    .codes(&pack.file.framework, &pack.file.edition)
+                    .iter()
+                    .any(|mapped| mapped.as_str() == code),
+                "{control} maps {framework} {code}"
+            );
+            // Nor does the pack list the requirement as one that asks for the control's policy.
+            let asks_for_the_policy =
+                catalogue::required_policies(&pack.file.framework, &pack.file.edition)
+                    .iter()
+                    .filter(|item| item.starter_control == control)
+                    .any(|item| item.requirements.iter().any(|listed| listed == code));
+            assert!(
+                !asks_for_the_policy,
+                "{framework} lists {code} under the policy of {control}"
+            );
+        }
+    }
+
+    /// How many requirements a control of the library meets in each new pack, out of those a
+    /// control can map to. The rest are the gaps the pull request lists.
+    #[test]
+    fn the_new_packs_leave_the_requirements_no_control_meets_without_one() {
+        let library = parse(SHIPPED).unwrap();
+        let read: Vec<(&str, usize, usize)> = [
+            "eu-nis2",
+            "eu-dora",
+            "eu-ai-act",
+            "eu-cra",
+            "uk-gdpr",
+            "uk-cyber-essentials",
+        ]
+        .into_iter()
+        .map(|framework| {
+            let pack = catalogue::all()
+                .iter()
+                .find(|pack| pack.file.framework == framework)
+                .unwrap();
+            let (covered, total) = coverage(&library, pack, "");
+            (framework, covered, total)
+        })
+        .collect();
+        assert_eq!(
+            read,
+            [
+                ("eu-nis2", 246, 258),
+                ("eu-dora", 117, 174),
+                ("eu-ai-act", 51, 178),
+                ("eu-cra", 43, 116),
+                ("uk-gdpr", 53, 60),
+                ("uk-cyber-essentials", 38, 40),
+            ]
+        );
+    }
+
     #[test]
     fn a_code_missing_from_its_pack_or_a_section_fails_validation() {
         let library = parse(SHIPPED).unwrap();

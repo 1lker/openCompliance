@@ -311,12 +311,10 @@
           "edition": "2024-2847",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-13(2), ART-13(3), ART-13(4), ANNEX-VII.3)",
+          "basis": "Shipped requiredPolicies entry (ART-13(2), ART-13(3))",
           "requirements": [
             "ART-13(2)",
-            "ART-13(3)",
-            "ART-13(4)",
-            "ANNEX-VII.3"
+            "ART-13(3)"
           ]
         }
       ],
@@ -644,11 +642,9 @@
           "edition": "2024-2847",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-13(14), ANNEX-I.P1.2(c), ANNEX-I.P2.2, ANNEX-I.P2.7)",
+          "basis": "Shipped requiredPolicies entry (ANNEX-I.P2.2)",
           "requirements": [
-            "ART-13(14)",
-            "ANNEX-I.P2.2",
-            "ANNEX-I.P2.7"
+            "ANNEX-I.P2.2"
           ]
         }
       ],
@@ -789,9 +785,8 @@
           "edition": "2024-1689-2026-07-27",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-12(1)-(2), ART-19(1), ART-26(6))",
+          "basis": "Shipped requiredPolicies entry (ART-19(1), ART-26(6))",
           "requirements": [
-            "ART-12(1)-(2)",
             "ART-19(1)",
             "ART-26(6)"
           ]
@@ -1300,11 +1295,9 @@
           "edition": "2024-1689-2026-07-27",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-25(4), ART-23(1), ART-24(1))",
+          "basis": "Shipped requiredPolicies entry (ART-25(4))",
           "requirements": [
-            "ART-25(4)",
-            "ART-23(1)",
-            "ART-24(1)"
+            "ART-25(4)"
           ]
         },
         {
@@ -1312,11 +1305,9 @@
           "edition": "2024-2847",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-13(5), ART-13(6), ANNEX-I.P2.1)",
+          "basis": "Shipped requiredPolicies entry (ART-13(5))",
           "requirements": [
-            "ART-13(5)",
-            "ART-13(6)",
-            "ANNEX-I.P2.1"
+            "ART-13(5)"
           ]
         }
       ],
@@ -1773,12 +1764,11 @@
           "edition": "2024-1689-2026-07-27",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-4a(1), ART-4a(2), ART-26(9), ART-27(3))",
+          "basis": "Shipped requiredPolicies entry (ART-4a(1), ART-4a(2), ART-26(9))",
           "requirements": [
             "ART-4a(1)",
             "ART-4a(2)",
-            "ART-26(9)",
-            "ART-27(3)"
+            "ART-26(9)"
           ]
         },
         {

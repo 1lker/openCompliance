@@ -13,9 +13,7 @@
       "need": "required_when_applicable",
       "requirements": [
         "ART-13(2)",
-        "ART-13(3)",
-        "ART-13(4)",
-        "ANNEX-VII.3"
+        "ART-13(3)"
       ],
       "starterControl": "risk-management-policy"
     },
@@ -41,9 +39,7 @@
       "title": "Supplier security policy",
       "need": "required_when_applicable",
       "requirements": [
-        "ART-13(5)",
-        "ART-13(6)",
-        "ANNEX-I.P2.1"
+        "ART-13(5)"
       ],
       "starterControl": "supplier-security-policy"
     },
@@ -52,9 +48,7 @@
       "title": "Change management policy",
       "need": "required_when_applicable",
       "requirements": [
-        "ART-13(14)",
-        "ANNEX-I.P2.2",
-        "ANNEX-I.P2.7"
+        "ANNEX-I.P2.2"
       ],
       "starterControl": "change-management-policy"
     }

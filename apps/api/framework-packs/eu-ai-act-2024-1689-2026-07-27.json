@@ -23,7 +23,6 @@
       "title": "Logging and monitoring policy",
       "need": "required_when_applicable",
       "requirements": [
-        "ART-12(1)-(2)",
         "ART-19(1)",
         "ART-26(6)"
       ],
@@ -51,9 +50,7 @@
       "title": "Supplier security policy",
       "need": "required_when_applicable",
       "requirements": [
-        "ART-25(4)",
-        "ART-23(1)",
-        "ART-24(1)"
+        "ART-25(4)"
       ],
       "starterControl": "supplier-security-policy"
     },
@@ -64,8 +61,7 @@
       "requirements": [
         "ART-4a(1)",
         "ART-4a(2)",
-        "ART-26(9)",
-        "ART-27(3)"
+        "ART-26(9)"
       ],
       "starterControl": "data-protection-policy"
     }

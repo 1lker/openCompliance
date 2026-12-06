@@ -638,7 +638,6 @@ async fn the_number_of_super_admins_below_inside_and_above_the_range_gives_the_s
             ("eu-nis2", "CIR-11.4.2"),
             ("iso-iec-27001", "A.8.18"),
             ("iso-iec-27001", "A.8.2"),
-            ("uk-cyber-essentials", "CE-1.3"),
             ("uk-cyber-essentials", "CE-4.5"),
             ("uk-cyber-essentials", "CE-4.6"),
             ("uk-cyber-essentials", "CEP-TC5"),
