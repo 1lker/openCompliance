@@ -16,13 +16,14 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { PageHeader } from "../ui/PageHeader";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { Person } from "../ui/Person";
+import { isHttpsLink } from "./catalog";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
 import {
   dataSharedLabels,
@@ -80,7 +81,12 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
 
   const drawer = task && (() => {
     const props = { access, onClose: () => setTask(null), onAccessChange };
-    if (task === "add") return <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)} />;
+    if (task === "add") {
+      return (
+        <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id)}
+          onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id)} />
+      );
+    }
     if (!detail) return null;
     const vendor = detail.vendor;
     const done = (message: string) => saved(message);
@@ -407,39 +413,69 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   );
 }
 
+/**
+ * The vendor's own pages the register keeps, each named for what it is. Only an https address is offered as a link:
+ * the register's server takes no other, and a value that got into the data some other way is not a page to open.
+ * Narrow, every link has a full touch height, so the links stack one to a line instead of wrapping with a wide gap.
+ */
+function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
+  const id = useId();
+  const links = [
+    ["Website", vendor.website],
+    ["Trust page", vendor.trustPageUrl],
+    ["Data processing agreement", vendor.dpaUrl],
+    ["Subprocessor list", vendor.subprocessorsUrl],
+  ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));
+  const items = links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>);
+  return (
+    <VStack as="section" gap={1} aria-labelledby={id}>
+      <Heading level={3} accessibilityLevel={2} id={id}>Links</Heading>
+      {items.length === 0
+        ? <Text color="secondary">None recorded</Text>
+        : narrow ? <VStack gap={0} align="start">{items}</VStack> : <HStack gap={4} wrap="wrap">{items}</HStack>}
+    </VStack>
+  );
+}
+
 function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
+  // Narrow, a label beside its value leaves the value too little room: the label goes above it.
+  const narrow = useIsNarrow();
   const answers = tiering.questions.map((question) => {
     const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
     return { question: question.text, answer: answer?.label ?? "Not answered" };
   });
   return (
-    <MetadataList>
-      <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
-      <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
-      <MetadataListItem label="Country">{vendor.country}</MetadataListItem>
-      <MetadataListItem label="Contract">
-        {vendor.contractReference && vendor.contractSignedOn
-          ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></> : "No contract recorded"}
-      </MetadataListItem>
-      <MetadataListItem label="Data processing agreement">
-        {vendor.dpaReference && vendor.dpaSignedOn
-          ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
-          : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded"}
-      </MetadataListItem>
-      {answers.map((item) => <MetadataListItem key={item.question} label={item.question}>{item.answer}</MetadataListItem>)}
-      <MetadataListItem label="Approval">
-        {vendor.approvedOn && vendor.approvedBy ? (
-          <VStack gap={1}>
-            <Person person={vendor.approvedBy} secondary="Approver" />
-            <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
-          </VStack>
-        ) : "Not approved yet"}
-      </MetadataListItem>
-      {vendor.endedOn && vendor.dataDisposition && (
-        <MetadataListItem label="Offboarding">
-          Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}
+    <VStack gap={8}>
+      <MetadataList label={narrow ? { position: "top" } : undefined}>
+        <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
+        <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
+        <MetadataListItem label="Country">{vendor.country}</MetadataListItem>
+        <MetadataListItem label="Legal entity">{vendor.legalEntity ?? "Not recorded"}</MetadataListItem>
+        <MetadataListItem label="Contract">
+          {vendor.contractReference && vendor.contractSignedOn
+            ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></> : "No contract recorded"}
         </MetadataListItem>
-      )}
-    </MetadataList>
+        <MetadataListItem label="Data processing agreement">
+          {vendor.dpaReference && vendor.dpaSignedOn
+            ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
+            : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded"}
+        </MetadataListItem>
+        {answers.map((item) => <MetadataListItem key={item.question} label={item.question}>{item.answer}</MetadataListItem>)}
+        <MetadataListItem label="Approval">
+          {vendor.approvedOn && vendor.approvedBy ? (
+            <VStack gap={1}>
+              <Person person={vendor.approvedBy} secondary="Approver" />
+              <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
+            </VStack>
+          ) : "Not approved yet"}
+        </MetadataListItem>
+        {vendor.endedOn && vendor.dataDisposition && (
+          <MetadataListItem label="Offboarding">
+            Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}
+          </MetadataListItem>
+        )}
+      </MetadataList>
+      <VendorLinks vendor={vendor} narrow={narrow} />
+    </VStack>
   );
 }
