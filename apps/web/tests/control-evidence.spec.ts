@@ -244,7 +244,7 @@ test("reloads the latest control revision without selecting or attaching evidenc
   await drawer.getByRole("button", { name: "Confirm link" }).click();
   await expect(drawer.getByText("Control revision changed")).toBeVisible();
   await drawer.getByRole("button", { name: "Reload control revision" }).click();
-  await expect(page.getByText("Revision 2")).toBeVisible();
+  await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
   await expect(drawer).toHaveCount(0);
   expect(submitted).toEqual([payload(1, firstDigest)]);
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
@@ -534,7 +534,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   const editForm = page.getByRole("dialog", { name: "Edit control definition" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
   await editForm.getByRole("button", { name: "Save revision" }).click();
-  await expect(page.getByText("Revision 2")).toBeVisible();
+  await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
 
   const updatedLinks = page.getByRole("region", { name: "Linked evidence" });
   const historicRow = updatedLinks.getByRole("listitem").filter({ hasText: pinnedCheck.title });

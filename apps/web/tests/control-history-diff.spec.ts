@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
-import type { Control, ControlRevision } from "../src/controls/transport";
+import type { ControlRevision } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { person } from "./support/people";
@@ -166,8 +166,9 @@ test("a revision changing owner and applicability lists exactly those two fields
 });
 
 test("lists newer evidence schedule and automated rule diffs without server changes and preserves diffs at page boundaries", async ({ page }) => {
-  const rev3NoServerChanges: Control = {
+  const rev3NoServerChanges: ControlRevision = {
     ...rev2,
+    changes: undefined,
     revision: 3,
     nextReviewOn: "2027-06-01",
     evidenceCadence: "continuous_automated",

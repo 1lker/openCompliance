@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -222,7 +223,7 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
       mimeType: "application/json",
       buffer: Buffer.alloc(0),
     });
-    await expect(form.getByText(/Selected file is empty/i)).toBeVisible();
+    await expect(fieldError(form, /Selected file is empty/i)).toBeVisible();
     expect(writes).toHaveLength(0);
 
     // Reject invalid UTF-8 bytes client-side (must never use lossy TextDecoder / file.text())
@@ -231,7 +232,7 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
       mimeType: "application/json",
       buffer: Buffer.from([0x5b, 0xff, 0xfe, 0x80, 0x5d]),
     });
-    await expect(form.getByText(/not valid UTF-8/i)).toBeVisible();
+    await expect(fieldError(form, /not valid UTF-8/i)).toBeVisible();
     expect(writes).toHaveLength(0);
 
     // Reject oversized file (> 256 KiB / 262,145 bytes) client-side
@@ -240,7 +241,7 @@ test("validates UTF-8 and 256 KiB boundaries in a FormDrawer, preserves exact by
       mimeType: "application/json",
       buffer: Buffer.alloc(256 * 1024 + 1, 0x20),
     });
-    await expect(form.getByText(/exceeds the 256 KiB/i)).toBeVisible();
+    await expect(fieldError(form, /exceeds the 256 KiB/i)).toBeVisible();
     expect(writes).toHaveLength(0);
 
     // Exact valid UTF-8 report with trailing spaces & CRLF preserved unchanged
@@ -416,7 +417,7 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   expect(revisionReads).toBe(0);
 
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await expect(page.getByText("Revision 3")).toBeVisible();
+  await expect(page.getByText(/^Revision 3\b/)).toBeVisible();
   expect(revisionReads).toBe(1);
   expect(writes).toHaveLength(1);
 
