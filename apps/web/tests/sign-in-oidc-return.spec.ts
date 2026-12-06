@@ -115,13 +115,15 @@ test.describe("sign-in UI (IAN-308)", () => {
     await expect(submit).toBeDisabled();
     const reasonId = await submit.getAttribute("aria-describedby");
     expect(reasonId).toBeTruthy();
-    const reason = form.getByRole("status");
+    const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
     await expect(reason).toBeVisible();
+    await expect(reason).toHaveAttribute("role", "status");
     expect((await reason.innerText()).trim().length).toBeGreaterThan(0);
 
     await field.fill("a".repeat(64));
     await expect(submit).toBeEnabled();
     await expect(reason).toHaveCount(0);
+    expect(await submit.getAttribute("aria-describedby")).toBeNull();
 
     await submit.click();
     await expect(page).toHaveURL(/\/program-scope$/);
@@ -146,11 +148,17 @@ test.describe("sign-in UI (IAN-308)", () => {
     await expect(submit).toHaveAttribute("data-variant", "primary");
     await expect(page.locator('button[data-variant="primary"]')).toHaveCount(1);
     await expect(submit).toBeDisabled();
-    await expect(form.getByRole("status")).toBeVisible();
+    const reasonId = await submit.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
+    await expect(reason).toBeVisible();
+    await expect(reason).toHaveAttribute("role", "status");
+    expect((await reason.innerText()).trim().length).toBeGreaterThan(0);
 
     await field.fill(workspaceId);
     await expect(submit).toBeEnabled();
-    await expect(form.getByRole("status")).toHaveCount(0);
+    await expect(reason).toHaveCount(0);
+    expect(await submit.getAttribute("aria-describedby")).toBeNull();
   });
 });
 
