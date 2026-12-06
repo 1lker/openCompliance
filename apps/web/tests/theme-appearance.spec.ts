@@ -1324,19 +1324,6 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.goto("/?view=evidence&check=check-44");
     await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
-    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
-    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
-    await ownerCombo.click();
-    await page.getByRole("option", { name: "Example Operator" }).click();
-    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
-    const expiryInput = page.getByLabel("Expires at (UTC)");
-    await expiryInput.fill("2027-01-15T12:00");
-
-    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
-    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
-    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
-    await expect(submitPrimary).toBeEnabled();
-
     const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
     const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
     const selectedRepo = selectedRow.locator(".check-trigger-repo");
@@ -1371,9 +1358,6 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
         expect(badges, `${themeTag} semantic badges invariant across accents`).toEqual(baselineBadges);
       }
 
-      await measureControlStates(page, submitPrimary, [submitPrimary], `${themeTag} primary button`, browserName);
-      await measureControlStates(page, secondaryBtn, [secondaryBtn], `${themeTag} secondary button`, browserName);
-      await measureControlStates(page, ghostBtn, [ghostBtn], `${themeTag} ghost button`, browserName);
       await measureControlStates(
         page,
         selectedRow,
@@ -1390,6 +1374,28 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
         browserName,
         { checkUnclipped: true },
       );
+    }
+
+    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
+    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
+    await ownerCombo.click();
+    await page.getByRole("option", { name: "Example Operator" }).click();
+    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
+    const expiryInput = page.getByLabel("Expires at (UTC)");
+    await expiryInput.fill("2027-01-15T12:00");
+
+    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
+    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
+    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(submitPrimary).toBeEnabled();
+
+    for (const accent of accentKeys) {
+      const themeTag = `${modeLabel}/${accent}`;
+      await applyThemeChoice(page, mode, colorScheme, accent);
+
+      await measureControlStates(page, submitPrimary, [submitPrimary], `${themeTag} primary button`, browserName);
+      await measureControlStates(page, secondaryBtn, [secondaryBtn], `${themeTag} secondary button`, browserName);
+      await measureControlStates(page, ghostBtn, [ghostBtn], `${themeTag} ghost button`, browserName);
 
       // Real hover, focus, and border/text/outline contrast on .exception-expiry-input
       await expiryInput.scrollIntoViewIfNeeded();
