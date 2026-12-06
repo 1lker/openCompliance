@@ -447,6 +447,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -670,6 +677,20 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.4.2.5"
           ]
         }
       ]
@@ -1184,6 +1205,13 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -1216,6 +1244,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.7.3"
+          ]
         }
       ]
     },
@@ -1247,6 +1289,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
