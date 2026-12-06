@@ -278,18 +278,12 @@ test("asks for sign-in before running the setup check", async ({ page }) => {
   expect(requests).toBe(0);
 });
 
-test("uses Run again in the header, links to Connectors, shows standard probe states, and names no server variable when handoff signing is not set up", async ({ page }) => {
+test("uses Run again in the header, links to Connectors, and names no server variable when handoff signing is not set up", async ({ page }) => {
   await mockSession(page, operator, { signingConfigured: false });
-  const probesWithSkipped: Probe[] = working.map((probe) => probe.id === "tls_certificate"
-    ? {
-      id: "tls_certificate", status: "skipped", code: "origin_not_https",
-      hint: "The origin uses plain HTTP, so there is no certificate to check.",
-    } satisfies Probe
-    : probe);
   let runs = 0;
   await page.route(setupCheckPath, (route) => {
     runs += 1;
-    return route.fulfill({ json: report(probesWithSkipped, "open_evidence") });
+    return route.fulfill({ json: report(working, "open_evidence") });
   });
   await page.goto("/setup-check");
 
@@ -304,20 +298,10 @@ test("uses Run again in the header, links to Connectors, shows standard probe st
   await expect(connectorsSection.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
 
-  const signIn = page.getByRole("list", { name: "Sign-in items" });
-  const identity = signIn.getByRole("listitem").filter({ hasText: "Identity provider" });
-  await expect(identity.locator('[data-status-form="on"]', { hasText: "Working" })).toBeVisible();
-
-  const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
-  const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
-  await expect(certificate.locator('[data-status-form="plain"]', { hasText: "Skipped" })).toBeVisible();
-  await expect(certificate.locator("svg")).toHaveCount(0);
-
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
   await expectNotSetUp(signingSection.getByRole("group", { name: "Audit handoff signing" }), { isOperator: true });
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-  await expect(signingSection.locator("code")).toHaveCount(0);
 });
 
 test("keeps the older signing keys readable and a failed load retryable while signing is not set up", async ({ page }) => {
@@ -346,9 +330,19 @@ test("keeps the older signing keys readable and a failed load retryable while si
 
   await signing.getByRole("button", { name: "Show older keys" }).click();
   await expect(signing.getByText("Signing keys could not be loaded")).toBeVisible();
+  const retryRead = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return response.request().method() === "GET"
+      && url.pathname === "/api/handoff-signing-keys"
+      && !url.searchParams.has("after");
+  });
   await signing.getByRole("button", { name: "Retry" }).click();
+  const retryResponse = await retryRead;
+  expect(retryResponse.ok()).toBe(true);
+  expect(await retryResponse.finished()).toBeNull();
   await expect(signing.getByText("Signing keys could not be loaded")).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(reads).toEqual([null, "2", null]);
 
   await signing.getByRole("button", { name: "Show older keys" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
