@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -35,7 +36,7 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
             : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
           {signingKey.createdBy
             ? <Person person={signingKey.createdBy} secondary="Created by" inline />
-            : <Text type="supporting">Created by Open Compliance for the workspace's first handoff export</Text>}
+            : <Text type="supporting" color="secondary">Created by Open Compliance for the workspace's first handoff export</Text>}
         </VStack>
       )}
     />
@@ -44,13 +45,15 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
 
 /**
  * Where operators see the keys that sign audit handoff packages and rotate the active one. Old
- * keys stay listed so packages they signed still verify.
+ * keys stay listed one page at a time so packages they signed still verify (DESIGN.md 4.1, 4.3, 4.5).
  */
 export function SigningKeySection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { keys, status, busy, loadingMore, retry, loadMore, rotate, forgetRequest } = useSigningKeys(access, onAccessChange);
+  const {
+    keys, loadedAt, loading, failure, unavailable, page, hasMore, settled, busy, retry, goTo, rotate, forgetRequest,
+  } = useSigningKeys(access, onAccessChange);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -63,27 +66,30 @@ export function SigningKeySection({ access, onAccessChange }: {
     focusHeadingAfterClose.current = false;
     heading.current?.focus();
   }, [confirming]);
-  if (status === "unavailable") return null;
-  const hasKey = Boolean(keys?.keys.length);
+  if (unavailable) return null;
+  const hasKey = Boolean(keys?.keys.length) || page > 1;
   const notSetUp = keys !== undefined && !keys.configured;
   const actionLabel = hasKey ? "Rotate key" : "Create key";
 
   async function confirm() {
-    const failure = await rotate();
-    if (failure === undefined) {
+    const failureMessage = await rotate();
+    if (failureMessage === undefined) {
       focusHeadingAfterClose.current = true;
       setConfirming(false);
       setError("");
       toast.done(hasKey ? "Signing key rotated" : "Signing key created");
-    } else if (failure) {
-      setError(failure);
+    } else if (failureMessage) {
+      setError(failureMessage);
     }
   }
+
+  const retryButton = <Button label="Retry" variant="secondary" onClick={retry} />;
 
   return (
     <VStack
       as="section"
       gap={2}
+      className="oc-region"
       aria-label={notSetUp ? CAPABILITY : undefined}
       aria-labelledby={notSetUp ? undefined : HEADING_ID}
     >
@@ -95,45 +101,78 @@ export function SigningKeySection({ access, onAccessChange }: {
           headingLevel={2}
         />
       ) : (
-        <>
-          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+        <VStack gap={1} className="oc-region-header">
+          <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="oc-region-title-row">
             <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>{CAPABILITY}</Heading>
             {keys?.configured && (
               <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
             )}
           </HStack>
-          <Text type="supporting">
+          <Text as="p" type="supporting" color="secondary">
             Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
             other than the package, so they can check where it came from.
           </Text>
-        </>
+        </VStack>
       )}
-      {status === "loading" && !keys && (
+      {loading && (
         <VStack gap={1} aria-busy="true">
           <VisuallyHidden role="status">Loading signing keys</VisuallyHidden>
           <Skeleton width="60%" height="var(--spacing-4)" radius={1} />
           <Skeleton width="40%" height="var(--spacing-3)" radius={1} />
         </VStack>
       )}
-      {status === "error" && (
-        <Banner status="error" title="Signing keys could not be loaded" endContent={<Button label="Retry" onClick={() => void retry()} />} />
+      {failure && !keys && (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={3}>Signing keys could not be loaded</Heading>}
+          endContent={retryButton}
+        />
       )}
-      {keys?.configured && !hasKey && (
+      {failure && keys && (
+        <Banner
+          status="warning"
+          role="status"
+          title={<Heading level={3}>Signing keys could not be loaded</Heading>}
+          description={loadedAt
+            ? <>Showing the last loaded page from <DateText value={new Date(loadedAt).toISOString()} withTime />.</>
+            : "Showing the last loaded page."}
+          endContent={retryButton}
+        />
+      )}
+      {keys?.configured && keys.keys.length === 0 && page === 1 && (
         <EmptyState
           isCompact
+          headingLevel={3}
           title="No signing key yet"
           description="The first handoff export creates one, or create it now to share its fingerprint first."
         />
       )}
-      {keys && hasKey && (
-        <List aria-label="Signing keys" hasDividers edge="flush">
-          {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
-        </List>
-      )}
-      {keys?.nextAfter && (
-        <HStack>
-          <Button label="Show older keys" variant="secondary" isLoading={loadingMore} onClick={() => void loadMore()} />
-        </HStack>
+      {keys && (keys.keys.length > 0 || page > 1) && (
+        <VStack gap={3}>
+          {keys.keys.length > 0 ? (
+            <List aria-label="Signing keys" hasDividers edge="flush">
+              {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
+            </List>
+          ) : (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No older keys on this page"
+              description="Return to the previous page to see the signing keys."
+            />
+          )}
+          {(page > 1 || hasMore) && (
+            <Pagination
+              variant="none"
+              page={page}
+              hasMore={hasMore}
+              onChange={goTo}
+              isDisabled={!settled}
+              label="Signing key pages"
+            />
+          )}
+        </VStack>
       )}
       {keys?.configured && (
         <AlertDialog
