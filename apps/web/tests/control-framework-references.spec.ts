@@ -48,8 +48,8 @@ async function mockWorkspace(page: Page, current = () => control, access: () => 
   await page.route("**/api/controls/13/revisions*", (route) => route.fulfill({ json: { access: access(), revisions: [other], nextBefore: null } }));
   await page.route("**/api/controls/*/policies*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
   await page.route("**/api/controls/*/scope-links*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
-  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) => route.fulfill({ json: { access: access(), version: 1, changes: [] } }));
   await page.route("**/api/controls/*/evidence-items*", (route) => route.fulfill({ json: { access: access(), items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) => route.fulfill({ json: { access: access(), version: 1, changes: [] } }));
   await page.route("**/api/controls/*/evidence-links*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
   await page.route("**/api/controls/*/evidence-requests*", (route) => route.fulfill({ json: { access: access(), requests: [], nextBefore: null } }));
   await page.route("**/api/controls/*/manual-evidence*", (route) => route.fulfill({ json: { access: access(), evidence: [], nextBefore: null } }));
@@ -58,7 +58,7 @@ async function mockWorkspace(page: Page, current = () => control, access: () => 
 }
 
 async function openMappingsTab(page: Page) {
-  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   return page.getByRole("region", { name: "Framework references", exact: true });
 }
 
@@ -169,8 +169,8 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(revisionReads).toBe(1);
-  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
-  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Add framework reference", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
@@ -246,7 +246,7 @@ test("aborts a held control-specific read on tab switch and blocks reviewer read
   const section = await openMappingsTab(page);
   try {
     await request;
-    await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+    await page.getByRole("button", { name: "Evidence", exact: true }).click();
     await expect(section).toHaveCount(0);
   } finally {
     release();
@@ -257,7 +257,7 @@ test("aborts a held control-specific read on tab switch and blocks reviewer read
   access = { ...operator, role: "reviewer" };
   await page.goto("/controls/12?tab=mappings");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Mappings" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
 

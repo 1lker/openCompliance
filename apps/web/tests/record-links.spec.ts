@@ -47,6 +47,22 @@ async function routeControl(page: Page, current: () => Control, access: Workspac
     : route.fallback());
   await page.route(`**/api/controls/${id}/policies*`, (route) =>
     route.fulfill({ json: { access, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/scope-links*`, (route) =>
+    route.fulfill({ json: { access, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/evidence-items*`, (route) =>
+    route.fulfill({ json: { access, items: [], nextAfter: null } }));
+  await page.route(`**/api/controls/${id}/evidence-items/library-changes*`, (route) =>
+    route.fulfill({ json: { access, version: 1, changes: [] } }));
+  await page.route(`**/api/controls/${id}/evidence-links*`, (route) =>
+    route.fulfill({ json: { access, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/evidence-requests*`, (route) =>
+    route.fulfill({ json: { access, requests: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/manual-evidence*`, (route) =>
+    route.fulfill({ json: { access, evidence: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/document-pins*`, (route) =>
+    route.fulfill({ json: { access, pins: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${id}/prowler-evidence*`, (route) =>
+    route.fulfill({ json: { access, evidence: [], configuredAccountId: null, nextBefore: null } }));
   await page.route(`**/api/controls/${id}/reviews`, (route) => route.fulfill({ json: {
     access, reviews: [], nextBefore: null,
     schedule: { intervalMonths: 12, dueOn: "2027-03-01", state: null, revision: current().revision, intervalMonthsMax: 12 },
@@ -105,6 +121,7 @@ test("the control page is titled by the control under a Controls breadcrumb, and
   const crumbs = page.getByRole("navigation", { name: "Control navigation" });
   await expect(crumbs.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
   // The control's sections sit one level under its title.
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Reviews", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
@@ -176,6 +193,7 @@ test("a not applicable review on a page opened from a revision link follows the 
 
   await page.goto("/controls?control=12&revision=2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Not applicable any more/ }).check();
@@ -202,6 +220,7 @@ test("a changed review on a page opened from a revision link follows the revisio
 
   await page.goto("/controls?control=12&revision=2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Changed/ }).check();
@@ -305,7 +324,7 @@ test("a replayed save on the control page shows the control's current revision, 
   await expect(page.getByRole("dialog", { name: "Edit control definition" }).getByLabel("Title")).toHaveValue(concurrent.title);
 });
 
-test("the control page has one level-1 heading while the control loads, then the control's title", async ({ page }) => {
+test("the control page shows a companion loading skeleton while loading, then one level-1 heading with the control's title", async ({ page }) => {
   await signedIn(page);
   await routeControl(page, () => control);
   let release = () => {};
@@ -317,9 +336,12 @@ test("the control page has one level-1 heading while the control loads, then the
   });
 
   await page.goto("/controls?control=12");
+  await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Control navigation" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toHaveCount(0);
+  release();
   await expect(page.getByRole("navigation", { name: "Control navigation" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  release();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
 });
 
@@ -395,27 +417,28 @@ test("on the control page a control owner edits only a control they own", async 
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
 });
 
-test("on the control page the forms inside a section sit one heading level under the section", async ({ page }) => {
+test("on the control page section forms open in drawers from level-2 sections", async ({ page }) => {
   await signedIn(page);
   await routeControl(page, () => control);
   await page.route(/\/api\/controls\/12\/framework-references(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
   await page.route(/\/api\/framework-packs\/controls\/12\/requirements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, requirements: [], nextBefore: null } }));
-  await page.route(/\/api\/controls\/12\/manual-evidence(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
 
   await page.goto("/controls?control=12");
-  await page.getByRole("button", { name: "View framework references" }).click();
+  const manual = page.getByRole("region", { name: "Manual evidence", exact: true });
+  await expect(manual.getByRole("heading", { level: 2, name: "Manual evidence" })).toBeVisible();
+  await manual.getByRole("button", { name: "Record manual evidence", exact: true }).click();
+  const manualDrawer = page.getByRole("dialog", { name: "Record manual evidence", exact: true });
+  await expect(manualDrawer).toBeVisible();
+  await manualDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(manualDrawer).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   const references = page.getByRole("region", { name: "Framework references", exact: true });
   await expect(references.getByRole("heading", { level: 2, name: "Framework references" })).toBeVisible();
   await references.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  await expect(references.getByRole("heading", { level: 3, name: "Add framework reference" })).toBeVisible();
-
-  await page.getByRole("button", { name: "View manual evidence" }).click();
-  const manual = page.getByRole("region", { name: "Manual evidence", exact: true });
-  await manual.getByRole("button", { name: "Record manual evidence", exact: true }).click();
-  await expect(manual.getByRole("heading", { level: 3, name: "Record manual evidence" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add framework reference", exact: true })).toBeVisible();
 });
 
 test("an unknown check keeps the Evidence sections and offers no upload", async ({ page }) => {

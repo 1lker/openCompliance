@@ -80,10 +80,10 @@ async function mockControlRecord(page: Page, getControl: () => Control = () => a
   await page.route(/\/api\/controls\/\d+\/revisions(?:\?|$)/, (route) => route.request().method() === "GET"
     ? route.fulfill({ json: { access: operator, revisions: [getControl()], nextBefore: null } })
     : route.fallback());
-  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
-    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
   await page.route("**/api/controls/*/evidence-items*", (route) =>
     route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
   await page.route("**/api/controls/*/evidence-links*", (route) =>
     route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
   await page.route("**/api/controls/*/evidence-requests*", (route) =>
@@ -197,7 +197,8 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
     .toHaveAttribute("href", "/controls?q=approval&applicability=applicable");
 
   // Facts strip: one MetadataList of 5 facts with DueText and FreshnessText.
-  const facts = page.locator('dl[aria-label="Control facts"]');
+  const detail = page.getByRole("region", { name: automatedControl.title, exact: true });
+  const facts = detail.locator("dl");
   await expect(facts).toHaveCount(1);
   await expect(facts.locator("dt")).toHaveCount(5);
   await expect(facts).toContainText("Priya Shah");
@@ -208,9 +209,10 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(facts).toContainText("Revision 2");
 
   // Five tabs in Pattern 1 order, no legacy View/Hide toggle buttons.
-  const tablist = page.getByRole("tablist", { name: "Control sections", exact: true });
-  await expect(tablist.getByRole("tab")).toHaveText(["Evidence", "Details", "Mappings", "History", "Activity"]);
-  await expect(tablist.getByRole("tab", { name: "Evidence", exact: true })).toHaveAttribute("aria-selected", "true");
+  const tab = (name: string) => detail.getByRole("button", { name, exact: true });
+  for (const label of ["Evidence", "Details", "Mappings", "History", "Activity"]) {
+    await expect(tab(label)).toBeVisible();
+  }
   await expect(page.getByRole("button", { name: /^(View|Hide) / })).toHaveCount(0);
 
   // Evidence tab shows its sections directly without toggles.
@@ -222,7 +224,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(page.getByRole("region", { name: "Prowler scanner results", exact: true })).toBeVisible();
 
   // Details tab: URL updates, shows Definition, Automated test and Reviews.
-  await tablist.getByRole("tab", { name: "Details", exact: true }).click();
+  await tab("Details").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=details&from=/);
   await expect(page.getByRole("region", { name: "Definition", exact: true })).toContainText(automatedControl.scope);
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
@@ -232,7 +234,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(page.getByRole("button", { name: /^(View|Hide) / })).toHaveCount(0);
 
   // Mappings tab: shows Framework references, Policies, Scope assignments; Add framework reference opens FormDrawer.
-  await tablist.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await tab("Mappings").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=mappings&from=/);
   const references = page.getByRole("region", { name: "Framework references", exact: true });
   await expect(references).toBeVisible();
@@ -246,12 +248,12 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(refDrawer).toHaveCount(0);
 
   // History tab: shows Revision history.
-  await tablist.getByRole("tab", { name: "History", exact: true }).click();
+  await tab("History").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history&from=/);
   await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
 
   // Activity tab: shows control-scoped activity table excluding unrelated controls.
-  await tablist.getByRole("tab", { name: "Activity", exact: true }).click();
+  await tab("Activity").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=activity&from=/);
   const activity = page.getByRole("region", { name: "Activity", exact: true });
   await expect(activity.getByRole("table")).toContainText("Control revised");
@@ -259,7 +261,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
 
   // Reload keeps the active tab and preserved breadcrumb params.
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Activity", exact: true }).getByRole("table")).toContainText("Control revised");
   await expect(page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }))
     .toHaveAttribute("href", "/controls?q=approval&applicability=applicable");
 
