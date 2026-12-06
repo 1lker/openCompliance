@@ -667,7 +667,7 @@ test("a run that is under way when the screen opens keeps the earlier result and
 
 test("a disconnected connector says the schedule stopped and cannot run", { tag: "@matrix" }, async ({ page }) => {
   await openConnection(page, { ...configured, schedule: null, disconnected: true, nextRunAt: null });
-  await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Microsoft Entra ID is disconnected", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
   await expect(pageHeader(page).getByRole("button", { name: "Run again" })).toBeDisabled();
   await expect(pageHeader(page).getByRole("button", { name: "Enable schedule" })).toBeDisabled();
@@ -945,7 +945,7 @@ test("the header menu links to Setup check and Connectors and confirms Disconnec
   await confirm.getByRole("button", { name: "Disconnect" }).click();
   await expect(confirm).toBeHidden();
   expect(disconnected).toBe(1);
-  await expect(page.getByText("Microsoft Entra ID is disconnected")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Microsoft Entra ID is disconnected", { exact: true })).toBeVisible();
 });
 
 test("is reached from Connectors for an operator, and is not offered to a reviewer", { tag: "@matrix" }, async ({ page }) => {
