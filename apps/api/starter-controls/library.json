@@ -77,6 +77,13 @@
             "RTS-1774-ART-28",
             "RTS-1773-ART-3"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(l)"
+          ]
         }
       ]
     },
@@ -143,6 +150,22 @@
             "RTS-1774-ART-31",
             "RTS-1773-ART-5"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-6(3)",
+            "ART-6(4)",
+            "ART-9(1)",
+            "ART-9(2)",
+            "ART-9(4)-(5)",
+            "ART-9(6)-(8)",
+            "ART-9(9)",
+            "ART-17(1)(g)",
+            "ART-55(1)(b)",
+            "ANNEX-IV.5"
+          ]
         }
       ]
     },
@@ -183,6 +206,19 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "DORA-ART-6(6)-(7)"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-20(1)",
+            "ART-24(4)",
+            "ART-73(6)",
+            "ART-79(2)&(4)",
+            "ART-80(4)-(5)",
+            "ART-82(2)",
+            "ART-83(1)"
           ]
         }
       ]
@@ -239,6 +275,13 @@
             "DORA-ART-6(6)-(7)",
             "DORA-ART-11(3)-(5)"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ANNEX-VI.2-4"
+          ]
         }
       ]
     },
@@ -293,6 +336,13 @@
             "RTS-1774-ART-2",
             "RTS-1774-ART-29"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-55(1)(d)"
+          ]
         }
       ]
     },
@@ -342,6 +392,14 @@
             "DORA-ART-5(3)",
             "DORA-ART-6(4)",
             "RTS-1774-ART-28"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(m)",
+            "ART-26(2)"
           ]
         }
       ]
@@ -587,6 +645,14 @@
             "DORA-ART-5(4)",
             "DORA-ART-13"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-4(1)",
+            "ART-26(2)"
+          ]
         }
       ]
     },
@@ -693,6 +759,15 @@
             "RTS-1774-ART-20",
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-55(1)(d)",
+            "ART-59(1)"
           ]
         }
       ]
@@ -1038,6 +1113,13 @@
             "RTS-1774-ART-17",
             "RTS-1774-ART-37"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(c)"
+          ]
         }
       ]
     },
@@ -1091,6 +1173,15 @@
             "RTS-1774-ART-16",
             "RTS-1774-ART-37"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-15(1)&(3)",
+            "ART-17(1)(b)",
+            "ART-17(1)(c)"
+          ]
         }
       ]
     },
@@ -1143,6 +1234,16 @@
             "DORA-ART-25",
             "DORA-ART-26"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-9(6)-(8)",
+            "ART-15(5)",
+            "ART-17(1)(d)",
+            "ART-55(1)(a)"
+          ]
         }
       ]
     },
@@ -1181,6 +1282,13 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-16"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-59(1)"
           ]
         }
       ]
@@ -1272,6 +1380,15 @@
             "RTS-1774-ART-5",
             "RTS-1774-ART-30",
             "DORA-ART-28(3)"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-10(2)",
+            "ART-17(1)(f)",
+            "ANNEX-IV.1"
           ]
         }
       ]
@@ -1477,6 +1594,13 @@
             "DORA-ART-24",
             "DORA-ART-25"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-15(5)"
+          ]
         }
       ]
     },
@@ -1540,6 +1664,13 @@
             "DORA-ART-7",
             "RTS-1774-ART-8",
             "RTS-1774-ART-11"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-26(1)"
           ]
         }
       ]
@@ -1757,6 +1888,14 @@
             "RTS-1774-ART-5",
             "RTS-1774-ART-11"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-59(1)"
+          ]
         }
       ]
     },
@@ -1904,6 +2043,13 @@
             "RTS-1774-ART-9",
             "RTS-1774-ART-34"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-15(4)"
+          ]
         }
       ]
     },
@@ -1972,6 +2118,19 @@
             "RTS-1774-ART-23",
             "RTS-1774-ART-34"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-12(1)-(2)",
+            "ART-12(3)",
+            "ART-19(1)",
+            "ART-21(2)",
+            "ART-26(5)",
+            "ART-26(6)",
+            "ART-59(1)"
+          ]
         }
       ]
     },
@@ -2030,6 +2189,13 @@
             "DORA-ART-9",
             "RTS-1774-ART-13",
             "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-55(1)(d)"
           ]
         }
       ]
@@ -2151,6 +2317,19 @@
             "RTS-532-ART-5",
             "RTS-532-ART-6"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(l)",
+            "ART-23(1)",
+            "ART-23(2)",
+            "ART-24(1)",
+            "ART-24(2)",
+            "ART-25(2)",
+            "ART-25(4)"
+          ]
         }
       ]
     },
@@ -2266,6 +2445,23 @@
             "ITS-302-ART-7",
             "ITS-302-ART-8"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(i)",
+            "ART-20(1)",
+            "ART-20(2)",
+            "ART-26(5)",
+            "ART-55(1)(c)",
+            "ART-60(7)-(8)",
+            "ART-73(1)-(2)",
+            "ART-73(3)",
+            "ART-73(4)",
+            "ART-73(6)",
+            "ART-75(1a)"
+          ]
         }
       ]
     },
@@ -2312,6 +2508,15 @@
           "requirements": [
             "DORA-ART-13",
             "DORA-ART-17"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-20(2)",
+            "ART-55(1)(c)",
+            "ART-73(6)"
           ]
         }
       ]
@@ -2380,6 +2585,13 @@
             "RTS-1774-ART-39",
             "RTS-1774-ART-40"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-15(4)"
+          ]
         }
       ]
     },
@@ -2412,6 +2624,15 @@
           "requirements": [
             "ART-23"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-8(2)",
+            "ART-17(1)(a)",
+            "ART-53(1)(c)"
+          ]
         }
       ]
     },
@@ -2442,6 +2663,18 @@
           "edition": "2016-679",
           "requirements": [
             "ART-5"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(f)",
+            "ART-17(1)(k)",
+            "ART-18(1)",
+            "ART-19(1)",
+            "ART-23(5)",
+            "ART-26(6)"
           ]
         }
       ]
@@ -2519,6 +2752,33 @@
             "DORA-ART-45(1)-(2)",
             "DORA-ART-45(3)"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-16(k)",
+            "ART-17(1)(i)",
+            "ART-17(1)(j)",
+            "ART-20(2)",
+            "ART-21(1)",
+            "ART-21(2)",
+            "ART-23(6)-(7)",
+            "ART-24(5)-(6)",
+            "ART-26(5)",
+            "ART-26(12)",
+            "ART-27(3)",
+            "ART-52(1)",
+            "ART-53(3)",
+            "ART-55(1)(c)",
+            "ART-73(1)-(2)",
+            "ART-73(3)",
+            "ART-73(4)",
+            "ART-74(12)-(13)",
+            "ART-75(1a)",
+            "ART-79(2)&(4)",
+            "ANNEX-VII.5"
+          ]
         }
       ]
     },
@@ -2562,6 +2822,13 @@
             "DORA-ART-13",
             "DORA-ART-45(1)-(2)"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-15(5)"
+          ]
         }
       ]
     },
@@ -2601,6 +2868,13 @@
             "DORA-ART-8(3)",
             "RTS-1774-ART-15",
             "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(b)"
           ]
         }
       ]
@@ -2648,6 +2922,13 @@
           "requirements": [
             "RTS-1774-ART-18",
             "RTS-1774-ART-32"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-55(1)(d)"
           ]
         }
       ]
@@ -2734,6 +3015,15 @@
           "requirements": [
             "DORA-ART-14"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-13(2)-(3)",
+            "ART-17(1)(j)",
+            "ART-53(1)(b)"
+          ]
         }
       ]
     },
@@ -2786,6 +3076,16 @@
             "ART-9",
             "ART-10"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-4a(2)",
+            "ART-60(5)",
+            "ART-61(1)-(2)"
+          ]
         }
       ]
     },
@@ -2819,6 +3119,15 @@
             "ART-13",
             "ART-14"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-26(11)",
+            "ART-50(3)",
+            "ART-61(1)-(2)"
+          ]
         }
       ]
     },
@@ -2851,6 +3160,13 @@
             "ART-20",
             "ART-21"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-60(5)"
+          ]
         }
       ]
     },
@@ -2867,6 +3183,13 @@
           "edition": "2016-679",
           "requirements": [
             "ART-22"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-86(1)"
           ]
         }
       ]
@@ -2917,6 +3240,16 @@
           "requirements": [
             "ART-35",
             "ART-36"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-26(9)",
+            "ART-27(1)",
+            "ART-27(2)",
+            "ART-27(3)"
           ]
         }
       ]
@@ -3117,6 +3450,17 @@
             "RTS-1774-ART-3",
             "RTS-1774-ART-29"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-9(1)",
+            "ART-9(2)",
+            "ART-9(4)-(5)",
+            "ART-17(1)(g)",
+            "ANNEX-IV.5"
+          ]
         }
       ]
     },
@@ -3196,6 +3540,14 @@
             "RTS-1774-ART-17",
             "RTS-1774-ART-38"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-17(1)(a)",
+            "ANNEX-IV.6"
+          ]
         }
       ]
     },
@@ -3231,6 +3583,15 @@
             "DORA-ART-10",
             "RTS-1774-ART-12",
             "RTS-1774-ART-23"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-12(1)-(2)",
+            "ART-19(1)",
+            "ART-26(6)"
           ]
         }
       ]
@@ -3311,6 +3672,15 @@
             "RTS-1773-ART-4",
             "RTS-532-ART-4"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-23(1)",
+            "ART-24(1)",
+            "ART-25(4)"
+          ]
         }
       ]
     },
@@ -3327,6 +3697,17 @@
           "edition": "2016-679",
           "requirements": [
             "ART-24"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-4a(2)",
+            "ART-26(9)",
+            "ART-27(3)",
+            "ART-59(1)"
           ]
         }
       ]

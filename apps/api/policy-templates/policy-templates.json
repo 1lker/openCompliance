@@ -293,6 +293,18 @@
             "RTS-1774-ART-3",
             "RTS-1774-ART-29"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-9(1), ART-9(2), ART-17(1)(g))",
+          "requirements": [
+            "ART-9(1)",
+            "ART-9(2)",
+            "ART-17(1)(g)"
+          ]
         }
       ],
       "placeholders": [
@@ -746,6 +758,18 @@
             "RTS-1774-ART-12",
             "RTS-1774-ART-23"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-12(1)-(2), ART-19(1), ART-26(6))",
+          "requirements": [
+            "ART-12(1)-(2)",
+            "ART-19(1)",
+            "ART-26(6)"
+          ]
         }
       ],
       "placeholders": [
@@ -1053,6 +1077,24 @@
             "RTS-1774-ART-22",
             "RTS-301-ART-5"
           ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-17(1)(i), ART-20(1), ART-20(2), ART-26(5) and 5 more)",
+          "requirements": [
+            "ART-17(1)(i)",
+            "ART-20(1)",
+            "ART-20(2)",
+            "ART-26(5)",
+            "ART-55(1)(c)",
+            "ART-73(1)-(2)",
+            "ART-73(3)",
+            "ART-73(4)",
+            "ART-75(1a)"
+          ]
         }
       ],
       "placeholders": [
@@ -1208,6 +1250,18 @@
             "RTS-1773-ART-3",
             "RTS-1773-ART-4",
             "RTS-532-ART-4"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-25(4), ART-23(1), ART-24(1))",
+          "requirements": [
+            "ART-25(4)",
+            "ART-23(1)",
+            "ART-24(1)"
           ]
         }
       ],
@@ -1657,6 +1711,19 @@
           "basis": "Supports external privacy/security communication governance (CC2.3)",
           "requirements": [
             "CC2.3"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (ART-4a(1), ART-4a(2), ART-26(9), ART-27(3))",
+          "requirements": [
+            "ART-4a(1)",
+            "ART-4a(2)",
+            "ART-26(9)",
+            "ART-27(3)"
           ]
         }
       ],
