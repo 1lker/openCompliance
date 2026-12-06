@@ -555,15 +555,16 @@ fn the_summary_comes_before_the_people_and_failures_before_passes() {
         .map(|fact| fact.key.as_str())
         .collect();
     let at = |key: &str| keys.iter().position(|found| *found == key).unwrap();
-    let first_person = keys
-        .iter()
-        .position(|key| key.starts_with("who-left-"))
-        .unwrap();
+    let of = |id: &str| {
+        keys.iter()
+            .position(|key| key.ends_with(&format!("-{id}")))
+            .unwrap()
+    };
     for key in ["roster", "setting-leaver_grace_days", "summary"] {
-        assert!(at(key) < first_person, "{key} in {keys:?}");
+        assert!(
+            at(key) < of("z-zed").min(of("a-aaron")),
+            "{key} in {keys:?}"
+        );
     }
-    assert!(
-        at("who-left-0-z-zed") < at("who-left-3-a-aaron"),
-        "{keys:?}"
-    );
+    assert!(of("z-zed") < of("a-aaron"), "{keys:?}");
 }
