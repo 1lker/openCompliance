@@ -892,3 +892,147 @@ async fn an_import_names_the_requirement_field_and_rule_it_refuses() {
         "{list}"
     );
 }
+
+const NIS2: &str = "/api/framework-packs/shipped/eu-nis2/2022-2555-2024-2690";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let packs = list["packs"].as_array().unwrap();
+    let mut frameworks: Vec<&str> = packs
+        .iter()
+        .map(|pack| pack["framework"].as_str().unwrap())
+        .collect();
+    frameworks.sort_unstable();
+    assert_eq!(
+        frameworks,
+        [
+            "aicpa-soc2-security",
+            "eu-ai-act",
+            "eu-cra",
+            "eu-dora",
+            "eu-gdpr",
+            "eu-nis2",
+            "iso-iec-27001",
+            "uk-cyber-essentials",
+            "uk-gdpr"
+        ]
+    );
+    for pack in packs {
+        let framework = pack["framework"].as_str().unwrap();
+        let path = format!(
+            "{PACKS}/shipped/{framework}/{}",
+            pack["edition"].as_str().unwrap()
+        );
+        assert!(
+            pack["sourceNote"]
+                .as_str()
+                .is_some_and(|note| !note.is_empty())
+                && pack["licenceNote"]
+                    .as_str()
+                    .is_some_and(|note| !note.is_empty()),
+            "{framework}"
+        );
+        let (status, activated) = call(
+            &app,
+            &format!("{path}/activation"),
+            Some(&operator),
+            Some(activation(
+                &workspace,
+                &format!("activate-{framework}"),
+                true,
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{framework}: {activated}");
+        let (status, view) =
+            call(&app, &format!("{path}/requirements"), Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{framework}: {view}");
+        let listed = view["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["state"] != "section")
+            .count();
+        assert!(listed > 0, "{framework}");
+        assert_eq!(
+            view["counts"],
+            json!({"noControl": listed, "mapped": 0}),
+            "{framework}"
+        );
+        assert_eq!(view["pack"]["requirementCount"], listed, "{framework}");
+    }
+
+    // The pack gives each requirement's dates and scope, and the view returns them as given.
+    let (_, view) = call(&app, &format!("{NIS2}/requirements"), Some(&operator), None).await;
+    assert_eq!(
+        requirement(&view, "ART-21(2)(e)")["details"],
+        json!({"appliesFrom":"2024-10-18","entityScope":"essential_and_important"})
+    );
+
+    // A parent the pack marks as a requirement takes a control; the section above it does not.
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control",
+            "title":"Security policy","objective":"Keep a security policy.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let map = |request: &str, requirement: &str| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+            "requirementIdentifier":requirement,"controlId":control})
+    };
+    for (request, requirement) in [("map-art-23", "ART-23"), ("map-cir-1-1", "CIR-1.1")] {
+        let (status, mapped) = call(
+            &app,
+            &format!("{NIS2}/mappings"),
+            Some(&operator),
+            Some(map(request, requirement)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{requirement}: {mapped}");
+    }
+    assert_eq!(
+        call(
+            &app,
+            &format!("{NIS2}/mappings"),
+            Some(&operator),
+            Some(map("map-cir-1", "CIR-1"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"requirement_is_section"})
+        )
+    );
+}
