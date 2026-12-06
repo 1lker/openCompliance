@@ -2541,6 +2541,79 @@ async fn neptune_tests_judge_neptune_clusters_and_snapshots_only() {
     );
 }
 
+/// An engine RDS leaves empty is not an engine: a DocumentDB or Neptune cluster or manual
+/// snapshot that carries one is a gap that names the call and the resource, never a pass, and
+/// the all-engine tests name such an instance without an engine instead of with empty
+/// parentheses.
+#[tokio::test]
+async fn an_empty_engine_is_a_gap_never_a_pass() {
+    let unnamed = |id: &str| DbResource {
+        id: id.to_owned(),
+        engine: Some(String::new()),
+        at_rest: kms(),
+    };
+    for (rule, engine) in [
+        (rules::DOCUMENTDB_ENCRYPTED, "docdb"),
+        (rules::NEPTUNE_ENCRYPTED, "neptune"),
+    ] {
+        let mut fake = healthy();
+        fake.db_clusters.insert(
+            (EU.to_owned(), Some(engine), None),
+            page(vec![unnamed("unnamed")]),
+        );
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{}",
+            rule.id
+        );
+        let eu = region_fact(&evaluated(&fake, rule).await, EU).to_owned();
+        let named = "RDS DescribeDBClusters did not name the engine of: unnamed.";
+        assert!(eu.contains(named), "{}: {eu}", rule.id);
+    }
+    for rule in [
+        rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+        rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+    ] {
+        let mut fake = healthy();
+        fake.db_cluster_snapshots.insert(
+            (EU.to_owned(), Snapshots::Manual, None),
+            page(vec![unnamed("unnamed-archive")]),
+        );
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{}",
+            rule.id
+        );
+        let eu = region_fact(&evaluated(&fake, rule).await, EU).to_owned();
+        let named = "RDS DescribeDBClusterSnapshots did not name the engine of: unnamed-archive.";
+        assert!(eu.contains(named), "{}: {eu}", rule.id);
+    }
+
+    let mut fake = healthy();
+    fake.db_instances.insert(
+        (US.to_owned(), None),
+        page(vec![DbInstance {
+            engine: Some(String::new()),
+            ..db_instance("legacy-db", Some(true), kms())
+        }]),
+    );
+    let us = region_fact(&evaluated(&fake, rules::RDS_NOT_PUBLIC).await, US).to_owned();
+    assert!(
+        us.contains("DB instance legacy-db (engine not reported)"),
+        "{us}"
+    );
+}
+
 /// Evidence text names trails by name and home Region and never prints an ARN or a GuardDuty
 /// detector ID.
 #[tokio::test]

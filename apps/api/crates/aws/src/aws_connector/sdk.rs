@@ -997,12 +997,17 @@ fn at_rest(
     }
 }
 
-/// A DB instance. One without its identifier is unreadable; a missing PubliclyAccessible or
-/// encryption state is kept unknown, never false.
+/// A value RDS reported; an empty one is none.
+fn reported(value: Option<&str>) -> Option<String> {
+    value.filter(|value| !value.is_empty()).map(str::to_owned)
+}
+
+/// A DB instance. One without its identifier is unreadable; a missing PubliclyAccessible,
+/// engine or encryption state is kept unknown, never false.
 fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstance, CallError> {
     Ok(DbInstance {
         id: named(instance.db_instance_identifier())?,
-        engine: instance.engine().map(str::to_owned),
+        engine: reported(instance.engine()),
         publicly_accessible: instance.publicly_accessible(),
         at_rest: at_rest(
             instance.storage_encryption_type(),
@@ -1014,7 +1019,7 @@ fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstan
 fn listed_cluster(cluster: &aws_sdk_rds::types::DbCluster) -> Result<DbResource, CallError> {
     Ok(DbResource {
         id: named(cluster.db_cluster_identifier())?,
-        engine: cluster.engine().map(str::to_owned),
+        engine: reported(cluster.engine()),
         at_rest: at_rest(
             cluster.storage_encryption_type(),
             cluster.storage_encrypted(),
@@ -1025,7 +1030,7 @@ fn listed_cluster(cluster: &aws_sdk_rds::types::DbCluster) -> Result<DbResource,
 fn listed_snapshot(snapshot: &aws_sdk_rds::types::DbSnapshot) -> Result<DbResource, CallError> {
     Ok(DbResource {
         id: named(snapshot.db_snapshot_identifier())?,
-        engine: snapshot.engine().map(str::to_owned),
+        engine: reported(snapshot.engine()),
         at_rest: at_rest(snapshot.storage_encryption_type(), snapshot.encrypted()),
     })
 }
@@ -1035,7 +1040,7 @@ fn listed_cluster_snapshot(
 ) -> Result<DbResource, CallError> {
     Ok(DbResource {
         id: named(snapshot.db_cluster_snapshot_identifier())?,
-        engine: snapshot.engine().map(str::to_owned),
+        engine: reported(snapshot.engine()),
         at_rest: at_rest(
             snapshot.storage_encryption_type(),
             snapshot.storage_encrypted(),
@@ -1699,8 +1704,8 @@ mod tests {
         cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
-        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
-        images_dry_run, last_status, listed_cluster_snapshot, listed_instance, listed_snapshot,
+        granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule, images_dry_run,
+        last_status, listed_cluster, listed_cluster_snapshot, listed_instance, listed_snapshot,
         listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
         security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
         snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
@@ -2050,6 +2055,59 @@ mod tests {
             )
             .build();
         assert_eq!(cluster_snapshot_restore(&other_attribute), None);
+    }
+
+    /// An engine RDS leaves empty is not reported, on a DB instance, a DB cluster, a DB snapshot
+    /// and a DB cluster snapshot alike, so no test reads it as an engine.
+    #[test]
+    fn an_empty_rds_engine_is_not_reported() {
+        use aws_sdk_rds::types::{DbCluster, DbClusterSnapshot, DbInstance, DbSnapshot};
+        let engine = |engine: &str| {
+            [
+                listed_instance(
+                    &DbInstance::builder()
+                        .db_instance_identifier("orders")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_cluster(
+                    &DbCluster::builder()
+                        .db_cluster_identifier("billing")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_snapshot(
+                    &DbSnapshot::builder()
+                        .db_snapshot_identifier("orders-manual")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+                listed_cluster_snapshot(
+                    &DbClusterSnapshot::builder()
+                        .db_cluster_snapshot_identifier("billing-manual")
+                        .engine(engine)
+                        .build(),
+                )
+                .unwrap()
+                .engine,
+            ]
+        };
+        assert_eq!(engine(""), [None, None, None, None]);
+        assert_eq!(
+            engine("docdb"),
+            [
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+                Some("docdb".to_owned()),
+            ]
+        );
     }
 
     /// A client that builds requests and never sends one.

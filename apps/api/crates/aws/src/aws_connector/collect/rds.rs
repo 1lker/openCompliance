@@ -69,9 +69,13 @@ fn counted(count: usize, noun: &str) -> String {
     format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
 }
 
-/// A resource in evidence text: its kind, identifier and engine.
+/// A resource in evidence text: its kind, identifier and engine. An empty engine is not
+/// reported either.
 fn named(kind: &str, id: &str, engine: Option<&str>) -> String {
-    format!("{kind} {id} ({})", engine.unwrap_or("engine not reported"))
+    let engine = engine
+        .filter(|engine| !engine.is_empty())
+        .unwrap_or("engine not reported");
+    format!("{kind} {id} ({engine})")
 }
 
 /// Whether RDS says a resource is encrypted at rest. `StorageEncryptionType` is read first:
@@ -116,8 +120,8 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, &AtRest)
     }
 }
 
-/// Keeps the resources of `engine`: one of another engine is dropped, and one with no engine
-/// is a gap, never kept or dropped unseen.
+/// Keeps the resources of `engine`: one of another engine is dropped, and one with no engine,
+/// an empty one included, is a gap, never kept or dropped unseen.
 fn of_engine(
     findings: &mut Findings,
     call: &str,
@@ -126,7 +130,7 @@ fn of_engine(
 ) -> Vec<DbResource> {
     let unnamed: Vec<String> = resources
         .iter()
-        .filter(|resource| resource.engine.is_none())
+        .filter(|resource| resource.engine.as_deref().is_none_or(str::is_empty))
         .map(|resource| resource.id.clone())
         .collect();
     if !unnamed.is_empty() {
