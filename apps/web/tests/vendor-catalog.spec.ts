@@ -1030,6 +1030,77 @@ test("an offboarded catalog vendor can be added again while a legacy vendor with
   expect(writes[1]).toMatchObject({ name: "Paperlane", catalogVendorId: null });
 });
 
+test("a renamed vendor linked to another catalogVendorId does not block adding a catalog vendor with that name", async ({ page }) => {
+  const microsoftAzure = catalogVendor({
+    id: "microsoft-azure",
+    name: "Microsoft Azure",
+    service: "Cloud computing platform",
+    category: "cloud-infrastructure",
+    legalEntities: [legalEntity("Microsoft Corporation", "US")],
+  });
+  const azureDevOps = catalogVendor({
+    id: "azure-devops",
+    name: "Azure DevOps",
+    service: "Source control, pipelines, and work tracking",
+    category: "developer-and-code",
+    legalEntities: [legalEntity("Microsoft Corporation", "US")],
+  });
+  const renamedAzure = registered({
+    id: "17",
+    name: "Azure DevOps",
+    catalogVendorId: "microsoft-azure",
+    status: "in_use",
+  });
+  const legacyIronhost = registered({
+    id: "18",
+    name: "Ironhost",
+    catalogVendorId: null,
+    status: "in_use",
+  });
+  const { reads, catalogReads, writes } = await openRegister(page, {
+    vendors: [microsoftAzure, azureDevOps, ironhost],
+    records: [renamedAzure, legacyIronhost],
+    registerPages: (search, _before, catalogVendorId) => {
+      if (catalogVendorId === "microsoft-azure") return { vendors: [renamedAzure], nextBefore: null };
+      if (catalogVendorId === "azure-devops" || catalogVendorId === "ironhost") return { vendors: [], nextBefore: null };
+      if (search === "Azure DevOps") return { vendors: [renamedAzure], nextBefore: null };
+      if (search === "Ironhost") return { vendors: [legacyIronhost], nextBefore: null };
+      return { vendors: [], nextBefore: null };
+    },
+  });
+
+  // An active vendor linked to microsoft-azure and renamed to "Azure DevOps" must not hijack picking azure-devops.
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Azure DevOps");
+  await expect(field(drawer, "Name")).toHaveValue("Azure DevOps");
+  await expect(drawer).toBeVisible();
+  await expect(page).not.toHaveURL(/vendor=/);
+  await expect(field(drawer, "Service provided")).toHaveValue(azureDevOps.service);
+  await expect(field(drawer, "Legal entity")).toHaveValue("Microsoft Corporation");
+  await expect(field(drawer, "Country")).toHaveValue("United States");
+  expect(catalogReads).toContainEqual({ catalogVendorId: "azure-devops", before: null });
+  expect(reads).toContainEqual({ search: "Azure DevOps", before: null });
+
+  await answerOwnUse(page, drawer);
+  await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Azure DevOps",
+    service: azureDevOps.service,
+    catalogVendorId: "azure-devops",
+  });
+
+  // An active legacy/manual record with catalogVendorId: null and the same name still opens the existing record.
+  await page.goto("/?view=vendors");
+  const legacyDrawer = await openAddDrawer(page);
+  await pickVendor(page, legacyDrawer, "Ironhost");
+  await expect(legacyDrawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=18(?:&|$)/);
+  await expect(page.getByRole("heading", { name: "Ironhost", exact: true, level: 1 })).toBeVisible();
+  expect(writes).toHaveLength(1);
+});
+
 test("gated catalog certifications display Sign-in or NDA required instead of Gated", async ({ page }) => {
   const gatedVendor = catalogVendor({
     id: "gatedhost",
