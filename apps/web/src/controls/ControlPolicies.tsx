@@ -9,6 +9,7 @@ import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { workspaceHref } from "../routes/paths";
 import { Panel } from "../ui/Panel";
+import { useControlSectionLevel } from "./outline";
 
 /** The policies linked to a control, each with its state and the revision in force. Linking happens on the policy. */
 export default function ControlPolicies({ access, controlId, onAccessError }: {
@@ -16,13 +17,14 @@ export default function ControlPolicies({ access, controlId, onAccessError }: {
   controlId: string;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const links = useLinkQuery(policyLinkKeys.controlPolicies(access, controlId),
     (signal) => listControlPolicies(access, controlId, signal), onAccessError);
   const current = (links.data ?? []).filter((link) => link.current);
 
   return (
     <VStack as="section" aria-labelledby="control-policies-heading" gap={2}>
-      <Heading level={3} id="control-policies-heading">Policies</Heading>
+      <Heading level={sectionLevel} id="control-policies-heading">Policies</Heading>
       {links.status === "loading" && !links.data && <Text as="p" color="secondary">Loading linked policies</Text>}
       {links.status === "error" && (
         <Button label="Retry" variant="secondary" onClick={links.refetch} />

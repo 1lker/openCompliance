@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "./ScopeRecords";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
+import { useControlSubsectionLevel } from "../controls/outline";
 
 export default function ScopeAssignmentForm({ access, revision, busy, error, onAccessError, save, cancel }: {
   access: WorkspaceAccess;
@@ -24,6 +25,7 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
   const records = useScopeRecords(read, onAccessError);
   const [selection, setSelection] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const level = useControlSubsectionLevel();
   useLayoutEffect(() => { heading.current?.focus(); }, []);
   const cursor = records.page?.nextBefore ?? null;
   const selected = records.page?.items.find(({ id }) => id === selection);
@@ -36,7 +38,7 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
 
   return (
     <VStack as="section" aria-labelledby="assign-scope-entry-heading" gap={3}>
-      <Heading level={4} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
+      <Heading level={level} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
       <form noValidate onSubmit={submit}>
         <VStack gap={3} maxWidth="42rem">
           <Text as="p" color="secondary">Control revision {revision}</Text>

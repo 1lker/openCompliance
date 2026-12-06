@@ -50,6 +50,12 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} onAddStarter={onAddStarter} additions={additions} />
     );
   }
+  // A link that names a framework in a form no framework has says so, instead of showing the list as if none were named.
+  if (params.has("pack")) {
+    return <EmptyState title="Framework unavailable" headingLevel={2}
+      description="This framework is not available in the current workspace."
+      actions={<Link href={workspaceHref("frameworks")} hasUnderline>All frameworks</Link>} />;
+  }
   return <PackCatalogue access={access} onAccessChange={onAccessChange} />;
 }
 
