@@ -100,10 +100,12 @@ export default function ApplicabilityStatements({
     }
   }
 
+  const routePeekId = route.peekId;
+
   function openForm() {
     setError("");
     // DESIGN.md 1.6: two drawers are never visible at once.
-    if (route.peekId) onNavigateSearch(statementListSearch(), { replace: true, settled: true });
+    if (routePeekId) onNavigateSearch(statementListSearch(), { replace: true, settled: true });
     setFormOpen(true);
   }
 

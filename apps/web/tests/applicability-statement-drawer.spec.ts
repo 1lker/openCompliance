@@ -227,7 +227,7 @@ test("opens a two-step drawer, filters controls with the record picker, preserve
   const table = drawer.getByRole("table");
   const accessCheckbox = table.getByRole("checkbox", { name: revisedControl.title, exact: true });
   await expect(accessCheckbox).toBeVisible();
-  const accessRow = table.getByRole("row").filter({ has: accessCheckbox });
+  const accessRow = table.getByRole("row").filter({ has: page.getByRole("checkbox", { name: revisedControl.title, exact: true }) });
   await expect(accessRow).not.toContainText("Control 93");
 
   const search = drawer.getByRole("searchbox", { name: "Search controls" });
@@ -371,7 +371,7 @@ test("keeps input across save failures, validates field limits, and retries fail
   await drawer.getByRole("button", { name: "Continue", exact: true }).click();
 
   // First catalog read fails with 503 -> Retry recovers and loads controls.
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("form").getByRole("alert")).toBeVisible();
   await drawer.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true })).toBeVisible();
 
@@ -385,7 +385,7 @@ test("keeps input across save failures, validates field limits, and retries fail
 
   await drawer.getByRole("textbox", { name: /^Statement rationale/ }).fill("Approved scope note.");
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("form").getByRole("alert")).toBeVisible();
   expect(writes).toHaveLength(1);
 
   await drawer.getByRole("button", { name: "Save statement", exact: true }).click();

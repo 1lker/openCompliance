@@ -121,7 +121,9 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
 
   for (const total of [30, 60, 90, 93]) {
     await drawer.getByRole("checkbox", { name: new RegExp(`^Select all ${total} shown$`) }).check();
-    await expect(drawer.getByLabel("Selected items", { exact: true }).getByRole("status")).toContainText(`${total} of 250 selected`);
+    await expect(
+      drawer.getByLabel("Selected items", { exact: true }).getByRole("status").filter({ hasText: /\d+ of 250 selected$/ }),
+    ).toContainText(`${total} of 250 selected`);
     if (total < 93) {
       await drawer.getByRole("button", { name: "Load more controls", exact: true }).click();
     }
@@ -235,7 +237,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await open();
   await expect(page).toHaveTitle(/^2026 applicability statement · /);
   await next();
-  await expect(page.getByRole("alert")).toContainText("Could not load older statement controls.");
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not load older statement controls." })).toBeVisible();
   await expect(page.getByRole("table", { name: "Statement controls" })).toContainText(current.title);
   olderPage = "truncated";
   await page.getByRole("button", { name: "Retry", exact: true }).click();
