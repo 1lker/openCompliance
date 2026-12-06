@@ -156,7 +156,7 @@ test("a pinned self-reported check is listed as self-reported and its receipt na
 
   await row.getByRole("button", { name: "Inspect receipt" }).click();
   const receipt = links.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(receipt.getByRole("heading", { name: scripted.title })).toBeVisible();
+  await expect(receipt.getByText(scripted.title, { exact: true })).toBeVisible();
   await expect(receipt.getByText("Subject", { exact: true })).toBeVisible();
   await expect(receipt.getByText("billing-db")).toBeVisible();
   await expect(receipt.getByText("Backup script", { exact: true })).toBeVisible();
