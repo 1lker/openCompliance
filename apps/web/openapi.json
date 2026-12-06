@@ -34231,7 +34231,7 @@
             "items": {
               "$ref": "#/components/schemas/PersonRef"
             },
-            "description": "Everyone who holds a request, for the owner filter."
+            "description": "Every active member who holds a request, for the owner filter. A request whose assignee is\nno longer active is found with `owner=none`."
           },
           "requests": {
             "type": "array",

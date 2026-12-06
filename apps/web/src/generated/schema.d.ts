@@ -6480,7 +6480,10 @@ export interface components {
              */
             matching: number;
             nextAfter: null | components["schemas"]["RegisterCursor"];
-            /** @description Everyone who holds a request, for the owner filter. */
+            /**
+             * @description Every active member who holds a request, for the owner filter. A request whose assignee is
+             *     no longer active is found with `owner=none`.
+             */
             owners: components["schemas"]["PersonRef"][];
             /** @description Up to 30 requests, earliest due first. */
             requests: components["schemas"]["RegisterRequest"][];
