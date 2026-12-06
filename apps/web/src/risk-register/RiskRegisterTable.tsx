@@ -57,7 +57,7 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "title",
         header: "Risk",
-        width: proportional(3, { minWidth: 150 }),
+        width: proportional(3, { minWidth: 140 }),
         renderCell: (risk) => (
           <Link href={riskPeekHref(risk.id)} aria-current={currentId === risk.id ? "true" : undefined}>
             {risk.title}
@@ -73,7 +73,7 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "rating",
         header: "Likelihood & impact",
-        width: proportional(2, { minWidth: 150 }),
+        width: proportional(2, { minWidth: 120 }),
         renderCell: (risk) => {
           const pair = riskRatingPair(risk);
           return <Text color={pair ? "primary" : "secondary"}>{pair ?? "Not assessed"}</Text>;
@@ -82,7 +82,7 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "treatment",
         header: "Treatment",
-        width: pixel(90),
+        width: pixel(88),
         renderCell: (risk) => {
           const treatment = riskTreatmentLabel(risk);
           return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
@@ -91,7 +91,7 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "status",
         header: "Status",
-        width: proportional(2, { minWidth: 120 }),
+        width: proportional(3, { minWidth: 168 }),
         renderCell: (risk) => <RiskStatusCell risk={risk} />,
       },
     ];
