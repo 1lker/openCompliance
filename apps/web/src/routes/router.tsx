@@ -146,7 +146,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence", "starter", "owner", "review"),
+    validateSearch: searchParams(
+      "control", "request", "revision", "evidence", "starter", "owner", "review",
+      "q", "applicability", "sort", "page", "peek", "tab", "from",
+    ),
+    ...screenOptions("controls", () => import("./screens/ControlsScreen")),
+  });
+  const controlRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.controls}/$controlId`,
+    validateSearch: searchParams("tab", "revision", "from"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
@@ -158,7 +167,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek", "risk", "tab"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const applicabilityRoute = createRoute({
@@ -296,7 +305,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const notificationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.notifications,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("status", "after"),
     ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
   });
   const testsRoute = createRoute({
@@ -342,6 +351,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       controlsRoute,
+      controlRecordRoute,
       programScopeRoute,
       riskRegisterRoute,
       applicabilityRoute,

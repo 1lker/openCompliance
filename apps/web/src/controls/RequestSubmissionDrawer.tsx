@@ -95,7 +95,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
       {loaded.kind === "loading" && <Spinner label="Loading evidence request" />}
       {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This request no longer waits for your evidence." />}
       {loaded.kind === "error" && <Banner status="error" role="alert" title="Could not load the evidence request."
-        endContent={<Button label="Retry" onClick={load} />} />}
+        endContent={<Button label="Retry" variant="secondary" onClick={load} />} />}
     </FormDrawer>
   );
 }

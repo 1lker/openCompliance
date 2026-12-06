@@ -1,15 +1,9 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { checkFrameworkCitation, frameworkLabels, type FrameworkCitation, type FrameworkCitationField } from "./frameworkReferenceTransport";
-import { useControlSubsectionLevel } from "./outline";
 
 const frameworks = Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }));
 
@@ -27,13 +21,14 @@ export default function FrameworkReferenceForm({
   const [referenceCode, setReferenceCode] = useState("");
   const [problem, setProblem] = useState<FieldProblem<FrameworkCitationField> | null>(null);
   const serverError = useServerError(error, problem);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const level = useControlSubsectionLevel();
+  const formRef = useRef<HTMLFormElement>(null);
 
-  useLayoutEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => {
+    if (!problem) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [problem]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (busy) return;
     const citation = checkFrameworkCitation(framework, edition, referenceCode);
     setProblem("error" in citation ? citation.error : null);
@@ -43,25 +38,49 @@ export default function FrameworkReferenceForm({
     }
   }
 
+  const isDirty = Boolean(framework || edition || referenceCode);
   return (
-    <VStack as="section" aria-labelledby="add-framework-reference-heading" gap={3}>
-      <Heading level={level} id="add-framework-reference-heading" ref={heading} tabIndex={-1}>Add framework reference</Heading>
-      <form noValidate onSubmit={submit} onChange={serverError.edited}>
-        <VStack gap={4} maxWidth="42rem">
-          <Text as="p" color="secondary">Control revision {revision}</Text>
-          <Selector label="Framework" options={frameworks} value={framework} onChange={setFramework}
-            placeholder="Select a framework" width="100%" isRequired isDisabled={busy} status={fieldStatus(problem, "framework")} />
-          <TextInput label="Edition" value={edition} onChange={setEdition} isRequired isDisabled={busy} autoCapitalize="none"
-            status={fieldStatus(problem, "edition")} />
-          <TextInput label="Reference code" value={referenceCode} onChange={setReferenceCode} isRequired isDisabled={busy} autoCapitalize="none"
-            status={fieldStatus(problem, "referenceCode")} />
-          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
-          <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Save framework reference" variant="primary" isDisabled={busy} isLoading={busy} />
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-          </HStack>
-        </VStack>
-      </form>
-    </VStack>
+    <FormDrawer
+      title="Add framework reference"
+      subtitle={`Control revision ${revision}`}
+      formRef={formRef}
+      onClose={onCancel}
+      onSubmit={submit}
+      submitLabel="Save framework reference"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      error={serverError.shown || undefined}
+      onFormChange={serverError.edited}
+    >
+      <Selector
+        label="Framework"
+        options={frameworks}
+        value={framework}
+        onChange={setFramework}
+        placeholder="Select a framework"
+        width="100%"
+        isRequired
+        isDisabled={busy}
+        status={fieldStatus(problem, "framework")}
+      />
+      <TextInput
+        label="Edition"
+        value={edition}
+        onChange={setEdition}
+        isRequired
+        isDisabled={busy}
+        autoCapitalize="none"
+        status={fieldStatus(problem, "edition")}
+      />
+      <TextInput
+        label="Reference code"
+        value={referenceCode}
+        onChange={setReferenceCode}
+        isRequired
+        isDisabled={busy}
+        autoCapitalize="none"
+        status={fieldStatus(problem, "referenceCode")}
+      />
+    </FormDrawer>
   );
 }

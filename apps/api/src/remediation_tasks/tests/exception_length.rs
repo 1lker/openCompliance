@@ -15,7 +15,8 @@ impl Fixture {
 
 fn proposal(workspace: &str, request: &str, digest: &str, expires: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
-           "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix scheduled.",
+           "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+           "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix scheduled.",
            "expiresAt":expires})
 }
 

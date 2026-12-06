@@ -1,18 +1,23 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText, SELF_REPORTED, SelfReportedSubject } from "../evidence/CheckSourceFacts";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
+import { RowWithAction } from "../ui/RowWithAction";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -20,18 +25,6 @@ import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 import { changesControl } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
-
-const receiptPanelId = "control-pinned-receipt";
-
-const touchTarget: CSSProperties = {
-  minBlockSize: "var(--spacing-11)",
-  minInlineSize: "var(--spacing-11)",
-};
-
-const wrapAnywhere: CSSProperties = {
-  overflowWrap: "anywhere",
-  wordBreak: "break-word",
-};
 
 export default function ControlEvidence({
   access,
@@ -52,13 +45,6 @@ export default function ControlEvidence({
   const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
-  const sectionHeading = useRef<HTMLHeadingElement>(null);
-  const linkButton = useRef<HTMLButtonElement>(null);
-  const actionHeading = useRef<HTMLHeadingElement>(null);
-  const receiptHeading = useRef<HTMLHeadingElement>(null);
-  const triggerRefs = useRef(new Map<string, HTMLButtonElement>());
-  const previousStage = useRef(vm.stage);
-  const previousSelectedLinkId = useRef<string | undefined>(undefined);
 
   const latestControlRevision = Math.max(
     currentControlRevision ?? control.revision,
@@ -66,64 +52,50 @@ export default function ControlEvidence({
     ...(vm.page?.links.map((item) => item.controlRevision) ?? []),
   );
 
-  function setTriggerRef(linkId: string) {
-    return (element: HTMLButtonElement | null) => {
-      if (element) triggerRefs.current.set(linkId, element);
-      else triggerRefs.current.delete(linkId);
-    };
-  }
-
-  useLayoutEffect(() => {
-    if (previousStage.current === vm.stage) return;
-    previousStage.current = vm.stage;
-    if (vm.stage === "closed") linkButton.current?.focus();
-    else actionHeading.current?.focus();
-  }, [vm.stage]);
-
-  useLayoutEffect(() => {
-    const previousId = previousSelectedLinkId.current;
-    const currentId = receipt.selectedLinkId;
-    if (previousId === currentId) return;
-    previousSelectedLinkId.current = currentId;
-
-    if (currentId !== undefined) {
-      receiptHeading.current?.focus();
-      return;
-    }
-    if (previousId !== undefined) {
-      const trigger = triggerRefs.current.get(previousId);
-      (trigger ?? linkButton.current ?? sectionHeading.current)?.focus();
-    }
-  }, [receipt.selectedLinkId]);
-
-  function handleRetryReceipt() {
-    receipt.retryReceipt();
-    receiptHeading.current?.focus();
-  }
+  const drawerSubtitle = vm.stage === "choose"
+    ? "Choose a check"
+    : vm.stage === "confirm"
+      ? "Confirm linked evidence"
+      : vm.stage === "stale-control"
+        ? "Control revision changed"
+        : "Check revision changed";
 
   return (
-    <VStack as="section" id="control-evidence" aria-labelledby="linked-evidence-heading" gap={3} style={wrapAnywhere}>
-      <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="linked-evidence-heading" level={sectionLevel} tabIndex={-1} ref={sectionHeading}>
-          Linked evidence
-        </Heading>
-        {vm.stage === "closed" && changesControl(access, control) && (
-          <Button ref={linkButton} label="Link evidence" style={touchTarget} onClick={() => void vm.choose()} />
-        )}
-      </HStack>
+    <Region
+      title="Linked evidence"
+      level={sectionLevel}
+      headingId="linked-evidence-heading"
+      actions={changesControl(access, control) ? (
+        <Button label="Link evidence" variant="secondary" onClick={() => void vm.choose()} />
+      ) : undefined}
+    >
       {vm.stage !== "closed" && (
-        <VStack as="section" aria-labelledby="link-evidence-step" gap={3}>
-          <Heading id="link-evidence-step" level={subsectionLevel} tabIndex={-1} ref={actionHeading}>
-            {vm.stage === "choose" ? "Choose a check"
-              : vm.stage === "confirm" ? "Confirm linked evidence"
-              : vm.stage === "stale-control" ? "Control revision changed"
-              : "Check revision changed"}
-          </Heading>
+        <FormDrawer
+          title="Link evidence"
+          subtitle={drawerSubtitle}
+          onClose={vm.close}
+          cancelLabel="Cancel link"
+          onSubmit={vm.stage === "confirm" ? () => void vm.attach() : undefined}
+          submitLabel={vm.stage === "confirm" ? "Confirm link" : undefined}
+          isSubmitting={vm.stage === "confirm" && vm.busy}
+          isDirty={false}
+          error={vm.error || undefined}
+        >
           {vm.stage === "choose" && (
-            <>
-              {vm.busy && <Spinner label="Loading check evidence" />}
+            <VStack gap={3}>
+              {vm.busy && !vm.choices && (
+                <VStack gap={2} aria-busy>
+                  <Text type="supporting" color="secondary" role="status">Loading check evidence</Text>
+                  {[0, 1, 2].map((row) => (
+                    <VStack key={row} gap={1}>
+                      <Skeleton height="var(--spacing-5)" width="60%" />
+                      <Skeleton height="var(--spacing-4)" width="45%" />
+                    </VStack>
+                  ))}
+                </VStack>
+              )}
               {vm.choices?.checks.length ? (
-                <List hasDividers aria-label="Available checks">
+                <List hasDividers edge="flush" aria-label="Available checks">
                   {vm.choices.checks.map((check) => (
                     <ListItem
                       key={check.id}
@@ -132,7 +104,7 @@ export default function ControlEvidence({
                       isDisabled={vm.busy}
                       description={(
                         <Text type="supporting">
-                          {checkSubjectText(check)} · <CheckTimestamp value={check.checkedAt} />
+                          {checkSubjectText(check)} · <DateText value={check.checkedAt} withTime />
                         </Text>
                       )}
                       endContent={<CheckResultBadge result={check.status} />}
@@ -141,50 +113,49 @@ export default function ControlEvidence({
                 </List>
               ) : vm.choices && <Text as="p" color="secondary">No checks available to link.</Text>}
               {vm.choices?.nextCursor && (
-                <Button
-                  label="Load older checks"
-                  variant="secondary"
-                  style={touchTarget}
-                  isDisabled={vm.busy}
-                  onClick={() => void vm.choose(vm.choices?.nextCursor)}
-                />
+                <HStack>
+                  <Button
+                    label="Load older checks"
+                    variant="secondary"
+                    isDisabled={vm.busy}
+                    onClick={() => void vm.choose(vm.choices?.nextCursor)}
+                  />
+                </HStack>
               )}
               {!vm.choices && vm.error && (
-                <Button
-                  label="Retry"
-                  variant="secondary"
-                  style={touchTarget}
-                  onClick={() => void vm.choose()}
-                />
+                <HStack>
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    onClick={() => void vm.choose()}
+                  />
+                </HStack>
               )}
-            </>
+            </VStack>
           )}
           {vm.stage === "confirm" && vm.preview && (
-            <>
-              <MetadataList label={{ position: "top" }}>
-                <MetadataListItem label="Check">{vm.preview.title}</MetadataListItem>
-                {vm.preview.selfReported ? (
-                  <SelfReportedSubject subject={vm.preview.repository} source={vm.preview.selfReported} />
-                ) : (
-                  <MetadataListItem label="Repository">
-                    <Code style={wrapAnywhere}><bdi>{vm.preview.repository}</bdi></Code>
-                  </MetadataListItem>
-                )}
-                <MetadataListItem label="Check result"><CheckResultBadge result={vm.preview.status} /></MetadataListItem>
-                <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} /></MetadataListItem>
-                <MetadataListItem label="Revision fingerprint">
-                  <Identifier value={vm.preview.digest} label="revision fingerprint" />
+            <MetadataList orientation="horizontal" columns="multi">
+              <MetadataListItem label="Check">{vm.preview.title}</MetadataListItem>
+              {vm.preview.selfReported ? (
+                <SelfReportedSubject subject={vm.preview.repository} source={vm.preview.selfReported} />
+              ) : (
+                <MetadataListItem label="Repository">
+                  <Code size="inherit" className="oc-break-at-separators">
+                    <bdi><BreakAtSeparators value={vm.preview.repository} /></bdi>
+                  </Code>
                 </MetadataListItem>
-                <MetadataListItem label="Control revision">{control.revision}</MetadataListItem>
-              </MetadataList>
-              <Button
-                label="Confirm link"
-                style={touchTarget}
-                isLoading={vm.busy}
-                isDisabled={vm.busy}
-                onClick={() => void vm.attach()}
-              />
-            </>
+              )}
+              <MetadataListItem label="Check result">
+                <CheckResultBadge result={vm.preview.status} />
+              </MetadataListItem>
+              <MetadataListItem label="Checked">
+                <DateText value={vm.preview.checkedAt} withTime />
+              </MetadataListItem>
+              <MetadataListItem label="Revision fingerprint">
+                <Identifier value={vm.preview.digest} label="revision fingerprint" />
+              </MetadataListItem>
+              <MetadataListItem label="Control revision">{control.revision}</MetadataListItem>
+            </MetadataList>
           )}
           {vm.stage === "stale-evidence" && (
             <Banner
@@ -195,7 +166,6 @@ export default function ControlEvidence({
                 <Button
                   label="Choose evidence again"
                   variant="secondary"
-                  style={touchTarget}
                   onClick={() => void vm.choose()}
                 />
               )}
@@ -210,7 +180,6 @@ export default function ControlEvidence({
                 <Button
                   label="Reload control revision"
                   variant="secondary"
-                  style={touchTarget}
                   isLoading={vm.busy}
                   isDisabled={vm.busy}
                   onClick={() => void vm.reloadControl()}
@@ -218,17 +187,19 @@ export default function ControlEvidence({
               )}
             />
           )}
-          {vm.error && <Banner status="error" role="alert" title={vm.error} />}
-          <Button
-            label="Cancel link"
-            variant="ghost"
-            style={touchTarget}
-            isDisabled={vm.stage === "confirm" && vm.busy}
-            onClick={vm.close}
-          />
-        </VStack>
+        </FormDrawer>
       )}
-      {vm.listBusy && <Spinner label="Loading linked evidence" />}
+
+      {vm.listBusy && !vm.page && (
+        <Panel layout="rows" aria-busy>
+          {[0, 1].map((row) => (
+            <VStack key={row} gap={1.5}>
+              <Skeleton height="var(--spacing-5)" width="50%" />
+              <Skeleton height="var(--spacing-4)" width="65%" />
+            </VStack>
+          ))}
+        </Panel>
+      )}
       {vm.listError && (
         <Banner
           status="error"
@@ -238,78 +209,74 @@ export default function ControlEvidence({
             <Button
               label="Retry"
               variant="secondary"
-              style={touchTarget}
               onClick={() => void vm.loadLinks()}
             />
           )}
         />
       )}
       {vm.page?.links.length ? (
-        <List hasDividers aria-label="Evidence linked to this control">
+        <Panel as="ul" layout="rows" aria-label="Evidence linked to this control">
           {vm.page.links.map((link) => {
-            const isSelected = receipt.selectedLinkId === link.id;
             const linkCaptionId = `control-evidence-link-${link.id}`;
             return (
-              <ListItem
-                key={link.id}
-                align="start"
-                label={(
-                  <Text id={linkCaptionId} weight="semibold" style={wrapAnywhere}>
-                    {link.checkTitle}
-                  </Text>
-                )}
-                description={(
-                  <VStack gap={2} hAlign="start">
+              <li key={link.id}>
+                <RowWithAction
+                  summary={(
                     <VStack gap={1}>
-                      <Text type="supporting">Control revision {link.controlRevision}</Text>
-                      {link.controlRevision < latestControlRevision && (
-                        <Text type="supporting" color="secondary">
-                          Historic control revision · Current revision {latestControlRevision}
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Text id={linkCaptionId} weight="semibold">
+                          {link.checkTitle}
                         </Text>
-                      )}
-                      <Text type="supporting">
-                        Checked <CheckTimestamp value={link.checkedAt} />
-                        {link.selfReported ? ` · ${SELF_REPORTED}` : null}
+                        <CheckResultBadge result={link.result} />
+                      </HStack>
+                      <Text type="supporting" color="secondary" className="oc-facts-line">
+                        <Fact>Control revision {link.controlRevision}</Fact>
+                        {link.controlRevision < latestControlRevision && (
+                          <Fact>Historic control revision · Current revision {latestControlRevision}</Fact>
+                        )}
+                        <Fact>Checked <DateText value={link.checkedAt} withTime /></Fact>
+                        {link.selfReported && <Fact>{SELF_REPORTED}</Fact>}
                       </Text>
                     </VStack>
+                  )}
+                  action={(
                     <Button
-                      ref={setTriggerRef(link.id)}
-                      label={isSelected ? "Hide receipt" : "Inspect receipt"}
-                      aria-expanded={isSelected}
-                      aria-controls={isSelected ? receiptPanelId : undefined}
+                      label="Inspect receipt"
                       aria-describedby={linkCaptionId}
-                      variant="secondary"
-                      style={touchTarget}
-                      onClick={() => receipt.toggleReceipt(link)}
+                      variant="ghost"
+                      onClick={() => void receipt.openReceipt(link)}
                     />
-                  </VStack>
-                )}
-                endContent={<CheckResultBadge result={link.result} />}
-              />
+                  )}
+                />
+              </li>
             );
           })}
-        </List>
-      ) : vm.page && <Text as="p" color="secondary">No evidence has been linked.</Text>}
+        </Panel>
+      ) : vm.page && (
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No evidence has been linked."
+          description="Link a retained check snapshot to pin its result to this control revision."
+        />
+      )}
       {vm.page?.nextBefore && (
-        <Button
-          label="Load older links"
-          variant="secondary"
-          style={touchTarget}
-          isDisabled={vm.listBusy}
-          onClick={() => void vm.loadLinks(vm.page?.nextBefore)}
-        />
+        <HStack>
+          <Button
+            label="Load older links"
+            variant="secondary"
+            isDisabled={vm.listBusy}
+            onClick={() => void vm.loadLinks(vm.page?.nextBefore)}
+          />
+        </HStack>
       )}
-      {receipt.state.kind !== "closed" && (
-        <PinnedEvidenceReceiptReader
-          id={receiptPanelId}
-          state={receipt.state}
-          viewedControlRevision={historicControlRevision ?? control.revision}
-          latestControlRevision={latestControlRevision}
-          headingRef={receiptHeading}
-          onRetry={handleRetryReceipt}
-          onClose={receipt.closeReceipt}
-        />
-      )}
-    </VStack>
+      <PinnedEvidenceReceiptReader
+        state={receipt.state}
+        viewedControlRevision={historicControlRevision ?? control.revision}
+        latestControlRevision={latestControlRevision}
+        onRetry={receipt.retryReceipt}
+        onClose={receipt.closeReceipt}
+      />
+    </Region>
   );
 }

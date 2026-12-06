@@ -1,11 +1,21 @@
 mod approval_example;
 mod deployment_check;
+mod logging;
+mod ops_health;
+mod ops_metrics;
 mod route_guard_app;
 mod setup_check;
 
 /// `open_compliance_core::oidc_store`, with the sign-in tests that drive the router.
 mod oidc_store {
     pub(crate) use open_compliance_core::oidc_store::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_core::signin_throttle`, with the sign-in throttling tests that drive the
+/// router.
+mod signin_throttle {
+    pub(crate) use open_compliance_core::signin_throttle::*;
     #[cfg(test)]
     mod tests;
 }
@@ -401,13 +411,13 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sqlx::{
     Postgres, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
-use utoipa::{OpenApi, ToSchema};
+use utoipa::OpenApi;
 
 #[cfg(test)]
 use open_compliance_connectors::collection_catch_up;
@@ -440,8 +450,8 @@ use checks::{
 use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
-    ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits, ApiRoutes,
-    MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -452,7 +462,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
 #[derive(OpenApi)]
 #[openapi(
     paths(
-        health,
+        ops_health::health,
+        ops_health::live,
+        ops_health::ready,
+        ops_metrics::public_endpoint,
         workspace_overview,
         list_check_summaries,
         check_detail,
@@ -534,8 +547,10 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::program_risks::revisions::append,
         control_register::program_risks::treatment_controls::list,
         control_register::program_risks::treatment_controls::attach,
+        control_register::program_risks::treatment_controls::unlink,
         control_register::program_risks::acceptances::propose,
         control_register::program_risks::acceptances::decide,
+        control_register::program_risks::acceptances::accept_by_owner,
         control_register::scope_links::list,
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
@@ -749,6 +764,9 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
         platform_migration::routes::list,
+        platform_migration::routes::create_upload,
+        platform_migration::routes::append_upload_chunk,
+        platform_migration::routes::delete_upload,
         platform_migration::routes::preview,
         platform_migration::routes::run,
         platform_migration::routes::detail,
@@ -760,7 +778,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         trust_center::public_download
     ),
     components(schemas(
-        Health,
+        ops_health::Health,
         ApiError,
         my_work::WorkState,
         vendors::VendorView,
@@ -769,17 +787,6 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
     info(title = "Open Compliance API")
 )]
 struct Api;
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-enum Health {
-    Ok,
-}
-
-#[derive(Serialize, ToSchema)]
-struct HealthResponse {
-    status: Health,
-}
 
 /// Runs the command the arguments name, or the server when they name none.
 pub async fn run() -> Result<(), Box<dyn Error>> {
@@ -832,6 +839,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         && command == "verify-handoff"
     {
         std::process::exit(handoff_package::verify::command(&arguments[1..]));
+    }
+    if let Some(command) = arguments.first()
+        && command == "fetch-drata-snapshot"
+    {
+        std::process::exit(platform_migration::drata_fetch::run_cli(&arguments[1..]).await);
     }
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-google-directory"
@@ -920,6 +932,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let migration_uploads = if command.is_none() {
+        Some(platform_migration::uploads::configure()?)
+    } else {
+        None
+    };
     let handoff_signing = if command.is_none() {
         handoff_package::signing::configure()?
     } else {
@@ -930,8 +947,19 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let sign_in_throttle = if command.is_none() {
+        Some(signin_throttle::SignInThrottle::from_env()?)
+    } else {
+        None
+    };
+    let metrics_settings = if let Some(runtime) = runtime_access.as_ref() {
+        Some(ops_metrics::configure(runtime.policy.public_demo)?)
+    } else {
+        None
+    };
 
-    tracing_subscriber::fmt().with_writer(io::stderr).init();
+    let log_format = logging::LogFormat::configure()?;
+    logging::init(log_format);
     let options = database_options()?;
     let pool = database_pool()
         .connect_with(options)
@@ -1036,6 +1064,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
+    let metrics_listener = match metrics_settings.as_ref().and_then(|s| s.bind) {
+        Some(address) => {
+            let token = metrics_settings.as_ref().and_then(|s| s.token.clone());
+            let listener = ops_metrics::MetricsListener::bind(address, token).await?;
+            tracing::info!(address = %listener.local_addr()?, "Metrics listening");
+            Some(listener)
+        }
+        None => None,
+    };
 
     let state = AppState {
         pool,
@@ -1101,7 +1138,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
+    let metrics_server = metrics_listener.map(|listener| listener.spawn(state.clone()));
     let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
+    if let Some(public_metrics) = metrics_settings
+        .as_ref()
+        .and_then(ops_metrics::Settings::public_metrics)
+    {
+        router = router.layer(Extension(public_metrics));
+    }
     if let Some(config) = notifier_config {
         router = router.layer(Extension(config));
     }
@@ -1127,6 +1171,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(limits) = document_limits {
         router = router.layer(Extension(limits));
     }
+    if let Some(config) = migration_uploads {
+        router = router.layer(Extension(config));
+    }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
     }
@@ -1141,6 +1188,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if let Some(settings) = api_token_settings {
         router = router.layer(Extension(settings));
+    }
+    if let Some(throttle) = sign_in_throttle {
+        router = router.layer(Extension(throttle));
     }
     if let Some(config) = azure {
         router = router.layer(Extension(config));
@@ -1157,9 +1207,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
-    let result = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
-        .await;
+    let result = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await;
+    if let Some(server) = metrics_server {
+        server.shutdown().await;
+    }
     if let Some(scheduler) = scheduler {
         scheduler.abort();
         let _ = scheduler.await;
@@ -1320,7 +1376,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1400,7 +1456,31 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/health",
-            route_guard::get(Public("probes readiness before anyone signs in"), health),
+            route_guard::get(
+                Public("probes readiness before anyone signs in"),
+                ops_health::health,
+            ),
+        )
+        .route(
+            "/health/live",
+            route_guard::get(
+                Public("probes process liveness before anyone signs in"),
+                ops_health::live,
+            ),
+        )
+        .route(
+            "/health/ready",
+            route_guard::get(
+                Public("probes readiness before anyone signs in"),
+                ops_health::ready,
+            ),
+        )
+        .route(
+            "/metrics",
+            route_guard::get(
+                Public("opt-in Prometheus metrics; returns 404 unless enabled on the public listener with a token file"),
+                ops_metrics::public_endpoint,
+            ),
         )
         .route(
             "/connectors/google-workspace/runs/{id}/export",
@@ -2217,6 +2297,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/program/risks/{id}/owner-acceptance",
+            route_guard::post(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::acceptances::accept_by_owner,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
             "/program/risks/{id}/treatment-controls",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -2225,6 +2313,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             .post(
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_controls::attach,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-controls/{link_id}/unlink",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::treatment_controls::unlink,
             )
             .layer(DefaultBodyLimit::max(2 * 1024)),
         )
@@ -3030,6 +3126,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::disable()),
         )
         .route(
+            "/migrations/uploads",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::create_upload,
+            ),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}/chunks",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::append_upload_chunk,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::delete_upload,
+            ),
+        )
+        .route(
             "/migrations/preview",
             route_guard::post(Members(MANAGE_PROGRAM), platform_migration::routes::preview)
                 .layer(DefaultBodyLimit::disable()),
@@ -3085,27 +3203,6 @@ fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     let mut contract = Api::openapi();
     route_guard::document(&mut contract, api_routes(&access).declared());
     Ok(contract)
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/health",
-    operation_id = "getHealth",
-    responses(
-        (status = 200, description = "Application and database are ready", body = HealthResponse),
-        (status = 503, description = "Database is unavailable", body = ApiError)
-    )
-)]
-async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, ApiFailure> {
-    sqlx::query("SELECT 1")
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            tracing::warn!("Database health check failed");
-            api_error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable")
-        })?;
-
-    Ok(Json(HealthResponse { status: Health::Ok }))
 }
 
 #[utoipa::path(

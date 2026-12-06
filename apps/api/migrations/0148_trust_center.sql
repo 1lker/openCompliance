@@ -81,5 +81,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed',
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
+    'sign_in_throttled', 'oidc_policy_invalidated',
     'trust_center_document_published', 'trust_center_document_withdrawn',
     'trust_center_settings_updated'));

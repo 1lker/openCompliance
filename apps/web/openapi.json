@@ -9426,10 +9426,32 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control title, objective or scope contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "in": "query",
+            "description": "Only controls whose current definition has this applicability",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "excluded"
+              ]
             }
           },
           {
@@ -9467,18 +9489,44 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters it.",
+              "description": "The time state of a control's next review, as the controls register filters and reports it.",
               "enum": [
                 "overdue",
                 "due_soon",
                 "upcoming"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Order of the controls register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Current definitions for up to 30 controls in the active operator workspace, newest first",
+            "description": "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9488,7 +9536,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, evidence type, owner or review state",
+            "description": "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -12914,7 +12962,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 immutable control revisions, newest first",
+            "description": "Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision",
             "content": {
               "application/json": {
                 "schema": {
@@ -16639,11 +16687,44 @@
     },
     "/api/health": {
       "get": {
-        "tags": [],
+        "tags": [
+          "ops_health"
+        ],
         "operationId": "getHealth",
         "responses": {
           "200": {
-            "description": "Application and database are ready",
+            "description": "Application, database, migrations and evidence directory are ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more readiness checks failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/health/live": {
+      "get": {
+        "tags": [
+          "ops_health"
+        ],
+        "operationId": "getHealthLive",
+        "responses": {
+          "200": {
+            "description": "Application HTTP server is running",
             "content": {
               "application/json": {
                 "schema": {
@@ -16651,13 +16732,34 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "Database is unavailable",
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "tags": [
+          "ops_health"
+        ],
+        "operationId": "getHealthReady",
+        "responses": {
+          "200": {
+            "description": "Application, database, migrations and evidence directory are ready",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more readiness checks failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
                 }
               }
             }
@@ -17143,6 +17245,58 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/metrics": {
+      "get": {
+        "tags": [
+          "ops_metrics"
+        ],
+        "summary": "Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via\n`OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the\nconfigured Bearer token and never accepts browser session cookies.",
+        "operationId": "getMetrics",
+        "responses": {
+          "200": {
+            "description": "Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid metrics bearer token is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Metrics are disabled on the public listener",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metrics could not be collected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/migrations": {
       "get": {
         "tags": [
@@ -17271,7 +17425,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17281,6 +17435,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17355,20 +17518,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17422,7 +17590,7 @@
             }
           },
           "404": {
-            "description": "Workspace or migrations unavailable in this scope",
+            "description": "Workspace or migrations unavailable in this scope, or staged uploadId not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -17485,7 +17653,7 @@
           {
             "name": "sourcePlatform",
             "in": "query",
-            "description": "Source compliance platform (ciso_assistant)",
+            "description": "Source compliance platform (ciso_assistant or drata)",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/MigrationSourcePlatform"
@@ -17495,6 +17663,15 @@
             "name": "fileName",
             "in": "query",
             "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "query",
+            "description": "Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body",
             "required": false,
             "schema": {
               "type": "string"
@@ -17560,20 +17737,25 @@
           }
         ],
         "requestBody": {
-          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "description": "Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided",
           "content": {
             "application/gzip": {
               "schema": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": "integer",
                   "format": "int32",
                   "minimum": 0
                 }
               }
+            },
+            "application/json": {
+              "schema": {}
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -17587,7 +17769,98 @@
             }
           },
           "400": {
-            "description": "Invalid options, empty archive, or malformed/unsafe CISO Assistant archive",
+            "description": "Invalid options, empty archive, or malformed/unsafe source archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migrations unavailable in this scope, or staged uploadId not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archive exceeds the upload or bounded decompression size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads": {
+      "post": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "createMigrationUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMigrationUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Staged chunked upload session opened for a migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid platform or file name",
             "content": {
               "application/json": {
                 "schema": {
@@ -17626,8 +17899,73 @@
               }
             }
           },
-          "413": {
-            "description": "Archive exceeds the upload or bounded decompression size limit",
+          "500": {
+            "description": "Upload session could not be opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}": {
+      "delete": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "deleteMigrationUpload",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID to discard",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Staged upload session and temporary file discarded"
+          },
+          "400": {
+            "description": "Invalid upload ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -17637,7 +17975,136 @@
             }
           },
           "500": {
-            "description": "Preview could not be computed",
+            "description": "Upload session could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/uploads/{uploadId}/chunks": {
+      "put": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "appendMigrationUploadChunk",
+        "parameters": [
+          {
+            "name": "uploadId",
+            "in": "path",
+            "description": "Upload session ID returned by POST /api/migrations/uploads",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Exact byte offset matching the session's current uploadedBytes",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Next raw byte chunk (1 byte up to maxChunkBytes)",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Chunk appended to the staged migration archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid upload ID, missing offset, or empty chunk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Upload session not found or expired in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Chunk offset does not match the session's current uploadedBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Chunk exceeds maxChunkBytes or total exceeds configured maxStagedArchiveBytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Chunk could not be staged",
             "content": {
               "application/json": {
                 "schema": {
@@ -18093,7 +18560,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -21414,6 +21881,118 @@
         "x-required-capability": "approval:workspace"
       }
     },
+    "/api/program/risks/{id}/owner-acceptance": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::acceptances"
+        ],
+        "operationId": "acceptResidualRiskAsOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptResidualRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original owner acceptance for an identical request by this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Residual risk accepted by the risk owner for the current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID, revision or request identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused, external role refused, or the caller is not the risk owner (not_risk_owner); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "revision_changed, treatment_not_accept, already_accepted or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The owner acceptance could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
     "/api/program/risks/{id}/revisions": {
       "get": {
         "tags": [
@@ -21643,7 +22222,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 treatment controls across risk revisions, newest links first",
+            "description": "Up to 30 treatment controls across risk revisions, current and ended, newest links first",
             "content": {
               "application/json": {
                 "schema": {
@@ -21804,6 +22383,117 @@
           },
           "500": {
             "description": "The treatment control could not be linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-controls/{link_id}/unlink": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_controls"
+        ],
+        "operationId": "unlinkRiskTreatmentControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "path",
+            "description": "Treatment control link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkTreatmentControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The treatment-control link is ended and kept as history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk, link or request identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or treatment-control link unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Link already ended, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The treatment control could not be unlinked",
             "content": {
               "application/json": {
                 "schema": {
@@ -24193,6 +24883,16 @@
           },
           "404": {
             "description": "Access-code sign-in is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed sign-in attempts; Retry-After says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -28362,6 +29062,35 @@
   },
   "components": {
     "schemas": {
+      "AcceptResidualRisk": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's current revision; its treatment must be \"accept\" and the caller must own it."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AccessEndReason": {
         "type": "string",
         "enum": [
@@ -32741,6 +33470,7 @@
           "proposedByMemberId",
           "proposedBy",
           "proposedAt",
+          "reasonCode",
           "reason",
           "expiresAt",
           "state",
@@ -32796,6 +33526,17 @@
           },
           "reason": {
             "type": "string"
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceReason",
+                "description": "Structured reason code matching risk acceptance; null for proposals recorded before reason\ncodes were added."
+              }
+            ]
           },
           "renewsExceptionId": {
             "type": [
@@ -34108,6 +34849,17 @@
                 ],
                 "description": "Optional external control code preserved from a platform migration."
               },
+              "freshness": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Freshness",
+                    "description": "How recent the evidence on the current revision is under the control's schedule; null on an\nolder revision."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -34134,6 +34886,17 @@
                 ],
                 "format": "int32",
                 "description": "Months between reviews; null when the control has none, and on an older revision."
+              },
+              "reviewState": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReviewState",
+                    "description": "Server-computed time state of the next review on the current revision, by the rule My work\nuses; null when the control has no next review or on an older revision."
+                  }
+                ]
               },
               "revisedAt": {
                 "type": "string",
@@ -34260,6 +35023,339 @@
           }
         }
       },
+      "ControlFieldChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "title"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "objective"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "scope"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "before": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "owner"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "before": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability_rationale"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string",
+                "format": "date"
+              },
+              "before": {
+                "type": "string",
+                "format": "date"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "next_review_on"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_cadence"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "automated_rule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_interval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_grace_days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_assignee"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One field that changed between the preceding revision and this revision, with both values."
+      },
       "ControlGap": {
         "type": "object",
         "description": "An applicable control without current evidence.",
@@ -34368,7 +35464,9 @@
         "required": [
           "access",
           "controls",
-          "nextBefore"
+          "nextBefore",
+          "hasMore",
+          "owners"
         ],
         "properties": {
           "access": {
@@ -34380,11 +35478,22 @@
               "$ref": "#/components/schemas/Control"
             }
           },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active filters and sort."
+          },
           "nextBefore": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners of controls in this workspace, sorted by display name then ID, for the\nowner filter."
           }
         }
       },
@@ -34796,6 +35905,28 @@
           "overdue"
         ]
       },
+      "ControlRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Control"
+          },
+          {
+            "type": "object",
+            "required": [
+              "changes"
+            ],
+            "properties": {
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ControlFieldChange"
+                },
+                "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              }
+            }
+          }
+        ]
+      },
       "ConvertGitHubAppManifestRequest": {
         "type": "object",
         "required": [
@@ -34978,6 +36109,7 @@
           "exceptionId",
           "checkId",
           "owner",
+          "reasonCode",
           "reason",
           "expiresAt",
           "state",
@@ -35007,6 +36139,17 @@
           },
           "reason": {
             "type": "string"
+          },
+          "reasonCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskAcceptanceReason",
+                "description": "Structured reason code matching risk acceptance; null for proposals recorded before reason\ncodes were added."
+              }
+            ]
           },
           "recordedAt": {
             "type": "string",
@@ -35449,6 +36592,25 @@
             }
           }
         ]
+      },
+      "CreateMigrationUploadRequest": {
+        "type": "object",
+        "description": "Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).",
+        "required": [
+          "sourcePlatform"
+        ],
+        "properties": {
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          }
+        },
+        "additionalProperties": false
       },
       "CreatePolicy": {
         "type": "object",
@@ -36064,6 +37226,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "DatabaseCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unavailable"
+        ]
       },
       "DecideCheckDraft": {
         "allOf": [
@@ -38049,6 +39218,14 @@
             "description": "Last day the record counts as current evidence."
           }
         }
+      },
+      "EvidenceDirectoryCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "not_configured",
+          "unavailable"
+        ]
       },
       "EvidenceInterval": {
         "type": "string",
@@ -43980,6 +45157,16 @@
           }
         }
       },
+      "MigrationCheck": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "pending",
+          "dirty",
+          "incompatible",
+          "unavailable"
+        ]
+      },
       "MigrationCounts": {
         "type": "object",
         "description": "Record counts shared by previews and persisted import reports.",
@@ -44144,6 +45331,8 @@
           "access",
           "documentStorageAvailable",
           "maxArchiveBytes",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes",
           "maxEvidenceFileBytes",
           "allowedEvidenceTypes",
           "imports",
@@ -44172,8 +45361,20 @@
             "type": "integer",
             "minimum": 0
           },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
           "maxEvidenceFileBytes": {
             "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
             "minimum": 0
           },
           "nextBefore": {
@@ -44655,7 +45856,8 @@
         "type": "string",
         "description": "Supported source platform for migration imports.",
         "enum": [
-          "ciso_assistant"
+          "ciso_assistant",
+          "drata"
         ]
       },
       "MigrationUnresolvedItem": {
@@ -44706,6 +45908,58 @@
           },
           "sourceLabel": {
             "type": "string"
+          }
+        }
+      },
+      "MigrationUploadSession": {
+        "type": "object",
+        "description": "State of a staged chunked migration upload (`POST /api/migrations/uploads` and\n`PUT /api/migrations/uploads/{uploadId}/chunks`).",
+        "required": [
+          "access",
+          "uploadId",
+          "sourcePlatform",
+          "fileName",
+          "uploadedBytes",
+          "chunkCount",
+          "maxChunkBytes",
+          "maxStagedArchiveBytes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "chunkCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxChunkBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxStagedArchiveBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "uploadedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -48178,7 +49432,8 @@
           "createdBy",
           "revisedBy",
           "exceptions",
-          "acceptance"
+          "acceptance",
+          "ownerAcceptance"
         ],
         "properties": {
           "acceptance": {
@@ -48235,6 +49490,17 @@
           "owner": {
             "$ref": "#/components/schemas/PersonRef",
             "description": "The owner by display name."
+          },
+          "ownerAcceptance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskOwnerAcceptance",
+                "description": "The risk owner's acceptance of this revision's residual risk; null until accepted by the owner."
+              }
+            ]
           },
           "ownerActive": {
             "type": "boolean"
@@ -48353,6 +49619,7 @@
           "requestId",
           "evidenceRevisionDigest",
           "ownerMemberId",
+          "reasonCode",
           "reason",
           "expiresAt"
         ],
@@ -48382,6 +49649,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "reasonCode": {
+            "$ref": "#/components/schemas/RiskAcceptanceReason"
           },
           "renewsExceptionId": {
             "type": [
@@ -48993,6 +50263,25 @@
           "reachable"
         ]
       },
+      "ReadinessChecks": {
+        "type": "object",
+        "required": [
+          "database",
+          "migrations",
+          "evidenceDirectory"
+        ],
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/DatabaseCheck"
+          },
+          "evidenceDirectory": {
+            "$ref": "#/components/schemas/EvidenceDirectoryCheck"
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/MigrationCheck"
+          }
+        }
+      },
       "ReadinessFigure": {
         "type": "object",
         "description": "The one readiness figure of a framework: requirements met out of those that apply.",
@@ -49039,6 +50328,21 @@
           }
         }
       },
+      "ReadinessResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadinessChecks"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReadinessState"
+          }
+        }
+      },
       "ReadinessScopeEntry": {
         "type": "object",
         "required": [
@@ -49057,6 +50361,13 @@
             "type": "string"
           }
         }
+      },
+      "ReadinessState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "not_ready"
+        ]
       },
       "ReadinessView": {
         "type": "object",
@@ -51772,7 +53083,7 @@
           "revisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Control"
+              "$ref": "#/components/schemas/ControlRevision"
             }
           }
         }
@@ -52394,6 +53705,33 @@
           "medium",
           "high"
         ]
+      },
+      "RiskOwnerAcceptance": {
+        "type": "object",
+        "description": "The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f).",
+        "required": [
+          "riskRevision",
+          "acceptedAt",
+          "acceptedByMemberId",
+          "acceptedBy"
+        ],
+        "properties": {
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "acceptedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk revision the risk owner accepted."
+          }
+        }
       },
       "RiskScopeEntry": {
         "type": "object",
@@ -54026,6 +55364,20 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional member target for per-member sign-in throttling."
+          },
+          "workspaceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional workspace target for per-member sign-in throttling."
           }
         }
       },
@@ -54441,6 +55793,13 @@
           "workspaceId"
         ],
         "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -56180,7 +57539,10 @@
           "controlTitle",
           "linkedAt",
           "linkedByMemberId",
-          "linkedBy"
+          "linkedBy",
+          "unlinkedAt",
+          "unlinkedByMemberId",
+          "unlinkedBy"
         ],
         "properties": {
           "controlId": {
@@ -56209,6 +57571,30 @@
           "riskRevision": {
             "type": "integer",
             "format": "int32"
+          },
+          "unlinkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once the link is ended; the link is kept as history."
+          },
+          "unlinkedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "unlinkedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -56538,6 +57924,29 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UnlinkTreatmentControl": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
