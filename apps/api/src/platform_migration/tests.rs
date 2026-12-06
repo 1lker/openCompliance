@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, time::Duration};
 
 use axum::{
     Router,
@@ -7,7 +7,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
 use super::test_support::{build_tar_gz, gzip_bytes};
@@ -15,6 +15,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
+    evidence_documents::discard_unreferenced_object,
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES},
 };
 
@@ -1989,4 +1990,314 @@ async fn zero_revision_evidence_orphan_doc_revision_and_rejected_core_policy_emi
         item["sourceId"] == expected_pol_link_id
             && item["reasonCode"] == "policy_not_imported_for_link"
     }));
+}
+
+/// Builds a minimal CISO Assistant archive containing one evidence document with `pdf_bytes`.
+fn build_single_evidence_archive(file_name: &str, pdf_bytes: &[u8]) -> Vec<u8> {
+    let objects = json!([
+        {
+            "model": "core.folder",
+            "pk": "10000000-0000-4000-8000-000000000001",
+            "fields": { "name": "Evidence Lock Program" }
+        },
+        {
+            "model": "core.appliedcontrol",
+            "pk": CTRL_ACCESS_ID,
+            "fields": {
+                "ref_id": "AC-01",
+                "name": "Quarterly production access review",
+                "description": "Review privileged accounts every quarter.",
+                "status": "active",
+                "folder": "10000000-0000-4000-8000-000000000001",
+                "evidences": [EV_VALID_ID]
+            }
+        },
+        {
+            "model": "core.evidence",
+            "pk": EV_VALID_ID,
+            "fields": {
+                "name": "Concurrent lock verification evidence",
+                "ref_id": "EV-LOCK-01",
+                "applied_controls": [CTRL_ACCESS_ID],
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        },
+        {
+            "model": "core.evidencerevision",
+            "pk": "51000000-0000-4000-8000-000000000001",
+            "fields": {
+                "evidence": EV_VALID_ID,
+                "version": 1,
+                "original_filename": file_name,
+                "attachment_hash": sha256_hex(pdf_bytes),
+                "created_at": "2026-08-15T14:30:00Z"
+            }
+        }
+    ]);
+    let backup_gz = gzip_bytes(&serde_json::to_vec(&objects).unwrap());
+    let attachment_path = format!("attachments/evidence-revisions/{EV_VALID_ID}_v1_{file_name}");
+    build_tar_gz(&[
+        ("backup.json.gz", backup_gz.as_slice()),
+        (attachment_path.as_str(), pdf_bytes),
+    ])
+}
+
+/// Inserts an uncommitted `migration_imports` row holding the `(workspace_id, member_id, request_id)`
+/// unique-index lock so a concurrent `POST /api/migrations` pauses right after writing its evidence
+/// blobs to `EvidenceStore` and before committing its database transaction.
+async fn begin_migration_insert_blocker(
+    pool: &PgPool,
+    workspace: &str,
+    member_id: &str,
+    request_id: &str,
+) -> Transaction<'static, Postgres> {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO migration_imports (
+             workspace_id, source_platform, source_workspace_id, archive_digest,
+             include_outside_period_evidence, default_classification, default_next_review_on,
+             status, summary_counts, imported_by_member_id, request_id
+         )
+         VALUES (
+             $1, 'ciso_assistant', 'blocker-source', $2,
+             false, 'confidential', DATE '2026-12-01',
+             'completed', '{}'::jsonb, $3, $4
+         )",
+    )
+    .bind(workspace)
+    .bind("0".repeat(64))
+    .bind(member_id)
+    .bind(request_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx
+}
+
+async fn wait_for_blob_written(
+    store: &EvidenceStore,
+    digest: &str,
+    import_task: &tokio::task::JoinHandle<(StatusCode, Value)>,
+) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if store.read(digest).await.is_ok() {
+            return;
+        }
+        assert!(
+            !import_task.is_finished(),
+            "migration task finished before writing expected blob {digest}"
+        );
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for migration to write blob {digest}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn discard_unreferenced_waits_for_concurrent_uncommitted_migration_on_the_same_digest() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let app = app_with(pool.clone(), Some(store.clone()), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    // 1. Committed migration: discard_unreferenced must wait on the shared advisory lock while
+    // the migration transaction is uncommitted, and keep the blob once the migration commits.
+    let commit_bytes = format!("%PDF-1.7\n% concurrent commit lock {workspace}\n").into_bytes();
+    let commit_digest = sha256_hex(&commit_bytes);
+    let commit_archive = build_single_evidence_archive("commit-lock.pdf", &commit_bytes);
+    let commit_req_id = "mig-lock-commit";
+
+    let blocker_tx = begin_migration_insert_blocker(&pool, &workspace, "priya", commit_req_id).await;
+    let app_clone = app.clone();
+    let operator_clone = operator.clone();
+    let path = format!(
+        "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId={commit_req_id}\
+         &sourcePlatform=ciso_assistant"
+    );
+    let import_task = tokio::spawn(async move {
+        post_archive(
+            &app_clone,
+            &path,
+            Some(&operator_clone),
+            "application/gzip",
+            commit_archive,
+        )
+        .await
+    });
+
+    wait_for_blob_written(&store, &commit_digest, &import_task).await;
+
+    // Launch discard_unreferenced concurrently while the migration transaction is still uncommitted.
+    let pool_clone = pool.clone();
+    let store_clone = store.clone();
+    let digest_clone = commit_digest.clone();
+    let cleaner = tokio::spawn(async move {
+        discard_unreferenced_object(&pool_clone, &store_clone, &digest_clone).await;
+    });
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let cleaner_finished_early = cleaner.is_finished();
+    let blob_present_while_uncommitted = store.read(&commit_digest).await.is_ok();
+
+    // Release the blocker so the migration commits its version row and releases the shared lock.
+    blocker_tx.rollback().await.unwrap();
+    let (status, created) = tokio::time::timeout(Duration::from_secs(5), import_task)
+        .await
+        .expect("migration completes after blocker rollback")
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), cleaner)
+        .await
+        .expect("cleaner completes after migration commit")
+        .unwrap();
+
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert!(
+        !cleaner_finished_early,
+        "discard_unreferenced did not wait for uncommitted migration holding the shared lock"
+    );
+    assert!(
+        blob_present_while_uncommitted,
+        "discard_unreferenced deleted the blob before the migration committed"
+    );
+    assert_eq!(
+        store.read(&commit_digest).await.unwrap(),
+        commit_bytes,
+        "committed migration blob was removed by concurrent discard_unreferenced"
+    );
+    let doc_id = created["sourceLinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|link| link["targetEntityType"] == "evidence_document_version")
+        .unwrap()["targetId"]
+        .as_str()
+        .unwrap();
+    let (download_status, downloaded) = get_raw(
+        &app,
+        &format!("/api/documents/{doc_id}/versions/1/download"),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(download_status, StatusCode::OK);
+    assert_eq!(downloaded, commit_bytes);
+
+    // 2. Rolled-back migration: discard_unreferenced waits until the failing migration rolls back,
+    // sees no committed reference, and removes the unreferenced blob.
+    let rollback_bytes =
+        format!("%PDF-1.7\n% concurrent rollback lock {workspace}\n").into_bytes();
+    let rollback_digest = sha256_hex(&rollback_bytes);
+    let rollback_archive = build_single_evidence_archive("rollback-lock.pdf", &rollback_bytes);
+    let rollback_req_id = "mig-lock-rollback";
+
+    let blocker_tx2 =
+        begin_migration_insert_blocker(&pool, &workspace, "priya", rollback_req_id).await;
+    let app_clone2 = app.clone();
+    let operator_clone2 = operator.clone();
+    let path2 = format!(
+        "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId={rollback_req_id}\
+         &sourcePlatform=ciso_assistant"
+    );
+    let import_task2 = tokio::spawn(async move {
+        post_archive(
+            &app_clone2,
+            &path2,
+            Some(&operator_clone2),
+            "application/gzip",
+            rollback_archive,
+        )
+        .await
+    });
+
+    wait_for_blob_written(&store, &rollback_digest, &import_task2).await;
+
+    let pool_clone2 = pool.clone();
+    let store_clone2 = store.clone();
+    let digest_clone2 = rollback_digest.clone();
+    let cleaner2 = tokio::spawn(async move {
+        discard_unreferenced_object(&pool_clone2, &store_clone2, &digest_clone2).await;
+    });
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let cleaner2_finished_early = cleaner2.is_finished();
+
+    // Commit the blocker so the migration hits a unique violation, rolls back, and cleans up.
+    blocker_tx2.commit().await.unwrap();
+    let (status2, _) = tokio::time::timeout(Duration::from_secs(5), import_task2)
+        .await
+        .expect("failing migration completes after blocker commit")
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), cleaner2)
+        .await
+        .expect("cleaner completes after migration rollback")
+        .unwrap();
+
+    assert_eq!(status2, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        !cleaner2_finished_early,
+        "discard_unreferenced did not wait for uncommitted failing migration"
+    );
+    assert!(
+        store.read(&rollback_digest).await.is_err(),
+        "unreferenced blob was left behind after rolled-back migration"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn failing_migration_cleans_up_blob_after_rollback_on_a_single_connection_pool() {
+    let pool = db_pool().await;
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let single_pool = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(2))
+        .connect(&url)
+        .await
+        .unwrap();
+    let (_store_root, store) = temp_store();
+    let app = app_with(single_pool.clone(), Some(store.clone()), false);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let orphan_bytes = format!("%PDF-1.7\n% single-connection rollback {workspace}\n").into_bytes();
+    let orphan_digest = sha256_hex(&orphan_bytes);
+    let archive = build_single_evidence_archive("single-conn-fail.pdf", &orphan_bytes);
+    let req_id = "mig-single-conn-fail";
+
+    // Hold the blocker on the separate setup pool so the migration exercises the 1-connection pool.
+    let blocker_tx = begin_migration_insert_blocker(&pool, &workspace, "priya", req_id).await;
+    let app_clone = app.clone();
+    let operator_clone = operator.clone();
+    let path = format!(
+        "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId={req_id}\
+         &sourcePlatform=ciso_assistant"
+    );
+    let import_task = tokio::spawn(async move {
+        post_archive(
+            &app_clone,
+            &path,
+            Some(&operator_clone),
+            "application/gzip",
+            archive,
+        )
+        .await
+    });
+
+    wait_for_blob_written(&store, &orphan_digest, &import_task).await;
+
+    // Commit the blocker so persist_plan_tx fails after writing the blob; execute_import must await
+    // tx.rollback().await before discard_unreferenced_object acquires the single pooled connection.
+    blocker_tx.commit().await.unwrap();
+    let (status, _) = tokio::time::timeout(Duration::from_secs(5), import_task)
+        .await
+        .expect("failing migration must not deadlock on a 1-connection pool")
+        .unwrap();
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        store.read(&orphan_digest).await.is_err(),
+        "orphan blob was not removed after single-connection migration failure"
+    );
+    single_pool.close().await;
 }
