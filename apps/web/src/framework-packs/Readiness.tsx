@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, Table } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
@@ -273,15 +273,15 @@ export function EvidencePeriods({ period, controls, narrow }: {
   const control = (row: ControlPeriodsRow) => <ControlLink id={row.controlId} title={row.title} />;
   return (
     <Region title="Evidence by period" level={3} headingId="framework-evidence-periods-heading" meta={range}>
-      <Table data={controls.map((row) => ({ ...row, key: row.controlId }))} idKey="key"
+      <Table data={controls.map((row) => ({ ...row, key: row.controlId }))} idKey="key" verticalAlign="top"
         emptyState={<EmptyState title="No recurring evidence" isCompact
           description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
         columns={narrow ? [{
           key: "control", header: "Control",
           renderCell: (row) => <VStack gap={1}>{control(row)}<SchedulePeriods periods={row.periods} /></VStack>,
         }] : [
-          { key: "control", header: "Control", renderCell: control },
-          { key: "periods", header: "Periods", renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
+          { key: "control", header: "Control", width: proportional(2), renderCell: control },
+          { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
         ]} />
     </Region>
   );
