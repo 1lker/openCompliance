@@ -776,6 +776,54 @@ async fn a_token_refused_before_anything_was_read_is_revoked_and_a_failed_listin
     );
 }
 
+/// A listing that answered, even with no record, read the company: a refusal on another listing
+/// is not a refused token, and a run that read in full is never recorded as one that read
+/// nothing.
+#[tokio::test]
+async fn a_listing_that_answered_with_no_records_is_not_a_refusal_whatever_another_listing_says() {
+    let all = [WORKERS_PATH, DEPARTMENTS_PATH, DEVICES_PATH];
+    for refused in [
+        vec![DEPARTMENTS_PATH],
+        vec![DEVICES_PATH],
+        vec![DEPARTMENTS_PATH, DEVICES_PATH],
+    ] {
+        let fake = FakeRippling::start().await;
+        for path in all {
+            let page = if refused.contains(&path) {
+                Page::status(StatusCode::UNAUTHORIZED)
+            } else {
+                Page::ok(listing(Vec::new(), None))
+            };
+            fake.set(path, vec![page]);
+        }
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(collected.failure, None, "{refused:?}");
+        assert_eq!(collected.health.state, HealthState::Degraded, "{refused:?}");
+        // The run read every listing it was allowed to, and records it as it read.
+        let inputs = &collected.receipt.inputs;
+        assert_eq!(
+            rules::roster(inputs).complete,
+            !refused.contains(&WORKERS_PATH) && !refused.contains(&DEPARTMENTS_PATH),
+            "{refused:?}"
+        );
+    }
+
+    // Every listing failed and one was refused for the token: nothing was read, and no run that
+    // read in full is stored as one.
+    let fake = FakeRippling::start().await;
+    fake.set(WORKERS_PATH, vec![Page::status(StatusCode::FORBIDDEN)]);
+    for path in [DEPARTMENTS_PATH, DEVICES_PATH] {
+        fake.set(path, vec![Page::status(StatusCode::UNAUTHORIZED)]);
+    }
+    let collected = collect(&fake, parameters()).await;
+    assert_eq!(collected.failure, Some(Failure::TokenRefused));
+    assert!(!rules::roster(&collected.receipt.inputs).complete);
+    assert_ne!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+}
+
 #[tokio::test]
 async fn a_record_served_on_two_pages_counts_once_as_last_read() {
     let fake = FakeRippling::start().await;

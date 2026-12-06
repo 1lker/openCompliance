@@ -275,10 +275,13 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
             } else {
                 let departments = config.rippling.departments(&token, deadline).await;
                 let devices = config.rippling.devices(&token, deadline).await;
-                // Refused on every listing that answered, before any listing read anything: the
-                // token was revoked, perhaps while the run read.
-                let refused = [workers.error, departments.error, devices.error]
-                    .contains(&Some(SourceError::Authentication))
+                // Refused when every listing failed, one of them for the token, and none read
+                // anything: the token was revoked, perhaps while the run read. A listing that
+                // answered, even with no record, read the company, so a run that read any
+                // listing is recorded as it read.
+                let errors = [workers.error, departments.error, devices.error];
+                let refused = errors.iter().all(Option::is_some)
+                    && errors.contains(&Some(SourceError::Authentication))
                     && workers.items.is_empty()
                     && departments.items.is_empty()
                     && devices.items.is_empty();

@@ -509,7 +509,7 @@ A roster is complete only when both listings were read in full. A roster read in
 
 When Rippling answers that the rate limit is reached, the connector waits as long as `Retry-After` asks, in seconds or as an HTTP date, and asks again. A `Retry-After` of zero, or a date already past, asks for no wait, so the connector waits the backoff the Google Workspace reads follow instead: one second, doubling each time up to sixteen. A request is asked again at most five times, then the listing stops as rate limited. A wait that would end after the run's time is up, an answer with no `Retry-After`, and one that cannot be read (not whole seconds and not a date, a negative number, or one too large) stop the listing as rate limited at once.
 
-A token Rippling refuses on any listing before anything was read is a refused token: the connection's health is revoked. A listing that stopped for another reason before it read anything leaves its scope not checked.
+A token Rippling refuses is revoked, and the connection's health says so, when every listing failed, one of them for the token, and none read anything. A listing that answered, even with no record, read the company, so a refusal on another listing leaves the run recorded as it read. A listing that stopped for another reason before it read anything leaves its scope not checked.
 
 Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINATED` is a leaver, `HIRED`, `ACCEPTED` and `INIT` have not started), start and end dates, work email, manager, department and title. No personal email, address, birth date, pay or other field is kept.
 

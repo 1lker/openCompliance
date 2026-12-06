@@ -394,6 +394,42 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     );
 }
 
+/// A company with no worker and no department, whose token Rippling then refuses on the devices
+/// listing, has read two listings in full: the run is recorded as it read, not as a refused token,
+/// which the database holds to a run that read nothing.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_empty_company_whose_token_is_refused_on_one_listing_records_its_run() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeRippling::start().await;
+    for path in ["/workers/?limit=100", "/departments/?limit=100"] {
+        fake.set(path, vec![Page::ok(listing(Vec::new(), None))]);
+    }
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::status(StatusCode::UNAUTHORIZED)],
+    );
+    let (_directory, file) = token_file();
+    let rippling = Some(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+        parameters(),
+    ));
+    started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+    let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
+    assert_eq!(connection["latestRun"]["failure"], Value::Null);
+    assert_eq!(connection["latestRun"]["outcome"], "insufficient_evidence");
+    assert_eq!(connection["roster"]["complete"], true);
+    assert_eq!(connection["health"], "degraded");
+}
+
 /// Reviewers, testers and participants get 403 on every Rippling route, before any handler work.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
