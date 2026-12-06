@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { useActionToast } from "../ui/feedback";
@@ -40,6 +41,9 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     mutationFn: ({ schedule, signal }: { schedule: EntraScheduleRequest; signal: AbortSignal }) =>
       saveEntraSchedule(access, schedule, bounded(signal)),
     onSuccess: (connection) => queryClient.setQueryData(keyRef.current, connection),
+  });
+  const connectionMutation = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, "entra", connected),
   });
 
   useLayoutEffect(() => {
@@ -112,7 +116,7 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
-      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved." : "Schedule disabled.");
+      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved" : "Schedule turned off");
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
@@ -126,12 +130,35 @@ export function useEntraConnection(access: WorkspaceAccess, onAccessChange: (err
     }
   }, [refresh, rejectScope, scheduleMutation, toast]);
 
+  /** Disconnects or reconnects the connector through the shared connector inventory. */
+  const setConnectionState = useCallback(async (connected: boolean): Promise<string | undefined> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return undefined;
+    busy.current = true;
+    try {
+      await connectionMutation.mutateAsync(connected);
+      if (signal.aborted) return undefined;
+      toast.done(connected ? "Microsoft Entra ID is connected again." : "Microsoft Entra ID is disconnected.");
+      await refresh();
+      return undefined;
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return undefined;
+      return connected
+        ? "Microsoft Entra ID could not be reconnected. Try again."
+        : "Microsoft Entra ID could not be disconnected. Try again.";
+    } finally {
+      busy.current = false;
+    }
+  }, [connectionMutation, refresh, rejectScope, toast]);
+
   return {
     viewState,
     starting: runMutation.isPending,
     savingSchedule: scheduleMutation.isPending,
+    togglingConnection: connectionMutation.isPending,
     retry,
     runNow,
     saveSchedule,
+    setConnectionState,
   };
 }

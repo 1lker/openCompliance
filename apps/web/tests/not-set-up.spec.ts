@@ -1,0 +1,148 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import { viewPaths } from "../src/routes/paths";
+import { expectNotSetUp } from "./support/notSetUp";
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+
+async function mockOperatorBase(page: Page) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, entries: [], unknown: [] },
+  }));
+}
+
+async function mockSetupCheckWithUnsignedHandoff(page: Page) {
+  await mockOperatorBase(page);
+  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator,
+      checkedAt: "2026-12-03T09:30:00Z",
+      ready: true,
+      probes: [
+        { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
+        { id: "active_operator", status: "ok", code: "operator_present" },
+      ],
+      nextStep: "open_evidence",
+    },
+  }));
+  await page.route(/\/api\/handoff-signing-keys(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, configured: false, keys: [], nextAfter: null },
+  }));
+}
+
+const notSetUpConnectors: ReadonlyArray<{
+  name: string;
+  path: string;
+  apiPath: string;
+  payload: Record<string, unknown>;
+}> = [
+  {
+    name: "AWS",
+    path: viewPaths.aws,
+    apiPath: "**/api/connectors/aws",
+    payload: {
+      access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
+      disconnected: false, running: false, schedule: null, latestRun: null,
+      tests: [{ ruleId: "aws-root-mfa", title: "The root user has MFA", statement: "The root user has MFA.", latest: null }],
+    },
+  },
+  {
+    name: "Azure",
+    path: viewPaths.azure,
+    apiPath: "**/api/connectors/azure",
+    payload: {
+      access: operator, configured: false,
+      tests: [{ ruleId: "azure-defender-plans-enabled", title: "Defender plans are on" }],
+      tenantId: null, subscriptions: [], clientId: null, credentialSource: null, schedule: null,
+      health: "not_configured", disconnected: false, lastRun: null, nextRunAt: null, results: [],
+    },
+  },
+  {
+    name: "Google Cloud",
+    path: viewPaths["google-cloud"],
+    apiPath: "**/api/connectors/google-cloud",
+    payload: {
+      access: operator, configured: false,
+      tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
+      scopeKind: null, scope: [], serviceAccount: null, credentialSource: null, schedule: null,
+      health: "not_configured", lastRun: null, projects: [],
+    },
+  },
+  {
+    name: "Microsoft Entra ID",
+    path: viewPaths.entra,
+    apiPath: "**/api/connectors/entra",
+    payload: {
+      access: operator, configured: false,
+      test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
+      permissions: [], registrationLagHours: 36, tenantId: null, clientId: null, credentialSource: null,
+      selectedAccounts: 0, schedule: null, health: "not_configured", disconnected: false,
+      lastRun: null, nextRunAt: null, result: null,
+    },
+  },
+  {
+    name: "Okta",
+    path: viewPaths.okta,
+    apiPath: "**/api/connectors/okta",
+    payload: {
+      access: operator, configured: false, org: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null, roster: [],
+    },
+  },
+  {
+    name: "Rippling",
+    path: viewPaths.rippling,
+    apiPath: "**/api/connectors/rippling",
+    payload: {
+      access: operator, configured: false, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, scopes: [],
+      parameters: { platforms: null, maxDaysSinceMdmSync: null }, latestRun: null, roster: null,
+    },
+  },
+  {
+    name: "Slack",
+    path: viewPaths.slack,
+    apiPath: "**/api/connectors/slack",
+    payload: {
+      configured: false, installMethod: "oauth", requiredScopes: ["users:read"], connection: null, latestRun: null,
+      health: "not_configured", enterpriseInstallOffered: false,
+    },
+  },
+];
+
+test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
+  await mockSetupCheckWithUnsignedHandoff(page);
+
+  await page.goto(viewPaths["setup-check"]);
+  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+  const signing = page.getByRole("region", { name: "Audit handoff signing" });
+  const group = signing.getByRole("group", { name: "Audit handoff signing" });
+  await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
+  await expect(group.locator('a[href="/setup-check"]')).toHaveCount(0);
+  await expect(group.getByRole("link", { name: /Setup check/i })).toHaveCount(0);
+});
+
+for (const connector of notSetUpConnectors) {
+  test(`${connector.name} not-set-up state is labelled by the page heading and does not repeat the title`, async ({ page }) => {
+    await mockOperatorBase(page);
+    await page.route(connector.apiPath, (route) => route.fulfill({ json: connector.payload }));
+
+    await page.goto(connector.path);
+    const heading = page.getByRole("heading", { name: connector.name, exact: true, level: 1 });
+    await expect(heading).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const headingId = await heading.getAttribute("id");
+    expect(headingId, `${connector.name} page h1 carries an id`).toBeTruthy();
+
+    const group = page.getByRole("group", { name: connector.name, exact: true });
+    await expectNotSetUp(group, { isOperator: true });
+    await expect(group).toHaveAttribute("aria-labelledby", headingId!);
+    await expect(group.getByRole("heading")).toHaveCount(0);
+    await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
+  });
+}

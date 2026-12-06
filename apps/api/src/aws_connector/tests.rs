@@ -381,6 +381,38 @@ async fn run_now_refuses_a_disconnected_connector() {
     );
 }
 
+/// Reading a disconnected AWS connector reports `disconnected: true` and hides `nextRunAt`.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn read_reports_disconnected_and_hides_next_run_at() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let config = config(&workspace);
+
+    let on = scheduled(&state, &config, &operator, &workspace, true).await;
+    assert_eq!(on["disconnected"], false);
+    assert!(on["schedule"]["nextRunAt"].is_string());
+
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at,
+              updated_by_member_id)
+         VALUES ($1, 'aws', ARRAY[$2], 'priya', statement_timestamp(), 'priya')",
+    )
+    .bind(&workspace)
+    .bind(ACCOUNT)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let connection = shown(&state, &config, &operator).await;
+    assert_eq!(connection["disconnected"], true);
+    assert_eq!(connection["schedule"]["enabled"], true);
+    assert_eq!(connection["schedule"]["nextRunAt"], Value::Null);
+}
+
 /// Turning the schedule on makes a run due now; turning it off hides the next run; each save
 /// records its event.
 #[tokio::test]

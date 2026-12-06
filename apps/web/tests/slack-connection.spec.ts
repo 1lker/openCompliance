@@ -94,6 +94,14 @@ const organizationInstall: SlackConnection = {
 /** Slack's approval page, answered locally so no test reaches Slack. */
 const approvalPage = "https://slack.test/oauth/v2/authorize?state=approved";
 
+function pageHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+}
+
+function fact(page: Page, label: string) {
+  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
 async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConnection, path = "/slack") {
   let reads = 0;
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -109,9 +117,12 @@ async function open(page: Page, access: WorkspaceAccess, reply: () => SlackConne
 }
 
 test.describe("Slack connection", () => {
-  test("says Slack is not set up when the server has no Slack app for this workspace", async ({ page }) => {
+  test("says Slack is not set up without repeating the page title when the server has no Slack app", async ({ page }) => {
     await open(page, operatorAccess, () => notConfigured);
-    await expectNotSetUp(page.getByRole("group", { name: "Slack" }), { isOperator: true });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const group = page.getByRole("group", { name: "Slack", exact: true });
+    await expectNotSetUp(group, { isOperator: true });
+    await expect(group.getByRole("heading")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Connect Slack" })).toHaveCount(0);
   });
 
@@ -122,7 +133,7 @@ test.describe("Slack connection", () => {
       sent = route.request().postDataJSON();
       return route.fulfill({ json: { authorizationUrl: approvalPage } });
     });
-    await page.getByRole("button", { name: "Connect Slack" }).click();
+    await pageHeader(page).getByRole("button", { name: "Connect Slack" }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Slack" });
     await expect(drawer.getByLabel("Run every (hours)")).toHaveValue("24");
     await expect(drawer.getByLabel("Our identity provider enforces MFA")).toHaveCount(0);
@@ -141,7 +152,7 @@ test.describe("Slack connection", () => {
       sent = route.request().postDataJSON();
       return route.fulfill({ json: { authorizationUrl: approvalPage } });
     });
-    await page.getByRole("button", { name: "Connect Slack" }).click();
+    await pageHeader(page).getByRole("button", { name: "Connect Slack" }).click();
     const drawer = page.getByRole("dialog", { name: "Connect Slack" });
     await drawer.getByLabel("Enterprise organization").check();
     await drawer.getByLabel("Our identity provider enforces MFA").check();
@@ -173,9 +184,9 @@ test.describe("Slack connection", () => {
     await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
-  test("says which workspace an organization install reads", async ({ page }) => {
+  test("says which workspace an organization install reads under Access", async ({ page }) => {
     await open(page, operatorAccess, () => organizationInstall);
-    await expect(page.getByText("Tests read", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Access", exact: true }).getByText("Tests read", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
   });
 
@@ -186,7 +197,7 @@ test.describe("Slack connection", () => {
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
     await page.waitForTimeout(500);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+    await expect(pageHeader(page).getByRole("button", { name: "Connect Slack" })).toBeVisible();
   });
 
   test("a refusal of the install's completion comes back to this screen and says why", async ({ page }) => {
@@ -216,32 +227,53 @@ test.describe("Slack connection", () => {
   test("a run that fails in place reports one error toast and no page banner", async ({ page }) => {
     await open(page, operatorAccess, () => connected);
     await page.route("**/api/connectors/slack/run", (route) => route.fulfill({ status: 502, json: { error: "slack_unavailable" } }));
-    await page.getByRole("button", { name: "Run now" }).click();
+    await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
     await expectOneToastOnly(page);
     await expect(page.getByRole("main").locator("[role=alert]")).toHaveCount(0);
   });
 
-  test("shows the team, the plan and each test with its result, and runs the tests now", async ({ page }) => {
+  test("shows health in header, facts strip, Tests table with links, Access section, and Run again", { tag: "@matrix" }, async ({ page }) => {
     const reads = await open(page, operatorAccess, () => connected);
     let runs = 0;
     await page.route("**/api/connectors/slack/run", (route) => {
       runs += 1;
       return route.fulfill({ json: connected });
     });
-    const main = page.getByRole("main");
-    await expect(main.getByText("Northwind", { exact: true })).toBeVisible();
-    await expect(main.getByText("Free, Pro or Business+")).toBeVisible();
+    const header = pageHeader(page);
+    await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+
+    await expect(fact(page, "Workspace")).toHaveText("Northwind");
+    await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
+    await expect(fact(page, "Plan")).toHaveText("Free, Pro or Business+");
+
     const table = page.getByRole("table", { name: "Slack tests" });
     await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByRole("link", { name: "Owners and admins use two-factor authentication" }))
+      .toHaveAttribute("href", /\/tests\?rule=slack\.admins-2fa-or-sso/);
     await expect(table.getByText("Failed", { exact: true })).toBeVisible();
     await expect(table.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Run now" }).click();
+
+    const accessRegion = page.getByRole("region", { name: "Access", exact: true });
+    await expect(accessRegion.getByRole("list", { name: "Slack permissions" })).toContainText("users:read");
+
+    await header.getByRole("button", { name: "Run again", exact: true }).click();
     await expect.poll(() => runs).toBe(1);
     await expectOneToastOnly(page);
     expect(reads()).toBe(1);
   });
 
-  test("disconnects only after confirming", async ({ page }) => {
+  test("shows Run now and Not run rows before the first run", async ({ page }) => {
+    await open(page, operatorAccess, () => ({ ...connected, latestRun: null }));
+    await expect(pageHeader(page).getByRole("button", { name: "Run now", exact: true })).toBeVisible();
+    await expect(fact(page, "Latest run")).toHaveText("No run yet");
+    const table = page.getByRole("table", { name: "Slack tests" });
+    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByText("Not run", { exact: true }).first()).toBeVisible();
+    await expect(table.getByText("Not run yet", { exact: true }).first()).toBeVisible();
+  });
+
+  test("disconnects from the header menu only after confirming, and lists links out", async ({ page }) => {
     let state = connected;
     await open(page, operatorAccess, () => state);
     let disconnects = 0;
@@ -250,16 +282,19 @@ test.describe("Slack connection", () => {
       state = notConnected;
       return route.fulfill({ json: notConnected });
     });
-    await page.getByRole("button", { name: "Slack connection actions" }).click();
+    const header = pageHeader(page);
+    await header.getByRole("button", { name: "Slack connection actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+    await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(disconnects).toBe(0);
-    await page.getByRole("button", { name: "Slack connection actions" }).click();
+    await header.getByRole("button", { name: "Slack connection actions" }).click();
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
     await expect.poll(() => disconnects).toBe(1);
-    await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Connect Slack" })).toBeVisible();
   });
 
   test("is an operator screen: a reviewer neither sees it in navigation nor reads it", async ({ page }) => {

@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::rules::{Parameters, Platform};
+use super::rules::{MAX_DAYS_SINCE_MDM_SYNC, PARAMETERS, PLATFORMS_IN_SCOPE, Parameters, Platform};
+use crate::test_settings::{Settings, Value as SettingValue};
 
 /// The only token the synthetic company accepts.
 pub const TOKEN: &str = "rippling-fixture-token-7f3a9c";
@@ -87,6 +88,35 @@ pub fn parameters() -> Parameters {
         platforms: Some(vec![Platform::Macos, Platform::Windows]),
         max_days_since_mdm_sync: Some(7),
     }
+}
+
+/// [`parameters`] in the shape `test_settings::resolve` returns for [`PARAMETERS`].
+pub fn test_settings() -> Settings {
+    settings_from(&parameters())
+}
+
+/// Converts `parameters` into the normalized [`Settings`] shape of [`PARAMETERS`].
+pub fn settings_from(parameters: &Parameters) -> Settings {
+    let mut settings = Settings::defaults(PARAMETERS.parameters);
+    if let Some(platforms) = &parameters.platforms {
+        let names = platforms
+            .iter()
+            .map(|platform| platform.as_str().to_owned())
+            .collect();
+        settings = settings.with(
+            PLATFORMS_IN_SCOPE.key,
+            PLATFORMS_IN_SCOPE.normalized(SettingValue::Names { names }),
+        );
+    }
+    if let Some(days) = parameters.max_days_since_mdm_sync {
+        settings = settings.with(
+            MAX_DAYS_SINCE_MDM_SYNC.key,
+            SettingValue::Days {
+                days: u16::try_from(days).unwrap(),
+            },
+        );
+    }
+    settings
 }
 
 /// A token file holding [`TOKEN`].
