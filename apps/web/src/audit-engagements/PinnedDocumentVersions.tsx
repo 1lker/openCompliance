@@ -1,6 +1,5 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -13,7 +12,9 @@ import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { Person } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isAuthError } from "./helpers";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
@@ -22,18 +23,24 @@ import type { SelectedDocumentVersion } from "./types";
 function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   return (
     <VStack gap={1}>
-      <Text type="supporting">Version {item.version} · {item.fileName}</Text>
-      <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /> · Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></Text>
+      <Text type="supporting" color="secondary" className="oc-facts-line">
+        <Fact>Version {item.version}</Fact>
+        <Fact>{item.fileName}</Fact>
+        <Fact>Evidence date <DateText value={item.evidenceOn} /></Fact>
+        <Fact>Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></Fact>
+      </Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text type="supporting">SHA-256</Text>
+        <Text type="supporting" color="secondary">SHA-256</Text>
         <Identifier value={item.digest} label="SHA-256 hash" />
       </HStack>
       {item.withdrawnAt && item.withdrawnByMemberId && (
         <HStack gap={2} vAlign="center" wrap="wrap">
           <LifecycleText kind="record" state="withdrawn" />
-          <Text type="supporting">by</Text>
-          <Person person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }} />
-          <Text type="supporting">on <DateText value={item.withdrawnAt} withTime /></Text>
+          <Person
+            person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }}
+            secondary={<DateText value={item.withdrawnAt} withTime />}
+            inline
+          />
         </HStack>
       )}
     </VStack>
@@ -41,11 +48,12 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
 }
 
 /** Document versions frozen into the engagement, readable by its reviewer until access is withdrawn. */
-export default function PinnedDocumentVersions({ access, engagementId, revoked, items, onChanged, onAuthFailure }: {
+export default function PinnedDocumentVersions({ access, engagementId, revoked, items, headingLevel = 3, onChanged, onAuthFailure }: {
   access: WorkspaceAccess;
   engagementId: string;
   revoked: boolean;
   items: SelectedDocumentVersion[];
+  headingLevel?: 2 | 3;
   onChanged: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -82,42 +90,44 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
   }
 
   return (
-    <VStack as="section" aria-labelledby="engagement-documents-heading" gap={3}>
-      <Heading level={3} id="engagement-documents-heading">Documents</Heading>
-      {error && <Banner status="error" role="alert" title={error} />}
-      <List hasDividers aria-label="Selected document versions">
-        {items.map((item) => (
-          <ListItem
-            key={`${item.documentId}:${item.version}`}
-            label={item.documentTitle}
-            description={<SelectedVersionFacts item={item} />}
-            endContent={item.withdrawnAt ? undefined : (
-              <HStack gap={2} vAlign="center">
-                <Link href={auditDocumentDownloadHref(engagementId, item)} download aria-label={`Download version ${item.version}`}>
-                  Download
-                </Link>
-                {access.role === "operator" && !revoked && (
-                  <MoreMenu label="More document actions" items={[
-                    { label: "Withdraw access", onClick: () => setConfirming(item) },
-                  ]} />
-                )}
-              </HStack>
-            )}
-          />
-        ))}
-      </List>
-      <AlertDialog
-        isOpen={confirming !== undefined}
-        onOpenChange={(open) => { if (!open && !busy) setConfirming(undefined); }}
-        title="Withdraw access?"
-        description={confirming
-          ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. The engagement keeps its digest and shows it as withdrawn.`
-          : ""}
-        actionLabel="Withdraw access"
-        actionVariant="destructive"
-        isActionLoading={busy}
-        onAction={() => { if (confirming) void withdraw(confirming); }}
-      />
-    </VStack>
+    <Region title="Documents" headingId="engagement-documents-heading" level={headingLevel}>
+      <VStack gap={3}>
+        {error && <Banner status="error" role="alert" title={error} />}
+        <List hasDividers edge="flush" aria-label="Selected document versions">
+          {items.map((item) => (
+            <ListItem
+              key={`${item.documentId}:${item.version}`}
+              align="start"
+              label={item.documentTitle}
+              description={<SelectedVersionFacts item={item} />}
+              endContent={item.withdrawnAt ? undefined : (
+                <HStack gap={2} vAlign="center">
+                  <Link href={auditDocumentDownloadHref(engagementId, item)} download aria-label={`Download version ${item.version}`}>
+                    Download
+                  </Link>
+                  {access.role === "operator" && !revoked && (
+                    <MoreMenu label="More document actions" alignment="end" items={[
+                      { label: "Withdraw access", variant: "destructive", onClick: () => setConfirming(item) },
+                    ]} />
+                  )}
+                </HStack>
+              )}
+            />
+          ))}
+        </List>
+        <AlertDialog
+          isOpen={confirming !== undefined}
+          onOpenChange={(open) => { if (!open && !busy) setConfirming(undefined); }}
+          title="Withdraw access?"
+          description={confirming
+            ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. The engagement keeps its digest and shows it as withdrawn.`
+            : ""}
+          actionLabel="Withdraw access"
+          actionVariant="destructive"
+          isActionLoading={busy}
+          onAction={() => { if (confirming) void withdraw(confirming); }}
+        />
+      </VStack>
+    </Region>
   );
 }

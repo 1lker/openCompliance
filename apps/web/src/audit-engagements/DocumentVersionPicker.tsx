@@ -1,12 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
@@ -38,7 +39,7 @@ export function documentRecord({ pin }: SelectedDocumentPin): PeriodRecord {
 
 /** Choose document versions pinned to controls; the engagement freezes each version and its digest. */
 export default function DocumentVersionPicker({
-  access, periodFrom, periodUntil, selected, held = [], atLimit, disabled, inDrawer = false, onSelect, onRemove, onAuthFailure,
+  access, periodFrom, periodUntil, selected, held = [], atLimit, disabled, inDrawer = true, onSelect, onRemove, onAuthFailure,
 }: {
   access: WorkspaceAccess;
   periodFrom: string;
@@ -140,24 +141,26 @@ export default function DocumentVersionPicker({
   const canSelect = (pin: DocumentPin) => !disabled && !atLimit && !isSelected(pin) && !isHeld(pin)
     && answerOf(pin)?.status === "in_period";
   const browse = !browsing && (
-    <Button label="Browse documents" variant="secondary" className="engagements-touch-action"
-      width={inDrawer && narrow ? "100%" : undefined} isDisabled={disabled} onClick={() => setBrowsing(true)} />
+    <Button label="Browse documents" variant="secondary"
+      width={narrow ? "100%" : undefined} isDisabled={disabled} onClick={() => setBrowsing(true)} />
   );
   const heading = (
     <Heading level={3} accessibilityLevel={inDrawer ? 2 : undefined} id="engagement-document-picker-heading">Documents</Heading>
   );
 
   return (
-    <VStack as="section" aria-labelledby="engagement-document-picker-heading" gap={3}
-      className={inDrawer ? undefined : "engagements-subpanel"}>
-      {inDrawer && !narrow ? (
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">{heading}{browse}</HStack>
-      ) : heading}
-      <Text as="p" color="secondary">Select a document version pinned to a control. Its evidence date must fall in the period.</Text>
-      {inDrawer && narrow && browse}
+    <VStack as="section" aria-labelledby="engagement-document-picker-heading" gap={3}>
+      <VStack gap={1}>
+        {!narrow ? (
+          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">{heading}{browse}</HStack>
+        ) : heading}
+        <Text as="p" type="supporting" color="secondary">
+          Select a document version pinned to a control. Its evidence date must fall in the period.
+        </Text>
+      </VStack>
+      {narrow && browse}
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
       {error && <Banner status="error" role="alert" title={error} />}
-      {!inDrawer && browse && <HStack>{browse}</HStack>}
       {browsing && !controls && !error && <Spinner label="Loading controls" />}
       {controls && (
         <Selector
@@ -167,49 +170,66 @@ export default function DocumentVersionPicker({
           onChange={(value) => { if (value) chooseControl(value); }}
           options={controls.map((item) => ({ value: item.id, label: item.title }))}
           isDisabled={disabled}
+          width="100%"
         />
       )}
       {olderControls && (
-        <HStack>
-          <Button label="Load older controls" variant="secondary" className="engagements-touch-action"
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load older controls" variant="secondary" width={narrow ? "100%" : undefined}
             isDisabled={disabled} isLoading={loadingControls} onClick={() => readControls(olderControls)} />
-        </HStack>
+        </VStack>
       )}
       {control && !pins && !error && <Spinner label="Loading pinned documents" />}
       {pins?.length === 0 && (
         <Text as="p" color="secondary">No documents are pinned to this control. Pin one from the control first.</Text>
       )}
-      {pins?.map((pin) => (
-        <HStack key={pin.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
-          <VStack gap={1}>
-            <Text weight="semibold">{pin.documentTitle}</Text>
-            <Text type="supporting">Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /><ThroughApiToken name={pin.uploadedThrough} /></Text>
-            {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
-          </VStack>
-          <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"
-            className="engagements-touch-action" isDisabled={!canSelect(pin)}
-            tooltip={preview.periodValid && !disabled && !isSelected(pin) && !isHeld(pin)
-              ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
-            onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
-        </HStack>
-      ))}
+      {pins && pins.length > 0 && (
+        <VStack gap={0}>
+          {pins.map((pin, index) => (
+            <Fragment key={pin.id}>
+              {index > 0 && <Divider />}
+              <VStack gap={2} className="engagements-picker-row">
+                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+                  <VStack gap={1}>
+                    <Text weight="semibold">{pin.documentTitle}</Text>
+                    <Text type="supporting" color="secondary">
+                      Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /><ThroughApiToken name={pin.uploadedThrough} />
+                    </Text>
+                    {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
+                  </VStack>
+                  <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"
+                    width={narrow ? "100%" : undefined} isDisabled={!canSelect(pin)}
+                    tooltip={preview.periodValid && !disabled && !isSelected(pin) && !isHeld(pin)
+                      ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
+                    onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
+                </HStack>
+              </VStack>
+            </Fragment>
+          ))}
+        </VStack>
+      )}
       {control && pins && olderPins && (
-        <HStack>
-          <Button label="Load older documents" variant="secondary" className="engagements-touch-action"
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button label="Load older documents" variant="secondary" width={narrow ? "100%" : undefined}
             isDisabled={disabled} isLoading={loadingPins} onClick={() => readPins(control, olderPins)} />
-        </HStack>
+        </VStack>
       )}
       {selected.length > 0 && (
-        <VStack gap={2} aria-label="Selected documents">
-          {selected.map((item) => (
-            <HStack key={item.pin.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
-              <VStack gap={0}>
-                <Text weight="semibold">{item.pin.documentTitle}, version {item.pin.version}</Text>
-                <Text type="supporting">{item.controlTitle}</Text>
+        <VStack gap={0} aria-label="Selected documents">
+          {selected.map((item, index) => (
+            <Fragment key={item.pin.id}>
+              {index > 0 && <Divider />}
+              <VStack gap={2} className="engagements-picker-row">
+                <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+                  <VStack gap={0}>
+                    <Text weight="semibold">{item.pin.documentTitle}, version {item.pin.version}</Text>
+                    <Text type="supporting" color="secondary">{item.controlTitle}</Text>
+                  </VStack>
+                  <Button label="Remove" variant="ghost" width={narrow ? "100%" : undefined} isDisabled={disabled}
+                    onClick={() => onRemove(item)} />
+                </HStack>
               </VStack>
-              <Button label="Remove" variant="ghost" className="engagements-touch-action" isDisabled={disabled}
-                onClick={() => onRemove(item)} />
-            </HStack>
+            </Fragment>
           ))}
         </VStack>
       )}

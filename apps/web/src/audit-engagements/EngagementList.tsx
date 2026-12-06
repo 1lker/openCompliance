@@ -1,15 +1,19 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { pixel, proportional, Table } from "@astryxdesign/core/Table";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { RefObject } from "react";
+import type { MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { formatDate, isOpenEnded, NO_END_DATE } from "../ui/format";
+import { Fact } from "../ui/Fact";
+import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
-import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
+import { EngagementLifecycleState } from "./EngagementStates";
+import { engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
 /** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
@@ -27,133 +31,159 @@ export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
   return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
 }
 
+/** The engagement's access window as one concise line. */
+export function AccessWindowText({ engagement }: { engagement: AuditEngagement }) {
+  if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>No access window</>;
+  if (isOpenEnded(engagement.accessEndsOn)) {
+    return <>From <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>;
+  }
+  return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
+}
+
+function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
+  return engagement.asOfOn
+    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>;
+}
+
+function isPlainClick(event: MouseEvent) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** Full-width audit engagements register: a title link opens a peek on wide screens and the record page below 640 px. */
 export function EngagementList({
   access,
   engagements,
-  activeEngagementId,
-  creating,
-  nextAfter,
-  loadingMore,
-  selectedRowButtonRef,
-  onSelectEngagement,
-  onLoadMore,
+  activePeekId,
+  page,
+  hasMore,
+  loadingPage,
+  onPeekEngagement,
+  onPageChange,
 }: {
   access: WorkspaceAccess;
   engagements: AuditEngagement[];
-  activeEngagementId?: string;
-  creating: boolean;
-  nextAfter: string | null;
-  loadingMore: boolean;
-  selectedRowButtonRef: RefObject<HTMLButtonElement | null>;
-  onSelectEngagement: (engagement: AuditEngagement) => void;
-  onLoadMore: () => void;
+  activePeekId?: string;
+  page: number;
+  hasMore: boolean;
+  loadingPage: boolean;
+  onPeekEngagement: (engagement: AuditEngagement) => void;
+  onPageChange: (target: number) => void;
 }) {
+  const narrow = useIsNarrow();
+  const operator = access.role === "operator";
+
+  const titleLink = (engagement: AuditEngagement) => {
+    const selected = engagement.id === activePeekId;
+    if (narrow) {
+      return (
+        <Link href={engagementHref({ engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
+          {engagement.title}
+        </Link>
+      );
+    }
+    return (
+      <Link
+        href={engagementHref({ peekId: engagement.id })}
+        aria-current={selected ? "true" : undefined}
+        onClick={(event) => {
+          if (!isPlainClick(event)) return;
+          event.preventDefault();
+          onPeekEngagement(engagement);
+        }}
+      >
+        {engagement.title}
+      </Link>
+    );
+  };
+
+  const columns: TableColumn<AuditEngagement>[] = narrow
+    ? [
+      {
+        key: "engagement",
+        header: "Engagement",
+        width: proportional(1),
+        renderCell: (engagement) => (
+          <VStack gap={1}>
+            {titleLink(engagement)}
+            <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
+              {isAuditTypeStated(engagement.assuranceType) && <Fact>{assuranceLabel(engagement.assuranceType)}</Fact>}
+              <Fact><EngagementPeriodText engagement={engagement} /></Fact>
+              {operator && <Fact>{teamSummary(engagement)}</Fact>}
+            </Text>
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <EngagementLifecycleState engagement={engagement} />
+              <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+            </HStack>
+          </VStack>
+        ),
+      },
+    ]
+    : [
+      {
+        key: "engagement",
+        header: "Engagement",
+        width: proportional(2),
+        renderCell: (engagement) => (
+          <VStack gap={0.5}>
+            {titleLink(engagement)}
+            {isAuditTypeStated(engagement.assuranceType) && (
+              <Text type="supporting" color="secondary">{assuranceLabel(engagement.assuranceType)}</Text>
+            )}
+          </VStack>
+        ),
+      },
+      {
+        key: "period",
+        header: "Period",
+        width: proportional(1.3),
+        renderCell: (engagement) => (
+          <Text type="body" hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
+        ),
+      },
+      ...(operator ? [{
+        key: "team",
+        header: "Audit team",
+        width: proportional(1),
+        renderCell: (engagement: AuditEngagement) => (
+          <Text type="body" hasTabularNumbers>{teamSummary(engagement)}</Text>
+        ),
+      }] : []),
+      {
+        key: "status",
+        header: "Status",
+        width: proportional(1.3),
+        renderCell: (engagement) => (
+          <VStack gap={0.5}>
+            <EngagementLifecycleState engagement={engagement} />
+            <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+          </VStack>
+        ),
+      },
+    ];
+
   return (
-    <VStack as="section" gap={0} aria-labelledby="engagements-list-heading" className="engagements-panel">
-      <div className="engagements-panel-header">
-        <Heading level={2} id="engagements-list-heading">Engagements</Heading>
-      </div>
-
-      {engagements.length > 0 ? (
-        <div className="engagements-table-scroll">
-          <Table
-            aria-labelledby="engagements-list-heading"
-            data={engagements}
-            idKey="id"
-            density="compact"
-            columns={[
-              {
-                key: "title",
-                header: "Engagement",
-                width: proportional(1, { minWidth: 140 }),
-                renderCell: (engagement) => {
-                  const selected = !creating && engagement.id === activeEngagementId;
-                  return (
-                    <Button
-                      ref={selected ? selectedRowButtonRef : undefined}
-                      aria-current={selected ? "true" : undefined}
-                      aria-controls="engagement-detail"
-                      label={[
-                        engagement.title,
-                        datesText(engagement),
-                        access.role === "operator" && teamSummary(engagement),
-                        engagementStateText(engagement),
-                      ].filter(Boolean).join(", ")}
-                      variant={selected ? "secondary" : "ghost"}
-                      width="100%"
-                      className="engagements-trigger"
-                      onClick={() => onSelectEngagement(engagement)}
-                    >
-                      <VStack gap={0.5}>
-                        <Text
-                          type="label"
-                          weight="semibold"
-                          color={selected ? "accent" : "primary"}
-                          display="block"
-                        >
-                          {engagement.title}
-                        </Text>{" "}
-                        <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          {isAuditTypeStated(engagement.assuranceType) && <>{assuranceLabel(engagement.assuranceType)} · </>}
-                          {engagement.asOfOn
-                            ? <>as of <CalendarDate value={engagement.asOfOn} /></>
-                            : <><CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
-                        </Text>{" "}
-                        {access.role === "operator" && (
-                          <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                            {teamSummary(engagement)}
-                          </Text>
-                        )}
-                      </VStack>
-                    </Button>
-                  );
-                },
-              },
-              {
-                key: "status",
-                header: "Status",
-                width: pixel(168),
-                renderCell: (engagement) => (
-                  <VStack gap={1}>
-                    <EngagementLifecycleState engagement={engagement} />
-                    <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
-                  </VStack>
-                ),
-              },
-            ]}
-          />
-        </div>
-      ) : (
-        <div className="engagements-panel-footer">
-          <Text as="p" color="secondary">
-            {access.role === "operator"
-              ? "No audit engagements created yet."
-              : "No active engagements assigned."}
-          </Text>
-        </div>
-      )}
-
-      {nextAfter && (
-        <div className="engagements-panel-footer">
-          <Button
-            label="Load more engagements"
-            variant="secondary"
-            size="sm"
-            width="100%"
-            className="engagements-touch-action"
-            isLoading={loadingMore}
-            onClick={onLoadMore}
-          />
-        </div>
+    <VStack gap={3}>
+      <Table
+        aria-label="Engagements"
+        data={engagements}
+        idKey="id"
+        density="compact"
+        dividers="rows"
+        hasHover
+        verticalAlign="middle"
+        columns={columns}
+      />
+      {(page > 1 || hasMore) && (
+        <Pagination
+          variant="none"
+          label="Audit engagement pages"
+          page={page}
+          hasMore={hasMore}
+          onChange={onPageChange}
+          isDisabled={loadingPage}
+        />
       )}
     </VStack>
   );
-}
-
-/** The type and dates of an engagement as words, for its row's accessible name. */
-function datesText(engagement: AuditEngagement) {
-  const dates = engagement.asOfOn
-    ? `as of ${formatDate(engagement.asOfOn)}`
-    : `${formatDate(engagement.periodFrom)} to ${formatDate(engagement.periodUntil)}`;
-  return isAuditTypeStated(engagement.assuranceType) ? `${assuranceLabel(engagement.assuranceType)}, ${dates}` : dates;
 }

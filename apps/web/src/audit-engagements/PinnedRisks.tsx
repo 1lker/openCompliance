@@ -4,6 +4,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance } from "../risk-register/acceptance";
 import { riskLevels, treatmentStrategies } from "../risk-register/transport";
@@ -11,6 +12,7 @@ import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import type { SelectedRisk } from "./types";
@@ -52,17 +54,17 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
   );
 }
 
-function PinnedRisk({ risk, separated }: { risk: SelectedRisk; separated: boolean }) {
+function PinnedRisk({ risk, separated, narrow }: { risk: SelectedRisk; separated: boolean; narrow: boolean }) {
   const { acceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
   return (
     <VStack as="li" gap={3}>
       {separated && <Divider />}
       <VStack gap={1}>
-        <Heading level={4} id={headingId}><bdi>{risk.title}</bdi></Heading>
+        <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
         <AcceptanceState acceptance={acceptance} />
       </VStack>
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
+      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
         <MetadataListItem label="Owner"><MemberPerson person={risk.owner} /></MetadataListItem>
         <MetadataListItem label="Likelihood">{risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}</MetadataListItem>
         <MetadataListItem label="Impact">{risk.impact ? riskLevels[risk.impact] : "Not assessed"}</MetadataListItem>
@@ -82,16 +84,21 @@ function PinnedRisk({ risk, separated }: { risk: SelectedRisk; separated: boolea
  * engagement's reviewer. Any risk of the register can be selected, so a risk may hold no acceptance and the
  * section is "Risks", not "Accepted risks". The auditor records their own disposition elsewhere.
  */
-export default function PinnedRisks({ items }: { items: readonly SelectedRisk[] }) {
+export default function PinnedRisks({ items, headingLevel = 2 }: {
+  items: readonly SelectedRisk[];
+  headingLevel?: 2 | 3;
+}) {
+  const narrow = useIsNarrow();
   return (
-    <VStack as="section" aria-labelledby="pinned-risks-heading" gap={3}>
-      <Heading id="pinned-risks-heading" level={3}>Risks ({items.length})</Heading>
-      <Text as="p" color="secondary">
-        Risks from the risk register at the revision the engagement holds, each with the acceptance it holds.
-      </Text>
+    <Region
+      title={`Risks (${items.length})`}
+      headingId="pinned-risks-heading"
+      level={headingLevel}
+      description="Risks from the risk register at the revision the engagement holds, each with the acceptance it holds."
+    >
       <VStack as="ul" gap={4} aria-label="Selected risks">
-        {items.map((risk, index) => <PinnedRisk key={risk.id} risk={risk} separated={index > 0} />)}
+        {items.map((risk, index) => <PinnedRisk key={risk.id} risk={risk} separated={index > 0} narrow={narrow} />)}
       </VStack>
-    </VStack>
+    </Region>
   );
 }

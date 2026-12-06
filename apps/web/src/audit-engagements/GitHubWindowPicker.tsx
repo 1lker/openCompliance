@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -8,12 +9,13 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
-import { isAuthError, sameAccess } from "./helpers";
+import { isAuthError, isRecord, sameAccess } from "./helpers";
 import { loadOperatorCheckReview } from "./transport";
 
 type PickerProps = {
@@ -26,12 +28,14 @@ type PickerProps = {
   pinLabel: string;
   canPin: (samples: WindowSample["samples"]) => boolean;
   onPin: (sample: WindowSample) => void;
+  onResolveCheckTitle?: (selection: SampleCheck, title: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 };
 
-function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks, disabled, pinLabel, canPin, onPin, onAuthFailure }: PickerProps & {
+function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks, disabled, pinLabel, canPin, onPin, onResolveCheckTitle, onAuthFailure }: PickerProps & {
   window: CollectionWindow;
 }) {
+  const narrow = useIsNarrow();
   const [candidates, setCandidates] = useState<WindowCandidate[]>();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -78,6 +82,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
     setResolving(candidate.checkId);
     try {
       let digest = existing?.evidenceRevisionDigest;
+      let resolvedTitle: string | undefined;
       if (!digest && !existingChecks) {
         const review = await loadOperatorCheckReview(candidate.checkId, bounded(signal));
         if (signal.aborted) return;
@@ -86,6 +91,9 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           return;
         }
         digest = review.evidenceRevisionDigest;
+        if (isRecord(review.evidence) && typeof review.evidence.title === "string" && review.evidence.title.trim()) {
+          resolvedTitle = review.evidence.title;
+        }
       }
       if (!digest) return;
       const next = [...samples.filter((sample) => sample.checkId !== candidate.checkId),
@@ -93,6 +101,9 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
       if (!canPin(next)) {
         setSampleError("At most 50 selections can be included in one engagement.");
         return;
+      }
+      if (resolvedTitle) {
+        onResolveCheckTitle?.({ kind: "check", checkId: candidate.checkId, evidenceRevisionDigest: digest }, resolvedTitle);
       }
       setSamples(next);
     } catch (failure) {
@@ -114,48 +125,54 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
     && canPin(samples) && !disabled && !resolving;
 
   return (
-    <VStack as="section" aria-labelledby="collection-window-preview-heading" gap={3} className="engagements-subpanel">
-      <Heading level={4} id="collection-window-preview-heading" ref={heading} tabIndex={-1}>Collection window preview</Heading>
-      <GitHubWindowFacts window={window} sampled={samples.length} />
-      {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates." />}
-      {loading && <Spinner label="Loading collection window" />}
-      {error && <Banner status="error" role="alert" title={error}
-        endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
-      {candidates && window.populationCount > 0 && !options.length && (
-        <Text as="p" type="supporting">None of the window’s checks were selected in this engagement.</Text>
-      )}
-      {options.length > 0 && (
-        <List aria-label="Window sample candidates" density="compact" hasDividers>
-          {options.map(({ candidate, check }) => {
-            const pin = samples.find((sample) => sample.checkId === candidate.checkId);
-            const picked = pin !== undefined && (!check || pin.evidenceRevisionDigest === check.evidenceRevisionDigest);
-            const action = `${picked ? "Remove" : "Select"} PR #${candidate.pullRequest}`;
-            return (
-              <ListItem key={`${candidate.checkId}:${check?.evidenceRevisionDigest ?? ""}`}
-                label={<Text type="label" weight="semibold">PR #{candidate.pullRequest}</Text>} description={(
-                  <VStack gap={2} hAlign="start">
-                    <Button type="button" label={action} variant="secondary"
-                      isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
-                      className="engagements-touch-action" onClick={() => {
-                        if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));
-                        else void select(candidate, check);
-                      }}>{action}</Button>
-                  </VStack>
-                )} />
-            );
-          })}
-        </List>
-      )}
-      {sampleError && <Banner status="error" role="alert" title={sampleError} />}
-      <VStack hAlign="start">
-        <Button type="button" label={pinLabel} className="engagements-touch-action" isDisabled={!canConfirm}
-          onClick={() => { if (canConfirm) onPin({ window, samples }); }} />
+    <>
+      <Divider />
+      <VStack as="section" aria-labelledby="collection-window-preview-heading" gap={3}>
+        <Heading level={3} accessibilityLevel={3} id="collection-window-preview-heading" ref={heading} tabIndex={-1}>
+          Collection window preview
+        </Heading>
+        <GitHubWindowFacts window={window} sampled={samples.length} />
+        {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates." />}
+        {loading && <Spinner label="Loading collection window" />}
+        {error && <Banner status="error" role="alert" title={error}
+          endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
+        {candidates && window.populationCount > 0 && !options.length && (
+          <Text as="p" type="supporting" color="secondary">None of the window’s checks were selected in this engagement.</Text>
+        )}
+        {options.length > 0 && (
+          <List aria-label="Window sample candidates" density="compact" hasDividers edge="flush">
+            {options.map(({ candidate, check }) => {
+              const pin = samples.find((sample) => sample.checkId === candidate.checkId);
+              const picked = pin !== undefined && (!check || pin.evidenceRevisionDigest === check.evidenceRevisionDigest);
+              const action = `${picked ? "Remove" : "Select"} PR #${candidate.pullRequest}`;
+              return (
+                <ListItem key={`${candidate.checkId}:${check?.evidenceRevisionDigest ?? ""}`}
+                  label={<Text weight="semibold">PR #{candidate.pullRequest}</Text>} description={(
+                    <VStack gap={2} hAlign={narrow ? "stretch" : "start"}>
+                      <Button type="button" label={action} variant="secondary"
+                        isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
+                        width={narrow ? "100%" : undefined} onClick={() => {
+                          if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));
+                          else void select(candidate, check);
+                        }} />
+                    </VStack>
+                  )} />
+              );
+            })}
+          </List>
+        )}
+        {sampleError && <Banner status="error" role="alert" title={sampleError} />}
+        <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Button type="button" label={pinLabel} variant="secondary" width={narrow ? "100%" : undefined} isDisabled={!canConfirm}
+            onClick={() => { if (canConfirm) onPin({ window, samples }); }} />
+        </VStack>
       </VStack>
-    </VStack>
+    </>
   );
 }
 
 export default function GitHubWindowPicker(props: PickerProps) {
+  const narrow = useIsNarrow();
   const { access, disabled, onAuthFailure } = props;
   const [windowId, setWindowId] = useState<string>();
   const read = useCallback((before: string | null, signal: AbortSignal) => listCollectionWindows(access, before, signal), [access]);
@@ -167,15 +184,15 @@ export default function GitHubWindowPicker(props: PickerProps) {
   return (
     <VStack gap={3}>
       {catalogue.page?.items.length ? (
-        <List aria-label="Collection windows" hasDividers density="compact">
+        <List aria-label="Collection windows" hasDividers density="compact" edge="flush">
           {catalogue.page.items.map((window) => (
             <ListItem key={window.collectionRunId} label={<Text weight="semibold">Collection run {window.collectionRunId}</Text>} description={(
-              <VStack gap={2} hAlign="start">
-                <Text type="supporting"><CheckTimestamp value={window.windowFrom} /> to <CheckTimestamp value={window.windowUntil} /> (exclusive)</Text>
-                <Text type="supporting">{window.populationCount} pull {window.populationCount === 1 ? "request" : "requests"}</Text>
+              <VStack gap={2} hAlign={narrow ? "stretch" : "start"}>
+                <Text type="supporting" color="secondary"><CheckTimestamp value={window.windowFrom} /> to <CheckTimestamp value={window.windowUntil} /> (exclusive)</Text>
+                <Text type="supporting" color="secondary">{window.populationCount} pull {window.populationCount === 1 ? "request" : "requests"}</Text>
                 <Button type="button" label={`Review collection window ${window.collectionRunId}`} variant="secondary" isDisabled={disabled}
                   aria-current={window.collectionRunId === windowId ? "true" : undefined}
-                  className="engagements-touch-action" onClick={() => setWindowId(window.collectionRunId)} />
+                  width={narrow ? "100%" : undefined} onClick={() => setWindowId(window.collectionRunId)} />
               </VStack>
             )} />
           ))}

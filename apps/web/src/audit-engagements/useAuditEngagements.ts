@@ -4,21 +4,24 @@ import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement } from "./types";
 
-/** Owns the engagements list lifecycle, cursor pagination, and access-scope clearing. */
+/** Owns the engagements list lifecycle, cursor-paged navigation, and access-scope clearing. */
 export function useAuditEngagements({
   access,
   verifyingNavigation,
+  enabled = true,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   verifyingNavigation: boolean;
+  enabled?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
+  const [cursors, setCursors] = useState<string[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<string>();
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [stale, setStale] = useState(false);
   const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
   const [errorMessage, setErrorMessage] = useState("");
@@ -30,9 +33,10 @@ export function useAuditEngagements({
   const clearListState = useCallback(() => {
     hasLoadedRef.current = false;
     setEngagements([]);
+    setCursors([]);
     setNextAfter(null);
     setLoadedAt(undefined);
-    setLoadingMore(false);
+    setLoadingPage(false);
     setStale(false);
     setErrorMessage("");
   }, []);
@@ -56,17 +60,20 @@ export function useAuditEngagements({
     controllerRef.current?.abort();
     // Operators can read every engagement in their workspace, including revoked ones.
     if (access.role === "operator") {
-      setLoadingMore(false);
+      setLoadingPage(false);
       return;
     }
     clearListState();
     setLoading(true);
   }, [access.role, clearListState, verifyingNavigation]);
 
+  const after = cursors.at(-1);
+
   useEffect(() => {
-    if (verifyingNavigation) return;
+    if (!enabled || verifyingNavigation) return;
     if (access.role === "tester") {
       setLoading(false);
+      setLoadingPage(false);
       setUnavailableForRole(true);
       return;
     }
@@ -74,12 +81,13 @@ export function useAuditEngagements({
     const controller = new AbortController();
     controllerRef.current = controller;
     setLoading(!hasLoadedRef.current);
+    setLoadingPage(hasLoadedRef.current);
     setErrorMessage("");
     setStale(false);
     setUnavailableForRole(false);
 
     void listAuditEngagements(
-      undefined,
+      after,
       AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
     ).then(
       (page) => {
@@ -93,6 +101,7 @@ export function useAuditEngagements({
         setNextAfter(page.nextAfter ?? null);
         setLoadedAt(new Date().toISOString());
         setLoading(false);
+        setLoadingPage(false);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -107,6 +116,7 @@ export function useAuditEngagements({
           return;
         }
         setLoading(false);
+        setLoadingPage(false);
         if (hasLoadedRef.current) {
           setStale(true);
         } else {
@@ -116,7 +126,7 @@ export function useAuditEngagements({
     );
 
     return () => controller.abort();
-  }, [access, attempt, clearListState, handleAuthFailure, verifyingNavigation]);
+  }, [access, after, attempt, clearListState, enabled, handleAuthFailure, verifyingNavigation]);
 
   const reloadEngagements = useCallback(() => {
     setAttempt((value) => value + 1);
@@ -124,6 +134,7 @@ export function useAuditEngagements({
 
   const prependEngagement = useCallback((created: AuditEngagement) => {
     hasLoadedRef.current = true;
+    setCursors([]);
     setEngagements((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
   }, []);
 
@@ -135,52 +146,32 @@ export function useAuditEngagements({
     });
   }, []);
 
-  const loadMoreEngagements = useCallback(async () => {
-    const signal = controllerRef.current?.signal;
-    if (!signal || signal.aborted || !nextAfter || loadingMore) return;
-    setLoadingMore(true);
-    setErrorMessage("");
-    try {
-      const page = await listAuditEngagements(
-        nextAfter,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      );
-      if (signal.aborted) return;
-      if (!sameAccess(page.access, access)) {
-        handleAuthFailure();
-        return;
-      }
-      setEngagements((prev) => [
-        ...prev,
-        ...page.engagements.filter((item) => !prev.some((existing) => existing.id === item.id)),
-      ]);
-      setNextAfter(page.nextAfter ?? null);
-      setLoadedAt(new Date().toISOString());
-    } catch (failure: unknown) {
-      if (signal.aborted) return;
-      if (isAuthError(failure)) {
-        handleAuthFailure(failure);
-        return;
-      }
-      setErrorMessage("Could not load additional engagements.");
-    } finally {
-      if (!signal.aborted) setLoadingMore(false);
+  const page = cursors.length + 1;
+  const hasMore = nextAfter !== null;
+
+  const goToPage = useCallback((target: number) => {
+    if (loadingPage) return;
+    if (target > cursors.length + 1 && nextAfter) {
+      setCursors((prev) => [...prev, nextAfter]);
+    } else if (target < cursors.length + 1) {
+      setCursors((prev) => prev.slice(0, Math.max(0, target - 1)));
     }
-  }, [access, handleAuthFailure, loadingMore, nextAfter]);
+  }, [cursors.length, loadingPage, nextAfter]);
 
   return {
     engagements,
-    nextAfter,
+    page,
+    hasMore,
     loadedAt,
     loading,
-    loadingMore,
+    loadingPage,
     stale,
     unavailableForRole,
     errorMessage,
     reloadEngagements,
     prependEngagement,
     removeStaleEngagement,
-    loadMoreEngagements,
+    goToPage,
     handleAuthFailure,
   };
 }

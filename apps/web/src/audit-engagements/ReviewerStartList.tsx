@@ -1,10 +1,14 @@
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { CalendarDate } from "../WorkspaceOverview";
+import { Fact } from "../ui/Fact";
+import { Region } from "../ui/Region";
 import { AccessEndText } from "./EngagementList";
+import { engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
 export function itemsToReviewText({ itemsToReview, reviewItems }: AuditEngagement): string {
@@ -13,49 +17,73 @@ export function itemsToReviewText({ itemsToReview, reviewItems }: AuditEngagemen
   return `${itemsToReview} ${itemsToReview === 1 ? "item" : "items"} to review`;
 }
 
-/** A reviewer's start screen when they are on more than one engagement: what needs them, in each. */
-export function ReviewerStartList({ engagements, nextAfter, loadingMore, onOpen, onLoadMore }: {
+/** A reviewer's start screen when they are on more than one engagement: real links showing period and what needs them. */
+export function ReviewerStartList({
+  engagements,
+  page,
+  hasMore,
+  loadingPage,
+  onPageChange,
+}: {
   engagements: readonly AuditEngagement[];
-  nextAfter: string | null;
-  loadingMore: boolean;
-  onOpen: (engagement: AuditEngagement) => void;
-  onLoadMore: () => void;
+  page: number;
+  hasMore: boolean;
+  loadingPage: boolean;
+  onPageChange: (target: number) => void;
 }) {
+  const narrow = useIsNarrow();
+
   return (
-    <VStack as="section" gap={0} aria-labelledby="reviewer-engagements-heading" className="engagements-panel">
-      <div className="engagements-panel-header">
-        <Heading level={2} id="reviewer-engagements-heading">Your engagements</Heading>
-      </div>
-      <List density="balanced" hasDividers aria-labelledby="reviewer-engagements-heading">
-        {engagements.map((engagement) => (
-          <ListItem
-            key={engagement.id}
-            align="first-line"
-            label={<Text type="label" weight="semibold">{engagement.title}</Text>}
-            description={(
-              <VStack as="span" gap={0.5}>
-                <Text type="supporting" color="secondary">
+    <Region title="Your engagements" headingId="reviewer-engagements-heading" level={2}>
+      <VStack gap={3}>
+        <List hasDividers edge="flush" aria-labelledby="reviewer-engagements-heading">
+          {engagements.map((engagement) => {
+            const summaryLine = (
+              <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
+                <Fact>
                   {engagement.asOfOn
                     ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-                    : <>Period <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} /></>}
-                  {" · "}<AccessEndText engagement={engagement} />
-                </Text>
+                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>}
+                </Fact>
+                <Fact><AccessEndText engagement={engagement} /></Fact>
                 {engagement.invitedByDisplayName && (
-                  <Text type="supporting" color="secondary">Invited by {engagement.invitedByDisplayName}</Text>
+                  <Fact>Invited by {engagement.invitedByDisplayName}</Fact>
                 )}
-              </VStack>
-            )}
-            endContent={<Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>}
-            onClick={() => onOpen(engagement)}
+              </Text>
+            );
+            return (
+              <ListItem
+                key={engagement.id}
+                align="first-line"
+                label={(
+                  <Link href={engagementHref({ engagementId: engagement.id })}>
+                    {engagement.title}
+                  </Link>
+                )}
+                description={narrow ? (
+                  <VStack as="span" gap={1}>
+                    {summaryLine}
+                    <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                  </VStack>
+                ) : summaryLine}
+                endContent={narrow ? undefined : (
+                  <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                )}
+              />
+            );
+          })}
+        </List>
+        {(page > 1 || hasMore) && (
+          <Pagination
+            variant="none"
+            label="Your engagement pages"
+            page={page}
+            hasMore={hasMore}
+            onChange={onPageChange}
+            isDisabled={loadingPage}
           />
-        ))}
-      </List>
-      {nextAfter && (
-        <div className="engagements-panel-footer">
-          <Button label="Load more engagements" variant="secondary" size="sm" width="100%"
-            className="engagements-touch-action" isLoading={loadingMore} onClick={onLoadMore} />
-        </div>
-      )}
-    </VStack>
+        )}
+      </VStack>
+    </Region>
   );
 }
