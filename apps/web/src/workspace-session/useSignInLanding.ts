@@ -15,6 +15,19 @@ export function signInHref(admitted: WorkspaceAccess, requested: string): string
 }
 
 /**
+ * The same-origin workspace path to carry across an OIDC round trip, or undefined when sign-in
+ * should land on the member's start screen (the same rule as `signInHref`).
+ */
+export function oidcReturnTo(requested: string): string | undefined {
+  if (signInOpensStart(requested)) return undefined;
+  const path = hrefForViewSearch(requested);
+  if (!path.startsWith("/") || path.startsWith("//") || path === "/api" || path.startsWith("/api/")) {
+    return undefined;
+  }
+  return path;
+}
+
+/**
  * Where a person lands when the first session read shows who they are: their role's start screen
  * (`roleStartView`) instead of an Overview that is not about their work. It applies right after a sign-in
  * on the Overview, and on the bare home path to a role that cannot see the Overview; a link to a specific

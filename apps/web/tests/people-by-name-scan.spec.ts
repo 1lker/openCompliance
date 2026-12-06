@@ -55,7 +55,7 @@ for (const role of roles) {
   test(`${role}: no screen names a person by member ID`, { tag: "@matrix" }, async ({ page }) => {
     await page.goto("/");
     const chooser = page.getByRole("region", { name: "Example workspace" });
-    await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
+    await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();
     // The role's start screen is a path of its own (/my-work for every role but the operator).
     await expect(chooser).toHaveCount(0);
     await page.waitForURL((url) => url.pathname === startHref({ workspaceId: "approval-example", memberId: `example-${roleKeys[role]}`, role: roleKeys[role] }));
@@ -168,9 +168,9 @@ test.describe("a workspace outside the example", () => {
       members: [priya, lena].map(({ id, displayName }) => ({ memberId: id, displayName, role: "operator" })),
     } }));
     await page.goto("/?view=controls");
-    await page.getByRole("button", { name: control.title }).first().click();
-    const detail = page.getByRole("region", { name: control.title, exact: true });
-    await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+    await page.getByRole("link", { name: control.title }).first().click();
+    const peek = page.getByRole("dialog", { name: control.title, exact: true });
+    await peek.getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await expect(chosenPerson(form, "Evidence assignee")).toHaveText(lena.displayName);
     await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);

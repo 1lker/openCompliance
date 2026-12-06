@@ -42,10 +42,24 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
+async function mockControlRecord(page: Page) {
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/framework-references*", (route) =>
+    route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
+  await page.route("**/api/framework-packs/controls/12/requirements*", (route) =>
+    route.fulfill({ json: { access: operator, requirements: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/policies*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/reviews*", (route) => route.fulfill({ json: {
+    access: operator, reviews: [], nextBefore: null,
+    schedule: { intervalMonths: 12, dueOn: "2027-02-01", state: null, revision: 2, intervalMonthsMax: 95_676 },
+  } }));
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
+}
+
 async function openControl(page: Page) {
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View scope assignments", exact: true }).click();
+  await page.goto(`/controls/${control.id}?tab=mappings`);
   return page.getByRole("region", { name: "Scope assignments", exact: true });
 }
 
@@ -162,11 +176,13 @@ test("adding an entry states its first day in scope: today unless an earlier day
 
 test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
   let reloads = 0;
-  await page.route("**/api/controls/12/revisions", (route) => {
+  await page.route("**/api/controls/12/revisions*", (route) => {
     reloads += 1;
-    return route.fulfill({ json: { access: operator, revisions: [{ ...control, revision: 3 }, control], nextBefore: null } });
+    const revisions = reloads === 1 ? [control] : [{ ...control, revision: 3 }, control];
+    return route.fulfill({ json: { access: operator, revisions, nextBefore: null } });
   });
   const catalogCursors: Array<string | null> = [];
   await page.route(scopePath, (route) => {
@@ -197,7 +213,6 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   });
 
   const section = await openControl(page);
-  await expect(page.getByText(control.scope, { exact: true })).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText("Control revision 1");
   expect(catalogCursors).toHaveLength(0);
@@ -209,9 +224,10 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await selectEntry(page, form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
-  expect(reloads).toBe(0);
-  await page.getByRole("button", { name: "Hide scope assignments" }).click();
-  await page.getByRole("button", { name: "View scope assignments" }).click();
+  expect(reloads).toBe(1);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByText(control.scope, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Assign scope entry", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
@@ -228,7 +244,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
     expectedRevision, workspaceId: operator.workspaceId, memberId: operator.memberId, scopeEntryId: system.id,
   })));
   expect(assignmentReads).toBeGreaterThanOrEqual(4);
-  expect(reloads).toBe(1);
+  expect(reloads).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -272,6 +288,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
 
 test("previews distinct coverage for entries with the same name and type before assigning the exact entry", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
+  await mockControlRecord(page);
   const internal: Entry = {
     ...environment, id: "21",
     description: `Internal deployments only.\n${"a".repeat(320)}`,
@@ -313,6 +330,7 @@ test("previews distinct coverage for entries with the same name and type before 
 
 test("accepts the original assignment actor on an exact replay and drops history after an invalid receipt", async ({ page }) => {
   await mockSession(page);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
   await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [environment, system], nextBefore: null } }));
   let writes = 0;
@@ -334,7 +352,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(page, form, system.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
 

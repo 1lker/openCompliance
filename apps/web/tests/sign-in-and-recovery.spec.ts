@@ -68,7 +68,7 @@ test.describe("every protected route signs in the same way", () => {
     });
 
     await page.goto("/controls?control=access-review");
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Operator/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah · Operator/ }).click();
     await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/controls\?control=access-review$/);
   });
@@ -82,7 +82,7 @@ test.describe("every protected route signs in the same way", () => {
 
     await page.goto("/");
     const landed = page.waitForURL(/\/my-work$/);
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Participant/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Marco Alvarez · Participant/ }).click();
     await landed;
   });
 
@@ -98,7 +98,7 @@ test.describe("every protected route signs in the same way", () => {
     page.on("request", (request) => {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(new URL(request.url()).pathname);
     });
-    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /^Operator/ }).click();
+    await page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: /Priya Shah · Operator/ }).click();
     await expect(workspaceNavigation(page)).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     expect(loads).toEqual(["/"]);
@@ -150,7 +150,9 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
       await page.goto(path);
       await expect(refusal(page)).toBeVisible();
       await expect(workspaceNavigation(page)).toBeVisible();
-      await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+      await workspaceNavigation(page).getByRole("button", { name: /Priya Shah/ }).click();
+      await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       expect(new URL(page.url()).pathname).toBe(path);
       await expect.poll(() => session.reads).toBe(2);
     });
@@ -195,7 +197,8 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
       await page.goto("/github");
       if (ending === "signs out") {
         await expect(refusal(page)).toBeVisible();
-        await page.getByRole("button", { name: "Sign out", exact: true }).click();
+        await workspaceNavigation(page).getByRole("button", { name: /Priya Shah/ }).click();
+        await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
       }
       await expect(page.getByLabel("Access code")).toBeVisible();
 
