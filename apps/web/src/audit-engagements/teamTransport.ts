@@ -76,13 +76,13 @@ export async function removeReviewer(
 }
 
 /**
- * Adds published policies and pinned document versions to the engagement; it answers the engagement as it now
+ * Adds published policies, risks and pinned document versions to the engagement; it answers the engagement as it now
  * stands. `added` is false when the engagement already held every item (200), so nothing changed.
  */
 export async function addEngagementEvidence(
   access: WorkspaceAccess,
   engagementId: string,
-  input: { policyIds: string[]; documentVersionSelections: { controlId: string; pinId: string }[] },
+  input: { policyIds: string[]; riskIds?: string[]; documentVersionSelections: { controlId: string; pinId: string }[] },
   signal: AbortSignal,
 ): Promise<{ engagement: AuditEngagement; added: boolean }> {
   const response = await fetch(engagementPath(engagementId, "evidence"), {
