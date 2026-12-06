@@ -191,6 +191,31 @@ test("retries a transport error and rejects a current successful response for an
   await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
 });
 
+test("puts Retry in one titled load-failure banner and keeps Refresh in the section header", async ({ page }) => {
+  await workspace(page);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    if (reads === 1) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
+    return route.fulfill({ json: recorded });
+  });
+  await page.goto("/");
+  const panel = coveragePanel(page);
+  const alerts = panel.getByRole("alert");
+  await expect(alerts).toHaveCount(1);
+  const banner = alerts.first();
+  const retry = banner.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
+  await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
+
+  await retry.click();
+  await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+  await expect(alerts).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
 test("keeps the verified readout and keyboard focus during a routine refresh", async ({ page }) => {
   await workspace(page);
   const held = deferred();
