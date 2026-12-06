@@ -370,40 +370,31 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
             .collect(),
     );
     earlier.run(&pool).await.unwrap();
-    let digest = format!("sha256:{}", "a".repeat(64));
-    sqlx::raw_sql(
-        "INSERT INTO workspaces (id) VALUES ('legacy');
-         INSERT INTO workspace_members (workspace_id, member_id, role) VALUES
-             ('legacy', 'operator', 'operator'), ('legacy', 'reviewer', 'reviewer');",
+    // The check, its evidence receipt and the members are recorded the way the app recorded them
+    // then; the proposal and the reviewer's decision as the earlier decision route stored them.
+    let app = crate::app(state(&pool), Path::new("unused"));
+    let operator = login(&app, &pool, "legacy", "operator", Role::Operator, None).await;
+    let check = failed_check(&pool, "legacy", 7, false).await;
+    login(
+        &app,
+        &pool,
+        "legacy",
+        "reviewer",
+        Role::Reviewer,
+        Some(&check),
     )
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-         VALUES ('legacy', 'legacy-check', 'Change approval', 'Fixture', 'northwind/payments-api',
-                 '2026-01-08T12:00:00Z', 'failed', 'Fixture')",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
-         VALUES ('legacy', 'legacy-check', $1, jsonb_build_object('title', 'Change approval', 'status', 'failed'))",
-    )
-    .bind(&digest)
-    .execute(&pool)
-    .await
-    .unwrap();
+    .await;
+    let digest = digest(&app, &operator, &check).await;
     let exception: i64 = sqlx::query_scalar(
         "INSERT INTO check_exception_proposals
              (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
               proposed_at, proposed_by_member_id, request_id)
-         VALUES ('legacy', 'legacy-check', $1, 'operator', 'Legacy proposal',
+         VALUES ('legacy', $1, $2, 'operator', 'Legacy proposal',
                  statement_timestamp() + interval '30 days', statement_timestamp() - interval '1 day',
                  'operator', 'legacy')
          RETURNING id",
     )
+    .bind(&check)
     .bind(&digest)
     .fetch_one(&pool)
     .await
@@ -411,8 +402,9 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     sqlx::query(
         "INSERT INTO check_exception_decisions
              (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id)
-         VALUES ('legacy', 'legacy-check', $1, 'approved', 'Legacy decision', 'reviewer', 'legacy')",
+         VALUES ('legacy', $1, $2, 'approved', 'Legacy decision', 'reviewer', 'legacy')",
     )
+    .bind(&check)
     .bind(exception)
     .execute(&pool)
     .await
@@ -427,11 +419,9 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
     .await
     .unwrap();
     assert_eq!(kept, ("reviewer".to_owned(), "reviewer".to_owned(), false));
-    let app = crate::app(state(&pool), Path::new("unused"));
-    let operator = login(&app, &pool, "legacy", "operator", Role::Operator, None).await;
     let (status, read) = call(
         &app,
-        &format!("/api/checks/legacy-check/exceptions?evidenceRevisionDigest={digest}"),
+        &format!("/api/checks/{check}/exceptions?evidenceRevisionDigest={digest}"),
         &operator,
         None,
     )
