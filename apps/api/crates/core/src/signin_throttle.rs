@@ -1041,4 +1041,164 @@ mod tests {
         let len = throttle.state.lock().unwrap().sources.len();
         assert!(len <= 4, "map grew past cap: {len}");
     }
+
+    #[test]
+    fn expired_entries_are_pruned_on_check_and_record() {
+        let clock = ManualClock::new();
+        let throttle = SignInThrottle::with_clock(
+            Settings {
+                source_max_attempts: 3,
+                source_window_seconds: 60,
+                member_max_attempts: 3,
+                member_window_seconds: 60,
+                trusted_proxies: Vec::new(),
+            },
+            clock.clock(),
+        );
+        let ip1 = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 1));
+        let ip2 = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 2));
+        let ip3 = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 3));
+        let ip4 = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 4));
+        let probe_ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 99));
+        let alice = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "alice".to_owned(),
+        };
+        let bob = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "bob".to_owned(),
+        };
+        let carol = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "carol".to_owned(),
+        };
+        let dave = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "dave".to_owned(),
+        };
+        let probe_member = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "nobody".to_owned(),
+        };
+
+        throttle.record_failure(ip1, Some(&alice));
+        throttle.record_failure(ip2, Some(&bob));
+        clock.advance(Duration::from_secs(30));
+        throttle.record_failure(ip3, Some(&carol));
+
+        {
+            let state = throttle.state.lock().unwrap();
+            assert_eq!(state.sources.len(), 3);
+            assert_eq!(state.members.len(), 3);
+        }
+
+        // Advance to t=60s: ip1/alice and ip2/bob have expired, while ip3/carol remain live.
+        clock.advance(Duration::from_secs(30));
+        assert!(throttle.check_source(probe_ip).is_none());
+        {
+            let state = throttle.state.lock().unwrap();
+            assert_eq!(state.sources.len(), 1);
+            assert!(state.sources.contains_key(&ip3));
+            assert!(!state.sources.contains_key(&ip1));
+            assert!(!state.sources.contains_key(&ip2));
+        }
+
+        assert!(throttle.check_member(&probe_member).is_none());
+        {
+            let state = throttle.state.lock().unwrap();
+            assert_eq!(state.members.len(), 1);
+            assert!(state.members.contains_key(&carol));
+            assert!(!state.members.contains_key(&alice));
+            assert!(!state.members.contains_key(&bob));
+        }
+
+        // Advance to t=90s: ip3/carol have expired; record_failure prunes both maps.
+        clock.advance(Duration::from_secs(30));
+        throttle.record_failure(ip4, None);
+        {
+            let state = throttle.state.lock().unwrap();
+            assert_eq!(state.sources.len(), 1);
+            assert!(state.sources.contains_key(&ip4));
+            assert!(!state.sources.contains_key(&ip3));
+            assert_eq!(state.members.len(), 0);
+        }
+
+        // Advance to t=150s: ip4 has expired; recording a new source and member leaves only them.
+        clock.advance(Duration::from_secs(60));
+        throttle.record_failure(ip1, Some(&dave));
+        {
+            let state = throttle.state.lock().unwrap();
+            assert_eq!(state.sources.len(), 1);
+            assert!(state.sources.contains_key(&ip1));
+            assert!(!state.sources.contains_key(&ip4));
+            assert_eq!(state.members.len(), 1);
+            assert!(state.members.contains_key(&dave));
+        }
+    }
+
+    #[test]
+    fn flood_of_distinct_sources_and_targets_never_evicts_live_buckets() {
+        let clock = ManualClock::new();
+        let throttle = SignInThrottle::with_clock(
+            Settings {
+                source_max_attempts: 10,
+                source_window_seconds: 1800,
+                member_max_attempts: 10,
+                member_window_seconds: 1800,
+                trusted_proxies: Vec::new(),
+            },
+            clock.clock(),
+        );
+        let attacker_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1));
+        let fresh_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 2));
+        let alice = MemberTarget {
+            workspace_id: "acme".to_owned(),
+            member_id: "alice".to_owned(),
+        };
+
+        for _ in 0..9 {
+            assert!(throttle.record_failure(attacker_ip, Some(&alice)).is_none());
+        }
+        assert!(throttle.check_source(attacker_ip).is_none());
+        assert!(throttle.check_member(&alice).is_none());
+
+        // Advance slightly so attacker_ip and alice are strictly the oldest live entries, then
+        // flood with more than 16,384 distinct sources and member targets inside the same window.
+        clock.advance(Duration::from_secs(1));
+        for index in 0..16_500u32 {
+            let flood_ip = IpAddr::V4(Ipv4Addr::from(0x0a00_0000u32 + index));
+            let flood_member = MemberTarget {
+                workspace_id: "acme".to_owned(),
+                member_id: format!("flood-{index}"),
+            };
+            assert!(
+                throttle
+                    .record_failure(flood_ip, Some(&flood_member))
+                    .is_none()
+            );
+        }
+
+        // Neither Alice's live failure count nor attacker_ip's live failure count was evicted.
+        let member_summary = throttle
+            .record_failure(fresh_ip, Some(&alice))
+            .expect("10th attempt must still trip member throttle after flood");
+        assert_eq!(member_summary.scope, ThrottleScope::Member);
+        assert_eq!(member_summary.attempts, 10);
+        assert!(throttle.check_member(&alice).is_some());
+
+        let source_summary = throttle
+            .record_failure(attacker_ip, None)
+            .expect("10th attempt must still trip source throttle after flood");
+        assert_eq!(source_summary.scope, ThrottleScope::Source);
+        assert_eq!(source_summary.attempts, 10);
+        assert!(throttle.check_source(attacker_ip).is_some());
+
+        // Once the window expires, checking prunes all expired entries.
+        clock.advance(Duration::from_secs(1800));
+        assert!(throttle.check_source(attacker_ip).is_none());
+        assert!(throttle.check_member(&alice).is_none());
+        let state = throttle.state.lock().unwrap();
+        assert_eq!(state.sources.len(), 0);
+        assert_eq!(state.members.len(), 0);
+    }
 }
