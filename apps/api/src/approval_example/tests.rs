@@ -857,13 +857,34 @@ async fn the_example_soc2_readiness_is_below_full_for_a_failed_check_and_missing
     );
     assert!(applicable > 0 && met < applicable, "{figure}");
     assert!(figure["percent"].as_i64().unwrap() < 100, "{figure}");
-    // One pinned check failed and one control lacks evidence; both hold SOC 2 back.
+    // One pinned check failed, one lacked evidence and one control lacks evidence; all hold
+    // SOC 2 back.
+    for result in ["failed", "insufficient_evidence"] {
+        assert!(
+            items(&readiness["checks"], "missing")
+                .iter()
+                .any(|check| check["result"] == result),
+            "{result}: {}",
+            readiness["checks"]
+        );
+    }
+    // SOC 2's required policies count, each listed until a linked policy is in force.
+    let listed =
+        crate::framework_packs::catalogue::required_policies("aicpa-soc2-security", "2017").len();
+    assert!(listed > 0);
+    let policies = &readiness["policies"];
     assert!(
-        items(&readiness["checks"], "missing")
+        policies["total"].as_u64().unwrap() >= listed as u64,
+        "{policies}"
+    );
+    assert!(
+        items(policies, "missing")
             .iter()
-            .any(|check| check["result"] == "failed"),
-        "{}",
-        readiness["checks"]
+            .filter(|gap| gap["required"] == true)
+            .count()
+            + usize::try_from(policies["met"].as_u64().unwrap()).unwrap()
+            >= listed,
+        "{policies}"
     );
     assert!(
         items(&readiness["controls"], "missing")

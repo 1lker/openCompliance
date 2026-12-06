@@ -892,6 +892,9 @@ pub(crate) async fn for_controls(
     member: &Member,
     controls: &[i64],
 ) -> Result<HashMap<i64, Vec<PolicyStanding>>, ApiFailure> {
+    if controls.is_empty() {
+        return Ok(HashMap::new());
+    }
     let pairs = sqlx::query_as::<_, (i64, i64)>(
         "SELECT DISTINCT link.control_id, link.policy_id
          FROM program_policy_control_links link

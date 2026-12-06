@@ -155,13 +155,13 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
     .await
     .unwrap();
 
-    // Every requirement applies: only R1 is met, R6 needs attention for its stale evidence.
+    // Every requirement applies: only R1 is met; stale evidence leaves R6 not met.
     let readiness = format!("{PACK}/readiness");
     let (status, before) = call(&app, &readiness, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{before}");
     assert_eq!(
         before["readiness"]["figure"],
-        json!({"met":1,"applicable":6,"percent":16,"needsAttention":1,"notMet":4,"notApplicable":0})
+        json!({"met":1,"applicable":6,"percent":16,"dueSoon":0,"notMet":5,"notApplicable":0})
     );
 
     // Excluding C, as the Statement of Applicability records it, takes R3 out of the denominator.
@@ -180,7 +180,8 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
     let (status, view) = call(&app, &readiness, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let report = &view["readiness"];
-    let figure = json!({"met":1,"applicable":5,"percent":20,"needsAttention":1,"notMet":3,"notApplicable":1});
+    let figure =
+        json!({"met":1,"applicable":5,"percent":20,"dueSoon":0,"notMet":4,"notApplicable":1});
     assert_eq!(report["figure"], figure);
     assert_eq!(view["pack"]["readiness"], figure);
 
@@ -233,7 +234,7 @@ async fn readiness_counts_met_requirements_names_what_is_missing_and_leaves_out_
             {"identifier":"R2","title":"No evidence","state":"not_met"},
             {"identifier":"R4","title":"Failed check","state":"not_met"},
             {"identifier":"R5","title":"No control","state":"not_met"},
-            {"identifier":"R6","title":"Stale evidence","state":"needs_attention"}
+            {"identifier":"R6","title":"Stale evidence","state":"not_met"}
         ])
     );
 

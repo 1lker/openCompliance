@@ -1,7 +1,7 @@
 //! Pack catalogue, custom imports and per-workspace activation.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
@@ -24,6 +24,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::DueSoonWindow,
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
 };
 
@@ -132,10 +133,16 @@ async fn add_readiness(
     connection: &mut PgConnection,
     member: &Member,
     packs: &mut [PackSummary],
+    window: Option<DueSoonWindow>,
 ) -> Result<(), ApiFailure> {
     for pack in packs.iter_mut().filter(|pack| pack.active) {
         if let Some(id) = pack.id {
-            let judged = readiness::compute(connection, member, id).await?;
+            let path = PackPath {
+                origin: pack.origin,
+                framework: pack.framework.clone(),
+                edition: pack.edition.clone(),
+            };
+            let judged = readiness::compute(connection, member, id, &path, window).await?;
             pack.readiness = Some(judged.report.figure().clone());
         }
     }
@@ -204,9 +211,10 @@ pub(super) async fn summary(
     connection: &mut PgConnection,
     member: &Member,
     path: &PackPath,
+    window: Option<DueSoonWindow>,
 ) -> Result<PackSummary, ApiFailure> {
     let mut pack = [bare_summary(connection, member, path).await?];
-    add_readiness(connection, member, &mut pack).await?;
+    add_readiness(connection, member, &mut pack, window).await?;
     let [pack] = pack;
     Ok(pack)
 }
@@ -261,6 +269,7 @@ pub struct PackList {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlQuery>, QueryRejection>,
 ) -> Result<Json<PackList>, ApiFailure> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
@@ -307,7 +316,13 @@ pub async fn list(
         None
     };
     packs.extend(custom.into_iter().map(PackSummary::from));
-    add_readiness(&mut tx, &member, &mut packs).await?;
+    add_readiness(
+        &mut tx,
+        &member,
+        &mut packs,
+        window.map(|Extension(window)| window),
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(PackList {
         access: member,
@@ -491,8 +506,10 @@ pub(crate) struct InvalidPack {
 pub async fn import(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
+    let window = window.map(|Extension(window)| window);
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -529,7 +546,7 @@ pub async fn import(
         if recorded != (path.framework.clone(), path.edition.clone(), pack.digest) {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
-        return finish(tx, member, &path, StatusCode::OK).await;
+        return finish(tx, member, &path, StatusCode::OK, window).await;
     }
     let created = insert_pack(&mut tx, &member, &path, &pack, &request_id).await?;
     if !created {
@@ -547,13 +564,13 @@ pub async fn import(
         if digest != pack.digest {
             return Err(api_error(StatusCode::CONFLICT, "pack_edition_exists"));
         }
-        return finish(tx, member, &path, StatusCode::OK).await;
+        return finish(tx, member, &path, StatusCode::OK, window).await;
     }
     let pack_row = recorded_pack(&mut tx, &member, &path, true)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     record_activation(&mut tx, &member, pack_row.id, true, &request_id).await?;
-    finish(tx, member, &path, StatusCode::CREATED).await
+    finish(tx, member, &path, StatusCode::CREATED, window).await
 }
 
 async fn finish(
@@ -561,8 +578,9 @@ async fn finish(
     member: Member,
     path: &PackPath,
     status: StatusCode,
+    window: Option<DueSoonWindow>,
 ) -> Result<Response, ApiFailure> {
-    let pack = summary(&mut tx, &member, path).await?;
+    let pack = summary(&mut tx, &member, path, window).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -725,9 +743,11 @@ pub struct SetActivation {
 pub async fn set_activation(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<SetActivation>, JsonRejection>,
 ) -> Result<Response, ApiFailure> {
+    let window = window.map(|Extension(window)| window);
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -756,7 +776,7 @@ pub async fn set_activation(
         {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
-        return finish(tx, member, &path, StatusCode::OK).await;
+        return finish(tx, member, &path, StatusCode::OK, window).await;
     }
 
     let mut pack = recorded_pack(&mut tx, &member, &path, true).await?;
@@ -775,5 +795,5 @@ pub async fn set_activation(
             && catalogue::find(&path.framework, &path.edition).is_some() => {}
         None => return Err(not_found()),
     }
-    finish(tx, member, &path, StatusCode::OK).await
+    finish(tx, member, &path, StatusCode::OK, window).await
 }

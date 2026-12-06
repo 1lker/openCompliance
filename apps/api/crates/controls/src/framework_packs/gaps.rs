@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
@@ -25,6 +25,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    config::DueSoonWindow,
     control_register::{
         ControlQuery, PAGE_SIZE,
         framework_references::Framework,
@@ -174,6 +175,7 @@ pub struct GapQuery {
 pub async fn requirements(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     query: Result<Query<GapQuery>, QueryRejection>,
 ) -> Result<Json<GapView>, ApiFailure> {
@@ -234,7 +236,8 @@ pub async fn requirements(
     .await
     .map_err(access::unavailable)?;
     let mut policies = policy_links::for_requirements(&mut tx, &member, pack.id).await?;
-    let judged = readiness::compute(&mut tx, &member, pack.id).await?;
+    let window = window.map(|Extension(window)| window);
+    let judged = readiness::compute(&mut tx, &member, pack.id, &path, window).await?;
     let summary = packs::bare_summary(&mut tx, &member, &path)
         .await?
         .with_readiness(Some(judged.report.figure().clone()));
