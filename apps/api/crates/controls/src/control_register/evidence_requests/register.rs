@@ -828,10 +828,10 @@ pub async fn change_due_date(
                 .push(skipped(control_id, request_id, SkipReason::Unchanged));
             continue;
         }
-        sqlx::query(
+        let change: i64 = sqlx::query_scalar(
             "INSERT INTO control_evidence_request_due_changes (workspace_id,control_id,evidence_request_id,
                  from_due_on,to_due_on,reason,changed_by_member_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7)",
+             VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(control_id)
@@ -840,7 +840,7 @@ pub async fn change_due_date(
         .bind(input.due_on)
         .bind(&input.reason)
         .bind(&member.member_id)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(access::unavailable)?;
         sqlx::query(
@@ -854,6 +854,14 @@ pub async fn change_due_date(
         .execute(&mut *tx)
         .await
         .map_err(access::unavailable)?;
+        record_activity(
+            &mut tx,
+            &member,
+            control_id,
+            request.control_revision,
+            ControlActivity::EvidenceRequestDueDateChanged(change),
+        )
+        .await?;
         result.updated.push(key(control_id, request_id));
     }
     record_batch(&mut tx, &member, &input.request_id, kind, &digest, &result).await?;

@@ -33,7 +33,8 @@ CREATE TABLE control_evidence_request_due_changes (
 CREATE INDEX control_evidence_requests_register
     ON control_evidence_requests (workspace_id, due_on, control_id, id);
 
--- Evidence added to an engagement after it was created is logged with the member who added it.
+-- Evidence added to an engagement after it was created is logged with the member who added it,
+-- and a due date change with the member who made it and the change itself.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -67,5 +68,27 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'azure_schedule_configured', 'policy_control_linked', 'policy_control_unlinked',
     'aws_schedule_configured', 'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
-    'api_token_status_read', 'audit_engagement_evidence_added'
+    'api_token_status_read', 'audit_engagement_evidence_added',
+    'control_evidence_request_due_date_changed'
 ));
+
+ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
+ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
+    CASE WHEN kind IN ('control_created', 'control_revised', 'control_evidence_attached',
+                      'control_manual_evidence_recorded', 'control_evidence_requested', 'control_evidence_submitted',
+                      'control_evidence_submission_reviewed', 'control_evidence_request_reassigned')
+    THEN control_id IS NOT NULL
+         AND control_revision IS NOT NULL AND control_revision > 0
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND applicability_statement_id IS NULL
+    WHEN kind = 'control_evidence_request_due_date_changed'
+    THEN control_id IS NOT NULL
+         AND control_revision IS NOT NULL AND control_revision > 0
+         AND audit_item_id IS NOT NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL
+         AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked')
+    THEN control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
+    ELSE control_id IS NULL AND control_revision IS NULL
+    END
+);

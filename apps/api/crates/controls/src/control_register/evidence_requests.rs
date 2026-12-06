@@ -134,7 +134,14 @@ fn request_select() -> String {
                                ORDER BY moved.id)
      FROM control_evidence_request_reassignments moved
      WHERE (moved.workspace_id,moved.control_id,moved.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
-    ),'[]'::jsonb) AS reassignments
+    ),'[]'::jsonb) AS reassignments,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('fromDueOn',changed.from_due_on,'toDueOn',changed.to_due_on,
+                                                  'reason',changed.reason,'changedAt',changed.changed_at,
+                                                  'changedBy',{changed_by})
+                               ORDER BY changed.id)
+     FROM control_evidence_request_due_changes changed
+     WHERE (changed.workspace_id,changed.control_id,changed.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    ),'[]'::jsonb) AS due_date_changes
     FROM control_evidence_requests request
     {PINNED_REQUEST_JOINS}
     LEFT JOIN LATERAL (
@@ -159,6 +166,7 @@ fn request_select() -> String {
         moved_from = person("moved.from_member_id"),
         moved_to = person("moved.to_member_id"),
         moved_by = person("moved.reassigned_by_member_id"),
+        changed_by = person("changed.changed_by_member_id"),
     )
 }
 
@@ -336,6 +344,17 @@ struct EvidenceRequestReassignment {
     reassigned_by: PersonRef,
 }
 
+/// A change of a request's due date.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct EvidenceRequestDueDateChange {
+    from_due_on: NaiveDate,
+    to_due_on: NaiveDate,
+    reason: String,
+    changed_at: DateTime<Utc>,
+    changed_by: PersonRef,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct EvidenceRequest {
@@ -379,6 +398,9 @@ struct EvidenceRequest {
     /// Each change of assignee, oldest first.
     #[sqlx(json)]
     reassignments: Vec<EvidenceRequestReassignment>,
+    /// Each change of due date, oldest first.
+    #[sqlx(json)]
+    due_date_changes: Vec<EvidenceRequestDueDateChange>,
 }
 
 impl EvidenceRequest {
@@ -413,6 +435,9 @@ impl NamesPeople for EvidenceRequest {
         }
         for moved in &mut self.reassignments {
             people.extend([&mut moved.from, &mut moved.to, &mut moved.reassigned_by]);
+        }
+        for changed in &mut self.due_date_changes {
+            people.push(&mut changed.changed_by);
         }
         people
     }

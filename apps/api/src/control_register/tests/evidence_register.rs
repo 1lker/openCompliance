@@ -1055,3 +1055,96 @@ async fn a_new_due_date_before_today_is_refused_as_at_request_creation() {
     assert_eq!(status, StatusCode::CREATED, "{moved}");
     assert_eq!(moved["updated"], json!([key_json(&request)]));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_due_date_change_shows_in_activity_and_in_the_request_detail() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let control = fixture.control("moved-control", "Access reviews").await;
+    let (first_due, second_due, third_due) = (
+        today.checked_add_days(Days::new(10)).unwrap(),
+        today.checked_add_days(Days::new(20)).unwrap(),
+        today.checked_add_days(Days::new(5)).unwrap(),
+    );
+    let request = fixture
+        .request(&control, "moved", "operator", first_due)
+        .await;
+    for (nonce, due_on, reason) in [
+        ("later", second_due, "The audit moved."),
+        ("sooner", third_due, "Fieldwork starts earlier."),
+    ] {
+        let (status, moved) = call(
+            &app,
+            DUE_DATE,
+            Some(&operator),
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":nonce,
+                "requests":[key_json(&request)],"dueOn":due_on,"reason":reason}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{moved}");
+    }
+
+    let (status, activity) = call(&app, "/api/workspace/activity", Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let changes: Vec<&Value> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "control_evidence_request_due_date_changed")
+        .collect();
+    assert_eq!(changes.len(), 2, "{activity}");
+    // Newest first: the second change, from the date the first one set.
+    for (event, (from, to, reason)) in changes.iter().zip([
+        (second_due, third_due, "Fieldwork starts earlier."),
+        (first_due, second_due, "The audit moved."),
+    ]) {
+        assert_eq!(event["previousDueOn"], json!(from), "{event}");
+        assert_eq!(event["dueOn"], json!(to), "{event}");
+        assert_eq!(event["dueChangeReason"], reason);
+        assert_eq!(
+            event["evidenceRequestPrompt"],
+            "Provide the access review export."
+        );
+        assert_eq!(event["member"]["id"], "operator");
+        assert_eq!(event["controlId"], control.as_str());
+        assert_eq!(event["controlRevision"], 1);
+        assert_eq!(event["controlTitle"], "Access reviews");
+    }
+
+    let (status, detail) = call(
+        &app,
+        &format!("{CONTROLS}/{}/evidence-requests/{}", request.0, request.1),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let listed = detail["request"]["dueDateChanges"].as_array().unwrap();
+    assert_eq!(listed.len(), 2, "{detail}");
+    for (change, (from, to, reason)) in listed.iter().zip([
+        (first_due, second_due, "The audit moved."),
+        (second_due, third_due, "Fieldwork starts earlier."),
+    ]) {
+        assert_eq!(change["fromDueOn"], json!(from), "{change}");
+        assert_eq!(change["toDueOn"], json!(to));
+        assert_eq!(change["reason"], reason);
+        assert!(change["changedAt"].is_string());
+        assert_eq!(change["changedBy"]["id"], "operator");
+    }
+}
