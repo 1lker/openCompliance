@@ -18,14 +18,16 @@ import { readControlTests, type PackKey } from "./transport";
 /**
  * The tests of the controls mapped to a requirement, apart from its automated tests: a test supports a
  * requirement only through its own mapping, so these never count for it. Nothing shows while no control is
- * mapped, while the mapped controls have no such test, or once the session lost its access.
+ * mapped, while the mapped controls have no such test, once the session lost its access, or once the
+ * framework or requirement is gone or inactive, which `onFrameworkChanged` then reads again.
  */
-export default function RequirementControlTests({ access, pack, identifier, controlIds, onAccessChange }: {
+export default function RequirementControlTests({ access, pack, identifier, controlIds, onAccessChange, onFrameworkChanged }: {
   access: WorkspaceAccess;
   pack: PackKey;
   identifier: string;
   controlIds: string[];
   onAccessChange: (error?: ApiError) => void;
+  onFrameworkChanged: () => void;
 }) {
   const query = useQuery({
     queryKey: packKeys.controlTests(access, pack, identifier, controlIds),
@@ -33,12 +35,15 @@ export default function RequirementControlTests({ access, pack, identifier, cont
     enabled: controlIds.length > 0,
   });
   const failure = query.error;
-  // A session that ended or lost its role is the workspace's business; any other failure is this section's.
+  // A session that ended or lost its role is the workspace's business, and a framework or requirement that is
+  // gone or inactive is the page's; any other failure is this section's, and reading again may mend it.
   const sessionEnded = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
+  const frameworkChanged = failure instanceof ApiError && (failure.status === 404 || failure.status === 409);
   useLayoutEffect(() => {
     if (sessionEnded) onAccessChange(failure);
-  }, [failure, onAccessChange, sessionEnded]);
-  if (controlIds.length === 0 || sessionEnded) return null;
+    else if (frameworkChanged) onFrameworkChanged();
+  }, [failure, frameworkChanged, onAccessChange, onFrameworkChanged, sessionEnded]);
+  if (controlIds.length === 0 || sessionEnded || frameworkChanged) return null;
   const tests = query.data;
   if (tests?.length === 0 || (!tests && !failure)) return null;
   const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;

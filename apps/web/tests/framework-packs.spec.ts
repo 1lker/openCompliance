@@ -354,6 +354,26 @@ test("tests of mapped controls that cannot be read say so with Retry, and a fail
   await expect(listed).toBeVisible();
 });
 
+for (const status of [404, 409] as const) {
+  test(`tests of mapped controls answered ${status} hand the framework back to the page, which reads it again`, async ({ page }) => {
+    await mockSession(page);
+    await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+    await mockConnectorCoverage(page);
+    let gapReads = 0;
+    await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => {
+      gapReads += 1;
+      if (gapReads === 1) return route.fulfill({ json: gaps(true) });
+      return route.fulfill({ status, json: { error: status === 404 ? "not_found" : "pack_inactive" } });
+    });
+    await mockControlTests(page, (identifier) => identifier === "A.5.15" ? status : []);
+    await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+    await expect.poll(() => gapReads).toBe(2);
+    await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
+    if (status === 404) await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+    else await expect(page.getByRole("alert").getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+}
+
 test("a session that ended while the tests of mapped controls load goes back to sign-in", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
