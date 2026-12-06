@@ -384,7 +384,32 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
         Some(&check),
     )
     .await;
-    let digest = digest(&app, &operator, &check).await;
+    let member = crate::access::Member {
+        workspace_id: "legacy".to_owned(),
+        member_id: "operator".to_owned(),
+        role: Role::Operator,
+        presets: vec![crate::capabilities::Preset::Administrator],
+    };
+    let mut tx = pool.begin().await.unwrap();
+    let Ok(revision) =
+        crate::check_review::evidence_revision(&state(&pool), &mut tx, &member, &check).await
+    else {
+        panic!("the legacy check has no evidence revision");
+    };
+    let Ok(()) = crate::check_review_store::save_receipt(
+        &mut tx,
+        &member,
+        &check,
+        &revision.digest,
+        &revision.evidence,
+        revision.capture_digest(),
+    )
+    .await
+    else {
+        panic!("the legacy evidence receipt was not saved");
+    };
+    tx.commit().await.unwrap();
+    let digest = revision.digest;
     let exception: i64 = sqlx::query_scalar(
         "INSERT INTO check_exception_proposals
              (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
