@@ -280,9 +280,9 @@ for (const view of operatorViews) {
       expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
     } else {
       // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
-      const hasFullWidthAction = await header
-        .locator(".oc-page-header-primary, .oc-page-header-action-area > :not(.oc-page-header-menu)")
-        .count() > 0;
+      const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
+        .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+        .some((control) => !control.closest(".oc-page-header-menu")));
       if (hasFullWidthAction) {
         expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(margins.left, 0);
       }

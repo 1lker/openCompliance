@@ -7,7 +7,6 @@ import type { Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../../src/api";
 import type { components, paths } from "../../src/generated/schema";
 import { GOOGLE_ADMIN_RULE_VERSION } from "../../src/google-workspace/transport";
-import type { NarrowedGoogleAdminRun } from "../../src/google-workspace/types";
 import { routeChecks } from "./checkRoutes";
 import { coverage } from "./connectorCoverage";
 import { disconnected, routeInventory } from "./connectorInventory";
@@ -270,12 +269,11 @@ export const emailDomains = {
   },
 };
 
-const googleConnectedRun: NarrowedGoogleAdminRun = {
+const googleConnectedRun = {
   id: "77",
   recordedAt: "2026-12-04T06:00:00Z",
   checkId: "google-admin-2sv-77",
   receipt: {
-    kind: "administrators",
     customerId: "C0123abcd_customer_prod",
     rosterUserIds: ["114509812345678901234"],
     coverage: "complete",
@@ -317,7 +315,7 @@ export const googleWorkspace = {
         grantedScopes: googleStatusReply().requestedScopes,
       },
     }),
-    latest: googleLatestReply(googleConnectedRun, "verified"),
+    latest: { latest: googleConnectedRun, health: "verified" as const },
   },
 };
 
