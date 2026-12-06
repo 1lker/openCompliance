@@ -32,10 +32,10 @@ export default function EvidenceScreen() {
       <>
         {documentsAvailable && <EvidenceSections current="checks" />}
         <EmptyState
-        title="Check unavailable"
-        description="This check could not be found in the current workspace."
-        headingLevel={2}
-        actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+          title="Check unavailable"
+          description="This check could not be found in the current workspace."
+          headingLevel={2}
+          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
         />
       </>
     );
