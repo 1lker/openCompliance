@@ -17,7 +17,10 @@ use axum::{
     routing::{self, MethodRouter},
 };
 use tower_http::{
-    compression::CompressionLayer,
+    compression::{
+        CompressionLayer,
+        predicate::{DefaultPredicate, NotForContentType, Predicate},
+    },
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
@@ -29,6 +32,14 @@ use crate::{
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
 };
+
+/// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
+/// which compressing again would only slow down.
+const SENT_AS_STORED: [&str; 3] = [
+    "application/zip",
+    "application/pdf",
+    "application/octet-stream",
+];
 
 /// The status a signed-in member gets on every route their role may not call.
 pub const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
@@ -566,7 +577,7 @@ impl ApiRoutes {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-store"),
             ))
-            .layer(CompressionLayer::new())
+            .layer(CompressionLayer::new().compress_when(compressible()))
             .with_state(state);
 
         Router::new()
@@ -576,6 +587,12 @@ impl ApiRoutes {
                 ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
             )
     }
+}
+
+/// The responses the API compresses for a client that accepts it.
+fn compressible() -> impl Predicate + Send + Sync + 'static {
+    let [zip, pdf, bytes] = SENT_AS_STORED.map(NotForContentType::const_new);
+    DefaultPredicate::new().and(zip).and(pdf).and(bytes)
 }
 
 async fn api_not_found() -> ApiFailure {
@@ -731,3 +748,65 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
 
 /// The contract's name of the API token security scheme.
 pub const API_TOKEN_SCHEME: &str = "apiToken";
+
+#[cfg(test)]
+mod tests {
+    use axum::{
+        body::Body,
+        http::{Request, header},
+    };
+    use sqlx::postgres::PgPoolOptions;
+    use tower::ServiceExt;
+
+    use super::{Requirement::Public, *};
+    use crate::access::AccessPolicy;
+
+    #[tokio::test]
+    async fn downloads_go_out_as_stored_and_other_answers_are_compressed() {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+            .unwrap();
+        let state = AppState {
+            pool,
+            evidence_store: None,
+            access: AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let answers = [
+            ("json", "application/json"),
+            ("zip", "application/zip"),
+            ("pdf", "application/pdf"),
+            ("bytes", "application/octet-stream"),
+        ];
+        let routes = answers
+            .iter()
+            .fold(ApiRoutes::new(), |routes, (name, kind)| {
+                let kind = *kind;
+                routes.route(
+                    &format!("/{name}"),
+                    get(Public("a test answer"), move || async move {
+                        ([(header::CONTENT_TYPE, kind)], vec![b'a'; 4096])
+                    }),
+                )
+            });
+        let dist = tempfile::tempdir().unwrap();
+        let app = routes.into_app(state, dist.path());
+        for (name, kind) in answers {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get(format!("/api/{name}"))
+                        .header(header::ACCEPT_ENCODING, "gzip")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{name}");
+            let encoding = response.headers().get(header::CONTENT_ENCODING).cloned();
+            let expected = (kind == "application/json").then_some(HeaderValue::from_static("gzip"));
+            assert_eq!(encoding, expected, "{kind}");
+        }
+    }
+}
