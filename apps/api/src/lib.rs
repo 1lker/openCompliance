@@ -162,6 +162,13 @@ mod custom_rules {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_controls::change_records`, with the non-code change register tests that drive
+/// the router.
+mod change_records {
+    pub(crate) use open_compliance_controls::change_records::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_controls::evidence_upload`, with the token evidence upload tests that drive
 /// the router.
 mod evidence_upload {
@@ -745,7 +752,22 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         platform_migration::routes::list,
         platform_migration::routes::preview,
         platform_migration::routes::run,
-        platform_migration::routes::detail
+        platform_migration::routes::detail,
+        change_records::routes::list,
+        change_records::routes::create,
+        change_records::routes::systems,
+        change_records::routes::read_settings,
+        change_records::routes::update_settings,
+        change_records::routes::detail,
+        change_records::routes::update,
+        change_records::routes::submit,
+        change_records::routes::approve,
+        change_records::routes::reject,
+        change_records::routes::implement,
+        change_records::routes::close,
+        change_records::csv_import::preview,
+        change_records::csv_import::commit,
+        change_records::automation::record
     ),
     components(schemas(
         Health,
@@ -3025,6 +3047,89 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/migrations/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/changes",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
+                change_records::routes::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                change_records::routes::create,
+            )
+            .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+        )
+        .route(
+            "/changes/systems",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                change_records::routes::systems,
+            ),
+        )
+        .route(
+            "/changes/settings",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
+                change_records::routes::read_settings,
+            )
+            .put(Members(MANAGE_PROGRAM), change_records::routes::update_settings)
+            .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/changes/imports/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), change_records::csv_import::preview)
+                .layer(DefaultBodyLimit::max(change_records::CSV_BODY_LIMIT)),
+        )
+        .route(
+            "/changes/imports",
+            route_guard::post(Members(MANAGE_PROGRAM), change_records::csv_import::commit)
+                .layer(DefaultBodyLimit::max(change_records::CSV_BODY_LIMIT)),
+        )
+        .route(
+            "/changes/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
+                change_records::routes::detail,
+            )
+            .put(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                change_records::routes::update,
+            )
+            .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+        )
+        .route(
+            "/changes/{id}/submit",
+            route_guard::post(
+                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                change_records::routes::submit,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/changes/{id}/approve",
+            route_guard::post(Members(APPROVE), change_records::routes::approve)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/changes/{id}/reject",
+            route_guard::post(Members(APPROVE), change_records::routes::reject)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/changes/{id}/implement",
+            route_guard::post(Members(MANAGE_PROGRAM), change_records::routes::implement)
+                .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+        )
+        .route(
+            "/changes/{id}/close",
+            route_guard::post(Members(MANAGE_PROGRAM), change_records::routes::close)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/v1/changes",
+            route_guard::post(Token(Scope::RecordChanges), change_records::automation::record)
+                .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
         )
 }
 

@@ -558,6 +558,14 @@ impl Endpoint {
         self.and(post(requirement, handler))
     }
 
+    pub fn put<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(put(requirement, handler))
+    }
+
     pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self
     where
         H: Handler<T, AppState>,
