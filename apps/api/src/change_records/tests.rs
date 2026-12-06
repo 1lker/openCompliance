@@ -191,6 +191,7 @@ async fn seed_scope_entry(
     answer.body["entry"]["id"].as_str().unwrap().to_owned()
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn seed_evidence_document_with_classification(
     pool: &PgPool,
     workspace: &str,
