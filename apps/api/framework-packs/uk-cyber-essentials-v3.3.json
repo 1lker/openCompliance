@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
   "framework": "uk-cyber-essentials",
-  "name": "UK Cyber Essentials and Cyber Essentials Plus",
+  "name": "UK Cyber Essentials with Plus",
   "edition": "v3.3",
   "sourceEdition": "NCSC Requirements for IT Infrastructure v3.3 (April 2026) and Cyber Essentials Plus Test Specification v3.2 (April 2025)",
   "sourceNote": "Identifiers are assigned by this project, because the two NCSC documents named in the source edition number their control themes but not their individual requirements: each scoping rule, requirement and test case has a code of its own, grouped under its theme. The question set that IASME publishes under a different licence is not used. Titles are written for this project. Consult the NCSC documents for the authentic wording.",

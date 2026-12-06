@@ -416,13 +416,13 @@ mod tests {
                 (
                     "eu-nis2",
                     "2022-2555-2024-2690",
-                    "e7b6e5d5f8448100a815453e8d9cd44117ea1ceaa980f3e27d4fcefc9e7e1b4e",
+                    "637b36c66cae4e2a5887e8e0137fbb896a98811647ec4216567bc36e8a781ac2",
                     258
                 ),
                 (
                     "eu-dora",
                     "2022-2554-l2-2024-2025",
-                    "029f4609f64d3320e4d4f3d0e04be80179d0c9644ad561337677f4c934b6c0ea",
+                    "8a4fc2d742a5966699d248ba875334ccdfa4fd648091e81de509a6937bd6399c",
                     174
                 ),
                 (
@@ -446,7 +446,7 @@ mod tests {
                 (
                     "uk-cyber-essentials",
                     "v3.3",
-                    "41a613763e5a16fd305b7bf1ad7c29f8b0c18f341b7c743c48605c5f55dc20d7",
+                    "eb44448842ae379eaedd329534682ebb1ca9364bca154094064d3e2128f42264",
                     40
                 ),
             ]

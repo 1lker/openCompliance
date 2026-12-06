@@ -11,12 +11,12 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 | `aicpa-soc2-security-2017.json` | SOC 2 Security (Common Criteria) | 2017 | Sections CC1 to CC9 and criteria CC1.1 to CC9.2 |
 | `iso-iec-27001-2022.json` | ISO/IEC 27001 | 2022 | Clauses 4 to 10 and the 93 Annex A controls A.5.1 to A.8.34 |
 | `eu-gdpr-2016-679.json` | GDPR | 2016-679 | Articles on principles, data subject rights, controller and processor duties, and transfers, grouped into project sections |
-| `eu-nis2-2022-2555-2024-2690.json` | NIS2 Directive and Implementing Regulation (EU) 2024/2690 | 2022-2555-2024-2690 | The obligations of Directive (EU) 2022/2555 that fall on operating entities, and the Implementing Regulation's articles and Annex sections 1 to 13 with their sub-points |
+| `eu-nis2-2022-2555-2024-2690.json` | NIS2 Directive and Implementing Regulation | 2022-2555-2024-2690 | The obligations of Directive (EU) 2022/2555 that fall on operating entities, and the Implementing Regulation's articles and Annex sections 1 to 13 with their sub-points |
 | `eu-dora-2022-2554-l2-2024-2025.json` | DORA and Level 2 technical standards | 2022-2554-l2-2024-2025 | Regulation (EU) 2022/2554 and the operational delegated and implementing regulations published by December 2026 |
 | `eu-ai-act-2024-1689-2026-07-27.json` | EU AI Act | 2024-1689-2026-07-27 | Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744: the obligations, the annexes and the dates each applies from |
 | `eu-cra-2024-2847.json` | Cyber Resilience Act | 2024-2847 | Regulation (EU) 2024/2847: the obligations of manufacturers, importers, distributors and stewards, reporting, and Annexes I to VIII |
 | `uk-gdpr-2016-679-uk-2026-09-30.json` | UK GDPR | 2016-679-uk-2026-09-30 | The Articles and Annexes of the retained regulation as amended to 30 September 2026, and section 164A of the Data Protection Act 2018 |
-| `uk-cyber-essentials-v3.3.json` | UK Cyber Essentials and Cyber Essentials Plus | v3.3 | The scoping rules and five control themes of the NCSC requirements and the Cyber Essentials Plus test cases, with identifiers assigned by this project |
+| `uk-cyber-essentials-v3.3.json` | UK Cyber Essentials with Plus | v3.3 | The scoping rules and five control themes of the NCSC requirements and the Cyber Essentials Plus test cases, with identifiers assigned by this project |
 
 Packs carry identifiers and short titles written for this project only. They do not reproduce requirement text, criteria wording or control descriptions, which belong to their publishers. Every pack says so in its source note; consult the official source for the wording. A pack's licence note carries the attribution its source's licence asks for. `sourceEdition` gives the edition as the source names it where `edition` is a shorter key for it.
 
