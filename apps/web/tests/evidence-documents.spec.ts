@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
-import { dismissToasts, expectOneToastOnly } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const names: Record<string, string> = { "priya-shah": "Priya Shah", "alex-kim": "Alex Kim" };
@@ -153,8 +153,13 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
   await drawer.getByRole("button", { name: "Upload" }).click();
   await expect(drawer).toBeHidden();
-  await expectOneToastOnly(page);
+  const region = notifications(page);
+  await expect(region.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  let message = "";
+  await expect.poll(async () => (message = (await region.innerText()).trim())).not.toBe("");
   await dismissToasts(page);
+  // Checking <main> after dismissing the toast avoids counting the modal peek's toast outlet while still catching repeated text.
+  await expect(page.getByRole("main").getByText(message, { exact: true })).toHaveCount(0);
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");
@@ -349,6 +354,11 @@ test("retrying a failed upload sends the same request ID, and a new upload gets 
   await expect(drawer).toBeHidden();
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).toBe(requestIds[0]);
+
+  const peek = page.getByRole("dialog", { name: "Vendor review" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toHaveCount(0);
 
   await page.getByRole("button", { name: "Upload document" }).click();
   await drawer.locator("input[type=file]").setInputFiles({
