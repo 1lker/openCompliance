@@ -61,10 +61,8 @@ impl Recorded {
         page_token: Option<&str>,
         response: Result<Value, SourceError>,
     ) {
-        self.post_pages.insert(
-            (url.into(), page_token.map(str::to_owned)),
-            response,
-        );
+        self.post_pages
+            .insert((url.into(), page_token.map(str::to_owned)), response);
     }
 
     fn sent(&self) -> Vec<Request> {
@@ -123,14 +121,8 @@ fn full_parameters() -> Parameters {
             "Group:Backup-Admins@Northwind.Example".to_owned(),
         ]),
         app_control_policy_assignment_ids: Some(vec![" E8-App-Control ".to_owned()]),
-        supported_os_releases: Some(vec![
-            "Debian:12".to_owned(),
-            "Windows:2022".to_owned(),
-        ]),
-        unsupported_os_releases: Some(vec![
-            "debian:10".to_owned(),
-            "windows:2012-r2".to_owned(),
-        ]),
+        supported_os_releases: Some(vec!["Debian:12".to_owned(), "Windows:2022".to_owned()]),
+        unsupported_os_releases: Some(vec!["debian:10".to_owned(), "windows:2012-r2".to_owned()]),
         min_backup_retention_days: Some(30),
         max_backup_age_hours: Some(24),
         restore_test_interval_days: Some(90),
@@ -222,10 +214,8 @@ fn e8_compliant() -> Recorded {
     );
 
     // Backup and DR
-    let vault_name =
-        format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/prod-vault");
-    let plan_name =
-        format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
+    let vault_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/prod-vault");
+    let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
     source.set(
         format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
         Ok(json!({ "backupVaults": [{
@@ -620,7 +610,10 @@ fn classify_403_distinguishes_api_disabled_rate_limit_permission_denied_and_unkn
 
 #[test]
 fn classify_404_429_and_5xx_are_unreadable() {
-    assert_eq!(classify(StatusCode::NOT_FOUND, &json!({})), SourceError::NotFound);
+    assert_eq!(
+        classify(StatusCode::NOT_FOUND, &json!({})),
+        SourceError::NotFound
+    );
     assert_eq!(
         classify(StatusCode::TOO_MANY_REQUESTS, &json!({})),
         SourceError::RateLimited
@@ -637,13 +630,27 @@ fn classify_404_429_and_5xx_are_unreadable() {
 
 #[test]
 fn url_validation_and_read_methods_block_ssrf_and_mutations() {
-    assert!(is_allowed_url("https://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"));
-    assert!(is_allowed_url("https://logging.googleapis.com/v2/entries:list"));
-    assert!(!is_allowed_url("http://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"));
-    assert!(!is_allowed_url("https://backupdr.googleapis.com:8443/v1/projects/p"));
-    assert!(!is_allowed_url("https://user:pass@backupdr.googleapis.com/v1/projects/p"));
-    assert!(!is_allowed_url("https://backupdr.googleapis.com.evil.example/v1/projects/p"));
-    assert!(!is_allowed_url("http://metadata.google.internal/computeMetadata/v1/"));
+    assert!(is_allowed_url(
+        "https://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"
+    ));
+    assert!(is_allowed_url(
+        "https://logging.googleapis.com/v2/entries:list"
+    ));
+    assert!(!is_allowed_url(
+        "http://backupdr.googleapis.com/v1/projects/p/locations/-/backupVaults"
+    ));
+    assert!(!is_allowed_url(
+        "https://backupdr.googleapis.com:8443/v1/projects/p"
+    ));
+    assert!(!is_allowed_url(
+        "https://user:pass@backupdr.googleapis.com/v1/projects/p"
+    ));
+    assert!(!is_allowed_url(
+        "https://backupdr.googleapis.com.evil.example/v1/projects/p"
+    ));
+    assert!(!is_allowed_url(
+        "http://metadata.google.internal/computeMetadata/v1/"
+    ));
     assert!(!is_allowed_url("https://example.com/"));
 
     assert!(
@@ -715,7 +722,14 @@ async fn pagination_and_incompleteness_helpers_detect_gaps_and_loops() {
         Some("p2"),
         Ok(json!({ "entries": [{ "id": 2 }], "nextPageToken": "p2" })),
     );
-    let logged = list_post(&source, &log_url, &json!({}), "entries", TokenScope::Platform).await;
+    let logged = list_post(
+        &source,
+        &log_url,
+        &json!({}),
+        "entries",
+        TokenScope::Platform,
+    )
+    .await;
     assert_eq!(logged.items.len(), 2);
     assert_eq!(logged.gaps, vec![SourceError::PaginationGap]);
 }
@@ -723,16 +737,25 @@ async fn pagination_and_incompleteness_helpers_detect_gaps_and_loops() {
 #[test]
 fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() {
     assert_eq!(parse_protobuf_duration_seconds("2592000s"), Some(2_592_000));
-    assert_eq!(parse_protobuf_duration_seconds(" 86400.500s "), Some(86_400));
+    assert_eq!(
+        parse_protobuf_duration_seconds(" 86400.500s "),
+        Some(86_400)
+    );
     assert_eq!(parse_protobuf_duration_seconds("-10s"), None);
     assert_eq!(parse_protobuf_duration_seconds("2592000"), None);
-    assert_eq!(parse_protobuf_duration_seconds("99999999999999999999999s"), None);
+    assert_eq!(
+        parse_protobuf_duration_seconds("99999999999999999999999s"),
+        None
+    );
 
     assert_eq!(parse_retention_seconds(&json!("2592000")), Some(2_592_000));
     assert_eq!(parse_retention_seconds(&json!(2_592_000)), Some(2_592_000));
     assert_eq!(parse_retention_seconds(&json!("-1")), None);
     assert_eq!(parse_retention_seconds(&json!(-5)), None);
-    assert_eq!(parse_retention_seconds(&json!("99999999999999999999999")), None);
+    assert_eq!(
+        parse_retention_seconds(&json!("99999999999999999999999")),
+        None
+    );
 
     assert_eq!(days_to_seconds(-1), None);
     assert_eq!(days_to_seconds(i64::MAX), None);
@@ -762,7 +785,9 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
         vec!["gke:1.33".to_owned(), "gke:1.33.2-gke.1100".to_owned()]
     );
     assert_eq!(
-        extract_zone("https://www.googleapis.com/compute/v1/projects/p/zones/Australia-Southeast1-A"),
+        extract_zone(
+            "https://www.googleapis.com/compute/v1/projects/p/zones/Australia-Southeast1-A"
+        ),
         Some("australia-southeast1-a".to_owned())
     );
     assert_eq!(
@@ -787,11 +812,15 @@ fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
                 .rule
                 .permissions
                 .iter()
-                .all(|permission| permission.ends_with(".list") || permission.ends_with(".getIamPolicy")),
+                .all(|permission| permission.ends_with(".list")
+                    || permission.ends_with(".getIamPolicy")),
             "{} requests non-read permission",
             entry.rule.id
         );
-        assert_eq!(entry.versions.first().map(|v| v.version), Some(entry.rule.version));
+        assert_eq!(
+            entry.versions.first().map(|v| v.version),
+            Some(entry.rule.version)
+        );
         assert!(RULES.iter().any(|rule| rule.id == entry.rule.id));
         assert!(!entry.rule.id.contains("synchronisation"));
     }
@@ -803,7 +832,11 @@ async fn fully_configured_compliant_project_passes_all_14_essential_eight_tests(
     let results = run_with(&source, org_project(), &full_parameters()).await;
     assert_eq!(results.len(), RULES.len());
     for entry in ESSENTIAL_EIGHT_CATALOG {
-        assert!(passed(&results, entry.rule), "{} did not pass", entry.rule.id);
+        assert!(
+            passed(&results, entry.rule),
+            "{} did not pass",
+            entry.rule.id
+        );
     }
     assert!(source.sent().iter().all(Request::is_read));
     assert!(source.sent().iter().all(|req| is_allowed_url(req.url())));
@@ -885,9 +918,11 @@ async fn test_01_backupdr_vault_iam_controls() {
         BACKUPDR_VAULT_IAM_CONTROLS,
         CoverageReason::SourceUnavailable
     ));
-    assert!(!outcome_of(&results, BACKUPDR_VAULT_IAM_CONTROLS)
-        .2
-        .contains(&CoverageReason::MissingPermission));
+    assert!(
+        !outcome_of(&results, BACKUPDR_VAULT_IAM_CONTROLS)
+            .2
+            .contains(&CoverageReason::MissingPermission)
+    );
 
     // Unreadable backupVaults.list must not false-fail on project roles/owner
     let mut unread_vaults_with_owner = e8_compliant();
@@ -1334,7 +1369,9 @@ async fn test_06_osconfig_windows_inventory() {
     // Insufficient evidence: missing inventory for running VM
     let mut missing_inv = e8_compliant();
     missing_inv.set(
-        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
         Ok(json!({ "inventories": [] })),
     );
     assert!(insufficient(
@@ -1835,8 +1872,14 @@ fn config_parses_and_validates_essential_eight_operator_parameters() {
     let base: HashMap<String, String> = [
         ("WORKSPACE", "northwind"),
         ("PROJECTS", PROJECT),
-        ("SERVICE_ACCOUNT", "oc-reader@northwind-ops.iam.gserviceaccount.com"),
-        ("APPROVED_BACKUP_ADMIN_PRINCIPALS", " Group:B@ex.com , group:a@ex.com , group:b@ex.com "),
+        (
+            "SERVICE_ACCOUNT",
+            "oc-reader@northwind-ops.iam.gserviceaccount.com",
+        ),
+        (
+            "APPROVED_BACKUP_ADMIN_PRINCIPALS",
+            " Group:B@ex.com , group:a@ex.com , group:b@ex.com ",
+        ),
         ("MIN_BACKUP_RETENTION_DAYS", "30"),
         ("REQUIRE_BACKUP_VAULT_CMEK", "TRUE"),
     ]
@@ -1848,7 +1891,10 @@ fn config_parses_and_validates_essential_eight_operator_parameters() {
         .unwrap();
     assert_eq!(
         cfg.parameters.approved_backup_admin_principals,
-        Some(vec!["group:a@ex.com".to_owned(), "group:b@ex.com".to_owned()])
+        Some(vec![
+            "group:a@ex.com".to_owned(),
+            "group:b@ex.com".to_owned()
+        ])
     );
     assert_eq!(cfg.parameters.min_backup_retention_days, Some(30));
     assert_eq!(cfg.parameters.require_backup_vault_cmek, Some(true));
@@ -1871,7 +1917,10 @@ fn config_parses_and_validates_essential_eight_operator_parameters() {
     assert!(err.contains("OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK"));
 
     let mut blank_list = base;
-    blank_list.insert("ALLOWED_BACKUP_VAULT_LOCATIONS".to_owned(), " ,  ".to_owned());
+    blank_list.insert(
+        "ALLOWED_BACKUP_VAULT_LOCATIONS".to_owned(),
+        " ,  ".to_owned(),
+    );
     let err = Config::from_settings(&policy, true, |k| blank_list.get(k).cloned())
         .err()
         .unwrap()

@@ -4,9 +4,7 @@ use std::collections::BTreeMap;
 
 use aws_config::SdkConfig;
 use aws_sdk_ec2::operation::describe_instances::builders::DescribeInstancesFluentBuilder;
-use aws_sdk_securityhub::types::{
-    AwsSecurityFindingFilters, StringFilter, StringFilterComparison,
-};
+use aws_sdk_securityhub::types::{AwsSecurityFindingFilters, StringFilter, StringFilterComparison};
 use aws_sdk_ssm::types::{ComplianceQueryOperatorType, ComplianceStringFilter};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -1049,12 +1047,16 @@ fn s3_bucket_url(bucket: &str, region: &str) -> Result<Url, CallError> {
     let suffix = sigv4::dns_suffix(region);
     let dns_safe = !bucket.contains('.');
     if dns_safe {
-        Url::parse(&format!("https://{bucket}.s3.{region}.{suffix}/?object-lock"))
+        Url::parse(&format!(
+            "https://{bucket}.s3.{region}.{suffix}/?object-lock"
+        ))
     } else {
         let mut url = Url::parse(&format!("https://s3.{region}.{suffix}/"))
             .map_err(|_| CallError::Unavailable)?;
         {
-            let mut segments = url.path_segments_mut().map_err(|()| CallError::Unavailable)?;
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|()| CallError::Unavailable)?;
             segments.push(bucket);
         }
         url.set_query(Some("object-lock"));
@@ -1069,8 +1071,8 @@ pub(super) async fn s3_buckets(
 ) -> Result<Page<S3Bucket>, CallError> {
     let region = session.home_region();
     let suffix = sigv4::dns_suffix(region);
-    let mut url =
-        Url::parse(&format!("https://s3.{region}.{suffix}/")).map_err(|_| CallError::Unavailable)?;
+    let mut url = Url::parse(&format!("https://s3.{region}.{suffix}/"))
+        .map_err(|_| CallError::Unavailable)?;
     {
         let mut query = url.query_pairs_mut();
         query.append_pair("max-buckets", &S3_BUCKETS_PAGE.to_string());
@@ -1094,9 +1096,9 @@ pub(super) async fn s3_object_lock(
     let url = s3_bucket_url(bucket, region)?;
     let creds = session.signing_credentials().await?;
     match sigv4::get_text(session.http(), &url, region, "s3", &creds).await {
-        Ok(xml) => Ok(S3ObjectLockRead::Configured(sigv4::parse_s3_object_lock_xml(
-            &xml,
-        )?)),
+        Ok(xml) => Ok(S3ObjectLockRead::Configured(
+            sigv4::parse_s3_object_lock_xml(&xml)?,
+        )),
         Err(err) if err.code.as_deref() == Some("ObjectLockConfigurationNotFoundError") => {
             Ok(S3ObjectLockRead::NotConfigured)
         }
@@ -1206,10 +1208,15 @@ pub(super) async fn probe(
                 content_type: "application/json",
                 amz_target: None,
             };
-            sigv4::post_json(session.http(), &request, &json!({ "maxResults": 1 }), &creds)
-                .await
-                .map(drop)
-                .map_err(|err| err.classify())
+            sigv4::post_json(
+                session.http(),
+                &request,
+                &json!({ "maxResults": 1 }),
+                &creds,
+            )
+            .await
+            .map(drop)
+            .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorCoverage => {
             let url = inspector_url(region, "/coverage/list")?;
@@ -1221,10 +1228,15 @@ pub(super) async fn probe(
                 content_type: "application/json",
                 amz_target: None,
             };
-            sigv4::post_json(session.http(), &request, &json!({ "maxResults": 1 }), &creds)
-                .await
-                .map(drop)
-                .map_err(|err| err.classify())
+            sigv4::post_json(
+                session.http(),
+                &request,
+                &json!({ "maxResults": 1 }),
+                &creds,
+            )
+            .await
+            .map(drop)
+            .map_err(|err| err.classify())
         }
         EssentialEightProbe::InspectorConfiguration => {
             let url = inspector_url(region, "/configuration/get")?;
@@ -1531,7 +1543,10 @@ mod tests {
         .unwrap();
         assert_eq!(findings.items.len(), 1);
         assert_eq!(findings.items[0].id, "abc123");
-        assert_eq!(findings.items[0].vulnerability_id.as_deref(), Some("CVE-2026-0001"));
+        assert_eq!(
+            findings.items[0].vulnerability_id.as_deref(),
+            Some("CVE-2026-0001")
+        );
         assert_eq!(findings.next.as_deref(), Some("p2"));
 
         let cov = parse_inspector_coverage_page(&json!({
@@ -1556,7 +1571,10 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(groups.items[0].retention_days, Some(90));
-        assert_eq!(parse_log_groups_page(&json!({})), Err(CallError::Unavailable));
+        assert_eq!(
+            parse_log_groups_page(&json!({})),
+            Err(CallError::Unavailable)
+        );
     }
 
     #[test]

@@ -23,8 +23,7 @@ pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIV
 /// Cloud Logging v2 filter targeting application control channels (Windows CodeIntegrity /
 /// AppLocker via Ops Agent, or Linux fapolicyd / auditd). No recency timestamp is embedded here:
 /// the lookback window comes strictly from operator configuration.
-pub(crate) const APP_CONTROL_LOG_FILTER: &str =
-    "logName:(Microsoft-Windows-CodeIntegrity OR Microsoft-Windows-AppLocker OR fapolicyd OR auditd)";
+pub(crate) const APP_CONTROL_LOG_FILTER: &str = "logName:(Microsoft-Windows-CodeIntegrity OR Microsoft-Windows-AppLocker OR fapolicyd OR auditd)";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {

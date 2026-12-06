@@ -349,8 +349,10 @@ impl Config {
             )?);
         }
         if let Some(releases) = supported_os {
-            parameters.supported_os_releases =
-                Some(non_empty_normalized_list(&releases, "SUPPORTED_OS_RELEASES")?);
+            parameters.supported_os_releases = Some(non_empty_normalized_list(
+                &releases,
+                "SUPPORTED_OS_RELEASES",
+            )?);
         }
         if let Some(releases) = unsupported_os {
             parameters.unsupported_os_releases = Some(non_empty_normalized_list(

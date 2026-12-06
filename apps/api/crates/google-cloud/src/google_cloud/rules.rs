@@ -5,12 +5,6 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::{
-    Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
-    collect::{InheritedPolicy, Snapshot},
-    essential_eight,
-    source::{Listing, SourceError},
-};
 pub use super::essential_eight::{
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
@@ -25,6 +19,12 @@ pub use super::essential_eight::{
     OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
     VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
+};
+use super::{
+    Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
+    collect::{InheritedPolicy, Snapshot},
+    essential_eight,
+    source::{Listing, SourceError},
 };
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, Provider, RuleIdentity,

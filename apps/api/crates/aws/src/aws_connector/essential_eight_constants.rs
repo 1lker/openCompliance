@@ -125,11 +125,8 @@ pub(crate) const WINDOWS_IE11_FEATURES: &[&str] = &[
 
 /// Normalized lowercase Windows feature names for .NET Framework 3.5 including 2.0 and 3.0
 /// (`ISM-1655`, E8-UH, ML3).
-pub(crate) const WINDOWS_DOTNET35_FEATURES: &[&str] = &[
-    "net-framework-core",
-    "net-framework-features",
-    "netfx3",
-];
+pub(crate) const WINDOWS_DOTNET35_FEATURES: &[&str] =
+    &["net-framework-core", "net-framework-features", "netfx3"];
 
 /// Normalized lowercase Windows Event Log channel names carrying application control allowed
 /// and blocked events (`ISM-1660`, E8-AC, ML2-ML3).
@@ -332,9 +329,9 @@ mod tests {
     use super::{
         BackupResilienceMode, CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         FORTNIGHTLY_SCAN_INTERVAL_DAYS, INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS,
-        ONE_MONTH_REMEDIATION_DAYS, elapsed_seconds_checked,
-        exceeds_days_checked, exceeds_hours_checked, normalize_list, normalize_os_key,
-        normalize_token, s3_retention_days_checked,
+        ONE_MONTH_REMEDIATION_DAYS, elapsed_seconds_checked, exceeds_days_checked,
+        exceeds_hours_checked, normalize_list, normalize_os_key, normalize_token,
+        s3_retention_days_checked,
     };
 
     #[test]

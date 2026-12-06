@@ -1038,8 +1038,7 @@ pub(crate) async fn run_all<S: Source>(
     let ec2_instances = essential_eight::read_ec2_instances(source, regions, deadline).await;
     let managed_instances =
         essential_eight::read_managed_instances(source, regions, deadline).await;
-    let inspector_status =
-        essential_eight::read_inspector_status(source, regions, deadline).await;
+    let inspector_status = essential_eight::read_inspector_status(source, regions, deadline).await;
     let vault_details = essential_eight_backup::read_vault_details(source, regions, deadline).await;
     let backup_plans = essential_eight_backup::read_backup_plans(source, regions, deadline).await;
     let protected_resources =

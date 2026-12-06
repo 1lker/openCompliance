@@ -37,7 +37,8 @@ const APP_CONTROL_ASSOC: &str = "Custom-AuditAppControl";
 const CW_AGENT_PARAM: &str = "/open-compliance/cw-agent-app-control";
 const CW_LOG_GROUP: &str = "/aws/essential-eight/app-control";
 const BACKUP_BUCKET: &str = "northwind-immutable-backups";
-const KMS_KEY_ARN: &str = "arn:aws:kms:us-east-1:111122223333:key/12345678-1234-1234-1234-1234567890ab";
+const KMS_KEY_ARN: &str =
+    "arn:aws:kms:us-east-1:111122223333:key/12345678-1234-1234-1234-1234567890ab";
 
 const VALID_CW_AGENT_JSON: &str = r#"{
   "logs": {
@@ -597,8 +598,10 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     );
     fake.ssm_associations
         .insert((r.clone(), None), Err(CallError::Denied));
-    fake.ssm_parameters
-        .insert((r.clone(), CW_AGENT_PARAM.to_owned()), Err(CallError::Denied));
+    fake.ssm_parameters.insert(
+        (r.clone(), CW_AGENT_PARAM.to_owned()),
+        Err(CallError::Denied),
+    );
     fake.log_groups
         .insert((r.clone(), None), Err(CallError::Denied));
     fake.has_log_events
@@ -728,11 +731,7 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
         ])
     };
     let load = |map: &HashMap<&'static str, &'static str>| {
-        Config::from_settings(
-            |key| map.get(key).map(|v| (*v).to_owned()),
-            false,
-            true,
-        )
+        Config::from_settings(|key| map.get(key).map(|v| (*v).to_owned()), false, true)
     };
 
     let mut full = base();
@@ -808,7 +807,10 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
         Some(BackupResilienceMode::CrossRegion)
     );
     assert_eq!(e8.backup_require_cmk, Some(true));
-    assert_eq!(e8.cw_app_control_parameter.as_deref(), Some("/cw/appcontrol"));
+    assert_eq!(
+        e8.cw_app_control_parameter.as_deref(),
+        Some("/cw/appcontrol")
+    );
     assert_eq!(e8.cw_app_control_event_window_hours, Some(24));
     assert_eq!(
         e8.s3_backup_buckets.as_deref(),
@@ -1161,8 +1163,10 @@ async fn backup_vault_access_controls_checks_iam_effective_access_and_vault_deni
         }}"#
     );
     for region in [EU, US] {
-        fake.backup_vault_access_policy
-            .insert((region.to_owned(), VAULT.to_owned()), Ok(Some(deny_all.clone())));
+        fake.backup_vault_access_policy.insert(
+            (region.to_owned(), VAULT.to_owned()),
+            Ok(Some(deny_all.clone())),
+        );
     }
     assert_eq!(
         settled(&fake, rules::BACKUP_VAULT_ACCESS_CONTROLS).await,
@@ -1381,10 +1385,7 @@ async fn ssm_windows_feature_inventory_detects_ps2_ie11_dotnet35_and_unenrolled_
             "AWS:WindowsRole".to_owned(),
             None,
         ),
-        page(vec![entry(&[
-            ("Name", "NetFx3"),
-            ("Installed", "True"),
-        ])]),
+        page(vec![entry(&[("Name", "NetFx3"), ("Installed", "True")])]),
     );
     assert_eq!(
         settled(&dotnet, rules::SSM_WINDOWS_FEATURE_INVENTORY)
@@ -1607,9 +1608,13 @@ async fn ssm_os_version_and_eol_requires_catalog_and_flags_unknown_or_unsupporte
         ..EssentialEightParameters::default()
     };
     assert_eq!(
-        settled_with(&no_servers, rules::SSM_OS_VERSION_AND_EOL, &only_unsupported)
-            .await
-            .0,
+        settled_with(
+            &no_servers,
+            rules::SSM_OS_VERSION_AND_EOL,
+            &only_unsupported
+        )
+        .await
+        .0,
         Outcome::InsufficientEvidence
     );
 }

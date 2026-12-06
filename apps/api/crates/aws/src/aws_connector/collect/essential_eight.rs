@@ -11,9 +11,7 @@ use chrono::DateTime;
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::{
-    Evaluation, Fact, Gap, RegionVerdict, all_pages, by, fact, rds::counted, regional,
-};
+use super::{Evaluation, Fact, Gap, RegionVerdict, all_pages, by, fact, rds::counted, regional};
 use crate::{
     aws_connector::{
         essential_eight_constants::{
@@ -26,8 +24,7 @@ use crate::{
             normalize_os_entry, normalize_os_key, normalize_token,
         },
         source::{
-            CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance, Source,
-            StandardStatus,
+            CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance, Source, StandardStatus,
         },
     },
     connector_contract::Outcome,
@@ -615,8 +612,7 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
     deadline: Instant,
 ) -> Evaluation {
     let mut verdicts = Vec::with_capacity(managed_by_region.len());
-    for ((region, managed_res), (_, ec2_res)) in
-        managed_by_region.iter().zip(ec2_by_region.iter())
+    for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
@@ -817,8 +813,7 @@ pub(crate) async fn ssm_app_control_compliance<S: Source>(
     }
     let compliance_type = compliance_type_param.unwrap_or("Association");
     let mut verdicts = Vec::with_capacity(managed_by_region.len());
-    for ((region, managed_res), (_, ec2_res)) in
-        managed_by_region.iter().zip(ec2_by_region.iter())
+    for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
@@ -1036,8 +1031,7 @@ pub(crate) fn ssm_os_version_and_eol(
     let catalog_configured = !supported.is_empty() || !unsupported.is_empty();
 
     let mut verdicts = Vec::with_capacity(managed_by_region.len());
-    for ((region, managed_res), (_, ec2_res)) in
-        managed_by_region.iter().zip(ec2_by_region.iter())
+    for ((region, managed_res), (_, ec2_res)) in managed_by_region.iter().zip(ec2_by_region.iter())
     {
         let mut failures = Vec::new();
         let mut unproven = Vec::new();
@@ -1555,10 +1549,7 @@ pub(crate) async fn unsupported_online_service_runtimes<S: Source>(
             {
                 continue;
             }
-            let resource = finding
-                .resource_id
-                .as_deref()
-                .unwrap_or("unnamed resource");
+            let resource = finding.resource_id.as_deref().unwrap_or("unnamed resource");
             match finding
                 .compliance_status
                 .as_deref()

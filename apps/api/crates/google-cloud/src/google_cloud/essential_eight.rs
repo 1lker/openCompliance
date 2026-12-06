@@ -17,11 +17,11 @@ use super::{
         CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
         DAILY_WEB_SCANNER_MAX_INTERVAL_DAYS, FORTNIGHTLY_SCAN_INTERVAL_DAYS,
         ONE_MONTH_REMEDIATION_DAYS, SECONDS_PER_HOUR, TWO_WEEKS_REMEDIATION_DAYS,
-        TimestampRelation, days_to_seconds,
-        extract_os_policy_assignment_id, extract_zone, hours_to_seconds, normalize_enum_upper,
-        normalize_gke_version_keys, normalize_iam_principal, normalize_list_lower,
-        normalize_os_release, normalize_token_lower, parse_protobuf_duration_seconds,
-        parse_retention_seconds, resource_location, timestamp_relation,
+        TimestampRelation, days_to_seconds, extract_os_policy_assignment_id, extract_zone,
+        hours_to_seconds, normalize_enum_upper, normalize_gke_version_keys,
+        normalize_iam_principal, normalize_list_lower, normalize_os_release, normalize_token_lower,
+        parse_protobuf_duration_seconds, parse_retention_seconds, resource_location,
+        timestamp_relation,
     },
     rules::{
         Evaluation, FOLDER_POLICY_PERMISSION, Fact, ORGANIZATION_POLICY_PERMISSION, coverage,
@@ -51,8 +51,7 @@ const OS_CONFIG_INVENTORY_SOURCE: &str =
     "Compute Engine instances.aggregatedList and OS Config inventories.list";
 const LOGGING_SOURCE: &str = "Cloud Logging v2 sinks.list and entries.list";
 const STORAGE_LOCK_SOURCE: &str = "Cloud Storage buckets.list";
-const RUNTIMES_SOURCE: &str =
-    "Cloud Functions v2, App Engine Admin v1, and Kubernetes Engine v1";
+const RUNTIMES_SOURCE: &str = "Cloud Functions v2, App Engine Admin v1, and Kubernetes Engine v1";
 
 const BACKUP_RESTRICTED_ROLES: &[&str] = &[
     "roles/owner",
@@ -616,7 +615,8 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
             facts.push(Fact {
                 key: "no-active-vaults".to_owned(),
                 label: "No BackupVaults found",
-                detail: "No active Backup and DR BackupVaults were found in the project.".to_owned(),
+                detail: "No active Backup and DR BackupVaults were found in the project."
+                    .to_owned(),
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         } else {
@@ -730,8 +730,8 @@ fn vm_os_vulnerability_remediation_sla(snapshot: &Snapshot, now: DateTime<Utc>) 
     let mut failed = false;
     let mut undecided = false;
     let vms = running_vms(snapshot);
-    let observed_any =
-        !snapshot.compute_instances.items.is_empty() || !snapshot.osconfig_vuln_reports.items.is_empty();
+    let observed_any = !snapshot.compute_instances.items.is_empty()
+        || !snapshot.osconfig_vuln_reports.items.is_empty();
 
     if vms.is_empty() {
         if gaps.is_empty() {
@@ -1070,7 +1070,9 @@ fn vulnerability_scanning_cadence(snapshot: &Snapshot, now: DateTime<Utc>) -> Ev
         });
     }
 
-    if vms.is_empty() && snapshot.web_scanner_configs.items.is_empty() && !container_scanning_enabled
+    if vms.is_empty()
+        && snapshot.web_scanner_configs.items.is_empty()
+        && !container_scanning_enabled
     {
         undecided = true;
         facts.push(Fact {
@@ -1102,7 +1104,9 @@ fn scc_finding_is_online_service(finding: &Value, resource: &Value) -> bool {
         "web_security_scanner",
         "websecurityscanner",
     ];
-    online_markers.iter().any(|marker| haystack.contains(marker))
+    online_markers
+        .iter()
+        .any(|marker| haystack.contains(marker))
         || finding["sourceProperties"]["externalIp"]
             .as_str()
             .is_some_and(|ip| !ip.trim().is_empty())
@@ -1182,31 +1186,28 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
                 Some("WIDE" | "CONFIRMED" | "AVAILABLE")
             );
         let online = scc_finding_is_online_service(finding, resource);
-        let (sla_seconds, ism_label) =
-            if severity.as_deref() == Some("CRITICAL") || exploited {
-                (critical_sla, "48 hours (ISM-1876)")
-            } else {
-                match severity.as_deref() {
-                    Some("HIGH" | "MEDIUM" | "LOW") if online => {
-                        (online_sla, "14 days (ISM-1690)")
-                    }
-                    Some("HIGH" | "MEDIUM" | "LOW") => (internal_sla, "30 days (ISM-1693)"),
-                    Some("NONE" | "MINIMAL" | "INFO") => continue,
-                    _ => {
-                        undecided = true;
-                        facts.push(Fact {
-                            key: format!("scc-severity-unknown-{index}"),
-                            label: "Unmapped SCC severity",
-                            detail: format!(
-                                "SCC finding {} reports an unmapped severity.",
-                                finding["name"].as_str().unwrap_or("unnamed")
-                            ),
-                            source: SCC_SOURCE,
-                        });
-                        continue;
-                    }
+        let (sla_seconds, ism_label) = if severity.as_deref() == Some("CRITICAL") || exploited {
+            (critical_sla, "48 hours (ISM-1876)")
+        } else {
+            match severity.as_deref() {
+                Some("HIGH" | "MEDIUM" | "LOW") if online => (online_sla, "14 days (ISM-1690)"),
+                Some("HIGH" | "MEDIUM" | "LOW") => (internal_sla, "30 days (ISM-1693)"),
+                Some("NONE" | "MINIMAL" | "INFO") => continue,
+                _ => {
+                    undecided = true;
+                    facts.push(Fact {
+                        key: format!("scc-severity-unknown-{index}"),
+                        label: "Unmapped SCC severity",
+                        detail: format!(
+                            "SCC finding {} reports an unmapped severity.",
+                            finding["name"].as_str().unwrap_or("unnamed")
+                        ),
+                        source: SCC_SOURCE,
+                    });
+                    continue;
                 }
-            };
+            }
+        };
 
         let timestamp = finding["createTime"]
             .as_str()
@@ -1230,7 +1231,9 @@ fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation 
         if elapsed > sla_seconds {
             failed = true;
             let cve = cve_obj["id"].as_str().unwrap_or("unknown CVE");
-            let target = finding["resourceName"].as_str().unwrap_or("unknown resource");
+            let target = finding["resourceName"]
+                .as_str()
+                .unwrap_or("unknown resource");
             facts.push(Fact {
                 key: format!("scc-overdue-{index}"),
                 label: "Overdue SCC vulnerability",
@@ -1584,7 +1587,9 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             });
             continue;
         };
-        let short = inventory["osInfo"]["shortName"].as_str().unwrap_or_default();
+        let short = inventory["osInfo"]["shortName"]
+            .as_str()
+            .unwrap_or_default();
         let version = inventory["osInfo"]["version"].as_str().unwrap_or_default();
         let Some(os_key) = normalize_os_release(short, version) else {
             undecided = true;
@@ -1699,9 +1704,7 @@ fn backupdr_plan_coverage_and_jobs(
                     facts.push(Fact {
                         key: format!("inactive-plan-{assoc_index}"),
                         label: "Inactive backup plan",
-                        detail: format!(
-                            "BackupPlan referenced by {assoc_name} is not ACTIVE."
-                        ),
+                        detail: format!("BackupPlan referenced by {assoc_name} is not ACTIVE."),
                         source: BACKUP_DR_PLAN_SOURCE,
                     });
                 }
@@ -2133,9 +2136,7 @@ fn backupdr_vault_security_and_resilience(
             facts.push(Fact {
                 key: format!("vault-unrestricted-{index}"),
                 label: "Unrestricted BackupVault",
-                detail: format!(
-                    "BackupVault {name} allows UNRESTRICTED access (ISM-1811)."
-                ),
+                detail: format!("BackupVault {name} allows UNRESTRICTED access (ISM-1811)."),
                 source: BACKUP_DR_VAULT_SOURCE,
             });
         }
@@ -2167,7 +2168,9 @@ fn backupdr_vault_security_and_resilience(
                     facts.push(Fact {
                         key: format!("vault-bad-retention-{index}"),
                         label: "Unparseable retention duration",
-                        detail: format!("BackupVault {name} retention duration could not be parsed."),
+                        detail: format!(
+                            "BackupVault {name} retention duration could not be parsed."
+                        ),
                         source: BACKUP_DR_VAULT_SOURCE,
                     });
                 }
@@ -2297,7 +2300,9 @@ fn cloud_logging_app_control_events(
 
     if snapshot.logging_sinks.gaps.is_empty() {
         let active_sinks = listed(&snapshot.logging_sinks)
-            .filter(|sink| sink["disabled"] != Value::Bool(true) && !sink_excludes_app_control(sink))
+            .filter(|sink| {
+                sink["disabled"] != Value::Bool(true) && !sink_excludes_app_control(sink)
+            })
             .count();
         if active_sinks == 0 {
             failed = true;
@@ -2334,7 +2339,9 @@ fn cloud_logging_app_control_events(
             facts.push(Fact {
                 key: format!("log-entry-time-invalid-{index}"),
                 label: "Log entry timestamp unreadable",
-                detail: "An application control log entry had a missing, future, or invalid timestamp.".to_owned(),
+                detail:
+                    "An application control log entry had a missing, future, or invalid timestamp."
+                        .to_owned(),
                 source: LOGGING_SOURCE,
             });
             continue;
@@ -2573,7 +2580,10 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
         });
     }
 
-    let mut judge_runtime = |key_prefix: &str, index: usize, resource_label: &str, keys: Vec<String>| {
+    let mut judge_runtime = |key_prefix: &str,
+                             index: usize,
+                             resource_label: &str,
+                             keys: Vec<String>| {
         if keys.is_empty() {
             undecided = true;
             facts.push(Fact {

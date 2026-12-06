@@ -836,7 +836,11 @@ impl Source for Fake {
             &(region.to_owned(), domain.to_owned()),
         )
     }
-    async fn ec2_instances(&self, region: &str, token: Option<String>) -> Answer<Page<Ec2Instance>> {
+    async fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<Ec2Instance>> {
         get(&self.ec2_instances, &(region.to_owned(), token))
     }
     async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
@@ -859,11 +863,7 @@ impl Source for Fake {
     async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
         get(&self.inspector_configuration, &region.to_owned())
     }
-    async fn backup_vault_details(
-        &self,
-        region: &str,
-        vault: &str,
-    ) -> Answer<BackupVaultDetails> {
+    async fn backup_vault_details(&self, region: &str, vault: &str) -> Answer<BackupVaultDetails> {
         get(
             &self.backup_vault_details,
             &(region.to_owned(), vault.to_owned()),
@@ -4440,7 +4440,11 @@ impl Source for Hanging {
     async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
         self.0.workgroups(region, token).await
     }
-    async fn ec2_instances(&self, region: &str, token: Option<String>) -> Answer<Page<Ec2Instance>> {
+    async fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<Ec2Instance>> {
         self.0.ec2_instances(region, token).await
     }
     async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
@@ -4463,11 +4467,7 @@ impl Source for Hanging {
     async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
         self.0.inspector_configuration(region).await
     }
-    async fn backup_vault_details(
-        &self,
-        region: &str,
-        vault: &str,
-    ) -> Answer<BackupVaultDetails> {
+    async fn backup_vault_details(&self, region: &str, vault: &str) -> Answer<BackupVaultDetails> {
         self.0.backup_vault_details(region, vault).await
     }
     async fn backup_vault_access_policy(

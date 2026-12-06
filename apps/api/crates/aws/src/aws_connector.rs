@@ -261,8 +261,9 @@ fn essential_eight_settings(
     let backup_resilience_mode = match read("OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE") {
         None => None,
         Some(raw) => Some(
-            BackupResilienceMode::parse(&raw)
-                .ok_or(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE"))?,
+            BackupResilienceMode::parse(&raw).ok_or(ConfigError::Invalid(
+                "OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE",
+            ))?,
         ),
     };
     Ok(EssentialEightParameters {

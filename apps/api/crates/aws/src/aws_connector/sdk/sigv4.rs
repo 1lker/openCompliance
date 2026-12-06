@@ -321,7 +321,11 @@ pub(super) fn extract_error_code(headers: &HeaderMap, body: &str) -> Option<Stri
     }
     if let Ok(json) = serde_json::from_str::<serde_json::Value>(body) {
         for key in ["__type", "code", "Code", "errorCode"] {
-            if let Some(code) = json.get(key).and_then(|v| v.as_str()).and_then(clean_error_code) {
+            if let Some(code) = json
+                .get(key)
+                .and_then(|v| v.as_str())
+                .and_then(clean_error_code)
+            {
                 return Some(code);
             }
         }
@@ -393,10 +397,10 @@ pub(super) async fn post_json(
         })?;
     let status = response.status().as_u16();
     let resp_headers = response.headers().clone();
-    let text = response.text().await.map_err(|_| AwsHttpError {
-        status,
-        code: None,
-    })?;
+    let text = response
+        .text()
+        .await
+        .map_err(|_| AwsHttpError { status, code: None })?;
     if !(200..300).contains(&status) {
         return Err(AwsHttpError {
             status,
@@ -406,10 +410,7 @@ pub(super) async fn post_json(
     if text.trim().is_empty() {
         return Ok(serde_json::Value::Object(serde_json::Map::new()));
     }
-    serde_json::from_str(&text).map_err(|_| AwsHttpError {
-        status,
-        code: None,
-    })
+    serde_json::from_str(&text).map_err(|_| AwsHttpError { status, code: None })
 }
 
 /// Sends a signed `GET` request (S3 REST-XML APIs) and returns the raw response body.
@@ -428,12 +429,10 @@ pub(super) async fn get_text(
         body: b"",
         extra_headers: &[],
     };
-    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(
-        |_| AwsHttpError {
-            status: 0,
-            code: None,
-        },
-    )?;
+    let headers = sign_headers(&sign_input, creds, Utc::now()).map_err(|_| AwsHttpError {
+        status: 0,
+        code: None,
+    })?;
     let response = client
         .get(url.clone())
         .headers(headers)
@@ -445,10 +444,10 @@ pub(super) async fn get_text(
         })?;
     let status = response.status().as_u16();
     let resp_headers = response.headers().clone();
-    let text = response.text().await.map_err(|_| AwsHttpError {
-        status,
-        code: None,
-    })?;
+    let text = response
+        .text()
+        .await
+        .map_err(|_| AwsHttpError { status, code: None })?;
     if !(200..300).contains(&status) {
         return Err(AwsHttpError {
             status,
@@ -584,7 +583,10 @@ mod tests {
 
     #[test]
     fn sigv4_signs_canonical_request_deterministically_with_session_token_and_sorted_query() {
-        let url = Url::parse("https://s3.ap-southeast-2.amazonaws.com/?max-buckets=50&continuation-token=tok%2F1").unwrap();
+        let url = Url::parse(
+            "https://s3.ap-southeast-2.amazonaws.com/?max-buckets=50&continuation-token=tok%2F1",
+        )
+        .unwrap();
         assert_eq!(
             canonical_query(&url),
             "continuation-token=tok%2F1&max-buckets=50"
@@ -607,10 +609,7 @@ mod tests {
             extra_headers: &[],
         };
         let headers = sign_headers(&get_input, &creds, now).unwrap();
-        assert_eq!(
-            headers["x-amz-date"].to_str().unwrap(),
-            "20261206T120000Z"
-        );
+        assert_eq!(headers["x-amz-date"].to_str().unwrap(), "20261206T120000Z");
         assert_eq!(
             headers["x-amz-content-sha256"].to_str().unwrap(),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -745,7 +744,10 @@ mod tests {
             ]
         );
         assert_eq!(page.next.as_deref(), Some("page-2"));
-        assert_eq!(parse_s3_buckets_xml("<NotBuckets/>"), Err(CallError::Unavailable));
+        assert_eq!(
+            parse_s3_buckets_xml("<NotBuckets/>"),
+            Err(CallError::Unavailable)
+        );
 
         let lock_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
@@ -767,7 +769,9 @@ mod tests {
             }
         );
         assert_eq!(
-            parse_s3_object_lock_xml("<ObjectLockConfiguration><Days>not-a-number</Days></ObjectLockConfiguration>"),
+            parse_s3_object_lock_xml(
+                "<ObjectLockConfiguration><Days>not-a-number</Days></ObjectLockConfiguration>"
+            ),
             Err(CallError::Unavailable)
         );
         assert_eq!(

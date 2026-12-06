@@ -2063,11 +2063,7 @@ impl Source for Session {
         essential_eight::describe_ssm_association(&self.regional(region), association_id).await
     }
 
-    async fn ssm_parameter(
-        &self,
-        region: &str,
-        name: &str,
-    ) -> Result<Option<String>, CallError> {
+    async fn ssm_parameter(&self, region: &str, name: &str) -> Result<Option<String>, CallError> {
         essential_eight::ssm_parameter(&self.regional(region), name).await
     }
 

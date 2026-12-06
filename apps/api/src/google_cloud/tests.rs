@@ -121,10 +121,7 @@ fn full_parameters() -> Parameters {
         ]),
         app_control_policy_assignment_ids: Some(vec!["e8-app-control".to_owned()]),
         supported_os_releases: Some(vec!["debian:12".to_owned(), "windows:2022".to_owned()]),
-        unsupported_os_releases: Some(vec![
-            "debian:10".to_owned(),
-            "windows:2012-r2".to_owned(),
-        ]),
+        unsupported_os_releases: Some(vec!["debian:10".to_owned(), "windows:2012-r2".to_owned()]),
         min_backup_retention_days: Some(30),
         max_backup_age_hours: Some(24),
         restore_test_interval_days: Some(90),
@@ -1487,9 +1484,7 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{
-        PROJECT, RM, Recorded, compliant_now, full_parameters, organization, unreadable,
-    };
+    use super::{PROJECT, RM, Recorded, compliant_now, full_parameters, organization, unreadable};
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},

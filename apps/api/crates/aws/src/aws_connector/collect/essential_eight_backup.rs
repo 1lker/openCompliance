@@ -53,10 +53,14 @@ const IAM_AUTH_CALL: &str = "IAM GetAccountAuthorizationDetails";
 const S3_LIST_BUCKETS_CALL: &str = "S3 ListBuckets";
 const S3_OBJECT_LOCK_CALL: &str = "S3 GetBucketObjectLockConfiguration";
 
-pub(crate) type RegionalVaultDetails =
-    Vec<(String, Result<Vec<(String, Result<BackupVaultDetails, CallError>)>, CallError>)>;
-pub(crate) type RegionalBackupPlans =
-    Vec<(String, Result<Vec<(String, Result<BackupPlan, CallError>)>, CallError>)>;
+pub(crate) type RegionalVaultDetails = Vec<(
+    String,
+    Result<Vec<(String, Result<BackupVaultDetails, CallError>)>, CallError>,
+)>;
+pub(crate) type RegionalBackupPlans = Vec<(
+    String,
+    Result<Vec<(String, Result<BackupPlan, CallError>)>, CallError>,
+)>;
 pub(crate) type RegionalProtected = Vec<(String, Result<Vec<ProtectedResource>, CallError>)>;
 
 /// Reads backup vaults and their `DescribeBackupVault` metadata once per selected Region.
@@ -401,7 +405,10 @@ fn principal_backup_grants(
                 grants.read_restore |= found.read_restore;
                 grants.modify_delete |= found.modify_delete;
             }
-            None => unread.push(format!("{}{through}", arn.rsplit('/').next().unwrap_or(arn))),
+            None => unread.push(format!(
+                "{}{through}",
+                arn.rsplit('/').next().unwrap_or(arn)
+            )),
         }
     }
     for inline in &principal.inline {
@@ -527,14 +534,18 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
                     None
                 }
             };
-            let policy_doc =
-                match by(deadline, source.backup_vault_access_policy(region, vault_name)).await {
-                    Ok(doc) => doc,
-                    Err(error) => {
-                        gaps.push(Gap::call_for(BACKUP_VAULT_POLICY_CALL, vault_name, error));
-                        continue;
-                    }
-                };
+            let policy_doc = match by(
+                deadline,
+                source.backup_vault_access_policy(region, vault_name),
+            )
+            .await
+            {
+                Ok(doc) => doc,
+                Err(error) => {
+                    gaps.push(Gap::call_for(BACKUP_VAULT_POLICY_CALL, vault_name, error));
+                    continue;
+                }
+            };
             if let Some(doc) = &policy_doc {
                 match resource_statements(doc) {
                     None => {
@@ -731,8 +742,11 @@ pub(crate) async fn backup_plan_coverage_and_jobs<S: Source>(
                         }
                         Ok(sel_ids) => {
                             for sel_id in sel_ids {
-                                match by(deadline, source.backup_selection(region, plan_id, &sel_id))
-                                    .await
+                                match by(
+                                    deadline,
+                                    source.backup_selection(region, plan_id, &sel_id),
+                                )
+                                .await
                                 {
                                     Err(error) => gaps.push(Gap::call_for(
                                         BACKUP_SELECTION_CALL,
@@ -1034,10 +1048,7 @@ pub(crate) async fn backup_restore_testing<S: Source>(
             let mut in_progress_types: BTreeSet<String> = BTreeSet::new();
             for job in &job_list {
                 let Some(created) = job.creation_date else {
-                    unproven.push(format!(
-                        "Restore job {} omitted CreationDate.",
-                        job.id
-                    ));
+                    unproven.push(format!("Restore job {} omitted CreationDate.", job.id));
                     continue;
                 };
                 match exceeds_days_checked(now, created, i64::from(interval_days)) {
