@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
@@ -115,6 +116,7 @@ function ScopeChoices({ access, selected, onChange, onAccessError, disabled }: P
  */
 export default function RiskScopePicker(props: PickerProps) {
   const [open, setOpen] = useState(false);
+  const narrow = useIsNarrow();
   const { selected, onChange, disabled } = props;
   const trayItems: TrayItem[] = selected.map((entry) => ({
     key: entry.id,
@@ -122,20 +124,31 @@ export default function RiskScopePicker(props: PickerProps) {
     detail: <Text type="supporting" color="secondary">{scopeKinds[entry.kind]}</Text>,
     onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
   }));
+  const trigger = (
+    <Button
+      label={open ? "Hide scope choices" : "Choose scope entries"}
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      aria-expanded={open}
+      aria-controls={open ? "risk-scope-choices" : undefined}
+      isDisabled={disabled}
+      onClick={() => setOpen((current) => !current)}
+    />
+  );
 
   return (
     <VStack as="section" aria-labelledby="risk-scope-heading" gap={2}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>Scope entries</Heading>
-        <Button
-          label={open ? "Hide scope choices" : "Choose scope entries"}
-          variant="secondary"
-          aria-expanded={open}
-          aria-controls={open ? "risk-scope-choices" : undefined}
-          isDisabled={disabled}
-          onClick={() => setOpen((current) => !current)}
-        />
-      </HStack>
+      {narrow ? (
+        <VStack gap={2}>
+          <Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>Scope entries</Heading>
+          {trigger}
+        </VStack>
+      ) : (
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+          <Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>Scope entries</Heading>
+          {trigger}
+        </HStack>
+      )}
       {!open && selected.length > 0 && (
         <SelectionTray items={trayItems} count={selected.length} limit={MAX_SCOPE_ENTRIES} isDisabled={disabled} />
       )}

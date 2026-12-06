@@ -1,5 +1,5 @@
 import { Link } from "@astryxdesign/core/Link";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -7,7 +7,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { Fact } from "../ui/Fact";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { riskPeekHref, riskRecordHref } from "./route";
-import { riskRatingPair, riskRatingSentence, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
+import { riskRatingCompact, riskRatingPair, RiskStatusCell, riskTreatmentLabel } from "./riskStatus";
 import type { Risk } from "./transport";
 
 function ownerFact(risk: Risk): string {
@@ -21,7 +21,7 @@ function ownerFact(risk: Risk): string {
  * title link straight to the full risk record page, one supporting line of separated facts, and status.
  */
 function NarrowRiskRow({ risk }: { risk: Risk }) {
-  const rating = riskRatingSentence(risk);
+  const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   return (
     <VStack gap={1}>
@@ -50,14 +50,14 @@ export default function RiskRegisterTable({ risks, currentId }: {
     ? [{
       key: "risk",
       header: "Risk",
-      width: proportional(1),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (risk) => <NarrowRiskRow risk={risk} />,
     }]
     : [
       {
         key: "title",
         header: "Risk",
-        width: proportional(3),
+        width: proportional(3, { minWidth: 150 }),
         renderCell: (risk) => (
           <Link href={riskPeekHref(risk.id)} aria-current={currentId === risk.id ? "true" : undefined}>
             {risk.title}
@@ -67,13 +67,13 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "owner",
         header: "Owner",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 108 }),
         renderCell: (risk) => <MemberPerson person={risk.owner} operator={risk.ownerActive} />,
       },
       {
         key: "rating",
         header: "Likelihood & impact",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 150 }),
         renderCell: (risk) => {
           const pair = riskRatingPair(risk);
           return <Text color={pair ? "primary" : "secondary"}>{pair ?? "Not assessed"}</Text>;
@@ -82,7 +82,7 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "treatment",
         header: "Treatment",
-        width: proportional(1),
+        width: pixel(90),
         renderCell: (risk) => {
           const treatment = riskTreatmentLabel(risk);
           return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
@@ -91,21 +91,23 @@ export default function RiskRegisterTable({ risks, currentId }: {
       {
         key: "status",
         header: "Status",
-        width: proportional(2),
+        width: proportional(2, { minWidth: 120 }),
         renderCell: (risk) => <RiskStatusCell risk={risk} />,
       },
     ];
 
   return (
-    <Table
-      aria-label="Recorded risks"
-      data={[...risks]}
-      idKey="id"
-      columns={columns}
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
-    />
+    <VStack className="oc-whole-times">
+      <Table
+        aria-label="Recorded risks"
+        data={[...risks]}
+        idKey="id"
+        columns={columns}
+        density="compact"
+        dividers="rows"
+        hasHover
+        verticalAlign="middle"
+      />
+    </VStack>
   );
 }

@@ -7,31 +7,29 @@ import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
-import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { riskRegisterKeys } from "./queries";
-import { riskRatingSentence, riskTreatmentLabel } from "./riskStatus";
+import { riskRatingCompact, riskTreatmentLabel } from "./riskStatus";
 import { listRiskRevisions, type Risk } from "./transport";
 
 /**
- * One revision entry following DESIGN-GATE check 5 (at most three layers):
- * title with revision number (and acceptance status when applicable), one supporting line of separated facts,
- * and the statement/treatment body. No raw ID chips and no bold run-in headings.
+ * One revision entry following DESIGN-GATE check 5 (strictly three layers, at most three concise facts):
+ * 1) title with revision number (and acceptance mark when applicable),
+ * 2) one supporting line of up to three separated facts (owner, actor/time, acceptance who/when or rating/treatment),
+ * 3) single risk statement body. No raw ID chips and no bold run-in headings.
  */
 function RevisionEntry({ risk }: { risk: Risk }) {
   const actor = risk.revision > 1
     ? `Reassessed by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
     : `Recorded by ${personInSentence(risk.createdBy ?? risk.createdByMemberId)}`;
   const timestamp = risk.revision > 1 ? risk.revisedAt : risk.createdAt;
-  const rating = riskRatingSentence(risk);
+  const rating = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
-  const scopeSummary = risk.scopeEntries.length > 0
-    ? risk.scopeEntries.map((entry) => `${entry.name} (${scopeKinds[entry.kind]})`).join(", ")
-    : null;
+  const summary = [rating, treatment].filter(Boolean).join(", ");
   const approvedDecision = risk.acceptance?.state === "approved" ? risk.acceptance.decision : null;
   const ownerAccepted = risk.ownerAcceptance ?? null;
 
@@ -46,32 +44,25 @@ function RevisionEntry({ risk }: { risk: Risk }) {
         </HStack>
       )}
       description={(
-        <VStack gap={1.5}>
+        <VStack gap={1}>
           <Text type="supporting" color="secondary" className="oc-facts-line">
             <Fact>Owner {personInSentence(risk.owner ?? risk.ownerMemberId, risk.ownerActive)}</Fact>
             <Fact>{actor} <DateText value={timestamp} withTime /></Fact>
-            {rating && <Fact>{rating}</Fact>}
-            {treatment && <Fact>Treatment {treatment}</Fact>}
-            {ownerAccepted && (
+            {ownerAccepted ? (
               <Fact>
-                Residual risk accepted by {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}{" "}
+                Accepted by {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}{" "}
                 <DateText value={ownerAccepted.acceptedAt} withTime />
               </Fact>
-            )}
-            {approvedDecision && (
+            ) : approvedDecision ? (
               <Fact>
                 Approved by {personInSentence(approvedDecision.decidedBy ?? approvedDecision.decidedByMemberId)}{" "}
                 <DateText value={approvedDecision.decidedAt} withTime />
               </Fact>
-            )}
+            ) : summary ? (
+              <Fact>{summary}</Fact>
+            ) : null}
           </Text>
           <WrittenText as="p">{risk.riskStatement}</WrittenText>
-          {risk.treatment && (
-            <WrittenText as="p" type="supporting" color="secondary">{risk.treatment.rationale}</WrittenText>
-          )}
-          {scopeSummary && (
-            <Text type="supporting" color="secondary">Scope: {scopeSummary}</Text>
-          )}
         </VStack>
       )}
     />

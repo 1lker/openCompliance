@@ -1,8 +1,9 @@
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { DateText } from "../ui/DateText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { riskAcceptanceStateLabels } from "./acceptance";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
@@ -11,15 +12,15 @@ export function riskRatingPair(risk: Pick<Risk, "likelihood" | "impact">): strin
   if (!risk.likelihood && !risk.impact) return null;
   const likelihood = risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed";
   const impact = risk.impact ? riskLevels[risk.impact] : "Not assessed";
-  return `${likelihood} · ${impact}`;
+  return `${likelihood} / ${impact}`;
 }
 
-/** Self-describing rating phrase for stacked rows and history lines without column headers. */
-export function riskRatingSentence(risk: Pick<Risk, "likelihood" | "impact">): string | null {
-  const parts: string[] = [];
-  if (risk.likelihood) parts.push(`Likelihood ${riskLevels[risk.likelihood]}`);
-  if (risk.impact) parts.push(`Impact ${riskLevels[risk.impact]}`);
-  return parts.length > 0 ? parts.join(" · ") : null;
+/** Concise rating phrase without embedded middle dots for single-fact slots. */
+export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
+  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} / ${riskLevels[risk.impact]}`;
+  if (risk.likelihood) return `Likelihood ${riskLevels[risk.likelihood]}`;
+  if (risk.impact) return `Impact ${riskLevels[risk.impact]}`;
+  return null;
 }
 
 /** Treatment strategy label, or null when no plan is recorded. */
@@ -49,13 +50,14 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
         <VStack gap={0.5}>
           <LifecycleText kind="risk_acceptance" state={risk.acceptance.state} />
           {ownerAccepted ? (
-            <Text type="supporting" color="secondary">
-              Accepted by {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)} ·{" "}
-              <DateText value={ownerAccepted.acceptedAt} withTime />
+            <Text type="supporting" color="secondary" className="oc-facts-line">
+              <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
+              <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
             </Text>
           ) : risk.acceptance.state === "approved" && decision ? (
-            <Text type="supporting" color="secondary">
-              {personInSentence(decision.decidedBy ?? decision.decidedByMemberId)} · <DateText value={decision.decidedAt} />
+            <Text type="supporting" color="secondary" className="oc-facts-line">
+              <Fact>{personInSentence(decision.decidedBy ?? decision.decidedByMemberId)}</Fact>
+              <Fact><DateText value={decision.decidedAt} /></Fact>
             </Text>
           ) : null}
         </VStack>
@@ -65,9 +67,9 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
       return (
         <VStack gap={0.5}>
           <LifecycleText kind="risk_acceptance" state="approved" />
-          <Text type="supporting" color="secondary">
-            Accepted by {personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)} ·{" "}
-            <DateText value={ownerAccepted.acceptedAt} withTime />
+          <Text type="supporting" color="secondary" className="oc-facts-line">
+            <Fact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</Fact>
+            <Fact><DateText value={ownerAccepted.acceptedAt} /></Fact>
           </Text>
         </VStack>
       );
