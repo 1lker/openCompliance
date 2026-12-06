@@ -299,6 +299,13 @@ mod platform_migration {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::processing_activities`, with the processing register tests that drive
+/// the router.
+mod processing_activities {
+    pub(crate) use open_compliance_audit::processing_activities::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
 mod vendors {
@@ -745,7 +752,28 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         platform_migration::routes::list,
         platform_migration::routes::preview,
         platform_migration::routes::run,
-        platform_migration::routes::detail
+        platform_migration::routes::detail,
+        processing_activities::routes::list,
+        processing_activities::routes::create,
+        processing_activities::routes::detail,
+        processing_activities::routes::list_revisions,
+        processing_activities::routes::revise,
+        processing_activities::routes::record_review,
+        processing_activities::routes::change_owner,
+        processing_activities::routes::change_review_interval,
+        processing_activities::routes::change_status,
+        processing_activities::routes::list_dpia_screenings,
+        processing_activities::routes::record_dpia_screening,
+        processing_activities::routes::list_dpia_records,
+        processing_activities::routes::record_dpia,
+        processing_activities::routes::direct_export,
+        processing_activities::routes::list_exports,
+        processing_activities::routes::create_export,
+        processing_activities::routes::download_export,
+        processing_activities::routes::list_engagement_exports,
+        processing_activities::routes::select_engagement_export,
+        processing_activities::routes::remove_engagement_export,
+        processing_activities::routes::download_engagement_export
     ),
     components(schemas(
         Health,
@@ -3025,6 +3053,142 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/migrations/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/processing-activities",
+            route_guard::get(Members(MANAGE_PROGRAM), processing_activities::routes::list)
+                .post(
+                    Members(MANAGE_PROGRAM),
+                    processing_activities::routes::create,
+                )
+                .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+        )
+        .route(
+            "/processing-activities/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::direct_export,
+            ),
+        )
+        .route(
+            "/processing-activities/exports",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::list_exports,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::create_export,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/processing-activities/exports/{exportId}/download",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::download_export,
+            ),
+        )
+        .route(
+            "/processing-activities/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::detail,
+            ),
+        )
+        .route(
+            "/processing-activities/{id}/revisions",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::list_revisions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::revise,
+            )
+            .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+        )
+        .route(
+            "/processing-activities/{id}/reviews",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::record_review,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/processing-activities/{id}/owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::change_owner,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/processing-activities/{id}/review-interval",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::change_review_interval,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/processing-activities/{id}/status",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::change_status,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/processing-activities/{id}/dpia/screenings",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::list_dpia_screenings,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::record_dpia_screening,
+            )
+            .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/processing-activities/{id}/dpia/records",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::list_dpia_records,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::record_dpia,
+            )
+            .layer(DefaultBodyLimit::max(processing_activities::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/processing-activity-exports",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                processing_activities::routes::list_engagement_exports,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::select_engagement_export,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/processing-activity-exports/{exportId}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                processing_activities::routes::remove_engagement_export,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/processing-activity-exports/{exportId}/download",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                processing_activities::routes::download_engagement_export,
+            ),
         )
 }
 

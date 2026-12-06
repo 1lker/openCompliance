@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 33] {
+fn writers() -> [Writer; 34] {
     [
         Writer {
             name: "record a remediation fix",
@@ -292,6 +292,24 @@ fn writers() -> [Writer; 33] {
                 })
             },
             event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "record a processing activity",
+            method: Method::POST,
+            path: "/api/processing-activities",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "ropa-lock-1",
+                    "name": "Customer billing",
+                    "purpose": "Process customer invoices.",
+                    "role": "controller",
+                    "ownerMemberId": member,
+                    "reviewIntervalDays": 365,
+                })
+            },
+            event: Some("processing_activity_created"),
         },
     ]
 }

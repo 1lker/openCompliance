@@ -5,6 +5,7 @@
 pub mod audit_engagement;
 pub mod handoff_package;
 pub mod platform_migration;
+pub mod processing_activities;
 pub mod vendors;
 
 use open_compliance_connectors::{checks, connector_contract};
