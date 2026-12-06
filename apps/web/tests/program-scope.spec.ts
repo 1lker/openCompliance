@@ -65,7 +65,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       writes.push(body);
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       createdEntry = {
-        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+        ...environment, id: "24", kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom ?? environment.inScopeFrom,
         description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
       };
       return route.fulfill({ status: 200, json: { access: operator, entry: createdEntry } });
@@ -117,10 +117,11 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
   await expect(form).toBeHidden();
   await expect(page).toHaveURL(/[?&]entry=24$/);
-  const createdPeek = page.getByRole("dialog", { name: "Billing service" });
+  const createdPeek = page.getByRole("dialog", { name: "Billing service", exact: true });
   await expect(createdPeek).toBeVisible();
   await createdPeek.getByRole("button", { name: "Close", exact: true }).click();
   await expect(createdPeek).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
@@ -153,7 +154,7 @@ test("adding an entry states its first day in scope: today unless an earlier day
     writes.push(body);
     const id = String(30 + writes.length);
     const entry: Entry = {
-      ...environment, id, kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom,
+      ...environment, id, kind: body.kind, name: body.name, inScopeFrom: body.inScopeFrom ?? environment.inScopeFrom,
       description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
     };
     createdById.set(id, entry);
@@ -196,10 +197,11 @@ test("adding an entry states its first day in scope: today unless an earlier day
     if (inScopeFrom) await form.getByLabel("In scope from").fill(inScopeFrom);
     await form.getByRole("button", { name: "Save scope entry" }).click();
     await expect(form).toBeHidden();
-    const peek = page.getByRole("dialog", { name });
+    const peek = page.getByRole("dialog", { name, exact: true });
     await expect(peek).toBeVisible();
     await peek.getByRole("button", { name: "Close", exact: true }).click();
     await expect(peek).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 
   await add("Billing service");
@@ -761,7 +763,7 @@ test("editing from the peek hides the peek, asks before discarding unsaved input
   });
 
   await page.goto("/program-scope?entry=22");
-  const peek = page.getByRole("dialog", { name: environment.name });
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
   await expect(peek).toBeVisible();
 
   await peek.getByRole("button", { name: "Edit", exact: true }).click();
@@ -837,7 +839,7 @@ test("retire dialog exposes an open-requests heading and Cancel closes without r
   });
 
   await page.goto("/program-scope?entry=22");
-  const peek = page.getByRole("dialog", { name: environment.name });
+  const peek = page.getByRole("dialog", { name: environment.name, exact: true });
   await expect(peek).toBeVisible();
 
   await peek.getByRole("button", { name: `More actions for ${environment.name}` }).click();

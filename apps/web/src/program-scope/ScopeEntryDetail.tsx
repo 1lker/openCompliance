@@ -9,6 +9,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useState } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Fact } from "../ui/Fact";
@@ -134,14 +135,21 @@ export default function ScopeEntryDetail({ isOpen, state, preview, busy, onClose
 }) {
   const ready = state.status === "ready" ? state : undefined;
   const entry = ready?.detail.entry ?? preview;
-  const title = state.status === "missing" ? "Scope entry" : (entry?.name ?? "Scope entry");
-  const subtitle = state.status === "missing" ? undefined : (entry ? scopeKinds[entry.kind] : undefined);
+  const currentHeader = state.status === "missing"
+    ? { title: "Scope entry", subtitle: undefined }
+    : { title: entry?.name ?? "Scope entry", subtitle: entry ? scopeKinds[entry.kind] : undefined };
+  // Keep the entry's header text while the drawer finishes its closing transition.
+  const [lastHeader, setLastHeader] = useState<{ title: string; subtitle?: string }>(currentHeader);
+  if (isOpen && (lastHeader.title !== currentHeader.title || lastHeader.subtitle !== currentHeader.subtitle)) {
+    setLastHeader(currentHeader);
+  }
+  const header = isOpen ? currentHeader : lastHeader;
   const canRetire = ready?.detail.entry.status === "active";
 
   return (
     <InfoDrawer
-      title={title}
-      subtitle={subtitle}
+      title={header.title}
+      subtitle={header.subtitle}
       isOpen={isOpen}
       isBusy={busy}
       onClose={onClose}

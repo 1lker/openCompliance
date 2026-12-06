@@ -245,16 +245,18 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
           load={() => void records.load(cursor)} />
       )}
-      <ScopeEntryDetail
-        isOpen={Boolean(selectedId) && !form}
-        state={activeDetail}
-        preview={preview}
-        busy={busy}
-        onClose={closePeek}
-        onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
-        onEdit={() => { setError(""); setForm("edit"); }}
-        onRetire={openRetire}
-      />
+      {!form && (
+        <ScopeEntryDetail
+          isOpen={Boolean(selectedId)}
+          state={activeDetail}
+          preview={preview}
+          busy={busy}
+          onClose={closePeek}
+          onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
+          onEdit={() => { setError(""); setForm("edit"); }}
+          onRetire={openRetire}
+        />
+      )}
       {form && (
         <ScopeEntryForm key={form === "edit" ? `edit-${selected?.id}` : "create"} editing={form === "edit" ? selected : undefined}
           busy={busy} error={error} save={save} close={() => setForm(null)} />
