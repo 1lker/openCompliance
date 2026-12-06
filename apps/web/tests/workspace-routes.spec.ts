@@ -184,7 +184,7 @@ test("shows the shared denied state when a role opens a route it cannot use", as
     riskReads += 1;
     return route.fulfill({ json: { access: reviewer, risks: [restoreRisk], nextBefore: null } });
   });
-  for (const path of ["/risk-register", "/controls", "/github"]) {
+  for (const path of ["/risk-register", "/controls", "/github", "/migrations"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");

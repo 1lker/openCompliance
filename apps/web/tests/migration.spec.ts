@@ -1,0 +1,670 @@
+import { createHash } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type {
+  MigrationCounts,
+  MigrationFindingItem,
+  MigrationImportSummary,
+  MigrationPreviewPreservedItem,
+  MigrationPreviewResponse,
+  MigrationReportResponse,
+  MigrationSourceLink,
+  MigrationUnresolvedItem,
+  ObservationPeriod,
+} from "../src/migrations/transport";
+import { scanAccessibility } from "./support/accessibility";
+import {
+  buildSyntheticCisoAssistantArchive,
+  CISO_FIXTURE_IDS,
+  CISO_FIXTURE_PERIOD,
+} from "./support/cisoAssistantFixture";
+import { person } from "./support/people";
+import { expectOneToastOnly } from "./support/toast";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "priya-shah",
+  role: "operator",
+  presets: ["compliance_manager"],
+  capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+};
+const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" };
+const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "lena-fischer", role: "tester" };
+const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" };
+const controlOwner: WorkspaceAccess = {
+  workspaceId: "northwind",
+  memberId: "omar-haddad",
+  role: "operator",
+  presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+
+const priya = person("priya-shah", "Priya Shah");
+const ALLOWED_TYPES = ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"];
+const MAX_BYTES = 8 * 1024 * 1024;
+const syntheticArchive = buildSyntheticCisoAssistantArchive();
+
+function sha256Prefixed(bytes: Buffer): string {
+  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+const sampleCounts: MigrationCounts = {
+  controlsCreated: 2,
+  controlsReused: 0,
+  evidenceDocumentsCreated: 1,
+  evidenceDocumentsReused: 0,
+  evidenceVersionsCreated: 1,
+  evidenceVersionsReused: 0,
+  controlDocumentPinsCreated: 1,
+  controlDocumentPinsReused: 0,
+  policiesCreated: 1,
+  policiesReused: 0,
+  requirementMappingsCreated: 2,
+  requirementMappingsReused: 0,
+  policyControlLinksCreated: 1,
+  policyControlLinksReused: 0,
+  missingLinks: 5,
+  unsupportedItems: 6,
+  outsidePeriodEvidence: 2,
+  provenanceOnlyItems: 2,
+};
+
+const preservedRecords: MigrationPreviewPreservedItem[] = [
+  {
+    sourceEntityType: "control",
+    sourceId: CISO_FIXTURE_IDS.controls.accessReview,
+    sourceVersion: null,
+    sourceCode: "AC-01",
+    label: "Quarterly production access review",
+    targetEntityType: "program_control",
+    action: "create",
+    existingTargetId: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: null,
+  },
+  {
+    sourceEntityType: "control",
+    sourceId: CISO_FIXTURE_IDS.controls.deprecatedVpn,
+    sourceVersion: null,
+    sourceCode: "LEG-09",
+    label: "Legacy VPN concentrator audit",
+    targetEntityType: "program_control",
+    action: "create",
+    existingTargetId: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: "Deprecated status maps to excluded applicability.",
+  },
+  {
+    sourceEntityType: "evidence_version",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.validInPeriod,
+    sourceVersion: "1",
+    sourceCode: null,
+    label: "Q3 production access review sign-off",
+    targetEntityType: "evidence_document_version",
+    action: "create",
+    existingTargetId: null,
+    governingDate: "2026-08-15",
+    contentDigest: syntheticArchive.validEvidencePdfDigest,
+    detail: "q3-access-review.pdf",
+  },
+  {
+    sourceEntityType: "policy",
+    sourceId: CISO_FIXTURE_IDS.policies.validDocument,
+    sourceVersion: "1",
+    sourceCode: "POL-AC-01",
+    label: "Access Control Policy",
+    targetEntityType: "program_policy",
+    action: "create",
+    existingTargetId: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: "Converted HTML to plain text within the 16,000-character limit.",
+  },
+  {
+    sourceEntityType: "requirement_mapping",
+    sourceId: `${CISO_FIXTURE_IDS.controls.accessReview}:${CISO_FIXTURE_IDS.requirements.soc2Cc61}`,
+    sourceVersion: null,
+    sourceCode: "CC6.1",
+    label: "AC-01 -> CC6.1",
+    targetEntityType: "framework_requirement_mapping",
+    action: "create",
+    existingTargetId: null,
+    governingDate: null,
+    contentDigest: null,
+    detail: "SOC 2 Security (2017)",
+  },
+];
+
+const missingLinks: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "framework",
+    sourceId: CISO_FIXTURE_IDS.frameworks.unmappedNist,
+    sourceLabel: "NIST CSF 2.0",
+    category: "missing_link",
+    reasonCode: "unmapped_framework",
+    detail: "No matching framework pack is active in this workspace.",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "requirement_node",
+    sourceId: CISO_FIXTURE_IDS.requirements.soc2SectionCc6,
+    sourceLabel: "CC6",
+    category: "missing_link",
+    reasonCode: "requirement_is_section",
+    detail: "Section headings cannot hold direct control mappings.",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "evidence_revision",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.missingAttachment,
+    sourceLabel: "missing-firewall.png",
+    category: "missing_link",
+    reasonCode: "missing_attachment",
+    detail: "Attachment file was absent from attachments/evidence-revisions/.",
+    governingDate: "2026-08-22",
+  },
+];
+
+const unsupportedItems: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "evidence_revision",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.disallowedXlsx,
+    sourceLabel: "access-matrix.xlsx",
+    category: "validation_rejected",
+    reasonCode: "unsupported_file_type",
+    detail: "Only PDF, PNG, JPEG, TXT, and CSV files are accepted.",
+    governingDate: "2026-08-18",
+  },
+  {
+    sourceEntityType: "evidence_revision",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.oversizedPdf,
+    sourceLabel: "oversized-audit.pdf",
+    category: "validation_rejected",
+    reasonCode: "file_too_large",
+    detail: "File exceeds the 8 MiB evidence store limit.",
+    governingDate: "2026-08-20",
+  },
+  {
+    sourceEntityType: "policy",
+    sourceId: CISO_FIXTURE_IDS.policies.oversizedDocument,
+    sourceLabel: "Enterprise Security Handbook",
+    category: "validation_rejected",
+    reasonCode: "policy_too_long",
+    detail: "Converted plain text exceeds 16,000 characters.",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "control",
+    sourceId: CISO_FIXTURE_IDS.controls.accessReview,
+    sourceLabel: "Quarterly production access review",
+    category: "unsupported_field",
+    reasonCode: "unsupported_control_fields",
+    detail: "Additional owners and CISO Assistant effort/priority fields have no native column.",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "core.riskscenario",
+    sourceId: CISO_FIXTURE_IDS.unsupportedRiskScenario,
+    sourceLabel: "Cloud credential compromise",
+    category: "unsupported_entity",
+    reasonCode: "unsupported_source_model",
+    detail: "Risk scenarios are not imported in v1.",
+    governingDate: null,
+  },
+];
+
+const outsidePeriodEvidence: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "evidence_revision",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.outsideBeforePeriod,
+    sourceLabel: "Q1 historical access review",
+    category: "outside_period",
+    reasonCode: "evidence_outside_observation_period",
+    detail: "Dated before the selected observation period.",
+    governingDate: "2026-03-20",
+  },
+  {
+    sourceEntityType: "evidence_revision",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.outsideOnUntilBoundary,
+    sourceLabel: "October boundary access export",
+    category: "outside_period",
+    reasonCode: "evidence_outside_observation_period",
+    detail: "Dated on or after the half-open period end date.",
+    governingDate: "2026-10-01",
+  },
+];
+
+const provenanceOnlyItems: MigrationFindingItem[] = [
+  {
+    sourceEntityType: "requirement_assessment",
+    sourceId: CISO_FIXTURE_IDS.assessments.raCc61,
+    sourceLabel: "CC6.1 (compliant)",
+    category: "no_inferred_pass",
+    reasonCode: "source_assessment_verdict_not_imported",
+    detail: "Kept as provenance only; never produces a passed check.",
+    governingDate: null,
+  },
+  {
+    sourceEntityType: "task_node",
+    sourceId: CISO_FIXTURE_IDS.tasks.completedNode,
+    sourceLabel: "Monthly MFA verification task",
+    category: "no_inferred_pass",
+    reasonCode: "source_task_result_not_imported",
+    detail: "Completed source tasks never create passing checks.",
+    governingDate: "2026-08-30",
+  },
+];
+
+const sampleSourceLinks: MigrationSourceLink[] = [
+  {
+    id: "101",
+    sourceEntityType: "control",
+    sourceId: CISO_FIXTURE_IDS.controls.accessReview,
+    sourceVersion: null,
+    sourceCode: "AC-01",
+    sourceLabel: "Quarterly production access review",
+    targetEntityType: "program_control",
+    targetId: "41",
+    targetVersionOrRevision: "1",
+    contentDigest: null,
+    disposition: "created",
+  },
+  {
+    id: "102",
+    sourceEntityType: "evidence_version",
+    sourceId: CISO_FIXTURE_IDS.evidenceRevisions.validInPeriod,
+    sourceVersion: "1",
+    sourceCode: null,
+    sourceLabel: "Q3 production access review sign-off",
+    targetEntityType: "evidence_document_version",
+    targetId: "12",
+    targetVersionOrRevision: "1",
+    contentDigest: syntheticArchive.validEvidencePdfDigest,
+    disposition: "created",
+  },
+  {
+    id: "103",
+    sourceEntityType: "policy",
+    sourceId: CISO_FIXTURE_IDS.policies.validDocument,
+    sourceVersion: "1",
+    sourceCode: "POL-AC-01",
+    sourceLabel: "Access Control Policy",
+    targetEntityType: "program_policy",
+    targetId: "7",
+    targetVersionOrRevision: "1",
+    contentDigest: null,
+    disposition: "created",
+  },
+];
+
+const sampleUnresolvedItems: MigrationUnresolvedItem[] = [
+  ...missingLinks,
+  ...unsupportedItems,
+  ...outsidePeriodEvidence,
+  ...provenanceOnlyItems,
+].map((item, index) => ({ ...item, id: String(200 + index) }));
+
+async function mockSession(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+}
+
+function parsePeriod(params: URLSearchParams): ObservationPeriod | null {
+  const from = params.get("periodFrom");
+  const until = params.get("periodUntil");
+  const asOfOn = params.get("asOfOn");
+  if (from && until) return { kind: "period", periodFrom: from, periodUntil: until };
+  if (asOfOn) return { kind: "as_of", asOfOn };
+  return null;
+}
+
+/** Stateful migration API mock that checks uploaded archive digests, idempotency, and requestIds. */
+function installStatefulMigrationApi(
+  page: Page,
+  options?: { documentStorageAvailable?: boolean; failFirstConfirm?: boolean },
+) {
+  const documentStorageAvailable = options?.documentStorageAvailable ?? true;
+  let failNextConfirm = options?.failFirstConfirm ?? false;
+  const imports: MigrationImportSummary[] = [];
+  const reports = new Map<string, MigrationReportResponse>();
+  const previewCalls: Array<{ params: URLSearchParams; digest: string; byteLength: number }> = [];
+  const confirmCalls: Array<{ params: URLSearchParams; digest: string; byteLength: number }> = [];
+
+  return {
+    imports,
+    previewCalls,
+    confirmCalls,
+    async install() {
+      await page.route(/\/api\/migrations\/preview(?:\?|$)/, (route) => {
+        const url = new URL(route.request().url());
+        const bytes = route.request().postDataBuffer() ?? Buffer.alloc(0);
+        const digest = sha256Prefixed(bytes);
+        previewCalls.push({ params: url.searchParams, digest, byteLength: bytes.length });
+        const existing = imports.find((item) => item.archiveDigest === digest);
+        const observationPeriod = parsePeriod(url.searchParams);
+        const response: MigrationPreviewResponse = {
+          access: operator,
+          sourcePlatform: "ciso_assistant",
+          sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+          sourceWorkspaceName: "Northwind Security Program",
+          archiveFileName: url.searchParams.get("fileName"),
+          archiveDigest: digest,
+          alreadyImported: Boolean(existing),
+          existingImportId: existing?.id ?? null,
+          observationPeriod,
+          includeOutsidePeriodEvidence: url.searchParams.get("includeOutsidePeriodEvidence") === "true",
+          defaultClassification: (url.searchParams.get("defaultClassification") as "internal" | "confidential" | "restricted") || "confidential",
+          defaultNextReviewOn: url.searchParams.get("defaultNextReviewOn") ?? "2027-03-01",
+          counts: existing
+            ? {
+                ...sampleCounts,
+                controlsCreated: 0,
+                controlsReused: 2,
+                evidenceDocumentsCreated: 0,
+                evidenceDocumentsReused: 1,
+                evidenceVersionsCreated: 0,
+                evidenceVersionsReused: 1,
+                controlDocumentPinsCreated: 0,
+                controlDocumentPinsReused: 1,
+                policiesCreated: 0,
+                policiesReused: 1,
+              }
+            : sampleCounts,
+          preservedRecords: preservedRecords.map((item) =>
+            existing ? { ...item, action: "reuse", existingTargetId: "41" } : item,
+          ),
+          missingLinks,
+          unsupportedItems,
+          outsidePeriodEvidence,
+          provenanceOnlyItems,
+        };
+        return route.fulfill({ status: 200, json: response });
+      });
+
+      await page.route(/\/api\/migrations\/(\d+)(?:\?|$)/, (route) => {
+        const id = /\/api\/migrations\/(\d+)/.exec(route.request().url())?.[1] ?? "";
+        const report = reports.get(id);
+        if (!report) return route.fulfill({ status: 404, json: { error: "not_found" } });
+        return route.fulfill({ status: 200, json: report });
+      });
+
+      await page.route(/\/api\/migrations(?:\?|$)/, (route) => {
+        const request = route.request();
+        if (request.method() === "GET") {
+          return route.fulfill({
+            status: 200,
+            json: {
+              access: operator,
+              documentStorageAvailable,
+              maxArchiveBytes: MAX_BYTES,
+              maxEvidenceFileBytes: MAX_BYTES,
+              allowedEvidenceTypes: ALLOWED_TYPES,
+              imports,
+              nextBefore: null,
+            },
+          });
+        }
+        const url = new URL(request.url());
+        const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+        const digest = sha256Prefixed(bytes);
+        confirmCalls.push({ params: url.searchParams, digest, byteLength: bytes.length });
+        if (failNextConfirm) {
+          failNextConfirm = false;
+          return route.fulfill({ status: 503, json: { error: "unavailable" } });
+        }
+        const expectedDigest = url.searchParams.get("expectedArchiveDigest");
+        if (expectedDigest && expectedDigest !== digest) {
+          return route.fulfill({ status: 409, json: { error: "archive_digest_mismatch" } });
+        }
+        const existing = imports.find((item) => item.archiveDigest === digest);
+        if (existing) {
+          const existingReport = reports.get(existing.id)!;
+          return route.fulfill({
+            status: 200,
+            json: { ...existingReport, alreadyImported: true },
+          });
+        }
+        const id = String(imports.length + 1);
+        const summary: MigrationImportSummary = {
+          id,
+          sourcePlatform: "ciso_assistant",
+          sourceWorkspaceId: CISO_FIXTURE_IDS.folder,
+          sourceWorkspaceName: "Northwind Security Program",
+          archiveFileName: url.searchParams.get("fileName"),
+          archiveDigest: digest,
+          observationPeriod: parsePeriod(url.searchParams),
+          includeOutsidePeriodEvidence: url.searchParams.get("includeOutsidePeriodEvidence") === "true",
+          defaultClassification: (url.searchParams.get("defaultClassification") as "internal" | "confidential" | "restricted") || "confidential",
+          defaultNextReviewOn: url.searchParams.get("defaultNextReviewOn") ?? "2027-03-01",
+          status: "completed",
+          importedAt: "2026-12-06T12:00:00Z",
+          importedByMemberId: operator.memberId,
+          importedBy: priya,
+          counts: sampleCounts,
+        };
+        imports.unshift(summary);
+        const report: MigrationReportResponse = {
+          access: operator,
+          alreadyImported: false,
+          import: summary,
+          sourceLinks: sampleSourceLinks,
+          nextAfterLinkId: null,
+          unresolvedItems: sampleUnresolvedItems,
+          nextAfterUnresolvedId: null,
+        };
+        reports.set(id, report);
+        return route.fulfill({ status: 201, json: report });
+      });
+    },
+  };
+}
+
+test("rehearses a CISO Assistant archive, shows all finding buckets, confirms import, displays report, and re-imports without duplicating evidence", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  await page.goto("/migrations");
+  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No migrations yet" })).toBeVisible();
+
+  // Step 1: Upload synthetic CISO Assistant backup-full archive with observation period.
+  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?new=1$/);
+  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticArchive.bytes,
+  });
+  await page.getByRole("radio", { name: "Date range (UTC)", exact: true }).check();
+  await page.getByLabel("Period start (UTC)").fill(CISO_FIXTURE_PERIOD.periodFrom);
+  await page.getByLabel("Period end (UTC)").fill(CISO_FIXTURE_PERIOD.periodUntil);
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+
+  // Step 2: Dry-run preview renders all 4 mandatory finding buckets + provenance-only without writing.
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  expect(api.previewCalls).toHaveLength(1);
+  expect(api.confirmCalls).toHaveLength(0);
+  expect(api.previewCalls[0]!.digest).toBe(syntheticArchive.archiveDigest);
+  expect(api.previewCalls[0]!.params.get("sourcePlatform")).toBe("ciso_assistant");
+  expect(api.previewCalls[0]!.params.get("periodFrom")).toBe(CISO_FIXTURE_PERIOD.periodFrom);
+  expect(api.previewCalls[0]!.params.get("periodUntil")).toBe(CISO_FIXTURE_PERIOD.periodUntil);
+
+  const preservedTable = page.getByRole("table", { name: "Preserved records" });
+  await expect(preservedTable).toContainText("AC-01");
+  await expect(preservedTable).toContainText("Quarterly production access review");
+  await expect(preservedTable).toContainText("Q3 production access review sign-off");
+  await expect(preservedTable).toContainText("Access Control Policy");
+  await expect(preservedTable).toContainText("CC6.1");
+
+  const missingTable = page.getByRole("table", { name: "Missing links" });
+  await expect(missingTable).toContainText("NIST CSF 2.0");
+  await expect(missingTable).toContainText("CC6");
+  await expect(missingTable).toContainText("missing-firewall.png");
+
+  const unsupportedTable = page.getByRole("table", { name: "Unsupported fields and files" });
+  await expect(unsupportedTable).toContainText("access-matrix.xlsx");
+  await expect(unsupportedTable).toContainText("oversized-audit.pdf");
+  await expect(unsupportedTable).toContainText("Enterprise Security Handbook");
+  await expect(unsupportedTable).toContainText("Cloud credential compromise");
+
+  const outsideTable = page.getByRole("table", { name: "Evidence outside the observation period" });
+  await expect(outsideTable).toContainText("Q1 historical access review");
+  await expect(outsideTable).toContainText("October boundary access export");
+
+  const provenanceTable = page.getByRole("table", { name: "Provenance only items" });
+  await expect(provenanceTable).toContainText("CC6.1");
+  await expect(provenanceTable).toContainText("Monthly MFA verification task");
+
+  // Step 3: Confirm import -> persisted report links source IDs and explains unresolved items.
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expectOneToastOnly(page);
+  expect(api.confirmCalls).toHaveLength(1);
+  expect(api.confirmCalls[0]!.params.get("expectedArchiveDigest")).toBe(syntheticArchive.archiveDigest);
+  expect(api.confirmCalls[0]!.params.get("workspaceId")).toBe(operator.workspaceId);
+  expect(api.confirmCalls[0]!.params.get("memberId")).toBe(operator.memberId);
+
+  const migratedTable = page.getByRole("table", { name: "Migrated records" });
+  await expect(migratedTable).toContainText("AC-01");
+  await expect(migratedTable).toContainText("Quarterly production access review");
+  await expect(migratedTable).toContainText("Q3 production access review sign-off");
+  await expect(migratedTable).toContainText("Access Control Policy");
+  await expect(migratedTable.getByRole("button", { name: "Copy source ID" })).toHaveCount(3);
+
+  const unresolvedTable = page.getByRole("table", { name: "Unresolved items" });
+  await expect(unresolvedTable).toContainText("NIST CSF 2.0");
+  await expect(unresolvedTable).toContainText("oversized-audit.pdf");
+  await expect(unresolvedTable).toContainText("Q1 historical access review");
+  await expect(unresolvedTable).toContainText("Monthly MFA verification task");
+
+  // Re-importing the exact same archive reuses existing records and does not duplicate evidence or imports.
+  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Open existing report" })).toHaveAttribute("href", "/migrations?import=1");
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  expect(api.imports).toHaveLength(1);
+
+  await page.goto("/migrations");
+  const historyRows = page.getByRole("table", { name: "Past migrations" }).getByRole("row");
+  await expect(historyRows).toHaveCount(2); // header + 1 unique import
+});
+
+test("keeps a stable requestId when retrying a failed confirm", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page, { failFirstConfirm: true });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(api.confirmCalls).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  expect(api.confirmCalls).toHaveLength(2);
+  expect(api.confirmCalls[1]!.params.get("requestId")).toBe(api.confirmCalls[0]!.params.get("requestId"));
+});
+
+test("shows the unavailable state when a migration report returns 404", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  await page.goto("/migrations?import=999");
+  await expect(page.getByRole("heading", { name: "Migration report unavailable" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to Migrations" })).toHaveAttribute("href", "/migrations");
+});
+
+test("blocks confirming an archive with evidence files when document storage is not set up", async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page, { documentStorageAvailable: false });
+  await api.install();
+
+  await page.goto("/migrations?new=1");
+  await expect(page.getByRole("region", { name: "Document storage" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm import", exact: true })).toBeDisabled();
+  expect(api.confirmCalls).toHaveLength(0);
+});
+
+for (const deniedMember of [reviewer, tester, participant, controlOwner]) {
+  const label = deniedMember.presets?.[0] ?? deniedMember.role;
+  test(`refuses ${label} access to Migrations without calling migration endpoints`, async ({ page }) => {
+    await mockSession(page, deniedMember);
+    let migrationRequests = 0;
+    await page.route("**/api/migrations*", (route) => {
+      migrationRequests += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+
+    for (const path of ["/migrations", "/migrations?new=1"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    }
+    expect(migrationRequests).toBe(0);
+  });
+}
+
+test("migrations upload, preview, and report screens meet WCAG AA accessibility across viewports", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
+  const api = installStatefulMigrationApi(page);
+  await api.install();
+
+  const checkA11y = async () => {
+    const scan = await scanAccessibility(page, (axe) =>
+      axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]),
+    );
+    expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  };
+
+  await page.goto("/migrations");
+  await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
+  await checkA11y();
+
+  await page.getByRole("button", { name: "New migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New migration", level: 1 })).toBeVisible();
+  await checkA11y();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: syntheticArchive.fileName,
+    mimeType: "application/gzip",
+    buffer: syntheticArchive.bytes,
+  });
+  await page.getByRole("button", { name: "Preview migration", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Preview migration", level: 1 })).toBeVisible();
+  await checkA11y();
+
+  await page.getByRole("button", { name: "Confirm import", exact: true }).click();
+  await expect(page).toHaveURL(/\/migrations\?import=1$/);
+  await expect(page.getByRole("table", { name: "Migrated records" })).toBeVisible();
+  await checkA11y();
+});
