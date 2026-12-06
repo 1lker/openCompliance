@@ -16,6 +16,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { DateText } from "../ui/DateText";
+import { clearToasts } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
@@ -58,6 +59,10 @@ export function EngagementPeek({
     setExporting(false);
     setLoad({ status: "loading" });
   }, [access.memberId, access.role, access.workspaceId, peekId]);
+
+  useEffect(() => {
+    clearToasts();
+  }, [exporting, peekId]);
 
   useEffect(() => {
     const controller = new AbortController();

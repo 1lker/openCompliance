@@ -17,7 +17,7 @@ import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeop
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { useActionToast } from "../ui/feedback";
+import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
 import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
@@ -171,6 +171,9 @@ export function EngagementDetailSheet({
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const narrow = useIsNarrow();
   const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    if (exporting) clearToasts();
+  }, [exporting]);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
