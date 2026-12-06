@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
+import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
@@ -307,7 +308,16 @@ export async function readAuditCheckRevision(
     || !isMember(payload.access)
     || payload.evidenceRevisionDigest !== digest
     || !isRecord(payload.evidence) || payload.evidence.id !== checkId
-    || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")) {
+    || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")
+    || payload.exception === undefined || payload.coveredBy === undefined) {
+    throw new Error("Invalid pinned check evidence");
+  }
+  let exception: AuditCheckEvidence["exception"];
+  let coveredBy: AuditCheckEvidence["coveredBy"];
+  try {
+    exception = decodeException(payload.exception);
+    coveredBy = decodeCoveringException(payload.coveredBy);
+  } catch {
     throw new Error("Invalid pinned check evidence");
   }
   return {
@@ -315,6 +325,8 @@ export async function readAuditCheckRevision(
     evidenceRevisionDigest: payload.evidenceRevisionDigest,
     captureDigest: payload.captureDigest ?? null,
     evidence: payload.evidence,
+    exception,
+    coveredBy,
   };
 }
 
