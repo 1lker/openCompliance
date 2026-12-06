@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { packAttributions } from "../src/framework-packs/packAttributions";
 import type { components } from "../src/generated/schema";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
+import { mockReadiness } from "./support/readiness";
 import { notifications } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -14,6 +15,7 @@ type Requirement = components["schemas"]["Requirement"];
 type ShippedFile = {
   framework: string;
   edition: string;
+  sourceEdition?: string;
   name: string;
   sourceNote: string;
   licenceNote: string;
@@ -25,7 +27,7 @@ const recordedAt = "2026-12-06T09:00:00Z";
 const packsDir = join(fileURLToPath(new URL("..", import.meta.url)), "../api/framework-packs");
 /** The one shipped framework whose source does not number its requirements, so the API says its codes are assigned. */
 const assigned = "uk-cyber-essentials";
-/** The packs this change ships; the first three shipped earlier. */
+/** The six packs this change ships; six others shipped earlier. */
 const newPacks = ["eu-nis2", "eu-dora", "eu-ai-act", "eu-cra", "uk-gdpr", "uk-cyber-essentials"];
 
 /** The shipped pack files themselves, so a new pack shows up here with no edit. */
@@ -48,7 +50,7 @@ function isSection(file: ShippedFile, item: ShippedFile["requirements"][number])
 
 function summary(file: ShippedFile, active: boolean): Pack {
   return {
-    origin: "shipped", framework: file.framework, edition: file.edition, name: file.name,
+    origin: "shipped", framework: file.framework, edition: file.edition, sourceEdition: file.sourceEdition, name: file.name,
     sourceNote: file.sourceNote, licenceNote: file.licenceNote,
     requirementCount: file.requirements.filter((item) => !isSection(file, item)).length, mappedRequirementCount: 0,
     ...(file.framework === assigned ? { assignedIdentifiers: true } : {}),
@@ -68,8 +70,11 @@ function freshGaps(file: ShippedFile): Gaps {
 }
 
 async function mockSession(page: Page) {
+  // Unmocked API routes answer 404 as the hosted demo API does in CI, so a missing route fails here too.
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReadiness(page, operator);
 }
 
 async function mockShipped(page: Page, files: ShippedFile[], writes: { framework: string; body: unknown }[]) {
@@ -166,6 +171,7 @@ test("activates each new pack and opens its requirement tree with a no-control c
     const notes = page.getByRole("dialog", { name: "Licence note" });
     await expect(notes.getByText(file.licenceNote, { exact: true })).toBeVisible();
     await expect(notes.getByText(file.sourceNote, { exact: true })).toBeVisible();
+    await expect(notes.getByText(file.sourceEdition ?? file.edition, { exact: true })).toBeVisible();
   }
   expect(writes.map((write) => write.framework)).toEqual(newPacks);
 });
