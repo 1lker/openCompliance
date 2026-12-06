@@ -232,7 +232,7 @@ export async function findRegisteredVendor(
   if (byCatalogId) return byCatalogId;
   return scanVendors(
     { view: "all", search: vendor.name },
-    (entry) => entry.status !== "ended" && sameName(entry.name, vendor.name),
+    (entry) => entry.status !== "ended" && entry.catalogVendorId === null && sameName(entry.name, vendor.name),
     signal,
   );
 }
