@@ -1,6 +1,6 @@
 //! Catalog entries joined with the stored results a member may read.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU64};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -16,6 +16,7 @@ use crate::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
         starter_controls::library::{Library, LibraryEntry},
     },
+    github_tests::rules::ORGANIZATION_RULES,
     test_catalog::{CatalogRule, LibraryRule, RuleVersion, find, requirement_names},
 };
 
@@ -32,6 +33,9 @@ pub struct Viewer<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
     pub health: Vec<(Provider, HealthState)>,
+    /// The installation of the deployment's GitHub connection when it serves the workspace. A
+    /// GitHub organization result counts only when it was read through it.
+    pub github_installation: Option<NonZeroU64>,
     pub github_interval_hours: Option<i32>,
     pub google_cloud_interval_hours: Option<i32>,
     pub email_domain_interval_hours: Option<i32>,
@@ -429,12 +433,17 @@ async fn any_visible(
 }
 
 /// The latest visible result per rule and resource scope, with the time of the
-/// most recent run in that scope that read its full scope.
+/// most recent run in that scope that read its full scope. A GitHub organization result counts
+/// only when it was read through `github`, the installation the connection uses now: one read
+/// through another installation, or recorded before results carried their installation, stays
+/// recorded and among the rule's runs but is neither the scope's result nor its last complete run.
 async fn latest_results(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
+    github: Option<NonZeroU64>,
     rule_id: Option<&str>,
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
+    let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     sqlx::query_as(&format!(
         "WITH visible AS (
              SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
@@ -443,6 +452,11 @@ async fn latest_results(
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE {VISIBLE} AND ($3::text IS NULL OR record.rule_id = $3)
+               AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
+                    OR EXISTS (SELECT 1 FROM github_organization_reads link
+                               WHERE (link.workspace_id, link.check_id)
+                                     = (record.workspace_id, record.check_id)
+                                 AND link.installation_id = $5::text::numeric))
          )
          SELECT DISTINCT ON (rule_id, target_id) *,
                 max(checked_at) FILTER (WHERE coverage = 'complete')
@@ -453,6 +467,8 @@ async fn latest_results(
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(rule_id)
+    .bind(&organization_rules)
+    .bind(github.map(|installation| installation.to_string()))
     .fetch_all(connection)
     .await
 }
@@ -526,7 +542,7 @@ pub(crate) async fn catalog(
     library: &'static Library,
 ) -> Result<Catalog, sqlx::Error> {
     let mut by_rule: BTreeMap<String, Vec<ResultRow>> = BTreeMap::new();
-    for row in latest_results(connection, viewer, None).await? {
+    for row in latest_results(connection, viewer, sources.github_installation, None).await? {
         by_rule.entry(row.rule_id.clone()).or_default().push(row);
     }
     let mut entries = Vec::with_capacity(rules.len());
@@ -696,11 +712,16 @@ pub async fn rule(
     let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
         scheduled_results(connection, viewer, rules).await?
     } else {
-        latest_results(connection, viewer, Some(rule_id))
-            .await?
-            .into_iter()
-            .map(|row| row.scope(rules))
-            .collect()
+        latest_results(
+            connection,
+            viewer,
+            sources.github_installation,
+            Some(rule_id),
+        )
+        .await?
+        .into_iter()
+        .map(|row| row.scope(rules))
+        .collect()
     };
     if viewer.reviewer.is_some()
         && scopes.is_empty()

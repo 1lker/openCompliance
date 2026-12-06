@@ -1258,6 +1258,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         },
         &Sources {
             health: vec![(Provider::Github, HealthState::Configured)],
+            github_installation: None,
             github_interval_hours: None,
             google_cloud_interval_hours: None,
             email_domain_interval_hours: None,
