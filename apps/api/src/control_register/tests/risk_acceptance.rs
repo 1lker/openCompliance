@@ -1,0 +1,1654 @@
+use chrono::{Days, NaiveDate};
+
+use super::*;
+
+const RISKS: &str = "/api/program/risks";
+
+async fn database() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&pool)
+        .await
+        .unwrap();
+    pool
+}
+
+fn signed_app(pool: &PgPool) -> Router {
+    crate::handoff_package::signed_app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+}
+
+/// Today's calendar date in UTC on the database clock, read once per test.
+async fn db_today_utc(pool: &PgPool) -> NaiveDate {
+    sqlx::query_scalar::<_, NaiveDate>("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// A UTC date `days` after `base`, as the API writes dates.
+fn plus_days(base: NaiveDate, days: u64) -> String {
+    base.checked_add_days(Days::new(days)).unwrap().to_string()
+}
+
+/// Raw POST returning status and exact response bytes for byte-identical 404/409 checks.
+async fn raw_post(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Vec<u8>) {
+    let request = Request::post(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, cookie)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn record_risk(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    member: &str,
+    request: &str,
+    owner: &str,
+    strategy: &str,
+) -> Value {
+    let (status, created) = call(
+        app,
+        RISKS,
+        Some(cookie),
+        Some(json!({
+            "workspaceId":workspace,"memberId":member,"requestId":request,
+            "title":format!("Risk {request}"),"riskStatement":"A provider outage could delay payouts.",
+            "ownerMemberId":owner,"likelihood":"low","impact":"medium",
+            "treatment":{"strategy":strategy,"rationale":"Retained exposure is reviewed monthly."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["risk"]["acceptance"], Value::Null);
+    created["risk"].clone()
+}
+
+fn proposal(
+    workspace: &str,
+    member: &str,
+    request: &str,
+    revision: &Value,
+    review_on: &str,
+) -> Value {
+    json!({
+        "workspaceId":workspace,"memberId":member,"requestId":request,"expectedRevision":revision,
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
+        "reason":" Residual exposure sits below the approved threshold. ","reviewOn":review_on
+    })
+}
+
+fn decision(
+    workspace: &str,
+    member: &str,
+    request: &str,
+    kind: &str,
+    single_operator: bool,
+) -> Value {
+    json!({
+        "workspaceId":workspace,"memberId":member,"requestId":request,"decision":kind,
+        "reason":"Reviewed against the risk appetite statement.","singleOperator":single_operator
+    })
+}
+
+/// The newest activity event of `kind` the member can read.
+async fn activity_event(app: &Router, cookie: &str, kind: &str) -> Value {
+    let (status, page) = call(app, "/api/workspace/activity", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == kind)
+        .cloned()
+        .unwrap_or_else(|| panic!("no {kind} event in {page}"))
+}
+
+/// Every My work item of `kind` the member is asked to do, across the groups.
+async fn work_items(app: &Router, cookie: &str, kind: &str) -> Vec<Value> {
+    let (status, work) = call(app, "/api/my-work", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap().clone())
+        .filter(|item| item["kind"] == kind)
+        .collect()
+}
+
+/// My work items of `kind` placed specifically in `group_name` (and asserts none appear in other groups).
+async fn work_items_in_group(
+    app: &Router,
+    cookie: &str,
+    group_name: &str,
+    kind: &str,
+) -> Vec<Value> {
+    let (status, work) = call(app, "/api/my-work", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    let groups = work["groups"].as_object().unwrap();
+    for (name, group) in groups {
+        if name != group_name {
+            let misplaced: Vec<_> = group["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["kind"] == kind)
+                .collect();
+            assert!(
+                misplaced.is_empty(),
+                "found {kind} in unexpected group {name}: {misplaced:?}"
+            );
+        }
+    }
+    groups[group_name]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == kind)
+        .cloned()
+        .collect()
+}
+
+/// Only an internal approver who neither proposed the acceptance nor owns the risk decides it: the
+/// external auditor and a member without approval are refused on every risk acceptance route, the
+/// proposer and the risk owner are told why, a stale decision is rejected, another workspace reads
+/// as missing, and the activity log records the proposer, the approver and the rule.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_independent_internal_approver_decides_a_risk_acceptance_and_no_one_else() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let recorder = sign_in(&pool, &app, &workspace, "recorder", Role::Operator).await;
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let contributor = sign_in(&pool, &app, &workspace, "contributor", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner','contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'contributor'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "approver", Role::Operator).await;
+
+    let risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "accepted", "owner", "accept",
+    )
+    .await;
+    let other_risk = record_risk(
+        &app, &recorder, &workspace, "recorder", "other", "owner", "accept",
+    )
+    .await;
+    let path = format!("{RISKS}/{}/acceptances", risk["id"].as_str().unwrap());
+    let other_path = format!("{RISKS}/{}/acceptances", other_risk["id"].as_str().unwrap());
+    let review_on = plus_days(today, 90);
+    let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+
+    // The auditor and a member who does not manage the program cannot propose one.
+    for (cookie, member) in [(&auditor, "auditor"), (&contributor, "contributor")] {
+        assert_eq!(
+            call(
+                &app,
+                &path,
+                Some(cookie),
+                Some(proposal(
+                    &workspace,
+                    member,
+                    "p",
+                    &risk["revision"],
+                    &review_on
+                ))
+            )
+            .await,
+            wrong_role,
+            "{member}"
+        );
+    }
+    // Cross-workspace propose answers byte-identically to a missing risk.
+    let missing_propose = raw_post(
+        &app,
+        &format!("{RISKS}/999999999/acceptances"),
+        &foreign,
+        proposal(
+            &foreign_workspace,
+            "approver",
+            "missing",
+            &risk["revision"],
+            &review_on,
+        ),
+    )
+    .await;
+    let foreign_propose = raw_post(
+        &app,
+        &path,
+        &foreign,
+        proposal(
+            &foreign_workspace,
+            "approver",
+            "foreign",
+            &risk["revision"],
+            &review_on,
+        ),
+    )
+    .await;
+    assert_eq!(missing_propose.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_propose, missing_propose);
+
+    // A review date must be an ISO 4-digit year after today in UTC; a blank rationale is invalid_reason.
+    for (req, bad_date) in [
+        ("today", today.to_string()),
+        ("year10000", "+10000-01-01".to_owned()),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &path,
+                Some(&recorder),
+                Some(proposal(
+                    &workspace,
+                    "recorder",
+                    req,
+                    &risk["revision"],
+                    &bad_date
+                ))
+            )
+            .await,
+            (
+                StatusCode::BAD_REQUEST,
+                json!({"error":"invalid_review_date"})
+            ),
+            "{bad_date}"
+        );
+    }
+    // The database check constraint also refuses out-of-range review dates.
+    let db_date_err = sqlx::query(
+        "INSERT INTO program_risk_acceptances
+             (workspace_id,risk_id,risk_revision,reason_code,reason,review_on,proposed_by_member_id,request_id)
+         VALUES ($1,$2,1,'RESIDUAL_RISK_WITHIN_APPETITE','direct',DATE '10000-01-01','recorder','db_year_check')",
+    )
+    .bind(&workspace)
+    .bind(risk["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .execute(&pool)
+    .await;
+    assert!(
+        db_date_err.is_err(),
+        "CHECK constraint must reject year 10000"
+    );
+
+    let mut blank_proposal = proposal(
+        &workspace,
+        "recorder",
+        "blank_p",
+        &risk["revision"],
+        &review_on,
+    );
+    blank_proposal["reason"] = json!("   ");
+    assert_eq!(
+        call(&app, &path, Some(&recorder), Some(blank_proposal)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_reason"}))
+    );
+
+    let body = proposal(
+        &workspace,
+        "recorder",
+        "propose",
+        &risk["revision"],
+        &review_on,
+    );
+    let (status, proposed) = call(&app, &path, Some(&recorder), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let acceptance = &proposed["risk"]["acceptance"];
+    assert_eq!(acceptance["state"], "pending");
+    assert_eq!(acceptance["reasonCode"], "RESIDUAL_RISK_WITHIN_APPETITE");
+    assert_eq!(
+        acceptance["reason"],
+        "Residual exposure sits below the approved threshold."
+    );
+    assert_eq!(acceptance["reviewOn"], json!(review_on));
+    assert_eq!(acceptance["proposedBy"]["id"], "recorder");
+    assert_eq!(acceptance["decision"], Value::Null);
+    let acceptance_id = acceptance["id"].as_str().unwrap().to_owned();
+    // An exact retry answers with the original; a changed one is refused; a second proposal waits.
+    let (status, replayed) = call(&app, &path, Some(&recorder), Some(body.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["risk"]["acceptance"]["id"], json!(acceptance_id));
+    let mut changed = body.clone();
+    changed["reasonCode"] = json!("PROPORTIONALITY_COST_VS_IMPACT");
+    assert_eq!(
+        call(&app, &path, Some(&recorder), Some(changed)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&approver),
+            Some(proposal(
+                &workspace,
+                "approver",
+                "again",
+                &risk["revision"],
+                &review_on
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_pending"}))
+    );
+    // My work places pending decisions in groups.waiting for independent approvers only.
+    let asked = work_items_in_group(&app, &approver, "waiting", "risk_acceptance_decision").await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    for (cookie, member) in [(&recorder, "recorder"), (&owner, "owner")] {
+        let asked = work_items(&app, cookie, "risk_acceptance_decision").await;
+        assert!(asked.is_empty(), "{member}: {asked:?}");
+    }
+
+    let decide = format!("{path}/{acceptance_id}/decision");
+    // The auditor and a member without approval are refused.
+    for (cookie, member) in [(&auditor, "auditor"), (&contributor, "contributor")] {
+        assert_eq!(
+            call(
+                &app,
+                &decide,
+                Some(cookie),
+                Some(decision(&workspace, member, "d", "approved", false))
+            )
+            .await,
+            wrong_role,
+            "{member}"
+        );
+    }
+    // Foreign workspace and cross-risk acceptance IDs answer byte-identically to a missing record.
+    let missing_decide = raw_post(
+        &app,
+        &format!("{RISKS}/999999999/acceptances/999999999/decision"),
+        &foreign,
+        decision(
+            &foreign_workspace,
+            "approver",
+            "missing_d",
+            "approved",
+            false,
+        ),
+    )
+    .await;
+    let foreign_decide = raw_post(
+        &app,
+        &decide,
+        &foreign,
+        decision(
+            &foreign_workspace,
+            "approver",
+            "foreign_d",
+            "approved",
+            false,
+        ),
+    )
+    .await;
+    let cross_risk_decide = raw_post(
+        &app,
+        &format!("{other_path}/{acceptance_id}/decision"),
+        &approver,
+        decision(&workspace, "approver", "cross_risk_d", "approved", false),
+    )
+    .await;
+    assert_eq!(missing_decide.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_decide, missing_decide);
+    assert_eq!(cross_risk_decide, missing_decide);
+
+    let mut blank_decision = decision(&workspace, "approver", "blank_d", "approved", false);
+    blank_decision["reason"] = json!("   ");
+    assert_eq!(
+        call(&app, &decide, Some(&approver), Some(blank_decision)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_reason"}))
+    );
+
+    // The proposer and the risk owner are told why; neither may reject alone.
+    for (cookie, member, refusal) in [
+        (&recorder, "recorder", "approver_is_proposer"),
+        (&owner, "owner", "approver_is_risk_owner"),
+    ] {
+        for kind in ["approved", "rejected"] {
+            assert_eq!(
+                call(
+                    &app,
+                    &decide,
+                    Some(cookie),
+                    Some(decision(&workspace, member, "d", kind, false))
+                )
+                .await,
+                (StatusCode::FORBIDDEN, json!({"error":refusal})),
+                "{member} {kind}"
+            );
+        }
+        assert_eq!(
+            call(
+                &app,
+                &decide,
+                Some(cookie),
+                Some(decision(&workspace, member, "d", "rejected", true))
+            )
+            .await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"})),
+            "{member}"
+        );
+    }
+    // An independent approver cannot claim the single-operator mark.
+    assert_eq!(
+        call(
+            &app,
+            &decide,
+            Some(&approver),
+            Some(decision(&workspace, "approver", "mark", "approved", true))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+
+    // Independent rejection records risk_acceptance_rejected, clears My work, and allows a new proposal.
+    let (status, rejected) = call(
+        &app,
+        &decide,
+        Some(&approver),
+        Some(decision(
+            &workspace, "approver", "reject1", "rejected", false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+    assert_eq!(rejected["risk"]["acceptance"]["state"], "rejected");
+    assert_eq!(
+        rejected["risk"]["acceptance"]["decision"]["decision"],
+        "rejected"
+    );
+    assert_eq!(
+        rejected["risk"]["acceptance"]["decision"]["singleOperator"],
+        false
+    );
+    assert_eq!(
+        rejected["risk"]["acceptance"]["decision"]["decidedBy"]["id"],
+        "approver"
+    );
+    let rejected_event = activity_event(&app, &recorder, "risk_acceptance_rejected").await;
+    assert_eq!(rejected_event["memberId"], "approver");
+    assert_eq!(rejected_event["riskId"], risk["id"]);
+    assert_eq!(rejected_event["riskTitle"], risk["title"]);
+    assert_eq!(
+        rejected_event["riskAcceptance"]["proposedBy"]["id"],
+        "recorder"
+    );
+    assert_eq!(
+        rejected_event["riskAcceptance"]["reasonCode"],
+        "RESIDUAL_RISK_WITHIN_APPETITE"
+    );
+    assert_eq!(
+        rejected_event["riskAcceptance"]["reviewOn"],
+        json!(review_on)
+    );
+    assert_eq!(rejected_event["riskAcceptance"]["singleOperator"], false);
+    assert!(
+        work_items(&app, &approver, "risk_acceptance_decision")
+            .await
+            .is_empty()
+    );
+    assert!(
+        work_items(&app, &owner, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+
+    // After rejection, a fresh proposal on the same revision succeeds and can be independently approved.
+    let (status, proposed2) = call(
+        &app,
+        &path,
+        Some(&recorder),
+        Some(proposal(
+            &workspace,
+            "recorder",
+            "propose2",
+            &risk["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed2}");
+    let acceptance2_id = proposed2["risk"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let decide2 = format!("{path}/{acceptance2_id}/decision");
+    let (status, approved) = call(
+        &app,
+        &decide2,
+        Some(&approver),
+        Some(decision(
+            &workspace, "approver", "approve", "approved", false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let decided = &approved["risk"]["acceptance"];
+    assert_eq!(decided["state"], "approved");
+    assert_eq!(decided["decision"]["decision"], "approved");
+    assert_eq!(decided["decision"]["decidedBy"]["id"], "approver");
+    assert_eq!(decided["decision"]["singleOperator"], false);
+    let (status, replayed) = call(
+        &app,
+        &decide2,
+        Some(&approver),
+        Some(decision(
+            &workspace, "approver", "approve", "approved", false,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed, approved);
+    assert_eq!(
+        call(
+            &app,
+            &decide2,
+            Some(&owner),
+            Some(decision(&workspace, "owner", "late", "approved", true))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"acceptance_already_decided"})
+        )
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&recorder),
+            Some(proposal(
+                &workspace,
+                "recorder",
+                "early",
+                &risk["revision"],
+                &review_on
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_in_force"}))
+    );
+    let (status, listed) = call(&app, RISKS, Some(&recorder), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let listed_risk = listed["risks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == risk["id"])
+        .unwrap();
+    assert_eq!(listed_risk["acceptance"], *decided);
+
+    // The activity log names the proposer, the approver and the rule.
+    let proposed_event = activity_event(&app, &recorder, "risk_acceptance_proposed").await;
+    assert_eq!(proposed_event["memberId"], "recorder");
+    assert_eq!(proposed_event["riskId"], risk["id"]);
+    assert_eq!(
+        proposed_event["riskAcceptance"]["proposedBy"]["id"],
+        "recorder"
+    );
+    assert_eq!(proposed_event["riskAcceptance"]["singleOperator"], false);
+    let approved_event = activity_event(&app, &recorder, "risk_acceptance_approved").await;
+    assert_eq!(approved_event["memberId"], "approver");
+    assert_eq!(approved_event["riskTitle"], risk["title"]);
+    assert_eq!(
+        approved_event["riskAcceptance"]["proposedBy"]["id"],
+        "recorder"
+    );
+    assert_eq!(
+        approved_event["riskAcceptance"]["reasonCode"],
+        "RESIDUAL_RISK_WITHIN_APPETITE"
+    );
+    assert_eq!(approved_event["riskAcceptance"]["singleOperator"], false);
+
+    // A distinct risk owner (not the proposer) is refused without the mark and approves with it.
+    let (status, owner_proposed) = call(
+        &app,
+        &other_path,
+        Some(&recorder),
+        Some(proposal(
+            &workspace,
+            "recorder",
+            "owner_p",
+            &other_risk["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{owner_proposed}");
+    let owner_acc_id = owner_proposed["risk"]["acceptance"]["id"].as_str().unwrap();
+    let owner_decide = format!("{other_path}/{owner_acc_id}/decision");
+    assert_eq!(
+        call(
+            &app,
+            &owner_decide,
+            Some(&owner),
+            Some(decision(
+                &workspace,
+                "owner",
+                "owner_plain",
+                "approved",
+                false
+            ))
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"approver_is_risk_owner"})
+        )
+    );
+    let (status, owner_approved) = call(
+        &app,
+        &owner_decide,
+        Some(&owner),
+        Some(decision(
+            &workspace,
+            "owner",
+            "owner_mark",
+            "approved",
+            true,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_approved}");
+    assert_eq!(
+        owner_approved["risk"]["acceptance"]["decision"]["singleOperator"],
+        true
+    );
+    assert_eq!(
+        owner_approved["risk"]["acceptance"]["decision"]["decidedBy"]["id"],
+        "owner"
+    );
+
+    // access_events enforces the composite workspace FK to program_risk_acceptances.
+    let fk_err = sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,risk_id,risk_acceptance_id)
+         VALUES ($1,'recorder','risk_acceptance_proposed',999999999,999999999)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await;
+    assert!(
+        fk_err.is_err(),
+        "access_events composite FK must reject nonexistent acceptance"
+    );
+
+    // A risk treated otherwise is not accepted.
+    let mitigated = record_risk(
+        &app,
+        &recorder,
+        &workspace,
+        "recorder",
+        "mitigated",
+        "owner",
+        "mitigate",
+    )
+    .await;
+    assert_eq!(
+        call(
+            &app,
+            &format!("{RISKS}/{}/acceptances", mitigated["id"].as_str().unwrap()),
+            Some(&recorder),
+            Some(proposal(
+                &workspace,
+                "recorder",
+                "mitigated",
+                &mitigated["revision"],
+                &review_on
+            )),
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"treatment_not_accept"})
+        )
+    );
+
+    // A proposal for a revision the risk has moved past is stale: it cannot be decided, and reads
+    // as superseded, so a new acceptance of the current revision is needed.
+    let stale = record_risk(
+        &app, &recorder, &workspace, "recorder", "stale", "owner", "accept",
+    )
+    .await;
+    let stale_path = format!("{RISKS}/{}/acceptances", stale["id"].as_str().unwrap());
+    let (status, stale_proposed) = call(
+        &app,
+        &stale_path,
+        Some(&recorder),
+        Some(proposal(
+            &workspace,
+            "recorder",
+            "stale",
+            &stale["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{stale_proposed}");
+    let stale_id = stale_proposed["risk"]["acceptance"]["id"].as_str().unwrap();
+    assert_eq!(
+        call(
+            &app,
+            &stale_path,
+            Some(&recorder),
+            Some(proposal(
+                &workspace,
+                "recorder",
+                "old",
+                &json!(0),
+                &review_on
+            ))
+        )
+        .await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+    let (status, revised) = call(
+        &app,
+        &format!("{RISKS}/{}/revisions", stale["id"].as_str().unwrap()),
+        Some(&recorder),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"recorder","requestId":"reassess","expectedRevision":1,
+            "title":"Risk stale","riskStatement":"A provider outage could delay payouts.",
+            "ownerMemberId":"owner","likelihood":"high","impact":"medium",
+            "treatment":{"strategy":"accept","rationale":"Retained exposure is reviewed monthly."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(revised["risk"]["acceptance"]["state"], "superseded");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{stale_path}/{stale_id}/decision"),
+            Some(&approver),
+            Some(decision(&workspace, "approver", "stale", "approved", false))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &stale_path,
+            Some(&recorder),
+            Some(proposal(
+                &workspace,
+                "recorder",
+                "behind",
+                &json!(1),
+                &review_on
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+}
+
+/// On a team of one, the proposer who owns the risk approves it alone only with the "no
+/// independent approver" mark, which the decision, the activity log, the engagement auditor's
+/// read-only view and the signed handoff all carry. An accepted risk stays approved through its
+/// review date (UTC) and returns to the owner's queue (or program managers when the owner no
+/// longer manages the program) the day after.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_single_operator_accepts_a_risk_only_with_the_mark_and_the_auditor_reads_it() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let review_on = plus_days(today, 30);
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let solo = sign_in(&pool, &app, &workspace, "solo", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let contributor = sign_in(&pool, &app, &workspace, "contributor", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'contributor'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "foreign", Role::Operator).await;
+
+    let foreign_risk = record_risk(
+        &app,
+        &foreign,
+        &foreign_workspace,
+        "foreign",
+        "foreign_risk",
+        "foreign",
+        "accept",
+    )
+    .await;
+
+    let risk = record_risk(&app, &solo, &workspace, "solo", "solo", "solo", "accept").await;
+    let path = format!("{RISKS}/{}/acceptances", risk["id"].as_str().unwrap());
+    let (status, proposed) = call(
+        &app,
+        &path,
+        Some(&solo),
+        Some(proposal(
+            &workspace,
+            "solo",
+            "solo",
+            &risk["revision"],
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed}");
+    let acceptance_id = proposed["risk"]["acceptance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // A pending acceptance is asked of the independent approver in groups.waiting, never of its proposer.
+    let asked = work_items_in_group(&app, &approver, "waiting", "risk_acceptance_decision").await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0]["id"], risk["id"]);
+    assert_eq!(asked[0]["parentId"], json!(acceptance_id));
+    assert_eq!(asked[0]["primaryAction"], "decide_risk_acceptance");
+    assert!(
+        work_items(&app, &solo, "risk_acceptance_decision")
+            .await
+            .is_empty()
+    );
+
+    let decide = format!("{path}/{acceptance_id}/decision");
+    assert_eq!(
+        call(
+            &app,
+            &decide,
+            Some(&solo),
+            Some(decision(&workspace, "solo", "plain", "approved", false))
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"approver_is_proposer"})
+        )
+    );
+    let (status, approved) = call(
+        &app,
+        &decide,
+        Some(&solo),
+        Some(decision(&workspace, "solo", "alone", "approved", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(
+        approved["risk"]["acceptance"]["decision"]["singleOperator"],
+        true
+    );
+    assert_eq!(
+        approved["risk"]["acceptance"]["decision"]["decidedBy"]["id"],
+        "solo"
+    );
+    // A retry with another mark is refused.
+    assert_eq!(
+        call(
+            &app,
+            &decide,
+            Some(&solo),
+            Some(decision(&workspace, "solo", "alone", "approved", false))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let event = activity_event(&app, &solo, "risk_acceptance_approved").await;
+    assert_eq!(event["riskAcceptance"]["singleOperator"], true);
+    assert!(
+        work_items(&app, &approver, "risk_acceptance_decision")
+            .await
+            .is_empty()
+    );
+
+    // The engagement's auditor reads the selected risk with its acceptance and the mark, with no
+    // membership status, and cannot decide it; the signed handoff carries the same record.
+    let binding = json!({"workspaceId":workspace,"memberId":"solo"});
+    let auditor_binding = json!({"workspaceId":workspace,"memberId":"auditor"});
+    let (status, vendor) = call(
+        &app,
+        "/api/vendors",
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","requestId":"vendor","name":"Courier Mail",
+            "service":"Synthetic hosted service","ownerMemberId":"solo","dataShared":"none",
+            "processingRole":"none","country":"Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{vendor}");
+    let (status, engagement) = call(
+        &app,
+        "/api/audit-engagements",
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","requestId":"audit","title":"Risk audit",
+            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+            "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+            "selections":[],"vendorIds":[vendor["vendor"]["id"]]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = engagement["id"].as_str().unwrap().to_owned();
+    let (status, released) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/release"),
+        Some(&solo),
+        Some(binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    let add = format!("/api/audit-engagements/{engagement}/evidence");
+    let mut missing_adding = binding.clone();
+    missing_adding["riskIds"] = json!(["999999999"]);
+    let missing_resp = raw_post(&app, &add, &solo, missing_adding).await;
+    assert_eq!(missing_resp.0, StatusCode::CONFLICT);
+    let mut foreign_adding = binding.clone();
+    foreign_adding["riskIds"] = json!([foreign_risk["id"]]);
+    let foreign_resp = raw_post(&app, &add, &solo, foreign_adding).await;
+    assert_eq!(foreign_resp, missing_resp);
+    let (status, before_attach) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}"),
+        Some(&auditor),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{before_attach}");
+    assert!(before_attach.get("risks").is_none());
+
+    let mut adding = binding.clone();
+    adding["riskIds"] = json!([risk["id"]]);
+    let (status, added) = call(&app, &add, Some(&solo), Some(adding.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(
+        call(&app, &add, Some(&solo), Some(adding)).await.0,
+        StatusCode::OK
+    );
+    let (status, detail) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}"),
+        Some(&auditor),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let selected = &detail["risks"][0];
+    assert_eq!(selected["id"], risk["id"]);
+    assert_eq!(selected["revision"], 1);
+    assert_eq!(selected["acceptance"]["proposedBy"]["id"], "solo");
+    assert_eq!(
+        selected["acceptance"]["reasonCode"],
+        "RESIDUAL_RISK_WITHIN_APPETITE"
+    );
+    assert_eq!(selected["acceptance"]["reviewOn"], json!(review_on));
+    assert_eq!(
+        selected["acceptance"]["decision"]["decidedBy"]["id"],
+        "solo"
+    );
+    assert_eq!(selected["acceptance"]["decision"]["singleOperator"], true);
+    assert_eq!(selected["owner"].get("active"), None);
+    assert_eq!(selected["acceptance"]["proposedBy"].get("active"), None);
+    assert_eq!(
+        selected["acceptance"]["decision"]["decidedBy"].get("active"),
+        None
+    );
+    assert_eq!(
+        call(
+            &app,
+            &decide,
+            Some(&auditor),
+            Some(decision(
+                &workspace, "auditor", "auditor", "rejected", false
+            ))
+        )
+        .await,
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+    );
+    for (cookie, export_body) in [(&solo, &binding), (&auditor, &auditor_binding)] {
+        let (status, handoff) = call(
+            &app,
+            &format!("/api/audit-engagements/{engagement}/export"),
+            Some(cookie),
+            Some(export_body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{handoff}");
+        assert_eq!(handoff["risks"][0], *selected);
+        assert_eq!(handoff["risks"][0]["owner"].get("active"), None);
+        assert_eq!(
+            handoff["risks"][0]["acceptance"]["proposedBy"].get("active"),
+            None
+        );
+        assert_eq!(
+            handoff["risks"][0]["acceptance"]["decision"]["decidedBy"].get("active"),
+            None
+        );
+    }
+
+    // Reassessing the risk after attachment keeps the pinned engagement detail and handoff at rev 1.
+    let (status, reassessed) = call(
+        &app,
+        &format!("{RISKS}/{}/revisions", risk["id"].as_str().unwrap()),
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","requestId":"pin_reassess","expectedRevision":1,
+            "title":"Risk solo revised","riskStatement":"A provider outage could delay payouts.",
+            "ownerMemberId":"solo","likelihood":"high","impact":"high",
+            "treatment":{"strategy":"accept","rationale":"Reassessed after engagement attachment."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reassessed}");
+    assert_eq!(reassessed["risk"]["revision"], 2);
+    assert_eq!(reassessed["risk"]["acceptance"]["state"], "superseded");
+    let (status, pinned_detail) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}"),
+        Some(&auditor),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned_detail}");
+    assert_eq!(pinned_detail["risks"][0], *selected);
+    let (status, pinned_handoff) = call(
+        &app,
+        &format!("/api/audit-engagements/{engagement}/export"),
+        Some(&auditor),
+        Some(auditor_binding),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned_handoff}");
+    assert_eq!(pinned_handoff["risks"][0], *selected);
+
+    // Review date UTC boundary on both days using database time:
+    // on review_on == today the acceptance stays approved; the day after it becomes review_due.
+    let rev2_path = format!("{RISKS}/{}/acceptances", risk["id"].as_str().unwrap());
+    let (status, p2) = call(
+        &app,
+        &rev2_path,
+        Some(&solo),
+        Some(proposal(
+            &workspace,
+            "solo",
+            "rev2_p",
+            &json!(2),
+            &plus_days(today, 30),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p2}");
+    let acc2_id = p2["risk"]["acceptance"]["id"].as_str().unwrap().to_owned();
+    let (status, a2) = call(
+        &app,
+        &format!("{rev2_path}/{acc2_id}/decision"),
+        Some(&solo),
+        Some(decision(&workspace, "solo", "rev2_d", "approved", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{a2}");
+
+    let acc2_num = acc2_id.parse::<i64>().unwrap();
+    let db_today = sqlx::query_scalar::<_, NaiveDate>(
+        "UPDATE program_risk_acceptances SET review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date
+         WHERE workspace_id = $1 AND id = $2 RETURNING review_on",
+    )
+    .bind(&workspace)
+    .bind(acc2_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, listed_today) = call(&app, RISKS, Some(&solo), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed_today}");
+    assert_eq!(listed_today["risks"][0]["acceptance"]["state"], "approved");
+    assert_eq!(
+        listed_today["risks"][0]["acceptance"]["reviewOn"],
+        json!(db_today.to_string())
+    );
+    assert!(
+        work_items(&app, &solo, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+    assert!(
+        work_items(&app, &approver, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        call(
+            &app,
+            &rev2_path,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "still_in_force",
+                &json!(2),
+                &plus_days(today, 40),
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_in_force"}))
+    );
+
+    let db_yesterday = sqlx::query_scalar::<_, NaiveDate>(
+        "UPDATE program_risk_acceptances SET review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id = $2 RETURNING review_on",
+    )
+    .bind(&workspace)
+    .bind(acc2_num)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let due = work_items_in_group(&app, &solo, "overdue", "risk_acceptance_review").await;
+    assert_eq!(due.len(), 1, "{due:?}");
+    assert_eq!(due[0]["id"], risk["id"]);
+    assert_eq!(due[0]["dueOn"], json!(db_yesterday.to_string()));
+    assert!(
+        work_items(&app, &approver, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+    let (status, listed) = call(&app, RISKS, Some(&solo), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["risks"][0]["acceptance"]["state"], "review_due");
+
+    // When the risk owner no longer manages the program, every program manager gets the review item
+    // and members without program_management do not.
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'solo'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let fallback = work_items_in_group(&app, &approver, "overdue", "risk_acceptance_review").await;
+    assert_eq!(fallback.len(), 1, "{fallback:?}");
+    assert_eq!(fallback[0]["id"], risk["id"]);
+    assert_eq!(fallback[0]["dueOn"], json!(db_yesterday.to_string()));
+    assert!(
+        work_items(&app, &contributor, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['administrator','compliance_manager']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'solo'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, renewed) = call(
+        &app,
+        &rev2_path,
+        Some(&solo),
+        Some(proposal(
+            &workspace,
+            "solo",
+            "renew",
+            &json!(2),
+            &plus_days(today, 60),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{renewed}");
+    assert_eq!(renewed["risk"]["acceptance"]["state"], "pending");
+    assert!(
+        work_items(&app, &solo, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+}
+
+/// An undecided proposal past its review date lapses (never deadlocking replacement proposals or
+/// single-operator teams), cross-risk request-ID reuse always returns 409 request_id_reused even
+/// under concurrency, and selected risks count toward the 50-record engagement limit.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn lapsed_proposals_cross_risk_request_ids_and_engagement_selection_limit() {
+    let pool = database().await;
+    let app = signed_app(&pool);
+    let today = db_today_utc(&pool).await;
+    let review_on = plus_days(today, 30);
+    let workspace = access::random_token().unwrap();
+    let solo = sign_in(&pool, &app, &workspace, "solo", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+
+    // 1. Undecided proposals stay pending through review_on (UTC) and lapse the day after.
+    let risk_a = record_risk(
+        &app, &solo, &workspace, "solo", "lapsed_a", "solo", "accept",
+    )
+    .await;
+    let path_a = format!("{RISKS}/{}/acceptances", risk_a["id"].as_str().unwrap());
+    let (status, p_a) = call(
+        &app,
+        &path_a,
+        Some(&solo),
+        Some(proposal(&workspace, "solo", "p_a", &json!(1), &review_on)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{p_a}");
+    let acc_a_id = p_a["risk"]["acceptance"]["id"].as_str().unwrap().to_owned();
+    let acc_a_num = acc_a_id.parse::<i64>().unwrap();
+
+    // On review_on == today, the undecided proposal is still pending and queued.
+    sqlx::query(
+        "UPDATE program_risk_acceptances SET review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_a_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, listed) = call(&app, RISKS, Some(&solo), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["risks"][0]["acceptance"]["state"], "pending");
+    assert_eq!(
+        work_items_in_group(&app, &approver, "waiting", "risk_acceptance_decision")
+            .await
+            .len(),
+        1
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path_a,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "still_pending",
+                &json!(1),
+                &review_on
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_pending"}))
+    );
+
+    // The day after review_on (review_on < TODAY_UTC), the undecided proposal lapses.
+    sqlx::query(
+        "UPDATE program_risk_acceptances SET review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_a_num)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, listed) = call(&app, RISKS, Some(&solo), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["risks"][0]["acceptance"]["state"], "lapsed");
+    assert!(
+        work_items(&app, &approver, "risk_acceptance_decision")
+            .await
+            .is_empty()
+    );
+    assert!(
+        work_items(&app, &solo, "risk_acceptance_review")
+            .await
+            .is_empty()
+    );
+    let decide_a = format!("{path_a}/{acc_a_id}/decision");
+    assert_eq!(
+        call(
+            &app,
+            &decide_a,
+            Some(&approver),
+            Some(decision(
+                &workspace, "approver", "late_ind", "approved", false
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_lapsed"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &decide_a,
+            Some(&solo),
+            Some(decision(&workspace, "solo", "late_solo", "approved", true))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"acceptance_lapsed"}))
+    );
+    // A fresh proposal replaces the lapsed one cleanly (even for a solo operator).
+    let (status, replaced) = call(
+        &app,
+        &path_a,
+        Some(&solo),
+        Some(proposal(
+            &workspace,
+            "solo",
+            "replace_lapsed",
+            &json!(1),
+            &plus_days(today, 45),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{replaced}");
+    assert_eq!(replaced["risk"]["acceptance"]["state"], "pending");
+
+    // 2. Cross-risk requestId reuse (sequential and concurrent) returns 409 request_id_reused.
+    let risk_b = record_risk(&app, &solo, &workspace, "solo", "req_b", "solo", "accept").await;
+    let path_b = format!("{RISKS}/{}/acceptances", risk_b["id"].as_str().unwrap());
+    assert_eq!(
+        call(
+            &app,
+            &path_b,
+            Some(&solo),
+            Some(proposal(&workspace, "solo", "p_a", &json!(1), &review_on))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+
+    let risk_c = record_risk(&app, &solo, &workspace, "solo", "req_c", "solo", "accept").await;
+    let risk_d = record_risk(&app, &solo, &workspace, "solo", "req_d", "solo", "accept").await;
+    let path_c = format!("{RISKS}/{}/acceptances", risk_c["id"].as_str().unwrap());
+    let path_d = format!("{RISKS}/{}/acceptances", risk_d["id"].as_str().unwrap());
+    let (res_c, res_d) = tokio::join!(
+        call(
+            &app,
+            &path_c,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "race_propose",
+                &json!(1),
+                &review_on
+            ))
+        ),
+        call(
+            &app,
+            &path_d,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "race_propose",
+                &json!(1),
+                &review_on
+            ))
+        ),
+    );
+    let mut propose_statuses = vec![res_c.0, res_d.0];
+    propose_statuses.sort_by_key(|status| status.as_u16());
+    assert_eq!(
+        propose_statuses,
+        vec![StatusCode::CREATED, StatusCode::CONFLICT],
+        "c={res_c:?} d={res_d:?}"
+    );
+    let conflict_body = if res_c.0 == StatusCode::CONFLICT {
+        &res_c.1
+    } else {
+        &res_d.1
+    };
+    assert_eq!(*conflict_body, json!({"error":"request_id_reused"}));
+
+    // Create a pending proposal on whichever of c/d lost the race, then race cross-risk decide.
+    let (acc_c_id, acc_d_id) = if res_c.0 == StatusCode::CREATED {
+        let (st, created_d) = call(
+            &app,
+            &path_d,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "p_d_ok",
+                &json!(1),
+                &review_on,
+            )),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "{created_d}");
+        (
+            res_c.1["risk"]["acceptance"]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            created_d["risk"]["acceptance"]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        )
+    } else {
+        let (st, created_c) = call(
+            &app,
+            &path_c,
+            Some(&solo),
+            Some(proposal(
+                &workspace,
+                "solo",
+                "p_c_ok",
+                &json!(1),
+                &review_on,
+            )),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "{created_c}");
+        (
+            created_c["risk"]["acceptance"]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            res_d.1["risk"]["acceptance"]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        )
+    };
+    let decide_c = format!("{path_c}/{acc_c_id}/decision");
+    let decide_d = format!("{path_d}/{acc_d_id}/decision");
+    let (dec_c, dec_d) = tokio::join!(
+        call(
+            &app,
+            &decide_c,
+            Some(&approver),
+            Some(decision(
+                &workspace,
+                "approver",
+                "race_decide",
+                "approved",
+                false
+            ))
+        ),
+        call(
+            &app,
+            &decide_d,
+            Some(&approver),
+            Some(decision(
+                &workspace,
+                "approver",
+                "race_decide",
+                "approved",
+                false
+            ))
+        ),
+    );
+    let mut decide_statuses = vec![dec_c.0, dec_d.0];
+    decide_statuses.sort_by_key(|status| status.as_u16());
+    assert_eq!(
+        decide_statuses,
+        vec![StatusCode::OK, StatusCode::CONFLICT],
+        "c={dec_c:?} d={dec_d:?}"
+    );
+    let dec_conflict = if dec_c.0 == StatusCode::CONFLICT {
+        &dec_c.1
+    } else {
+        &dec_d.1
+    };
+    assert_eq!(*dec_conflict, json!({"error":"request_id_reused"}));
+
+    // Sequential cross-risk decide reuse also returns 409 request_id_reused.
+    let (st, p_b) = call(
+        &app,
+        &path_b,
+        Some(&solo),
+        Some(proposal(
+            &workspace,
+            "solo",
+            "p_b_ok",
+            &json!(1),
+            &review_on,
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{p_b}");
+    let acc_b_id = p_b["risk"]["acceptance"]["id"].as_str().unwrap();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{path_b}/{acc_b_id}/decision"),
+            Some(&approver),
+            Some(decision(
+                &workspace,
+                "approver",
+                "race_decide",
+                "approved",
+                false
+            ))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    // Deciding an undecided proposal on review_on == today succeeds and remains approved.
+    sqlx::query(
+        "UPDATE program_risk_acceptances SET review_on = (statement_timestamp() AT TIME ZONE 'UTC')::date
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(acc_b_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (st, dec_today) = call(
+        &app,
+        &format!("{path_b}/{acc_b_id}/decision"),
+        Some(&approver),
+        Some(decision(
+            &workspace,
+            "approver",
+            "decide_on_review_day",
+            "approved",
+            false,
+        )),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{dec_today}");
+    assert_eq!(dec_today["risk"]["acceptance"]["state"], "approved");
+
+    // 3. Selected risks count toward the 50-record engagement MAX_SELECTIONS limit.
+    let (status, vendor) = call(
+        &app,
+        "/api/vendors",
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","requestId":"limit_vendor","name":"Limit Mail",
+            "service":"Synthetic service","ownerMemberId":"solo","dataShared":"none",
+            "processingRole":"none","country":"Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{vendor}");
+    let (status, engagement) = call(
+        &app,
+        "/api/audit-engagements",
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","requestId":"limit_audit","title":"Limit audit",
+            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+            "accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+            "selections":[],"vendorIds":[vendor["vendor"]["id"]]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement_id = engagement["id"].as_str().unwrap();
+    let mut risk_ids = Vec::with_capacity(50);
+    for i in 0..50 {
+        let created = record_risk(
+            &app,
+            &solo,
+            &workspace,
+            "solo",
+            &format!("cap_{i}"),
+            "solo",
+            "accept",
+        )
+        .await;
+        risk_ids.push(created["id"].as_str().unwrap().to_owned());
+    }
+    let add = format!("/api/audit-engagements/{engagement_id}/evidence");
+    // 1 vendor + 49 risks = 50 records succeeds.
+    let (status, filled) = call(
+        &app,
+        &add,
+        Some(&solo),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"solo","riskIds":&risk_ids[..49]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{filled}");
+    // Adding a 50th risk (51st total record) is refused with 409 audit_selection_limit.
+    assert_eq!(
+        call(
+            &app,
+            &add,
+            Some(&solo),
+            Some(json!({
+                "workspaceId":workspace,"memberId":"solo","riskIds":[&risk_ids[49]]
+            }))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"audit_selection_limit"})
+        )
+    );
+    let _ = auditor;
+}

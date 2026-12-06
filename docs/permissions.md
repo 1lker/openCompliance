@@ -14,7 +14,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | `workspace_administration` | Members, connectors and their setup, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
 | `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment, verifying the fix an assignee recorded on a remediation task (which closes it) and check drafts. Also reading the GitHub schedule and coverage, and Connector coverage; changing a connection, its schedule or its setup stays with `workspace_administration`. |
 | `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
-| `approval` | Publishing a policy revision, recording its review, approving a vendor, and deciding a check exception. An external reviewer never decides an exception: they read it in the engagement and record their own disposition. |
+| `approval` | Publishing a policy revision, recording its review, approving a vendor, deciding a check exception, and deciding a risk acceptance. An external reviewer never decides an exception or a risk acceptance: they read it in the engagement and record their own disposition. |
 | `test_settings` | Changing the settings a test judges with, such as a remediation time or the accounts a test leaves out, on the test's page. Holders also read the test catalogue and each test's page. Every internal member who reads a test sees its settings; an external reviewer sees only the values recorded on each result shared with them. |
 
 ## Reach

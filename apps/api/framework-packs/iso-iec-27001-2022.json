@@ -4,8 +4,8 @@
   "name": "ISO/IEC 27001",
   "edition": "2022",
   "legacyFramework": "iso27001",
-  "sourceNote": "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
-  "licenceNote": "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
+  "sourceNote": "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Consult the official source for the requirement wording.",
+  "licenceNote": "The standard is copyrighted by ISO and IEC.",
   "requirements": [
     {
       "identifier": "4",

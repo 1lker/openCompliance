@@ -28,6 +28,7 @@ use crate::{
     valid_id,
 };
 
+pub mod acceptances;
 pub mod revisions;
 pub mod treatment_controls;
 
@@ -57,7 +58,9 @@ const FIELDS: &str = concat!(
         LEFT JOIN check_exception_decisions d
           ON (d.workspace_id, d.check_id, d.exception_id) = (p.workspace_id, p.check_id, p.id)
         WHERE (p.workspace_id, p.risk_id) = (risk.workspace_id, risk.id)
-    ), '[]'::jsonb) AS exceptions"
+    ), '[]'::jsonb) AS exceptions, ",
+    acceptances::acceptance_sql!(),
+    " AS acceptance"
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
@@ -75,7 +78,7 @@ const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "risk_level", rename_all = "snake_case")]
-enum RiskLevel {
+pub enum RiskLevel {
     Low,
     Medium,
     High,
@@ -84,7 +87,7 @@ enum RiskLevel {
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "risk_treatment_strategy", rename_all = "snake_case")]
-enum RiskTreatmentStrategy {
+pub enum RiskTreatmentStrategy {
     Mitigate,
     Accept,
     Avoid,
@@ -93,7 +96,7 @@ enum RiskTreatmentStrategy {
 
 #[derive(Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct RiskTreatment {
+pub struct RiskTreatment {
     strategy: RiskTreatmentStrategy,
     /// Explanation of the planned treatment, up to 2,000 characters after trimming.
     rationale: String,
@@ -189,6 +192,10 @@ struct ProgramRisk {
     /// Check exceptions that name this risk as the one they accept, newest first.
     #[sqlx(json)]
     exceptions: Vec<RiskException>,
+    /// The newest acceptance of the risk at or before this revision; null when none was proposed.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    acceptance: Option<acceptances::RiskAcceptance>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
