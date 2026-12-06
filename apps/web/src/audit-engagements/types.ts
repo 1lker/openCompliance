@@ -3,6 +3,8 @@ import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
 import type { OptionalPeople } from "../people/personRecord";
+import type { RiskAcceptance } from "../risk-register/acceptance";
+import type { Risk } from "../risk-register/transport";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
 export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
@@ -11,9 +13,16 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "reviewSummary">
+    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks">
   & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample;
-    reviewSummary?: ReviewSummary };
+    reviewSummary?: ReviewSummary; risks?: SelectedRisk[] };
+/**
+ * A risk the engagement selected, as the detail reads it back: the risk at the revision it was selected, with the
+ * newest acceptance at or before that revision. The auditor reads it; no one changes it from the engagement.
+ */
+export type SelectedRisk =
+  Pick<Risk, "id" | "title" | "riskStatement" | "revision" | "ownerMemberId" | "owner" | "likelihood" | "impact" | "treatment">
+  & { acceptance: RiskAcceptance | null };
 /** The selected checks and reports counted by the reviewer's latest disposition on each. */
 export type ReviewSummary = components["schemas"]["ReviewSummary"];
 export type AuditSelection = components["schemas"]["AuditSelection"];

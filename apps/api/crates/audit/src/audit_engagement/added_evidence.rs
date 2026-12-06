@@ -16,7 +16,7 @@ use super::{
     document_versions::{self, DocumentVersionSelection},
     engagement_in_scope, event, invalid,
     period::{self, CreateFailure, PeriodRecord},
-    pinned_records, policies, team,
+    pinned_records, policies, risks, selection_unavailable, team,
 };
 use crate::{ApiError, ApiFailure, AppState, access, control_register::positive_id};
 
@@ -32,6 +32,10 @@ pub struct AddEngagementEvidence {
     /// Document versions pinned to controls, dated inside the engagement's period.
     #[serde(default)]
     document_version_selections: Vec<DocumentVersionSelection>,
+    /// Risks of the register, each pinned at its current revision; the audit team reads them with
+    /// their acceptance.
+    #[serde(default)]
+    risk_ids: Vec<String>,
 }
 
 impl AddEngagementEvidence {
@@ -42,10 +46,20 @@ impl AddEngagementEvidence {
             .map(|id| positive_id(id))
             .collect::<Result<Vec<_>, _>>()?;
         policy_ids.sort_unstable();
+        let mut risk_ids = self
+            .risk_ids
+            .iter()
+            .map(|id| positive_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        risk_ids.sort_unstable();
         self.document_version_selections.sort();
-        if (policy_ids.is_empty() && self.document_version_selections.is_empty())
-            || policy_ids.len() + self.document_version_selections.len() > MAX_SELECTIONS
+        if (policy_ids.is_empty()
+            && self.document_version_selections.is_empty()
+            && risk_ids.is_empty())
+            || policy_ids.len() + self.document_version_selections.len() + risk_ids.len()
+                > MAX_SELECTIONS
             || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
+            || risk_ids.windows(2).any(|pair| pair[0] == pair[1])
             || self
                 .document_version_selections
                 .iter()
@@ -58,6 +72,7 @@ impl AddEngagementEvidence {
             return Err(invalid());
         }
         self.policy_ids = policy_ids.iter().map(i64::to_string).collect();
+        self.risk_ids = risk_ids.iter().map(i64::to_string).collect();
         Ok(())
     }
 }
@@ -125,11 +140,23 @@ pub async fn add(
             documents.push(selection);
         }
     }
-    if policy_ids.is_empty() && documents.is_empty() {
+    let held_risks = risks::held(&mut tx, &engagement).await?;
+    let risk_ids: Vec<i64> = input
+        .risk_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|risk| !held_risks.contains(risk))
+        .collect();
+    if policy_ids.is_empty() && documents.is_empty() && risk_ids.is_empty() {
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, Json(engagement)));
     }
-    if pinned_records(&mut tx, &engagement).await? + policy_ids.len() + documents.len()
+    if pinned_records(&mut tx, &engagement).await?
+        + policy_ids.len()
+        + documents.len()
+        + risk_ids.len()
         > MAX_SELECTIONS
     {
         return Err(conflict("audit_selection_limit").into());
@@ -147,6 +174,9 @@ pub async fn add(
     }
     for policy_id in policy_ids {
         policies::attach(&mut tx, &engagement, policy_id).await?;
+    }
+    if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
+        return Err(selection_unavailable().into());
     }
     event(
         &mut tx,
