@@ -170,15 +170,15 @@ function taskRecordView(item: WorkItem): "controls" | "vendors" {
 }
 
 /**
- * A remediation task is done in a drawer over the queue when it may close by a fix document: one that names a check (a
- * review disposition's task does, and the row does not say which source a check's task has) or no record at all (an
- * external finding's). The drawer shows the check and links to it, takes the assignee's fix, and takes program management's
- * verification of it. A control review's or a vendor finding's task opens its record, unless the member cannot open it.
+ * A remediation task is done in a drawer over the queue when it may close by a fix document, that is when it names no
+ * control or vendor: a check's task (a review disposition's is one, and the row does not say which source a check's task
+ * has) or an external finding's. The drawer shows the check and links to it, takes the assignee's fix, and takes program
+ * management's verification of it. A control review's or a vendor finding's task opens its record, unless the member cannot
+ * open it.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
-  return item.primaryAction === "verify_fix" || item.checkId !== null || item.parentId === null
-    || lacksViewCapability(access, taskRecordView(item));
+  return item.parentId === null || lacksViewCapability(access, taskRecordView(item));
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
