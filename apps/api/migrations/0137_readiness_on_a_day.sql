@@ -46,8 +46,8 @@ FROM program_policy_revision_lifecycle_on(
 
 -- A control's evidence schedule periods that start by `through`, from only the control
 -- definitions recorded before a given time, by the rule of 0074. A framework's readiness as of a
--- closed audit period's last day lists them with it, so a schedule set after that day adds no
--- period, and no control, to that audit period.
+-- closed audit period's last day lists them with it, so a schedule set or backfilled by 0074 on
+-- or after the cut-off adds no period, and no control, to that audit period.
 --
 -- control_evidence_schedule_periods stays the only definition of the periods: it is this
 -- function with every definition.
@@ -64,6 +64,9 @@ BEGIN
     SELECT c.evidence_schedule_since INTO since
     FROM program_controls c
     WHERE (c.workspace_id, c.id) = (workspace, control);
+    IF since IS NOT NULL AND (since::timestamp AT TIME ZONE 'UTC') >= recorded_before THEN
+        RETURN;
+    END IF;
     FOR schedule IN
         SELECT definition.evidence_interval,
                definition.effective_on,
