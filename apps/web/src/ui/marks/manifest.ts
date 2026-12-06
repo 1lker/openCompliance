@@ -206,6 +206,15 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     rule: "HIPAA has no logo; the HHS emblem is a federal agency mark that needs authorisation (lead) and would imply endorsement.",
     checkedOn: "2026-12-04",
   },
+  "uk-gdpr": {
+    decision: "monogram",
+    text: "UK GDPR",
+    owner: "UK Government (Crown copyright); the regulator is the Information Commission",
+    sourceUrl: "not_found",
+    guidelinesUrl: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    rule: "There is no regulation logo; the Open Government Licence that covers the law's text leaves out logos and trade marks, so our own text tile is shown.",
+    checkedOn: "2026-12-05",
+  },
   "uk-cyber-essentials": {
     decision: "monogram",
     text: "Cyber Essentials",
