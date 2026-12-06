@@ -1,6 +1,19 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { drawableAssets, resolveMarkForm, type MarkManifest } from "../src/ui/marks/form";
 import { connectorMarks, frameworkMarks, markAssets, type ConnectorMark, type MarkAsset } from "../src/ui/marks/manifest";
+
+const webRoot = fileURLToPath(new URL("..", import.meta.url));
+const shippedFrameworks = readdirSync(join(webRoot, "../api/framework-packs"))
+  .filter((name) => name.endsWith(".json"))
+  .map((name) => (JSON.parse(readFileSync(join(webRoot, "../api/framework-packs", name), "utf8")) as { framework: string }).framework);
+const connectorProviders = (JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
+  components: { schemas: { ConnectorProvider: { enum: string[] } } };
+}).components.schemas.ConnectorProvider.enum;
+const ownedConnectors = connectorProviders.filter((provider) => provider !== "email_domain");
+const connectorRecords: Record<string, ConnectorMark> = connectorMarks;
 
 const provenance = {
   owner: "Example owner", sourceUrl: "https://example.test/files", guidelinesUrl: "https://example.test/rules", rule: "Black or white only.",
@@ -17,10 +30,18 @@ const urls = { "./assets/mark-black.svg": "/assets/mark-black.svg", "./assets/ma
 const manifestOf = (assets: MarkAsset[]): MarkManifest => ({ frameworkMarks, connectorMarks: { github: fileDecision }, markAssets: assets });
 const formOf = (assets: MarkAsset[], available: Record<string, string> = urls) => resolveMarkForm("connector", "github", available, manifestOf(assets));
 
-test("every connector decided as a file ships a file for each appearance, and no more", () => {
-  for (const [provider, mark] of Object.entries(connectorMarks)) {
-    if (mark.decision !== "file") continue;
+test("every owned connector and every shipped framework is decided as a file and ships a file for each appearance, and no more", () => {
+  const connectorFileIds = Object.entries(connectorMarks).filter(([, mark]) => mark.decision === "file").map(([provider]) => provider);
+  expect(ownedConnectors.length).toBeGreaterThan(0);
+  expect(connectorFileIds.sort()).toEqual([...ownedConnectors].sort());
+  for (const provider of connectorFileIds) {
     expect(drawableAssets(markAssets.filter((item) => item.kind === "connector" && item.id === provider)), provider).not.toBeNull();
+  }
+  const frameworkFileIds = Object.entries(frameworkMarks).filter(([, mark]) => mark.decision === "file").map(([framework]) => framework);
+  expect(shippedFrameworks.length).toBeGreaterThan(0);
+  expect(frameworkFileIds).toEqual(expect.arrayContaining(shippedFrameworks));
+  for (const framework of frameworkFileIds) {
+    expect(drawableAssets(markAssets.filter((item) => item.kind === "framework" && item.id === framework)), framework).not.toBeNull();
   }
 });
 
@@ -53,7 +74,9 @@ test("a file decision with a missing appearance, a missing file or a doubled one
 
 test("a monogram, a tile and an unknown id draw as their decisions say", () => {
   const manifest = manifestOf([]);
-  expect(resolveMarkForm("framework", "aicpa-soc2-security", {}, manifest)).toEqual({ form: "monogram", text: "SOC 2" });
+  // Withdrawing a framework's file is one word, and its row keeps its text tile.
+  const soc2 = frameworkMarks["aicpa-soc2-security"]!;
+  expect(resolveMarkForm("framework", "aicpa-soc2-security", urls, { ...manifest, frameworkMarks: { "aicpa-soc2-security": { ...soc2, decision: "monogram" } } })).toEqual({ form: "monogram", text: soc2.text });
   // Withdrawing GitHub's file is one word, and its row keeps its slot with the glyph for source code.
   expect(resolveMarkForm("connector", "github", urls, { ...manifest, connectorMarks: { github: { ...fileDecision, decision: "tile" } } })).toEqual({ form: "tile", tile: "code" });
   for (const id of ["northwind-vendor-security", "", "constructor", "__proto__", "toString"]) {
@@ -62,17 +85,58 @@ test("a monogram, a tile and an unknown id draw as their decisions say", () => {
   }
 });
 
-test("every connector without an owner's file draws our tile with the glyph for what it reads, and none is ever a bare name", () => {
+test("every connector has the glyph for what it reads, only email_domain stays a tile, and none is ever a bare name", () => {
   const kinds = {
     github: "code", google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", google_cloud: "cloud", azure: "cloud", aws: "cloud", slack: "chat", email_domain: "mail",
   } as const;
+  expect(Object.keys(connectorMarks).sort()).toEqual([...connectorProviders].sort());
   expect(Object.keys(connectorMarks).sort()).toEqual(Object.keys(kinds).sort());
   for (const [provider, tile] of Object.entries(kinds)) {
-    expect(connectorMarks[provider as keyof typeof connectorMarks].tile, provider).toBe(tile);
+    const mark = connectorMarks[provider as keyof typeof connectorMarks];
+    expect(mark.tile, provider).toBe(tile);
     const form = resolveMarkForm("connector", provider, {});
-    // GitHub's file is not among the URLs here, so it cannot draw and falls back; every other connector is a tile.
-    if (provider === "github") expect(form).toEqual({ form: "fallback" });
-    else expect(form, provider).toEqual({ form: "tile", tile });
+    if (provider === "email_domain") {
+      expect(mark.decision, provider).toBe("tile");
+      expect(mark.researchDecision, provider).toBe("name-only");
+      expect(form, provider).toEqual({ form: "tile", tile });
+    } else {
+      expect(mark.decision, provider).toBe("file");
+      expect(mark.researchDecision, provider).toBe(provider === "github" ? "use-monochrome-mark" : "use-official-mark");
+      // No file is among the URLs here, so a file decision cannot draw and falls back.
+      expect(form, provider).toEqual({ form: "fallback" });
+    }
   }
-  for (const mark of Object.values(connectorMarks)) expect(["file", "tile"]).toContain(mark.decision);
+});
+
+test("every shipped framework draws its owner's file, every unshipped text-tile framework draws its text tile, and none is ever a bare name", () => {
+  const shipped = new Set(shippedFrameworks);
+  expect(shipped.size).toBeGreaterThan(0);
+  const available = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
+  for (const framework of shipped) {
+    expect(Object.hasOwn(frameworkMarks, framework), framework).toBe(true);
+    expect(frameworkMarks[framework]?.decision, framework).toBe("file");
+  }
+  let fileCount = 0;
+  for (const [framework, mark] of Object.entries(frameworkMarks)) {
+    const form = resolveMarkForm("framework", framework, {});
+    // No file is among the URLs here, so a file decision cannot draw and falls back; every other framework is its text tile.
+    if (mark.decision === "file") {
+      fileCount += 1;
+      expect(form, framework).toEqual({ form: "fallback" });
+      expect(resolveMarkForm("framework", framework, available), framework).toMatchObject({ form: "file" });
+    } else {
+      expect(shipped.has(framework), framework).toBe(false);
+      expect(form, framework).toEqual({ form: "monogram", text: mark.text });
+    }
+  }
+  expect(fileCount).toBeGreaterThanOrEqual(shipped.size);
+});
+
+test("every owned connector draws its file once the build ships its files", () => {
+  const available = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
+  expect(ownedConnectors.length).toBeGreaterThan(0);
+  for (const provider of ownedConnectors) {
+    expect(connectorRecords[provider]?.decision, provider).toBe("file");
+    expect(resolveMarkForm("connector", provider, available), provider).toMatchObject({ form: "file" });
+  }
 });

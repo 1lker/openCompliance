@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { connectorMarks, frameworkMarks, type MarkKind } from "../../src/ui/marks/manifest";
 
 export type Appearance = "light" | "dark" | "system";
 export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
@@ -11,6 +12,16 @@ const stepTokens = { md: "--spacing-5", lg: "--spacing-6" } as const;
 const fileTokens = { md: "--spacing-4", lg: "--spacing-5" } as const;
 /** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text. */
 const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
+
+/**
+ * The form of mark the manifest decides for one framework or connector: the owner's file, our own text tile or
+ * glyph tile, or the neutral tile for an id it does not know. Specs ask the manifest instead of naming a form, so
+ * an owner's file added or withdrawn there changes no spec.
+ */
+export function manifestForm(kind: MarkKind, id: string): MarkFormName {
+  const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> = kind === "framework" ? frameworkMarks : connectorMarks;
+  return Object.hasOwn(decisions, id) ? decisions[id]!.decision : "fallback";
+}
 
 /** Sets the app's appearance mode, and the operating system's colour scheme the `system` mode follows. */
 export async function setAppearance(page: Page, mode: Appearance, os: "light" | "dark" = "light") {
@@ -50,8 +61,8 @@ export const markOf = (name: Locator) => name.locator("xpath=ancestor::*[@data-m
 /**
  * One name drawn with its mark: the form the manifest decides, one symbol (a tile, or a file's slot with the
  * file of this appearance in it), the symbol hidden from assistive technology, before the name, at the step's
- * height, never taller than the name's own line. A connector's symbol is a square as wide as it is high, and a
- * file sits centred inside its slot, one token step smaller.
+ * height, never taller than the name's own line. Every owner file and glyph tile sits in a square slot as wide
+ * as it is high, and a file sits fitted and centred inside its slot, one token step smaller.
  */
 export async function expectMarked(name: Locator, form: MarkFormName, step: MarkStep = "md") {
   const page = name.page();
@@ -61,8 +72,9 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   const symbols = mark.locator(".oc-mark-tile, .oc-mark-slot");
   await expect(symbols).toHaveCount(1);
   const symbol = symbols.first();
+  // A file for one appearance, or two files of which this appearance draws one.
   if (form === "file") {
-    await expect(symbol.locator("img")).toHaveCount(2);
+    expect([1, 2]).toContain(await symbol.locator("img").count());
     await expect(symbol.locator("img:visible")).toHaveCount(1);
     await expect(symbol.locator("img:visible")).toHaveAttribute("alt", "");
   } else {
