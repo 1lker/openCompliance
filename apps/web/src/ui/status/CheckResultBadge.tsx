@@ -1,5 +1,5 @@
 import { formOf, StatusMark } from "./StatusMark";
-import type { StatusForm } from "./StatusMark";
+import type { StatusForm, StatusTextSize } from "./StatusMark";
 
 export type CheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable" | "not_run";
 
@@ -22,9 +22,9 @@ export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
 /** The column width, in px, that shows the longest result badge in full; the Evidence check table uses it too. */
 export const CHECK_RESULT_COLUMN_WIDTH = 184;
 
-export function CheckResultBadge({ result }: { result: CheckResult }) {
+export function CheckResultBadge({ result, size }: { result: CheckResult; size?: StatusTextSize }) {
   const spec: ResultForm = formOf(CHECK_RESULT_FORMS, result);
   return spec.form === "badge"
-    ? <StatusMark form="badge" tone={spec.tone} label={spec.label} />
-    : <StatusMark form={spec.form} label={spec.label} />;
+    ? <StatusMark form="badge" tone={spec.tone} label={spec.label} size={size} />
+    : <StatusMark form={spec.form} label={spec.label} size={size} />;
 }

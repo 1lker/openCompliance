@@ -38,8 +38,8 @@ for (const mode of modes) {
       await mockRequirements(page);
       await mockConnectorCoverage(page);
       await visit(page, mode, "/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.32");
-      await expectMarked(page.getByRole("heading", { level: 2, name: "ISO/IEC 27001" }), form.iso27001, "lg");
-      await expectLevelWithFirstLine(page.getByRole("heading", { level: 2, name: "ISO/IEC 27001" }));
+      await expectMarked(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" }), form.iso27001, "lg");
+      await expectLevelWithFirstLine(page.getByRole("heading", { level: 1, name: "ISO/IEC 27001" }));
 
       const tests = page.getByRole("region", { name: "Automated tests" });
       await expect(tests.getByText("Change approval", { exact: false })).toBeVisible();

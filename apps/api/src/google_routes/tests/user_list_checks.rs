@@ -16,7 +16,9 @@ use axum::{
 };
 use open_compliance_connectors::hr_roster::{self, Person, Roster, Status};
 use open_compliance_google_workspace::{
-    Directory, GROUP_MEMBER_SCOPE, POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE, oauth::OAuth,
+    CHROME_POLICY_SCOPE, CHROME_REPORTS_SCOPE, CHROMEOS_DEVICES_SCOPE, Directory,
+    GROUP_MEMBER_SCOPE, MOBILE_DEVICES_SCOPE, ORGUNIT_SCOPE, POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE,
+    oauth::OAuth,
 };
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
@@ -858,7 +860,15 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
     let (_, _, receipt, _) = super::unattended::latest_run(&setup.pool, &setup.workspace).await;
     assert_eq!(
         receipt["missingScopes"],
-        json!([GROUP_MEMBER_SCOPE, POLICY_SCOPE])
+        json!([
+            GROUP_MEMBER_SCOPE,
+            POLICY_SCOPE,
+            ORGUNIT_SCOPE,
+            CHROME_POLICY_SCOPE,
+            CHROMEOS_DEVICES_SCOPE,
+            MOBILE_DEVICES_SCOPE,
+            CHROME_REPORTS_SCOPE,
+        ])
     );
     setup.assert_no_secret_leaked();
 }
