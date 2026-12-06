@@ -880,7 +880,7 @@ Use to show a framework's requirements, the controls mapped to them, and require
 | Header | Framework name, version, `Map control` primary | Same, action full width |
 | Filter row | `SegmentedControl` + search, one row | Stacked |
 | Tree | Left column, about two fifths | Full width |
-| Requirement detail | Right column: text, mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
+| Requirement detail | Right column: text, the levels the pack's source gives the requirement (a horizontal `MetadataList`, only when it gives any), mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
 
 ```text
 1440: [Header .................................... Map control]
