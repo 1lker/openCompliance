@@ -182,7 +182,7 @@ impl NamesPeople for EngagementExceptionSource {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct CheckSource {
+pub struct NonconformityCheckSource {
     pub check_id: String,
     pub title: String,
 }
@@ -289,7 +289,7 @@ pub struct NonconformityDetail {
     #[schema(required = true)]
     pub engagement_source: Option<EngagementExceptionSource>,
     #[schema(required = true)]
-    pub check_source: Option<CheckSource>,
+    pub check_source: Option<NonconformityCheckSource>,
     #[schema(required = true)]
     pub management_review_source: Option<ManagementReviewSource>,
     pub revised_by_member_id: String,
@@ -345,7 +345,7 @@ pub struct SelectedNonconformity {
     #[schema(required = true)]
     pub engagement_source: Option<EngagementExceptionSource>,
     #[schema(required = true)]
-    pub check_source: Option<CheckSource>,
+    pub check_source: Option<NonconformityCheckSource>,
     #[schema(required = true)]
     pub management_review_source: Option<ManagementReviewSource>,
     pub revised_by: PersonRef,
@@ -1164,7 +1164,7 @@ async fn load_sources(
     (
         Option<InternalAuditSource>,
         Option<EngagementExceptionSource>,
-        Option<CheckSource>,
+        Option<NonconformityCheckSource>,
         Option<ManagementReviewSource>,
     ),
     ApiFailure,
@@ -1262,7 +1262,7 @@ async fn load_sources(
         .fetch_optional(&mut *connection)
         .await
         .map_err(access::unavailable)?
-        .map(|title| CheckSource {
+        .map(|title| NonconformityCheckSource {
             check_id: check_id.to_owned(),
             title,
         })

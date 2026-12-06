@@ -11,10 +11,9 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
-use utoipa::ToSchema;
 
 use crate::{
     ApiFailure, AppState,
@@ -63,13 +62,11 @@ pub(crate) async fn governance_member(
 }
 
 /// Binds a write request to the signed-in member and carries an idempotency key.
-#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct WriteBinding {
-    pub workspace_id: String,
-    pub member_id: String,
-    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
-    pub request_id: String,
+#[derive(Clone, Debug)]
+pub(crate) struct WriteBinding {
+    pub(crate) workspace_id: String,
+    pub(crate) member_id: String,
+    pub(crate) request_id: String,
 }
 
 impl WriteBinding {

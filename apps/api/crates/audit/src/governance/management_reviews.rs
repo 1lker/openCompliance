@@ -111,7 +111,7 @@ pub struct ReviewInputItem {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReviewDecision {
+pub struct ManagementReviewDecision {
     pub category: ReviewDecisionCategory,
     pub summary: String,
 }
@@ -217,7 +217,7 @@ pub struct ManagementReviewSummary {
     pub not_applicable_count: i32,
     pub pending_count: i32,
     #[sqlx(json)]
-    pub decisions: Vec<ReviewDecision>,
+    pub decisions: Vec<ManagementReviewDecision>,
     #[schema(required = true)]
     pub summary: Option<String>,
     #[schema(required = true)]
@@ -260,7 +260,7 @@ pub struct ManagementReviewDetail {
     pub addressed_count: i32,
     pub not_applicable_count: i32,
     pub pending_count: i32,
-    pub decisions: Vec<ReviewDecision>,
+    pub decisions: Vec<ManagementReviewDecision>,
     #[schema(required = true)]
     pub summary: Option<String>,
     #[schema(required = true)]
@@ -301,7 +301,7 @@ pub struct SelectedManagementReview {
     pub status: ManagementReviewStatus,
     pub attendees: Vec<ReviewAttendee>,
     pub inputs: Vec<ReviewInputItem>,
-    pub decisions: Vec<ReviewDecision>,
+    pub decisions: Vec<ManagementReviewDecision>,
     #[schema(required = true)]
     pub summary: Option<String>,
     #[schema(required = true)]
@@ -382,7 +382,7 @@ pub struct CreateManagementReview {
     #[serde(default)]
     pub inputs: Vec<ReviewInputItem>,
     #[serde(default)]
-    pub decisions: Vec<ReviewDecision>,
+    pub decisions: Vec<ManagementReviewDecision>,
     #[serde(default)]
     pub summary: Option<String>,
     #[serde(default)]
@@ -406,7 +406,7 @@ pub struct ReviseManagementReview {
     #[serde(default)]
     pub inputs: Vec<ReviewInputItem>,
     #[serde(default)]
-    pub decisions: Vec<ReviewDecision>,
+    pub decisions: Vec<ManagementReviewDecision>,
     #[serde(default)]
     pub summary: Option<String>,
     #[serde(default)]
@@ -452,7 +452,7 @@ struct NormalizedReviewInput {
     review_date: NaiveDate,
     attendees: Vec<ReviewAttendee>,
     inputs: Vec<ReviewInputItem>,
-    decisions: Vec<ReviewDecision>,
+    decisions: Vec<ManagementReviewDecision>,
     summary: Option<String>,
     internal_audit_ids: Vec<i64>,
     nonconformity_ids: Vec<i64>,
@@ -569,13 +569,15 @@ fn normalize_attendees(raw: &[ReviewAttendee]) -> Result<Vec<ReviewAttendee>, Ap
     Ok(out)
 }
 
-fn normalize_decisions(raw: &[ReviewDecision]) -> Result<Vec<ReviewDecision>, ApiFailure> {
+fn normalize_decisions(
+    raw: &[ManagementReviewDecision],
+) -> Result<Vec<ManagementReviewDecision>, ApiFailure> {
     if raw.len() > MAX_DECISIONS {
         return Err(invalid());
     }
     let mut out = Vec::with_capacity(raw.len());
     for item in raw {
-        out.push(ReviewDecision {
+        out.push(ManagementReviewDecision {
             category: item.category,
             summary: text(&item.summary, TEXT_MAX)?,
         });
@@ -589,7 +591,7 @@ fn normalize_review(
     review_date: NaiveDate,
     attendees: &[ReviewAttendee],
     inputs: &[ReviewInputItem],
-    decisions: &[ReviewDecision],
+    decisions: &[ManagementReviewDecision],
     summary: Option<&str>,
     internal_audit_ids: &[String],
     nonconformity_ids: &[String],
