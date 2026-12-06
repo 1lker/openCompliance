@@ -6,6 +6,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -25,7 +26,7 @@ import {
   type ApiTokenRefusal,
   type GoogleRosterDecisionRecord,
 } from "./transport";
-import { valueText, type SettingState } from "../test-catalog/settings";
+import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 import { vendorReadEventLabels } from "./vendorEventLabels";
@@ -185,21 +186,23 @@ function namedTargets(event: ActivityEvent) {
   if (event.statementTitle !== null) named.push({ label: "Statement", value: event.statementTitle });
   if (event.apiTokenName !== null) named.push({ label: "API token", value: event.apiTokenName });
   if (event.apiTokenRefusal !== null) named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal] });
-  if (event.testTitle !== null) named.push({ label: "Test", value: event.testTitle });
-  if (event.testSettingLabel !== null) named.push({ label: "Setting", value: event.testSettingLabel });
-  if (event.testSettingBefore !== null) named.push({ label: "Before", value: settingStateText(event.testSettingBefore) });
-  if (event.testSettingAfter !== null) named.push({ label: "After", value: settingStateText(event.testSettingAfter) });
   return named;
 }
 
-/** A test setting's state as Activity names it: the value and where it comes from. */
+/** A test setting's state as a change names it: the value, marked when it is the published default. */
 function settingStateText(state: SettingState): string {
-  switch (state.state) {
-    case "unset": return "Not set";
-    case "none": return "None, set by operator";
-    case "operator": return `${valueText(state.value)}, set by operator`;
-    case "default": return `${valueText(state.value)}, default (${state.source}, ${state.version})`;
-  }
+  return state.state === "default" ? `${stateValueText(state)} (default)` : stateValueText(state);
+}
+
+/** A test setting change on one line: the test, the setting, and its value before and after. */
+function SettingChange({ event }: { event: ActivityEvent }) {
+  if (event.testSettingBefore === null || event.testSettingAfter === null) return null;
+  const parts = [
+    event.testTitle,
+    event.testSettingLabel,
+    `${settingStateText(event.testSettingBefore)} → ${settingStateText(event.testSettingAfter)}`,
+  ].filter((part): part is string => part !== null);
+  return <Text type="body">{parts.map((part, index) => <Fragment key={index}>{index > 0 && " · "}<bdi>{part}</bdi></Fragment>)}</Text>;
 }
 
 /** "Access control policy, revision 3" */
@@ -278,6 +281,7 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
               </HStack>
             )}
           </HStack>
+          <SettingChange event={event} />
           {namedTargets(event).map(({ label, value }) => <ActivityText key={label} label={label} value={value} />)}
           {event.githubRepositoryName !== null && (
             <Text type="supporting">Repository: <Code size="inherit" style={{ overflowWrap: "anywhere" }}><bdi>{event.githubRepositoryName}</bdi></Code></Text>

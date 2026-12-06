@@ -29,7 +29,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": { route: "GET /api/connector-coverage", requires: "workspace_administration:workspace" },
-  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | reviewer" },
+  tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
