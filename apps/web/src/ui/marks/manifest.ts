@@ -185,7 +185,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     owner: "Kişisel Verileri Koruma Kurumu (Turkish Personal Data Protection Authority)",
     sourceUrl: "https://www.kvkk.gov.tr/",
     guidelinesUrl: "not_found",
-    rule: "The authority's own logo as its website draws it, one colour file that reads on both.",
+    rule: "The authority's own emblem mark, cut from its website's logo file, one colour file that reads on both light and dark.",
     checkedOn: "2026-12-06",
   },
   "tr-big-rehberi": {
@@ -194,7 +194,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     owner: "Presidency of the Republic of Türkiye, Cybersecurity Presidency (Siber Güvenlik Başkanlığı), which publishes the guide",
     sourceUrl: "https://siberguvenlik.gov.tr/kurumsal-kimlik",
     guidelinesUrl: "https://cdn.siberguvenlik.gov.tr/public/kurumsal_kimlik.pdf",
-    rule: "The Cybersecurity Presidency's logo as its corporate identity page offers it: in colour on light, in white on dark.",
+    rule: "The Cybersecurity Presidency's own emblem mark, cut from its corporate identity logo files: in colour on light, in white on dark.",
     checkedOn: "2026-12-06",
   },
   "au-essential-eight": {
@@ -203,7 +203,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     owner: "Australian Signals Directorate (ASD), through the Australian Cyber Security Centre",
     sourceUrl: "https://www.cyber.gov.au/",
     guidelinesUrl: "https://www.cyber.gov.au/copyright",
-    rule: "ASD's own Australian Government logo from cyber.gov.au: black on light, white on dark.",
+    rule: "The Australian Government coat of arms crest, ASD's own mark cut from its logo files on cyber.gov.au: black on light, white on dark.",
     checkedOn: "2026-12-06",
   },
 };
@@ -362,11 +362,11 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "eu-dora", frameworkMarks["eu-dora"]!, "eu-emblem.svg", "any", 294.94, 200.41),
   assetOf("framework", "eu-ai-act", frameworkMarks["eu-ai-act"]!, "eu-emblem.svg", "any", 294.94, 200.41),
   assetOf("framework", "eu-cra", frameworkMarks["eu-cra"]!, "eu-emblem.svg", "any", 294.94, 200.41),
-  assetOf("framework", "tr-kvkk", frameworkMarks["tr-kvkk"]!, "kvkk.png", "any", 876, 240),
-  assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-light.svg", "light", 1662.27, 402.95),
-  assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-dark.svg", "dark", 1662.27, 402.95),
-  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-light.png", "light", 971, 208, "https://www.cyber.gov.au/irap"),
-  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 237.38, 51.78, "https://www.cyber.gov.au/"),
+  assetOf("framework", "tr-kvkk", frameworkMarks["tr-kvkk"]!, "kvkk.png", "any", 285, 216),
+  assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-light.svg", "light", 370.72, 370.71),
+  assetOf("framework", "tr-big-rehberi", frameworkMarks["tr-big-rehberi"]!, "tr-big-rehberi-dark.svg", "dark", 373.51, 371.55),
+  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-light.png", "light", 284, 208, "https://www.cyber.gov.au/irap"),
+  assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 69.24, 51.79, "https://www.cyber.gov.au/"),
   assetOf("framework", "uk-gdpr", frameworkMarks["uk-gdpr"]!, "uk-gdpr.svg", "any", 32, 32),
   assetOf("framework", "uk-cyber-essentials", frameworkMarks["uk-cyber-essentials"]!, "uk-cyber-essentials.svg", "any", 88, 68),
 ];

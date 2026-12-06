@@ -199,7 +199,7 @@ for (const mode of ["light", "dark"] as const) {
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
 
-  test(`a shipped framework the manifest draws as its owner's file shows it before its name, as high as the step (${mode})`, { tag: "@matrix" }, async ({ page }) => {
+  test(`a shipped framework the manifest draws as its owner's file shows it before its name, inside its square slot (${mode})`, { tag: "@matrix" }, async ({ page }) => {
     test.skip(!filePack, "no shipped framework has its owner's file");
     const file = filePack!;
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
@@ -213,10 +213,11 @@ for (const mode of ["light", "dark"] as const) {
     await expect(shown).toHaveCount(1);
     const themes = filesOf("framework", file.framework).map((asset) => asset.theme);
     await expect(shown).toHaveAttribute("data-appearance", themes.includes("any") ? "any" : mode);
-    // A framework's file is as wide as the file is at the step's height, never squeezed into a connector's square.
-    const drawn = (await shown.boundingBox())!;
-    const asset = filesOf("framework", file.framework).find(({ theme }) => theme === "any" || theme === mode)!;
-    expect(drawn.width / drawn.height).toBeCloseTo(asset.width / asset.height, 1);
+    // Fitted inside the square slot without changing its proportions, with no filter and no fade.
+    const style = await shown.evaluate((element: HTMLImageElement) => ({
+      objectFit: getComputedStyle(element).objectFit, filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
+    }));
+    expect(style).toEqual({ objectFit: "contain", filter: "none", opacity: "1" });
     await expectServedAsShipped(page, markOf(name).locator("img"), filesOf("framework", file.framework));
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);

@@ -10,8 +10,8 @@ const appearanceKey = "open-compliance.appearance";
 const stepTokens = { md: "--spacing-5", lg: "--spacing-6" } as const;
 /** An owner's file sits inside its slot one token step smaller. */
 const fileTokens = { md: "--spacing-4", lg: "--spacing-5" } as const;
-/** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text, and a framework's file is as wide as the file is. */
-const squareForms: MarkFormName[] = ["tile", "fallback"];
+/** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text. */
+const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
 
 /**
  * The form of mark the manifest decides for one framework or connector: the owner's file, our own text tile or
@@ -66,8 +66,8 @@ export const markOf = (name: Locator) => name.locator("xpath=ancestor::*[@data-m
 /**
  * One name drawn with its mark: the form the manifest decides, one symbol (a tile, or a file's slot with the
  * file of this appearance in it), the symbol hidden from assistive technology, before the name, at the step's
- * height, never taller than the name's own line. A connector's symbol is a square as wide as it is high, and a
- * file sits centred inside its slot, one token step smaller.
+ * height, never taller than the name's own line. Every owner file and glyph tile sits in a square slot as wide
+ * as it is high, and a file sits fitted and centred inside its slot, one token step smaller.
  */
 export async function expectMarked(name: Locator, form: MarkFormName, step: MarkStep = "md") {
   const page = name.page();
@@ -78,7 +78,6 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   await expect(symbols).toHaveCount(1);
   const symbol = symbols.first();
   // A file for one appearance, or two files of which this appearance draws one.
-  const connector = await mark.evaluate((root) => root.querySelector(".oc-mark-square") !== null);
   if (form === "file") {
     expect([1, 2]).toContain(await symbol.locator("img").count());
     await expect(symbol.locator("img:visible")).toHaveCount(1);
@@ -113,8 +112,7 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   expect(symbolBox.x + symbolBox.width <= nameBox.x + 0.5 || symbolBox.y + symbolBox.height <= nameBox.y + 0.5).toBe(true);
   const slotSize = await tokenHeight(page, stepTokens[step]);
   expect(symbolBox.height).toBeCloseTo(slotSize, 0);
-  // A connector's file sits in the square slot every connector shares; a framework's file is as wide as the file is.
-  if (squareForms.includes(form) || (form === "file" && connector)) expect(symbolBox.width).toBeCloseTo(slotSize, 0);
+  if (squareForms.includes(form)) expect(symbolBox.width).toBeCloseTo(slotSize, 0);
   expect(symbolBox.height).toBeLessThanOrEqual(lineBox.height + 0.5);
 
   if (form === "file") {
