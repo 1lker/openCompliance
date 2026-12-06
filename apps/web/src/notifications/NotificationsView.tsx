@@ -3,28 +3,33 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
+import type { ConnectorHealth, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
+import { useActionToast } from "../ui/feedback";
 import "../ui/icons";
-import type { ConnectorHealth } from "../api";
+import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
-  deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery, type DeliveryChannel, type DeliveryEvent,
-  type DeliveryFailure, type DeliveryStatus, type NotificationSettings,
+  deliveryChannels, deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery,
+  type DeliveryChannel, type DeliveryEvent, type DeliveryFailure, type DeliveryStatus, type NotificationSettings,
 } from "./transport";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import "./notifications.css";
-import { useActionToast } from "../ui/feedback";
 
 export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work.";
 
@@ -35,6 +40,11 @@ const eventLabels: Record<DeliveryEvent, string> = {
 };
 
 const channelLabels: Record<DeliveryChannel, string> = { email: "Email", webhook: "Webhook" };
+
+const channelNotSetUpConsequence: Record<DeliveryChannel, string> = {
+  email: "Email digests, alerts and test messages cannot be sent until email is set up.",
+  webhook: "Webhook alerts and test messages cannot be sent until a webhook is set up.",
+};
 
 const failureLabels: Record<DeliveryFailure, string> = {
   unreachable: "Server unreachable",
@@ -75,20 +85,20 @@ function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
     <VStack gap={0.5}>
       <LifecycleText kind="delivery" state={deliveryState(delivery)} />
       {failure && (
-        <Text type="supporting">
+        <Text type="supporting" color="secondary">
           {[failure, delivery.attempts > 0 ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}` : null]
             .filter(Boolean).join(" · ")}
         </Text>
       )}
       {delivery.nextAttemptAt && delivery.attempts > 0 && (
-        <Text type="supporting">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
+        <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
       )}
     </VStack>
   );
 }
 
 function Recipient({ delivery }: { delivery: Delivery }) {
-  if (!delivery.recipientMemberId) return <Text type="supporting">Webhook endpoint</Text>;
+  if (!delivery.recipientMemberId) return <Text type="body">Webhook endpoint</Text>;
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
@@ -104,9 +114,21 @@ const channelHealth: Record<ChannelHealthState, ConnectorHealth> = {
   connected: "verified",
 };
 
-function ChannelRow({ channel, channels }: { channel: DeliveryChannel; channels: readonly ChannelHealth[] }) {
+function isChannelSetUp(channel: DeliveryChannel, channels: readonly ChannelHealth[], settings: NotificationSettings | null) {
+  const entry = channels.find((item) => item.channel === channel);
+  if (entry) return entry.health !== "not_set_up";
+  return settings?.[channel] ?? false;
+}
+
+function ChannelRow({ channel, channels, settings }: {
+  channel: DeliveryChannel;
+  channels: readonly ChannelHealth[];
+  settings: NotificationSettings | null;
+}) {
   const state = channels.find((entry) => entry.channel === channel);
-  const health = channelHealth[(state?.health ?? "not_set_up") as ChannelHealthState];
+  const healthKey: ChannelHealthState = (state?.health as ChannelHealthState | undefined)
+    ?? (settings?.[channel] ? "connected" : "not_set_up");
+  const health = channelHealth[healthKey];
   const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
   return (
     <ListItem
@@ -114,11 +136,10 @@ function ChannelRow({ channel, channels }: { channel: DeliveryChannel; channels:
       description={(
         <VStack gap={0.5} className="notifications-detail">
           <ConnectorHealthText state={health} />
-          <Text type="supporting">
-            {!state || state.health === "not_set_up" ? "Set up on the server that runs Open Compliance."
-              : !state.lastAttemptAt ? "No messages yet."
-                : state.lastStatus === "sent" ? <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
-                  : <>Last attempt not delivered: {failure ?? "no answer"} · <DateText value={state.lastAttemptAt} withTime /></>}
+          <Text type="supporting" color="secondary">
+            {!state?.lastAttemptAt ? "No messages yet."
+              : state.lastStatus === "sent" ? <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
+                : <>Last attempt not delivered: {failure ?? "no answer"} · <DateText value={state.lastAttemptAt} withTime /></>}
           </Text>
         </VStack>
       )}
@@ -130,11 +151,13 @@ function hour(value: number) {
   return `${String(value).padStart(2, "0")}:00 UTC`;
 }
 
-function Reminders({ settings }: { settings: NotificationSettings }) {
+function Reminders({ settings, isNarrow }: { settings: NotificationSettings; isNarrow: boolean }) {
   return (
-    <VStack as="section" gap={2} aria-labelledby="notifications-reminders">
-      <Heading level={2} id="notifications-reminders">Reminders</Heading>
-      <MetadataList columns="multi">
+    <Region title="Reminders" headingId="notifications-reminders">
+      <MetadataList
+        orientation={isNarrow ? "vertical" : "horizontal"}
+        label={isNarrow ? { position: "top" } : undefined}
+      >
         <MetadataListItem label="Daily digest">
           <Text>Each member, from {hour(settings.digestHourUtc)}</Text>
         </MetadataListItem>
@@ -151,34 +174,50 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
           <Text>Up to {settings.maxAttempts} attempts, first retry after {settings.retrySeconds} s</Text>
         </MetadataListItem>
       </MetadataList>
-    </VStack>
+    </Region>
   );
 }
 
-function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder, status, onStatusChange }: {
-  loaded: Loaded; isNarrow: boolean; onLoadOlder: () => void; loadingOlder: boolean;
-  status: DeliveryStatus | null; onStatusChange: (status: DeliveryStatus | null) => void;
+function DeliveryLog({
+  loaded,
+  loading,
+  isNarrow,
+  status,
+  after,
+  nextAfter,
+  pageNumber,
+  firstPageHref,
+  getPageHref,
+  onStatusChange,
+}: {
+  loaded: Loaded;
+  loading: boolean;
+  isNarrow: boolean;
+  status: DeliveryStatus | null;
+  after: string | null;
+  nextAfter: string | null;
+  pageNumber: number;
+  firstPageHref: string;
+  getPageHref: (page: number) => string;
+  onStatusChange: (status: DeliveryStatus | null) => void;
 }) {
-  const when: TableColumn<Delivery> = {
-    key: "created",
-    header: "Created",
-    width: pixel(180),
-    renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
-  };
   const message: TableColumn<Delivery> = {
     key: "message",
     header: "Message",
-    width: proportional(2, { minWidth: isNarrow ? 0 : 200 }),
+    width: proportional(2),
     renderCell: (delivery) => (
-      <VStack gap={0.5}>
+      <VStack gap={isNarrow ? 1 : 0.5}>
         <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>
         {isNarrow && (
           <>
-            <Text type="supporting">
-              {channelLabels[delivery.channel as DeliveryChannel]} · <DateText value={delivery.createdAt} withTime />
+            <Text type="supporting" color="secondary" className="oc-facts-line">
+              <Fact>{channelLabels[delivery.channel as DeliveryChannel]}</Fact>
+              <Fact><DateText value={delivery.createdAt} withTime /></Fact>
             </Text>
-            <Recipient delivery={delivery} />
-            <DeliveryStatusText delivery={delivery} />
+            <HStack gap={3} vAlign="start" wrap="wrap">
+              <Recipient delivery={delivery} />
+              <DeliveryStatusText delivery={delivery} />
+            </HStack>
           </>
         )}
       </VStack>
@@ -186,59 +225,85 @@ function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder, status, onSt
   };
   const columns: TableColumn<Delivery>[] = isNarrow ? [message] : [
     message,
-    { key: "recipient", header: "Recipient", width: proportional(2, { minWidth: 180 }), renderCell: (delivery) => <Recipient delivery={delivery} /> },
-    { key: "channel", header: "Channel", width: pixel(104), renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text> },
-    { key: "status", header: "Status", width: proportional(2, { minWidth: 200 }), renderCell: (delivery) => <DeliveryStatusText delivery={delivery} /> },
-    when,
+    { key: "recipient", header: "Recipient", width: proportional(2), renderCell: (delivery) => <Recipient delivery={delivery} /> },
+    { key: "channel", header: "Channel", width: proportional(1), renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text> },
+    { key: "status", header: "Status", width: proportional(2), renderCell: (delivery) => <DeliveryStatusText delivery={delivery} /> },
+    { key: "created", header: "Created", width: proportional(2), renderCell: (delivery) => <DateText value={delivery.createdAt} withTime /> },
   ];
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
   return (
-    <VStack as="section" gap={2} aria-labelledby="notifications-log">
-      <Heading level={2} id="notifications-log">Delivery log</Heading>
-      {(count > 0 || status) && (
-        <HStack gap={3} vAlign="end" wrap="wrap">
-          <Selector
-            label="Status"
-            options={[
-              { value: ALL_STATUSES, label: "All messages" },
-              ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
-            ]}
-            value={status ?? ALL_STATUSES}
-            onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+    <Region title="Delivery log" headingId="notifications-log">
+      <VStack gap={3} className="oc-whole-times">
+        {(count > 0 || status !== null || after !== null) && (
+          <HStack gap={3} vAlign="end" justify="between" wrap="wrap">
+            <Selector
+              label="Status"
+              options={[
+                { value: ALL_STATUSES, label: "All messages" },
+                ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
+              ]}
+              value={status ?? ALL_STATUSES}
+              onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+            />
+            {count > 0 && (
+              <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
+                {count} {count === 1 ? "message" : "messages"}{nextAfter ? " shown" : ""} · newest first
+              </Text>
+            )}
+          </HStack>
+        )}
+        {count === 0 && after !== null ? (
+          <EmptyState
+            isCompact
+            title="No messages on this page"
+            description="The log changed since this page was read; it starts again on the first page."
+            headingLevel={3}
+            actions={<Link href={firstPageHref} hasUnderline>Go to the first page</Link>}
           />
-          {count > 0 && (
-            <Text type="supporting" role="status">
-              {count} {count === 1 ? "message" : "messages"}{loaded.nextAfter ? " shown" : ""} · newest first
-            </Text>
-          )}
-        </HStack>
-      )}
-      {count === 0 && status ? (
-        <EmptyState
-          title={emptyFilterTitles[status]}
-          description="Choose All messages to see the rest of the log."
-          headingLevel={3}
-          actions={<Button label="Show all" variant="secondary" onClick={showAll} />}
-        />
-      ) : count === 0 ? (
-        <EmptyState
-          title="No messages yet"
-          description={loaded.settings
-            ? `Each member's first digest is sent from ${hour(loaded.settings.digestHourUtc)} when they have work due. Send a test message to check delivery now.`
-            : "Every message the server sends or holds back is listed here, newest first."}
-          headingLevel={3}
-        />
-      ) : (
-        <VStack className="notifications-table-frame">
-          <Table aria-label="Delivery log" data={loaded.deliveries} idKey="id" density="compact" verticalAlign="top"
-            columns={columns} />
-        </VStack>
-      )}
-      {loaded.nextAfter && (
-        <HStack><Button label="Show older" variant="secondary" isLoading={loadingOlder} onClick={onLoadOlder} /></HStack>
-      )}
-    </VStack>
+        ) : count === 0 && status !== null ? (
+          <EmptyState
+            isCompact
+            title={emptyFilterTitles[status]}
+            description="Choose All messages to see the rest of the log."
+            headingLevel={3}
+            actions={<Button label="Show all" variant="secondary" onClick={showAll} />}
+          />
+        ) : count === 0 ? (
+          <EmptyState
+            isCompact
+            title="No messages yet"
+            description={loaded.settings
+              ? `Each member's first digest is sent from ${hour(loaded.settings.digestHourUtc)} when they have work due. Send a test message to check delivery now.`
+              : "Every message the server sends or holds back is listed here, newest first."}
+            headingLevel={3}
+          />
+        ) : (
+          <Table
+            aria-label="Delivery log"
+            aria-busy={loading}
+            data={loaded.deliveries}
+            idKey="id"
+            density="compact"
+            dividers="rows"
+            hasHover
+            verticalAlign="middle"
+            columns={columns}
+          />
+        )}
+        {(after !== null || nextAfter !== null) && (
+          <Pagination
+            variant="none"
+            label="Delivery log pages"
+            page={pageNumber}
+            hasMore={nextAfter !== null}
+            isDisabled={loading}
+            onChange={() => undefined}
+            getPageHref={getPageHref}
+          />
+        )}
+      </VStack>
+    </Region>
   );
 }
 
@@ -249,60 +314,117 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   return (
     <HStack gap={2} wrap="wrap">
       <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
-      <Button label="Send test" variant="secondary" isLoading={sending} isDisabled={!loaded?.settings} onClick={send} />
+      {loaded?.settings && (
+        <Button label="Send test" variant="secondary" isLoading={sending} onClick={send} />
+      )}
     </HStack>
   );
 }
 
+function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAccess | undefined }) {
+  const configured = deliveryChannels.filter((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
+  const unconfigured = deliveryChannels.filter((channel) => !isChannelSetUp(channel, shown.channels, shown.settings));
+  if (configured.length === 0) {
+    return (
+      <NotSetUp
+        capability="Email and webhook notifications"
+        consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
+        access={access}
+        headingLevel={2}
+      />
+    );
+  }
+  return (
+    <Region title="Channels" headingId="notifications-channels">
+      <VStack gap={3}>
+        <List aria-label="Notification channels" hasDividers edge="flush">
+          {configured.map((channel) => (
+            <ChannelRow key={channel} channel={channel} channels={shown.channels} settings={shown.settings} />
+          ))}
+        </List>
+        {unconfigured.map((channel) => (
+          <NotSetUp
+            key={channel}
+            capability={channelLabels[channel]}
+            consequence={channelNotSetUpConsequence[channel]}
+            access={access}
+          />
+        ))}
+      </VStack>
+    </Region>
+  );
+}
+
 export default function NotificationsView({ controller }: { controller: NotificationsController }) {
-  const { state, refresh, testResult, clearTestResult, loadOlder, loadingOlder, status, setStatus } = controller;
+  const {
+    access, state, refresh, send, testResult, clearTestResult,
+    status, after, nextAfter, pageNumber, firstPageHref, getPageHref, setStatus,
+  } = controller;
   const isNarrow = useIsNarrow();
   const toast = useActionToast();
   useEffect(() => {
-    if (testResult?.kind !== "queued") return;
-    toast.done("Test message queued. Refresh to see its result.");
+    if (!testResult) return;
+    if (testResult.kind === "queued") {
+      toast.done("Test message queued. Refresh to see its result.");
+    } else {
+      toast.failed(testResult.message, testResult.retryable ? { retry: send } : undefined);
+    }
     clearTestResult();
-  }, [testResult, toast, clearTestResult]);
+  }, [testResult, toast, send, clearTestResult]);
 
   if (state.kind === "unavailable") {
     return (
-      <EmptyState
-        title="Notifications unavailable"
+      <Banner
+        status="warning"
+        role="alert"
+        title={<Heading level={2}>Notifications unavailable</Heading>}
         description="Only operators of a private workspace can see notifications."
-        headingLevel={2}
       />
     );
   }
   const shown = state.kind === "ready" ? state.loaded : state.last;
   if (!shown) {
     return state.kind === "error"
-      ? <Banner status="error" role="alert" title="Could not load notifications" endContent={<Button label="Retry" onClick={refresh} />} />
+      ? (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load notifications</Heading>}
+          description="The notification settings and delivery log could not be read. Try again."
+          endContent={<Button label="Retry" variant="secondary" onClick={refresh} />}
+        />
+      )
       : <WorkspacePending view="notifications" />;
   }
+  const anyChannelSetUp = deliveryChannels.some((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
+  const showDeliveryLog = anyChannelSetUp || shown.deliveries.length > 0 || status !== null || after !== null;
   return (
-    <VStack as="section" gap={5} aria-label="Notifications" aria-busy={state.kind === "loading"}>
+    <VStack gap={5} aria-busy={state.kind === "loading"}>
       {state.kind === "error" && (
         <Banner
           status="warning"
           role="status"
           title="Notifications could not be refreshed"
           description={<>Showing the log loaded at <DateText value={shown.loadedAt} withTime />.</>}
-          endContent={<Button label="Retry" onClick={refresh} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={refresh} />}
         />
       )}
-      {testResult?.kind === "failed" && (
-        <Banner status="error" role="alert" title={testResult.message} />
+      <ChannelsSection shown={shown} access={access} />
+      {shown.settings && <Reminders settings={shown.settings} isNarrow={isNarrow} />}
+      {showDeliveryLog && (
+        <DeliveryLog
+          loaded={shown}
+          loading={state.kind === "loading"}
+          isNarrow={isNarrow}
+          status={status}
+          after={after}
+          nextAfter={nextAfter}
+          pageNumber={pageNumber}
+          firstPageHref={firstPageHref}
+          getPageHref={getPageHref}
+          onStatusChange={setStatus}
+        />
       )}
-      <VStack as="section" gap={2} aria-labelledby="notifications-channels">
-        <Heading level={2} id="notifications-channels">Channels</Heading>
-        <List aria-label="Notification channels" hasDividers>
-          <ChannelRow channel="email" channels={shown.channels} />
-          <ChannelRow channel="webhook" channels={shown.channels} />
-        </List>
-      </VStack>
-      {shown.settings && <Reminders settings={shown.settings} />}
-      <DeliveryLog loaded={shown} isNarrow={isNarrow} onLoadOlder={loadOlder} loadingOlder={loadingOlder}
-        status={status} onStatusChange={setStatus} />
     </VStack>
   );
 }

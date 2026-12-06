@@ -44,6 +44,12 @@ const deliveries: Delivery[] = [
   },
 ];
 
+const webhookDelivery: Delivery = {
+  id: 21, event: "collection_incomplete", channel: "webhook", recipientMemberId: null, recipientName: null,
+  status: "sent", attempts: 1, failure: null, createdAt: "2026-12-03T08:00:00Z", nextAttemptAt: null,
+  finishedAt: "2026-12-03T08:00:01Z",
+};
+
 // The server judges each channel from its whole log; the email digest above is still retrying.
 const channels: ChannelHealth[] = [
   { channel: "email", health: "needs_attention", lastStatus: "pending", lastFailure: "unreachable", lastAttemptAt: "2026-12-03T07:00:04Z" },
@@ -74,9 +80,9 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   await page.goto("/?view=notifications");
 
   await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
-  const channels = page.getByRole("list", { name: "Notification channels" });
-  await expect(channels.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="attention"]')).toBeVisible();
-  await expect(channels.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
+  const channelList = page.getByRole("list", { name: "Notification channels" });
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="attention"]')).toBeVisible();
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Webhook" }).locator('[data-status-form="on"]')).toBeVisible();
   await expect(page.getByText("Within 3 days")).toBeVisible();
 
   const table = page.getByRole("table", { name: "Delivery log" });
@@ -118,10 +124,12 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await page.route(notificationsPath, (route) => route.fulfill({ json: log({ settings: null, channels: notSetUp, deliveries: [] }) }));
   await page.goto("/?view=notifications");
 
-  await expect(page.getByRole("button", { name: "Send test" })).toBeDisabled();
-  const channels = page.getByRole("list", { name: "Notification channels" });
-  await expect(channels.locator('[data-status-form="plain"]')).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "No messages yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
+  await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
   await expectAccessible(page);
 });
@@ -141,6 +149,7 @@ test("filters the delivery log by status on the server and offers the way back t
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("row").filter({ hasText: "Priya Shah" }).locator('[data-status-form="failure"]')).toHaveCount(1);
   // Channel health does not follow the filter.
@@ -148,6 +157,8 @@ test("filters the delivery log by status on the server and offers the way back t
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();
+  await expect(page).toHaveURL(/\/notifications\?status=sent$/);
+  await expect(table.getByRole("row").filter({ hasText: "Scheduled collection incomplete" })).toBeVisible();
   // A filter that matches nothing offers the way back to the whole log.
   await page.route(notificationsPath, (route) => {
     const filtered = new URL(route.request().url()).searchParams.has("status");
@@ -155,7 +166,9 @@ test("filters the delivery log by status on the server and offers the way back t
   });
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Queued or retrying" }).click();
+  await expect(page).toHaveURL(/\/notifications\?status=pending$/);
   await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page).toHaveURL(/\/notifications$/);
   await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
   expect(statuses).toEqual([null, "failed", "sent"]);
@@ -174,4 +187,172 @@ test("keeps notifications away from reviewers", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Notifications" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" })).toHaveCount(0);
   expect(reads).toBe(0);
+});
+
+test("shows NotSetUp with a Setup check link for an unconfigured channel while keeping a configured channel and stored history readable", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(notificationsPath, (route) => route.fulfill({
+    json: log({
+      settings: { ...settings, email: true, webhook: false },
+      channels: [
+        { channel: "email", health: "connected", lastStatus: "sent", lastFailure: null, lastAttemptAt: "2026-12-03T06:30:01Z" },
+        { channel: "webhook", health: "not_set_up", lastStatus: null, lastFailure: null, lastAttemptAt: null },
+      ],
+      deliveries: [webhookDelivery],
+    }),
+  }));
+  await page.goto("/notifications");
+
+  await expect(page.getByRole("button", { name: "Send test" })).toBeEnabled();
+  const channelList = page.getByRole("list", { name: "Notification channels" });
+  await expect(channelList.getByRole("listitem")).toHaveCount(1);
+  await expect(channelList.getByRole("listitem").filter({ hasText: "Email" }).locator('[data-status-form="on"]')).toBeVisible();
+  const unconfigured = page.getByRole("group", { name: "Webhook" });
+  await expect(unconfigured.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(unconfigured.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+
+  // When neither channel is configured, stored historical deliveries still stay readable.
+  await page.unroute(notificationsPath);
+  await page.route(notificationsPath, (route) => route.fulfill({
+    json: log({ settings: null, channels: notSetUp, deliveries: [webhookDelivery] }),
+  }));
+  await page.goto("/notifications");
+
+  await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+  await expect(page.getByRole("table", { name: "Delivery log" }).getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+});
+
+test("keeps the delivery log status filter in the URL across reload and ignores unknown values", async ({ page }) => {
+  await mockSession(page, operator);
+  const requested: { status: string | null; after: string | null }[] = [];
+  await page.route(notificationsPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status");
+    const after = params.get("after");
+    requested.push({ status, after });
+    const shown = status ? deliveries.filter((delivery) => delivery.status === status) : deliveries;
+    return route.fulfill({ json: log({ deliveries: shown }) });
+  });
+
+  await page.goto("/notifications?status=failed");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("Failed");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  expect(requested).toEqual([{ status: "failed", after: null }, { status: "failed", after: null }]);
+
+  await page.goto("/notifications?status=unknown&after=not-a-number");
+  await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
+  expect(requested.at(-1)).toEqual({ status: null, after: null });
+});
+
+test("pages the delivery log with Pagination kept in the URL instead of Show older", async ({ page }) => {
+  await mockSession(page, operator);
+  const pageOne: Delivery = {
+    id: 30, event: "work_digest", channel: "email", recipientMemberId: "daniel-okafor", recipientName: "Daniel Okafor",
+    status: "failed", attempts: 3, failure: "timeout", createdAt: "2026-12-03T09:00:00Z", nextAttemptAt: null, finishedAt: null,
+  };
+  const pageTwo: Delivery = {
+    id: 20, event: "collection_incomplete", channel: "webhook", recipientMemberId: null, recipientName: null,
+    status: "sent", attempts: 1, failure: null, createdAt: "2026-12-02T09:00:00Z", nextAttemptAt: null, finishedAt: null,
+  };
+  const pageThree: Delivery = {
+    id: 10, event: "work_digest", channel: "email", recipientMemberId: "amara-osei", recipientName: "Amara Osei",
+    status: "sent", attempts: 1, failure: null, createdAt: "2026-12-01T09:00:00Z", nextAttemptAt: null, finishedAt: null,
+  };
+  const queries: { status: string | null; after: string | null }[] = [];
+  await page.route(notificationsPath, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status");
+    const after = params.get("after");
+    queries.push({ status, after });
+    if (after === "999") return route.fulfill({ json: log({ deliveries: [], nextAfter: null }) });
+    if (status === "failed") {
+      return route.fulfill({ json: log({ deliveries: [pageOne], nextAfter: after ? null : "30" }) });
+    }
+    if (after === "30") return route.fulfill({ json: log({ deliveries: [pageTwo], nextAfter: "20" }) });
+    if (after === "20") return route.fulfill({ json: log({ deliveries: [pageThree], nextAfter: null }) });
+    return route.fulfill({ json: log({ deliveries: [pageOne], nextAfter: "30" }) });
+  });
+
+  await page.goto("/notifications");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  const pages = page.getByRole("navigation", { name: "Delivery log pages" });
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=30");
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toHaveCount(0);
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications");
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?after=20");
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/\/notifications\?after=20$/);
+  await expect(table.getByRole("row").filter({ hasText: "Amara Osei" })).toBeVisible();
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications?after=30");
+
+  await pages.getByRole("link", { name: /previous/i }).click();
+  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+
+  // Reloading keeps the cursor in the URL and loads the same page.
+  await page.reload();
+  await expect(page).toHaveURL(/\/notifications\?after=30$/);
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+  await expect(pages.getByRole("link", { name: /previous/i })).toHaveAttribute("href", "/notifications");
+
+  // Changing status resets the page cursor and keeps the status on Pagination links.
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await expect(page).toHaveURL(/\/notifications\?status=failed$/);
+  await expect(pages.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/notifications?status=failed&after=30");
+
+  // An empty later page leads back to the first page while keeping Pagination.
+  await page.goto("/notifications?after=999");
+  await expect(page.getByRole("link", { name: "Go to the first page", exact: true })).toHaveAttribute("href", "/notifications");
+  await expect(pages).toBeVisible();
+  expect(queries).toContainEqual({ status: null, after: "30" });
+  expect(queries).toContainEqual({ status: null, after: "20" });
+  expect(queries).toContainEqual({ status: "failed", after: null });
+});
+
+test("keeps loaded deliveries under the warning banner when a page refresh fails and recovers with Retry", async ({ page }) => {
+  await mockSession(page, operator);
+  let failSecondPage = true;
+  await page.route(notificationsPath, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "14") {
+      if (failSecondPage) {
+        failSecondPage = false;
+        return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      }
+      return route.fulfill({ json: log({ deliveries: [webhookDelivery], nextAfter: null }) });
+    }
+    return route.fulfill({ json: log({ deliveries: [deliveries[0]!], nextAfter: "14" }) });
+  });
+
+  await page.goto("/notifications");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  const pages = page.getByRole("navigation", { name: "Delivery log pages" });
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+
+  await pages.getByRole("link", { name: /next/i }).click();
+  await expect(page).toHaveURL(/\/notifications\?after=14$/);
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  // The previous page stays visible under the refresh-failure banner.
+  await expect(table.getByRole("row").filter({ hasText: "Daniel Okafor" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(table.getByRole("row").filter({ hasText: "Webhook endpoint" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
