@@ -451,7 +451,7 @@ export function EngagementDetailSheet({
                 <Button
                   key={key}
                   aria-current={selected ? "true" : undefined}
-                  label={label}
+                  label={selfReported ? `${label} ${SELF_REPORTED}` : label}
                   variant={selected ? "secondary" : "ghost"}
                   width="100%"
                   className="engagements-selection-button"

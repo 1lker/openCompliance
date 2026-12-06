@@ -222,7 +222,7 @@ test("an engagement lists a pinned self-reported check as self-reported and show
 
   await page.goto("/?view=engagements&engagement=eng-1");
   const selected = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
-  await expect(selected.getByRole("button", { name: scripted.title, exact: true })).toContainText("Self-reported");
+  await expect(selected.getByRole("button", { name: `${scripted.title} Self-reported`, exact: true })).toContainText("Self-reported");
   await expect(selected.getByRole("button", { name: connector.title, exact: true })).not.toContainText("Self-reported");
   await expect(page.getByRole("heading", { name: scripted.title, level: 4 })).toBeVisible();
   await expect(page.getByText("Subject", { exact: true })).toBeVisible();
@@ -301,7 +301,7 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
 
   await page.goto("/evidence");
   const table = page.getByRole("table", { name: "Checks", exact: true });
-  await expect(table.getByRole("button", { name: `${passed.title} ${passed.repository}`, exact: true })).toContainText("Self-reported");
+  await expect(table.getByRole("button", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true })).toContainText("Self-reported");
   await expect(table.getByRole("button", { name: `${connector.title} ${connector.repository}`, exact: true })).not.toContainText("Self-reported");
 });
 
@@ -335,9 +335,11 @@ for (const { name, status, coverage, reason, label } of coverageCases) {
     await expect(details.getByText(label)).toBeVisible();
     if (reason) await expect(details.getByText(reason)).toBeVisible();
     await expect(details.getByText("Repository", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Independent review", exact: true })).toBeVisible();
+    // The review has loaded, and with it the synced evidence, before the opened row is read.
+    await expect(page.getByRole("region", { name: "Independent review", exact: true }).getByText("Pending review", { exact: true }))
+      .toBeVisible();
     const row = page.getByRole("table", { name: "Checks", exact: true })
-      .getByRole("button", { name: `${evidence.title} ${evidence.repository}`, exact: true });
+      .getByRole("button", { name: `${evidence.title} ${evidence.repository} Self-reported`, exact: true });
     await expect(row).toHaveAttribute("aria-current", "true");
     await expect(row).toContainText("Self-reported");
     expect(remediationReads).toEqual([]);
