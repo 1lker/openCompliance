@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
-    Reading, SourceError, admins::Collection, oauth::RefreshError,
+    EssentialEightReading, Reading, SourceError, admins::Collection, oauth::RefreshError,
 };
 use sqlx::{Postgres, Transaction};
 
@@ -100,13 +100,14 @@ pub async fn run(state: AppState, config: Arc<Config>) {
     }
 }
 
-fn unread(error: SourceError) -> (Collection, Reading) {
+fn unread(error: SourceError) -> (Collection, Reading, EssentialEightReading) {
     (
         Collection {
             administrators: Err(error),
             accounts: Err(error),
         },
         Reading::unread(error),
+        EssentialEightReading::unread(error),
     )
 }
 
@@ -147,6 +148,16 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     let job = claim(&mut claim_tx, workspace).await?;
     let stored = grant::read(&mut claim_tx, workspace, false).await?;
     let expected = roster::read(&mut claim_tx, workspace).await?.expected();
+    let required_policy_schemas = crate::test_settings::resolve(
+        &mut claim_tx,
+        workspace,
+        &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
+    )
+    .await?
+    .names(
+        crate::connector_contract::google_directory::essential_eight::REQUIRED_POLICY_SCHEMAS.key,
+    )
+    .unwrap_or_default();
     claim_tx.commit().await?;
     let Some(job) = job else {
         return Ok(false);
@@ -154,7 +165,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
-    let ((collection, reading), granted) = match &stored {
+    let ((collection, reading, essential_eight), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
@@ -187,11 +198,12 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
                                 scopes
                             };
                             let collected = access
-                                .collect_all(
+                                .collect_all_with_policy_schemas(
                                     config.directory(),
                                     config.customer(),
                                     &expected,
                                     &granted,
+                                    &required_policy_schemas,
                                 )
                                 .await;
                             (collected, granted)
@@ -239,6 +251,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         workspace,
         config.customer(),
         &reading,
+        &essential_eight,
         &granted,
         started_at,
     )

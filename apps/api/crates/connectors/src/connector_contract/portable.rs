@@ -196,6 +196,7 @@ impl Bundle {
                 .window_from
                 .is_some_and(|from| from > record.run.as_of)
             || !observed_in_run
+            || !unique_observation_keys(&record.observations)
             || (coverage.state == CoverageState::Complete) != coverage.reasons.is_empty()
             || settle(&coverage, record.outcome) != record.outcome
             || !settings_recorded(&record.settings)
@@ -230,6 +231,13 @@ impl Bundle {
             settings: record.settings,
         })
     }
+}
+
+/// Each recorded observation names a distinct key, matching `store::record`'s primary key.
+fn unique_observation_keys(observations: &[RecordedObservation]) -> bool {
+    let keys: std::collections::BTreeSet<&str> =
+        observations.iter().map(|fact| fact.key.as_str()).collect();
+    keys.len() == observations.len()
 }
 
 /// Each recorded setting names its parameter once, with a label.

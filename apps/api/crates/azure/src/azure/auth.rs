@@ -158,6 +158,36 @@ async fn read_file(path: &Path) -> Result<String, AuthError> {
     Ok(value.to_owned())
 }
 
+/// Classifies an Entra ID OAuth 2.0 token endpoint failure: throttling (`429`) and server errors
+/// are transient unavailability, whereas client/credential refusals (`400`/`401`/`403` with OAuth
+/// error codes) indicate a refused credential.
+pub(crate) fn classify_token_error(
+    status: reqwest::StatusCode,
+    body: &serde_json::Value,
+) -> AuthError {
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return AuthError::Unavailable;
+    }
+    if matches!(
+        body["error"].as_str(),
+        Some(
+            "invalid_grant"
+                | "invalid_client"
+                | "unauthorized_client"
+                | "access_denied"
+                | "invalid_scope"
+                | "expired_token"
+        )
+    ) {
+        return AuthError::Refused;
+    }
+    if status.is_client_error() {
+        AuthError::Refused
+    } else {
+        AuthError::Unavailable
+    }
+}
+
 async fn client_credentials(
     client: &reqwest::Client,
     tenant: &str,
@@ -177,11 +207,12 @@ async fn client_credentials(
         .await
         .map_err(|_| AuthError::Unavailable)?;
     let status = response.status();
-    if status.is_client_error() {
-        return Err(AuthError::Refused);
-    }
     if !status.is_success() {
-        return Err(AuthError::Unavailable);
+        let error_body = response
+            .json::<serde_json::Value>()
+            .await
+            .unwrap_or(serde_json::Value::Null);
+        return Err(classify_token_error(status, &error_body));
     }
     response
         .json::<TokenResponse>()

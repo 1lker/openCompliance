@@ -8,6 +8,8 @@
 //! account the operator excluded and every super admin counted. The accounts that pass are counted
 //! per organizational unit, because one exported record holds at most 64 KiB.
 
+pub mod essential_eight;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
