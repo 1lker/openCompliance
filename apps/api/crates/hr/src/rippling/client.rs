@@ -74,10 +74,9 @@ pub struct Listing<T> {
 }
 
 #[derive(Deserialize)]
-struct Page<T> {
-    results: Vec<T>,
-    #[serde(default)]
-    next_link: Option<String>,
+/// What a page says about itself before its records are read. The records of a page that hides
+/// a field the connector reads are not decoded: the hidden field may be the one a record needs.
+struct Envelope {
     #[serde(default, rename = "__meta")]
     meta: Option<Meta>,
 }
@@ -88,7 +87,7 @@ struct Meta {
     redacted_fields: Option<Vec<serde_json::Value>>,
 }
 
-impl<T> Page<T> {
+impl Envelope {
     /// Whether the token owner's permission profile hid one of `fields` on this page. A field is
     /// named by itself or by a path ending in it; an entry of another shape counts as hidden,
     /// since what it hides is unknown.
@@ -108,6 +107,25 @@ impl<T> Page<T> {
 }
 
 /// How long a Retry-After value asks to wait: delay-seconds, or an HTTP-date as RFC 9110 defines
+#[derive(Deserialize)]
+struct Page<T> {
+    results: Vec<T>,
+    #[serde(default)]
+    next_link: Option<String>,
+}
+
+/// The page `bytes` hold. A page that hides one of `fields` is refused as redacted before any
+/// record is decoded, since a record without the field it hides cannot be decoded; a body that
+/// is not a page is refused as invalid.
+fn page<T: DeserializeOwned>(bytes: &[u8], fields: &[&str]) -> Result<Page<T>, SourceError> {
+    let envelope: Envelope =
+        serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)?;
+    if envelope.redacts(fields) {
+        return Err(SourceError::FieldsRedacted);
+    }
+    serde_json::from_slice(bytes).map_err(|_| SourceError::InvalidResponse)
+}
+
 /// it (IMF-fixdate, or the obsolete RFC 850 and asctime forms recipients must accept). A date
 /// already past asks for no wait. `None` when the value is neither.
 pub(crate) fn retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
@@ -287,8 +305,7 @@ impl Rippling {
         loop {
             let first = items.is_empty() && seen.len() == 1;
             let error = match self.fetch(url.clone(), token, deadline).await {
-                Ok(bytes) => match serde_json::from_slice::<Page<T>>(&bytes) {
-                    Ok(page) if page.redacts(fields) => SourceError::FieldsRedacted,
+                Ok(bytes) => match page::<T>(&bytes, fields) {
                     Ok(page) => {
                         items.extend(page.results);
                         let Some(next) = page.next_link.filter(|link| !link.is_empty()) else {
@@ -305,7 +322,7 @@ impl Rippling {
                             _ => SourceError::InvalidResponse,
                         }
                     }
-                    Err(_) => SourceError::InvalidResponse,
+                    Err(error) => error,
                 },
                 Err(error) if first => error,
                 Err(SourceError::RateLimited) => SourceError::RateLimited,

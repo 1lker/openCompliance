@@ -646,6 +646,76 @@ async fn a_field_the_token_owner_cannot_see_stops_its_listing_and_an_unread_one_
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
 }
 
+const WORKERS_PATH: &str = "/workers/?limit=100";
+const DEPARTMENTS_PATH: &str = "/departments/?limit=100";
+const DEVICES_PATH: &str = "/devices/?limit=100";
+
+/// A hidden field the record cannot be decoded without, or with a placeholder of another type,
+/// still ends its listing as hidden: the page names it, so it is read before any record is.
+#[tokio::test]
+async fn a_hidden_field_ends_its_listing_as_hidden_whatever_shape_its_record_gives_it() {
+    let cases = [
+        (
+            DEPARTMENTS_PATH,
+            json!({"id": "dep-eng", "name": null}),
+            "name",
+        ),
+        (WORKERS_PATH, json!({"id": ANA, "status": null}), "status"),
+        (
+            WORKERS_PATH,
+            json!({"id": ANA, "status": "ACTIVE", "start_date": ""}),
+            "start_date",
+        ),
+        (
+            DEVICES_PATH,
+            json!({"id": ENCRYPTED, "is_encrypted": ""}),
+            "is_encrypted",
+        ),
+        (
+            DEVICES_PATH,
+            json!({"id": ENCRYPTED, "last_mdm_sync_at": ""}),
+            "last_mdm_sync_at",
+        ),
+    ];
+    for (path, record, field) in cases {
+        let error = |inputs: &Inputs| match path {
+            WORKERS_PATH => inputs.workers_error,
+            DEPARTMENTS_PATH => inputs.departments_error,
+            _ => inputs.devices_error,
+        };
+        let mut hiding = listing(vec![record.clone()], None);
+        hiding["__meta"]["redacted_fields"] = json!([field]);
+        let fake = FakeRippling::start().await;
+        fake.set(path, vec![Page::ok(hiding)]);
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(
+            error(&collected.receipt.inputs),
+            Some(SourceError::FieldsRedacted),
+            "{path} {field}"
+        );
+        assert_eq!(collected.health.state, HealthState::Degraded);
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::MissingPermission)
+        );
+        assert!(
+            rules::granted(&collected.receipt.inputs)
+                .iter()
+                .all(|(_, granted)| *granted == Some(true)),
+            "{path} {field}"
+        );
+
+        // The same record with nothing named as hidden is an answer that is not a page.
+        fake.set(path, vec![Page::ok(listing(vec![record], None))]);
+        let collected = collect(&fake, parameters()).await;
+        assert_eq!(
+            error(&collected.receipt.inputs),
+            Some(SourceError::InvalidResponse),
+            "{path} {field}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_token_refused_before_anything_was_read_is_revoked_and_a_failed_listing_grants_nothing() {
     let fake = FakeRippling::start().await;
