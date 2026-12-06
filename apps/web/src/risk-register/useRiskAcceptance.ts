@@ -79,8 +79,8 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
 
   // A reload can leave nothing to propose or decide: the drawer then closes over the current record.
   useEffect(() => {
-    if (drawer && !open && !pending.current) setDrawer(undefined);
-  }, [drawer, open]);
+    if (drawer && !open && !busy) setDrawer(undefined);
+  }, [drawer, open, busy]);
 
   function reset() {
     setError("");
