@@ -170,6 +170,7 @@ async fn create_control(
     actor: &str,
     cookie: &str,
     owner: &str,
+    next_review_on: NaiveDate,
     request_id: &str,
     title: &str,
 ) -> String {
@@ -185,7 +186,8 @@ async fn create_control(
             "objective": "Synthetic objective for internal audit test",
             "scope": "Synthetic scope",
             "ownerMemberId": owner,
-            "applicability": "applicable"
+            "applicability": "applicable",
+            "nextReviewOn": next_review_on
         }),
     )
     .await;
@@ -223,6 +225,7 @@ async fn ian99_full_success_flow_audit_nonconformity_review_and_engagement_selec
         "priya",
         &priya,
         "priya",
+        days_ahead(today, 90),
         "ctrl-access",
         "Quarterly access review",
     )
@@ -687,6 +690,7 @@ async fn internal_audit_independence_warning_requires_acknowledgement_and_clears
         "priya",
         &priya,
         "priya",
+        days_ahead(today, 90),
         "ctrl-owned",
         "Change approval control",
     )
@@ -1638,7 +1642,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         "{read_events:?}"
     );
 
-    // Revoking the engagement immediately cuts off reviewer reads (empty lists + 404).
+    // Revoking the engagement ends the reviewer's session and cuts off reads even if re-signed in.
     let (status, _) = post(
         &app,
         &format!("/api/audit-engagements/{eng_id}/revoke"),
@@ -1648,13 +1652,17 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    let (status, after_revoke) = get(&app, "/api/internal-audits", &reviewer_a).await;
+    let (status, _) = get(&app, "/api/internal-audits", &reviewer_a).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let reviewer_a_again = sign_in_as(&pool, &app, &ws_a, "rev-a", Role::Reviewer, &[]).await;
+    let (status, after_revoke) = get(&app, "/api/internal-audits", &reviewer_a_again).await;
     assert_eq!(status, StatusCode::OK, "{after_revoke}");
     assert!(after_revoke["audits"].as_array().unwrap().is_empty());
     let (status, _) = get(
         &app,
         &format!("/api/internal-audits/{}", audit_ids[0]),
-        &reviewer_a,
+        &reviewer_a_again,
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
