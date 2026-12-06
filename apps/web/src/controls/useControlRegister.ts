@@ -79,6 +79,8 @@ export function useControlRegister(
   const scopeKey = sessionScopeKey(access).join("\0");
   const accessRef = useRef(access);
   accessRef.current = access;
+  const stateKindRef = useRef(state.kind);
+  stateKindRef.current = state.kind;
   const loadedScope = useRef<{ scopeKey: string; attempt: number }>(undefined);
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
@@ -142,11 +144,7 @@ export function useControlRegister(
     const currentAccess = accessRef.current;
     const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
     loadedScope.current = { scopeKey, attempt };
-    let hadReady = false;
-    setState((current) => {
-      hadReady = sameScope && current.kind === "ready";
-      return hadReady ? current : { kind: "loading" };
-    });
+    setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
     setFiltering(sameScope);
     setStaleSince(undefined);
     void listControlsPage(currentAccess, activeFilters, AbortSignal.any([controller.signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)])).then(
@@ -175,14 +173,12 @@ export function useControlRegister(
           return;
         }
         // When we already had loaded rows (filter/sort/page refresh failed), keep those rows under the warning banner.
-        setState((current) => {
-          if (sameScope && current.kind === "ready") {
-            staleMode.current = "page";
-            setStaleSince(readAt.current);
-            return current;
-          }
-          return { kind: "error" };
-        });
+        if (sameScope && stateKindRef.current === "ready") {
+          staleMode.current = "page";
+          setStaleSince(readAt.current);
+          return;
+        }
+        setState({ kind: "error" });
       },
     );
     return () => controller.abort();
