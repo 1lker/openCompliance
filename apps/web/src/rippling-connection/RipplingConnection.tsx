@@ -21,6 +21,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { NotSetUp } from "../ui/NotSetUp";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { useActionToast } from "../ui/feedback";
@@ -386,6 +387,9 @@ export default function RipplingConnection({ access, onHeaderAction }: {
   const count = (status: HrPerson["status"]) => roster?.people.filter((person) => person.status === status).length ?? 0;
   return (
     <VStack gap={6}>
+      <PageHeaderDescription>
+        People and the devices Rippling IT manages, read with an API token when you choose Run now and on the schedule you set.
+      </PageHeaderDescription>
       <PageNotice connection={connection}
         refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
       <Region title="Connection"
