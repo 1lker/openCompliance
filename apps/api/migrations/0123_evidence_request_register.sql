@@ -68,8 +68,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'azure_schedule_configured', 'policy_control_linked', 'policy_control_unlinked',
     'aws_schedule_configured', 'entra_schedule_configured', 'okta_collected', 'okta_roster_changed',
     'okta_schedule_configured', 'api_token_created', 'api_token_revoked', 'api_token_refused',
-    'api_token_status_read', 'audit_engagement_evidence_added',
-    'control_evidence_request_due_date_changed'
+    'api_token_status_read', 'rippling_collected', 'rippling_schedule_configured',
+    'audit_engagement_evidence_added', 'control_evidence_request_due_date_changed'
 ));
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
