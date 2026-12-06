@@ -68,6 +68,10 @@ impl Fetch for Recorded {
             .push(url.clone());
         self.responses
             .get(&url)
+            .or_else(|| {
+                url.split_once("&$filter=")
+                    .and_then(|(base, _)| self.responses.get(base))
+            })
             .cloned()
             .unwrap_or(Err(SourceError::NotFound))
     }
@@ -315,6 +319,16 @@ fn compliant() -> Recorded {
         json!([{ "id": PIP_ID, "name": "northwind-web-pip", "properties": { "ipAddress": "203.0.113.5" } }]),
     );
     recorded.list(
+        "Microsoft.Network/loadBalancers",
+        collect::NETWORK_API,
+        json!([]),
+    );
+    recorded.list(
+        "Microsoft.Network/applicationGateways",
+        collect::NETWORK_API,
+        json!([]),
+    );
+    recorded.list(
         "Microsoft.GuestConfiguration/guestConfigurationAssignments",
         collect::GUEST_CONFIG_API,
         json!([{
@@ -442,7 +456,7 @@ fn compliant() -> Recorded {
     );
     recorded.set(
         format!(
-            "{RESOURCE_MANAGER}{RSV_ID}/backupJobs?api-version={}&$filter=operation eq 'Restore'",
+            "{RESOURCE_MANAGER}{RSV_ID}/backupJobs?api-version={}",
             collect::RECOVERY_SERVICES_API
         ),
         Ok(json!({
@@ -465,11 +479,14 @@ fn compliant() -> Recorded {
         Ok(json!({ "value": [] })),
     );
     recorded.set(
-        format!(
-            "{RESOURCE_MANAGER}{RSV_ID}/backupconfig/vaultconfig?api-version={}",
-            collect::RECOVERY_SERVICES_API
-        ),
-        Ok(json!({ "name": "vaultconfig", "properties": { "storageModelType": "GeoRedundant" } })),
+        collect::vault_storage_config_url(RSV_ID),
+        Ok(json!({
+            "name": "vaultstorageconfig",
+            "properties": {
+                "storageModelType": "GeoRedundant",
+                "crossRegionRestoreFlag": true
+            }
+        })),
     );
     recorded.list(
         "Microsoft.DataProtection/backupVaults",
@@ -1149,7 +1166,7 @@ fn a_refused_credential_records_every_test_as_insufficient() {
     assert_eq!(found.len(), RULES.len());
     assert!(found.iter().all(|result| {
         result.outcome() == Outcome::InsufficientEvidence
-            && result.collection().coverage.reasons() == [CoverageReason::SourceUnavailable]
+            && result.collection().coverage.reasons() == [CoverageReason::MissingPermission]
     }));
 }
 

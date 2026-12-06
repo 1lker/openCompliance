@@ -138,6 +138,13 @@ pub const BACKUP_CAPABLE_ROLES: &[BackupCapableRole] = &[
         display_name: "Global Administrator",
         can_modify_or_delete: true,
     },
+    // Holds `microsoft.backup/allEntities/allProperties/read` in Microsoft Learn's Entra RBAC
+    // permissions reference (read access to backup entities: ISM-1705, ISM-1706, ISM-1812, ISM-1813).
+    BackupCapableRole {
+        template_id: "f2ef992c-3afb-46b9-b7cf-a126ee74c451",
+        display_name: "Global Reader",
+        can_modify_or_delete: false,
+    },
 ];
 
 /// Looks up a backup-capable built-in role by its template ID (case-insensitive).
@@ -171,8 +178,17 @@ pub const SUPPORTED_OS_PLATFORMS: [&str; 7] = [
     "linux",
 ];
 
+fn matches_platform_token(lower: &str, token: &str) -> bool {
+    lower == token
+        || lower
+            .strip_prefix(token)
+            .is_some_and(|rest| rest.starts_with([' ', '-', '/', '_']))
+}
+
 /// Normalizes a Microsoft Entra device's `operatingSystem` field to a canonical platform key.
-/// Distinguishes Windows Server (including `"WindowsServer"` with no space) from Windows client.
+/// Distinguishes Windows Server (including `"WindowsServer"` with no space) from Windows client
+/// editions/versions (including legacy `"Windows 7"`, `"Windows 8.1"`, `"Windows 10 Enterprise"`,
+/// `"Windows 11 Pro"`), and normalizes distro-version Linux strings (e.g. `"Ubuntu 22.04.4 LTS"`).
 pub fn normalize_entra_os_platform(raw: &str) -> Option<&'static str> {
     let lower = raw.trim().to_ascii_lowercase();
     if lower.is_empty() {
@@ -183,27 +199,55 @@ pub fn normalize_entra_os_platform(raw: &str) -> Option<&'static str> {
         || lower.contains("windowsserver")
     {
         Some("windows-server")
-    } else if matches!(lower.as_str(), "windows" | "windows 10" | "windows 11") {
+    } else if lower == "windows"
+        || (lower.starts_with("windows ")
+            && !lower.contains("phone")
+            && !lower.contains("mobile"))
+        || ["windows7", "windows8", "windows8.1", "windows10", "windows11"]
+            .iter()
+            .any(|token| matches_platform_token(&lower, token))
+    {
         Some("windows")
-    } else if matches!(lower.as_str(), "macos" | "macmdm" | "osx" | "os x") {
+    } else if matches!(lower.as_str(), "macmdm" | "osx" | "os x")
+        || matches_platform_token(&lower, "macos")
+        || matches_platform_token(&lower, "mac os")
+    {
         Some("macos")
-    } else if matches!(lower.as_str(), "ipados" | "ipad") {
+    } else if matches_platform_token(&lower, "ipados") || matches_platform_token(&lower, "ipad") {
         Some("ipados")
-    } else if matches!(lower.as_str(), "ios" | "iphone") {
+    } else if matches_platform_token(&lower, "ios") || matches_platform_token(&lower, "iphone") {
         Some("ios")
     } else if matches!(
         lower.as_str(),
-        "android"
-            | "androidenterprise"
-            | "androidforwork"
-            | "androidngeo"
-            | "androidopensourceproject"
-    ) {
+        "androidenterprise" | "androidforwork" | "androidngeo" | "androidopensourceproject"
+    ) || matches_platform_token(&lower, "android")
+    {
         Some("android")
-    } else if matches!(
-        lower.as_str(),
-        "linux" | "ubuntu" | "rhel" | "red hat" | "debian" | "fedora" | "suse"
-    ) {
+    } else if [
+        "linux",
+        "ubuntu",
+        "rhel",
+        "red hat",
+        "redhat",
+        "debian",
+        "fedora",
+        "suse",
+        "opensuse",
+        "sles",
+        "centos",
+        "rocky",
+        "almalinux",
+        "alma",
+        "oracle linux",
+        "arch",
+        "manjaro",
+        "mint",
+        "kali",
+        "alpine",
+    ]
+    .iter()
+    .any(|token| matches_platform_token(&lower, token))
+    {
         Some("linux")
     } else {
         None

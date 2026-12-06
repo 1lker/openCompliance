@@ -37,7 +37,8 @@ pub const ORGUNIT_SCOPE: &str = "https://www.googleapis.com/auth/admin.directory
 /// Resolved Chrome browser and ChromeOS policies read through the Chrome Policy API v1.
 pub const CHROME_POLICY_SCOPE: &str =
     "https://www.googleapis.com/auth/chrome.management.policy.readonly";
-/// Managed ChromeOS device inventory (`osVersion`, `autoUpdateExpiration`, `lastSync`).
+/// Managed ChromeOS device inventory (`osVersion`, `autoUpdateThrough`, `autoUpdateExpiration`,
+/// `lastSync`).
 pub const CHROMEOS_DEVICES_SCOPE: &str =
     "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly";
 /// Managed mobile device inventory (`os`, `releaseVersion`, `lastSync`).
@@ -394,6 +395,20 @@ impl Directory {
         granted: &[String],
         access_token: &str,
     ) -> EssentialEightReading {
+        self.read_essential_eight_with_policy_schemas(customer_id, granted, access_token, &[])
+            .await
+    }
+
+    /// Reads the Essential Eight sources while also resolving any distinct Chrome Policy API
+    /// sub-namespaces present in operator-configured `extra_policy_schemas` (since Google's
+    /// `policySchemaFilter` `*` wildcard is leaf-only).
+    pub async fn read_essential_eight_with_policy_schemas(
+        &self,
+        customer_id: &str,
+        granted: &[String],
+        access_token: &str,
+        extra_policy_schemas: &[String],
+    ) -> EssentialEightReading {
         if !valid_customer(customer_id) {
             return EssentialEightReading::unread(SourceError::Configuration);
         }
@@ -409,7 +424,12 @@ impl Directory {
             let deadline = tokio::time::Instant::now() + COLLECTION_TIMEOUT;
             tokio::time::timeout_at(
                 deadline,
-                self.collect_chrome_policies(customer_id, &authorization, deadline),
+                self.collect_chrome_policies(
+                    customer_id,
+                    extra_policy_schemas,
+                    &authorization,
+                    deadline,
+                ),
             )
             .await
             .unwrap_or(Err(SourceError::Unavailable))
@@ -594,56 +614,55 @@ impl Directory {
             doublings += 1;
         }
     }
+}
 
-    /// One read-only JSON POST request (such as Chrome Policy `customers.policies.resolve`) with
-    /// the same redirect refusal, body bound, error classification, and quota backoff as
-    /// [`Self::fetch`].
-    async fn post_json(
-        &self,
-        url: Url,
-        payload: &serde_json::Value,
-        authorization: &header::HeaderValue,
-        limit: usize,
-        deadline: tokio::time::Instant,
-    ) -> Result<Vec<u8>, SourceError> {
-        let mut doublings = 0;
-        loop {
-            let response = self
-                .client
-                .post(url.clone())
-                .header(header::AUTHORIZATION, authorization.clone())
-                .header(header::ACCEPT, "application/json")
-                .json(payload)
-                .send()
-                .await
-                .map_err(|_| SourceError::Unavailable)?;
-            let status = response.status();
-            let named_wait = response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse::<u64>().ok())
-                .map(std::time::Duration::from_secs);
-            let body = read_body(response, limit).await;
-            match status.as_u16() {
-                200 => return body,
-                404 => return Err(SourceError::Unavailable),
-                code => match classify_http_error(code, body.as_deref().ok()) {
-                    HttpFailure::RetryableQuota => {}
-                    HttpFailure::Error(error) => return Err(error),
-                },
-            }
-            if doublings > BACKOFF_DOUBLINGS {
-                return Err(SourceError::RateLimited);
-            }
-            let wait = named_wait.unwrap_or(self.backoff_unit * 2u32.pow(doublings));
-            match tokio::time::Instant::now().checked_add(wait) {
-                Some(resume) if resume < deadline => {}
-                _ => return Err(SourceError::RateLimited),
-            }
-            tokio::time::sleep(wait).await;
-            doublings += 1;
+/// Shared read-only JSON POST helper with redirect refusal, body bound, error classification, and
+/// quota backoff, usable from [`Directory`] and bounded concurrent Chrome Policy tasks.
+async fn post_json_with(
+    client: &Client,
+    backoff_unit: Duration,
+    url: Url,
+    payload: &serde_json::Value,
+    authorization: &header::HeaderValue,
+    limit: usize,
+    deadline: tokio::time::Instant,
+) -> Result<Vec<u8>, SourceError> {
+    let mut doublings = 0;
+    loop {
+        let response = client
+            .post(url.clone())
+            .header(header::AUTHORIZATION, authorization.clone())
+            .header(header::ACCEPT, "application/json")
+            .json(payload)
+            .send()
+            .await
+            .map_err(|_| SourceError::Unavailable)?;
+        let status = response.status();
+        let named_wait = response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .map(std::time::Duration::from_secs);
+        let body = read_body(response, limit).await;
+        match status.as_u16() {
+            200 => return body,
+            404 => return Err(SourceError::Unavailable),
+            code => match classify_http_error(code, body.as_deref().ok()) {
+                HttpFailure::RetryableQuota => {}
+                HttpFailure::Error(error) => return Err(error),
+            },
         }
+        if doublings > BACKOFF_DOUBLINGS {
+            return Err(SourceError::RateLimited);
+        }
+        let wait = named_wait.unwrap_or(backoff_unit * 2u32.pow(doublings));
+        match tokio::time::Instant::now().checked_add(wait) {
+            Some(resume) if resume < deadline => {}
+            _ => return Err(SourceError::RateLimited),
+        }
+        tokio::time::sleep(wait).await;
+        doublings += 1;
     }
 }
 

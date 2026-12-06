@@ -36,7 +36,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
         Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
         settle,
     },
     test_settings::{
@@ -108,7 +108,7 @@ pub const ESSENTIAL_EIGHT_RULES: [RuleIdentity; 4] = [
 
 pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
     rule: BACKUP_ROLE_ASSIGNMENT_CONTROLS,
-    resource_scope: "Active, PIM-eligible, and group-inherited Microsoft Entra directory role assignments for Microsoft 365 Backup, Entra Backup, SharePoint, Exchange, and Global Administrator roles.",
+    resource_scope: "Active, PIM-eligible, and group-inherited Microsoft Entra directory role assignments for Microsoft 365 Backup, Entra Backup, SharePoint, Exchange, Global Administrator, and Global Reader roles.",
     how_to_fix: "Remove backup-capable directory roles from unapproved accounts, use dedicated backup administrator accounts, and list approved backup administrator object IDs in this test's Settings section.",
     versions: &[RuleVersion {
         version: BACKUP_ROLE_ASSIGNMENT_CONTROLS.version,
@@ -139,9 +139,9 @@ pub const CATALOG_M365_BACKUP_POLICIES: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: M365_BACKUP_POLICIES.version,
         checks: "Reads GET /v1.0/solutions/backupRestore and GET /v1.0/solutions/backupRestore/protectionPolicies to check service activation, active policy coverage per required workload, and parsed ISO 8601 retention periods.",
-        passes_when: "Required workloads and minimum retention days are set, Microsoft 365 Backup service status is enabled, policies were read in full, and every required workload has an active policy meeting the minimum retention days.",
-        fails_when: "Required workloads and minimum retention days are set and Microsoft 365 Backup service is disabled, or a required workload lacks an active protection policy or has retention shorter than the minimum.",
-        insufficient_when: "The Backup Restore API returned 403 (for example the app registration is not a registered Backup Controller or lacks BackupRestore-*.Read.All consent), 404 (not configured), or another error; a policy's retention duration could not be parsed; or required workloads or minimum retention days is not set.",
+        passes_when: "Required workloads and minimum retention days are set, Microsoft 365 Backup service status is enabled, policies were read in full, no unrecognized or transitional policies leave protection unverified, and every required workload has active policy coverage without activeWithErrors meeting the minimum retention days.",
+        fails_when: "Required workloads and minimum retention days are set and Microsoft 365 Backup service is disabled, or a required workload has an activeWithErrors policy, lacks an active protection policy, or has retention shorter than the minimum.",
+        insufficient_when: "The Backup Restore API returned 403 (for example the app registration is not a registered Backup Controller or lacks BackupRestore-*.Read.All consent), 404 (not configured), or another error; a policy has updating, unknownFutureValue, missing, or unrecognized status, an unrecognized @odata.type, or an unparseable retention duration; or required workloads or minimum retention days is not set.",
     }],
 };
 
@@ -152,9 +152,9 @@ pub const CATALOG_M365_BACKUP_RESTORE_SESSIONS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: M365_BACKUP_RESTORE_SESSIONS.version,
         checks: "Reads GET /v1.0/solutions/backupRestore and GET /v1.0/solutions/backupRestore/restoreSessions to verify completed restore sessions within the configured interval with zero failed artifacts for each required workload.",
-        passes_when: "Required workloads and restore-testing interval are set, Microsoft 365 Backup service is enabled, restore sessions were read in full, every required workload has a completed restore session within the interval with failed == 0 and completed > 0, and no session for a required workload within the interval failed.",
-        fails_when: "Required workloads and restore-testing interval are set while Microsoft 365 Backup is enabled, and a required workload has a failed restore session within the interval or no completed successful restore session within the interval.",
-        insufficient_when: "The Backup Restore API returned 403 (non-Backup-Controller app or missing consent), 404, or another error; Microsoft 365 Backup is not enabled; session counts or timestamps are corrupt; or required workloads or restore-testing interval is not set.",
+        passes_when: "Required workloads and restore-testing interval are set, Microsoft 365 Backup service is enabled, restore sessions were read in full, every required workload's newest restore session within the interval is a verified complete restore (total == completed > 0, failed == 0, inProgress absent or 0), and no unparseable or unrecognized-workload session within the interval leaves compliance unverified.",
+        fails_when: "Required workloads and restore-testing interval are set while Microsoft 365 Backup is enabled, and a required workload's newest restore session within the interval failed or no verified successful restore session occurred within the interval.",
+        insufficient_when: "The Backup Restore API returned 403 (non-Backup-Controller app or missing consent), 404, or another error; Microsoft 365 Backup is not enabled; a session within the interval (or without a valid completion time) has unknownFutureValue/missing/unrecognized status, unrecognized @odata.type, incomplete/mismatched/corrupt artifact counts, or unparseable timestamps; or required workloads or restore-testing interval is not set.",
     }],
 };
 
@@ -547,6 +547,62 @@ fn collection(
     }
 }
 
+struct OmittedNotice {
+    key: &'static str,
+    singular: &'static str,
+    plural: &'static str,
+}
+
+/// Builds a `CheckResult` containing `fixed_facts` plus the longest prefix of `item_facts` whose
+/// exported bundle fits within `portable::MAX_BYTES`, appending a summary observation when any
+/// per-item observations are omitted.
+fn fit_observations(
+    workspace: &str,
+    build: impl Fn(Vec<Observation>) -> CheckResult,
+    fixed_facts: Vec<Observation>,
+    item_facts: Vec<Observation>,
+    notice: OmittedNotice,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let keeping = |kept: usize| {
+        let mut facts = fixed_facts.clone();
+        facts.extend(item_facts.iter().take(kept).cloned());
+        let omitted = item_facts.len().saturating_sub(kept);
+        if omitted > 0 {
+            let noun = if omitted == 1 {
+                notice.singular
+            } else {
+                notice.plural
+            };
+            facts.push(Observation {
+                key: notice.key.to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{omitted} additional {noun} omitted so the record fits in one export."
+                ),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        build(facts)
+    };
+    let whole = keeping(item_facts.len());
+    if item_facts.is_empty() || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let mut low = 0usize;
+    let mut high = item_facts.len();
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if portable::fits(workspace, &keeping(mid)) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    keeping(low)
+}
+
 // ===========================================================================
 // Rule 1: entra_backup_role_assignment_controls (6 controls: E8-RB)
 // ===========================================================================
@@ -649,14 +705,15 @@ fn evaluate_backup_roles(
         && snapshot.eligible.value.is_ok()
         && snapshot.via_groups.value.is_ok();
 
-    let mut holders: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
+    let mut holders: BTreeMap<String, (BTreeSet<&'static str>, bool)> = BTreeMap::new();
     for holding in &holdings {
         let template_id = template_for_role(snapshot, &holding.role_id);
         if let Some(backup_role) = backup_capable_role(&template_id) {
-            holders
+            let entry = holders
                 .entry(holding.principal_id.to_ascii_lowercase())
-                .or_default()
-                .insert(backup_role.display_name);
+                .or_default();
+            entry.0.insert(backup_role.display_name);
+            entry.1 |= backup_role.can_modify_or_delete;
         }
     }
 
@@ -675,7 +732,7 @@ fn evaluate_backup_roles(
         .max(snapshot.eligible.observed_at)
         .max(snapshot.via_groups.observed_at)
         .max(snapshot.roles.observed_at);
-    let mut facts = vec![
+    let mut fixed_facts = vec![
         obs(
             "role-definitions",
             "Directory role definitions",
@@ -728,10 +785,11 @@ fn evaluate_backup_roles(
             finished_at,
         ),
     ];
+    let mut item_facts = Vec::new();
 
     match listed(settings, APPROVED_BACKUP_ADMIN_PRINCIPALS.key) {
         None => {
-            facts.push(setting_missing_obs(
+            fixed_facts.push(setting_missing_obs(
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
                 APPROVED_BACKUP_ADMIN_PRINCIPALS.label,
                 format!(
@@ -742,14 +800,19 @@ fn evaluate_backup_roles(
             ));
         }
         Some(allowlist) => {
-            for (principal_id, role_names) in &holders {
+            for (principal_id, (role_names, can_modify_or_delete)) in &holders {
                 if !allowlist.contains(principal_id) {
                     let roles_text: Vec<&str> = role_names.iter().copied().collect();
-                    facts.push(obs(
+                    let scope = if *can_modify_or_delete {
+                        "access and modify/delete"
+                    } else {
+                        "read-only backup access"
+                    };
+                    item_facts.push(obs(
                         format!("unauthorized-holder:{principal_id}"),
                         "Unapproved backup-capable role holder",
                         format!(
-                            "Principal {principal_id} is outside the approved allowlist and holds: {}.",
+                            "Principal {principal_id} is outside the approved allowlist and holds ({scope}): {}.",
                             roles_text.join(", ")
                         ),
                         roles_at,
@@ -769,21 +832,35 @@ fn evaluate_backup_roles(
         }
         _ => "Backup-capable directory role assignments could not be verified in full.",
     };
+    let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    CheckResult::new(
-        collection(
-            BACKUP_ROLE_ASSIGNMENT_CONTROLS,
-            config,
-            coverage,
-            started_at,
-            finished_at,
-        ),
-        evaluated,
-        facts,
-        description.to_owned(),
+    fit_observations(
+        &config.workspace,
+        |facts| {
+            CheckResult::new(
+                collection(
+                    BACKUP_ROLE_ASSIGNMENT_CONTROLS,
+                    config,
+                    coverage.clone(),
+                    started_at,
+                    finished_at,
+                ),
+                evaluated,
+                facts,
+                description.to_owned(),
+            )
+            .with_judged(judged_value.clone())
+            .with_settings(settings.clone())
+        },
+        fixed_facts,
+        item_facts,
+        OmittedNotice {
+            key: "holders-not-listed",
+            singular: "unapproved backup role holder",
+            plural: "unapproved backup role holders",
+        },
+        finished_at,
     )
-    .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
-    .with_settings(settings.clone())
 }
 
 // ===========================================================================
@@ -952,6 +1029,7 @@ fn evaluate_device_os(
     let supported_releases =
         listed(settings, SUPPORTED_OS_RELEASES.key).filter(|list| !list.is_empty());
 
+    let mut total_devices: usize = 0;
     let mut disabled_devices: usize = 0;
     let mut missing_telemetry: usize = 0;
     let mut unclassified_sign_in: usize = 0;
@@ -962,7 +1040,7 @@ fn evaluate_device_os(
     let mut newest_active_sign_in: Option<DateTime<Utc>> = None;
     let mut newest_stale_sign_in: Option<DateTime<Utc>> = None;
 
-    let mut facts = vec![obs(
+    let mut fixed_facts = vec![obs(
         "devices-read",
         "Directory devices",
         match &snapshot.devices.value {
@@ -972,8 +1050,18 @@ fn evaluate_device_os(
         snapshot.devices.observed_at,
         finished_at,
     )];
+    let mut noncompliant_facts = Vec::new();
+    let mut unconfigured_facts = Vec::new();
+    let mut missing_telemetry_facts = Vec::new();
+    let mut seen_device_ids = BTreeSet::new();
 
     for device in devices {
+        let device_id = device.id.trim().to_ascii_lowercase();
+        if !seen_device_ids.insert(device_id.clone()) {
+            continue;
+        }
+        total_devices = total_devices.saturating_add(1);
+        let label = device.display_name.as_deref().unwrap_or(device_id.as_str());
         match device.account_enabled {
             Some(false) => {
                 disabled_devices = disabled_devices.saturating_add(1);
@@ -981,6 +1069,13 @@ fn evaluate_device_os(
             }
             None => {
                 missing_telemetry = missing_telemetry.saturating_add(1);
+                missing_telemetry_facts.push(obs(
+                    format!("device-missing-telemetry:{device_id}"),
+                    "Device missing telemetry",
+                    format!("{label}: missing accountEnabled state."),
+                    snapshot.devices.observed_at,
+                    finished_at,
+                ));
                 continue;
             }
             Some(true) => {}
@@ -990,6 +1085,13 @@ fn evaluate_device_os(
             .filter(|at| !device.last_sign_in_unparseable && *at <= finished_at)
         else {
             missing_telemetry = missing_telemetry.saturating_add(1);
+            missing_telemetry_facts.push(obs(
+                format!("device-missing-telemetry:{device_id}"),
+                "Device missing telemetry",
+                format!("{label}: missing, unparseable, or future approximateLastSignInDateTime."),
+                snapshot.devices.observed_at,
+                finished_at,
+            ));
             continue;
         };
         let Some(days) = window_days else {
@@ -1008,6 +1110,20 @@ fn evaluate_device_os(
             device.operating_system_version.as_deref(),
         ) else {
             missing_telemetry = missing_telemetry.saturating_add(1);
+            missing_telemetry_facts.push(obs(
+                format!("device-missing-telemetry:{device_id}"),
+                "Device missing telemetry",
+                format!(
+                    "{label}: missing or unrecognized OS/version ({}, {}).",
+                    device.operating_system.as_deref().unwrap_or("missing OS"),
+                    device
+                        .operating_system_version
+                        .as_deref()
+                        .unwrap_or("missing version")
+                ),
+                snapshot.devices.observed_at,
+                finished_at,
+            ));
             continue;
         };
         active_devices = active_devices.saturating_add(1);
@@ -1016,12 +1132,11 @@ fn evaluate_device_os(
         newest_active_sign_in =
             Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
         if let Some(supported) = supported_releases.as_deref() {
-            let label = device.display_name.as_deref().unwrap_or(device.id.as_str());
             match classify_observed_release(&release, supported) {
                 Some(true) => {}
                 Some(false) => {
-                    facts.push(obs(
-                        format!("device-noncompliant:{}", device.id),
+                    noncompliant_facts.push(obs(
+                        format!("device-noncompliant:{device_id}"),
                         "Unsupported active device OS",
                         format!(
                             "{label} ({} {}, normalized {release}) is outside supported_os_releases.",
@@ -1039,8 +1154,8 @@ fn evaluate_device_os(
                     let platform = release
                         .split_once(':')
                         .map_or("unknown", |(platform, _)| platform);
-                    facts.push(obs(
-                        format!("device-unconfigured-platform:{}", device.id),
+                    unconfigured_facts.push(obs(
+                        format!("device-unconfigured-platform:{device_id}"),
                         "Unconfigured device OS platform",
                         format!(
                             "{label} ({release}) could not be verified because supported_os_releases has no entries for platform {platform}."
@@ -1056,7 +1171,7 @@ fn evaluate_device_os(
 
     let inputs = DeviceOsInputs {
         listed: listed_ok,
-        total_devices: devices.len(),
+        total_devices,
         disabled_devices,
         missing_telemetry,
         unclassified_sign_in,
@@ -1070,7 +1185,7 @@ fn evaluate_device_os(
     let evaluated = device_os_outcome(&inputs, settings);
     let settled = settle(&coverage, evaluated);
 
-    facts.push(obs(
+    fixed_facts.push(obs(
         "device-os-summary",
         "Device OS inventory summary",
         format!(
@@ -1087,7 +1202,7 @@ fn evaluate_device_os(
     ));
 
     if window_days.is_none() {
-        facts.push(setting_missing_obs(
+        fixed_facts.push(setting_missing_obs(
             ACTIVE_DEVICE_WINDOW_DAYS.key,
             ACTIVE_DEVICE_WINDOW_DAYS.label,
             "ISM-1407 and ISM-1501 do not define a universal device sign-in recency window in days."
@@ -1096,7 +1211,7 @@ fn evaluate_device_os(
         ));
     }
     if supported_releases.is_none() {
-        facts.push(setting_missing_obs(
+        fixed_facts.push(setting_missing_obs(
             SUPPORTED_OS_RELEASES.key,
             SUPPORTED_OS_RELEASES.label,
             "ISM-1407 and ISM-1501 require comparing devices against the organisation's vendor-supported N/N-1 OS release catalog."
@@ -1104,6 +1219,10 @@ fn evaluate_device_os(
             finished_at,
         ));
     }
+
+    let mut item_facts = noncompliant_facts;
+    item_facts.extend(unconfigured_facts);
+    item_facts.extend(missing_telemetry_facts);
 
     let description = match settled {
         Outcome::Passed => {
@@ -1114,21 +1233,35 @@ fn evaluate_device_os(
         }
         _ => "Directory device OS compliance could not be verified in full.",
     };
+    let judged_value = serde_json::to_value(&inputs).unwrap_or_default();
 
-    CheckResult::new(
-        collection(
-            DEVICE_OS_VERSION_INVENTORY,
-            config,
-            coverage,
-            started_at,
-            finished_at,
-        ),
-        evaluated,
-        facts,
-        description.to_owned(),
+    fit_observations(
+        &config.workspace,
+        |facts| {
+            CheckResult::new(
+                collection(
+                    DEVICE_OS_VERSION_INVENTORY,
+                    config,
+                    coverage.clone(),
+                    started_at,
+                    finished_at,
+                ),
+                evaluated,
+                facts,
+                description.to_owned(),
+            )
+            .with_judged(judged_value.clone())
+            .with_settings(settings.clone())
+        },
+        fixed_facts,
+        item_facts,
+        OmittedNotice {
+            key: "devices-not-listed",
+            singular: "device finding",
+            plural: "device findings",
+        },
+        finished_at,
     )
-    .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
-    .with_settings(settings.clone())
 }
 
 // ===========================================================================
@@ -1183,6 +1316,8 @@ fn backup_service_observation(
 struct WorkloadPolicySummary {
     workload: String,
     active_policies: usize,
+    active_with_errors_policies: usize,
+    unverified_policies: usize,
     min_retention_days: Option<u64>,
     missing_or_unparseable_retention: bool,
 }
@@ -1192,16 +1327,22 @@ struct WorkloadPolicySummary {
 struct BackupPoliciesInputs {
     service: ServiceState,
     policies_listed: bool,
+    unrecognized_workload_policies: usize,
     workloads: Vec<WorkloadPolicySummary>,
 }
 
 impl BackupPoliciesInputs {
     fn consistent(&self) -> bool {
-        if !self.policies_listed && !self.workloads.is_empty() {
+        if !self.policies_listed
+            && (!self.workloads.is_empty() || self.unrecognized_workload_policies != 0)
+        {
             return false;
         }
         self.workloads.iter().all(|summary| {
             constants::M365_BACKUP_WORKLOADS.contains(&summary.workload.as_str())
+                && (summary.active_policies > 0
+                    || summary.active_with_errors_policies > 0
+                    || summary.unverified_policies > 0)
                 && if summary.active_policies == 0 {
                     summary.min_retention_days.is_none()
                         && !summary.missing_or_unparseable_retention
@@ -1232,14 +1373,31 @@ fn backup_policies_outcome(inputs: &BackupPoliciesInputs, settings: &Settings) -
                 return Outcome::InsufficientEvidence;
             }
             let mut any_failed = false;
-            let mut any_unverified = false;
+            let mut any_unverified = inputs.unrecognized_workload_policies > 0;
             for req in &required {
                 let summary = inputs.workloads.iter().find(|w| w.workload == *req);
                 match summary {
-                    None => any_failed = true,
-                    Some(w) if w.active_policies == 0 => any_failed = true,
+                    None => {
+                        if inputs.unrecognized_workload_policies == 0 {
+                            any_failed = true;
+                        }
+                    }
                     Some(w) => {
-                        if w.min_retention_days
+                        if w.active_with_errors_policies > 0 {
+                            any_failed = true;
+                        }
+                        if w.unverified_policies > 0 {
+                            any_unverified = true;
+                        }
+                        if w.active_policies == 0 {
+                            if w.active_with_errors_policies == 0
+                                && w.unverified_policies == 0
+                                && inputs.unrecognized_workload_policies == 0
+                            {
+                                any_failed = true;
+                            }
+                        } else if w
+                            .min_retention_days
                             .is_some_and(|days| days < u64::from(min_days))
                         {
                             any_failed = true;
@@ -1272,33 +1430,60 @@ fn judge_backup_policies(judged: &Judged<'_>) -> Option<Outcome> {
     Some(backup_policies_outcome(&inputs, &judged.settings))
 }
 
-fn summarize_policies(policies: &[BackupProtectionPolicy]) -> Vec<WorkloadPolicySummary> {
+fn workload_policy_entry<'a>(
+    map: &'a mut BTreeMap<&'static str, WorkloadPolicySummary>,
+    workload: super::collect::BackupWorkload,
+) -> &'a mut WorkloadPolicySummary {
+    map.entry(workload.as_str())
+        .or_insert_with(|| WorkloadPolicySummary {
+            workload: workload.as_str().to_owned(),
+            active_policies: 0,
+            active_with_errors_policies: 0,
+            unverified_policies: 0,
+            min_retention_days: None,
+            missing_or_unparseable_retention: false,
+        })
+}
+
+fn summarize_policies(
+    policies: &[BackupProtectionPolicy],
+) -> (usize, Vec<WorkloadPolicySummary>) {
     let mut map: BTreeMap<&'static str, WorkloadPolicySummary> = BTreeMap::new();
+    let mut unrecognized_workload_policies: usize = 0;
     for policy in policies {
-        if policy.status.as_deref() != Some("active") {
-            continue;
-        }
         let Some(workload) = policy.workload else {
+            unrecognized_workload_policies = unrecognized_workload_policies.saturating_add(1);
             continue;
         };
-        let entry = map
-            .entry(workload.as_str())
-            .or_insert_with(|| WorkloadPolicySummary {
-                workload: workload.as_str().to_owned(),
-                active_policies: 0,
-                min_retention_days: None,
-                missing_or_unparseable_retention: false,
-            });
-        entry.active_policies = entry.active_policies.saturating_add(1);
-        if policy.retention_unparseable || policy.retention_days.is_none() {
-            entry.missing_or_unparseable_retention = true;
-        }
-        if let Some(days) = policy.retention_days {
-            entry.min_retention_days =
-                Some(entry.min_retention_days.map_or(days, |prev| prev.min(days)));
+        match policy.status.as_deref() {
+            Some("active") => {
+                let entry = workload_policy_entry(&mut map, workload);
+                entry.active_policies = entry.active_policies.saturating_add(1);
+                if policy.retention_unparseable || policy.retention_days.is_none() {
+                    entry.missing_or_unparseable_retention = true;
+                }
+                if let Some(days) = policy.retention_days {
+                    entry.min_retention_days =
+                        Some(entry.min_retention_days.map_or(days, |prev| prev.min(days)));
+                }
+            }
+            Some("activewitherrors") => {
+                let entry = workload_policy_entry(&mut map, workload);
+                entry.active_with_errors_policies =
+                    entry.active_with_errors_policies.saturating_add(1);
+            }
+            // Documented non-active / offboarding policy statuses provide no active protection.
+            // Source: https://learn.microsoft.com/en-us/graph/api/resources/protectionpolicybase?view=graph-rest-1.0
+            Some("inactive" | "offboardrequested" | "offboarded") => {}
+            // Transitional (updating), evolvable sentinel (unknownFutureValue), missing, or
+            // unrecognized statuses fail closed as unverified rather than being dropped.
+            _ => {
+                let entry = workload_policy_entry(&mut map, workload);
+                entry.unverified_policies = entry.unverified_policies.saturating_add(1);
+            }
         }
     }
-    map.into_values().collect()
+    (unrecognized_workload_policies, map.into_values().collect())
 }
 
 fn evaluate_backup_policies(
@@ -1326,13 +1511,14 @@ fn evaluate_backup_policies(
         coverage = add_gap(coverage, observed, *err, true);
     }
 
-    let workloads = match &snapshot.backup_policies.value {
+    let (unrecognized_workload_policies, workloads) = match &snapshot.backup_policies.value {
         Ok(items) => summarize_policies(items),
-        Err(_) => Vec::new(),
+        Err(_) => (0, Vec::new()),
     };
     let inputs = BackupPoliciesInputs {
         service,
         policies_listed,
+        unrecognized_workload_policies,
         workloads,
     };
     let evaluated = backup_policies_outcome(&inputs, settings);
@@ -1367,26 +1553,55 @@ fn evaluate_backup_policies(
             let detail = match inputs.workloads.iter().find(|w| w.workload == workload) {
                 None => format!("{workload}: no active protection policy found."),
                 Some(summary) => {
-                    let retention = match (
-                        summary.min_retention_days,
-                        summary.missing_or_unparseable_retention,
-                    ) {
-                        (Some(days), false) => format!("shortest retention {days} days"),
-                        (Some(days), true) => format!(
-                            "shortest parsed retention {days} days; at least one active policy has missing or unparseable retention"
-                        ),
-                        (None, _) => "missing or unparseable retention".to_owned(),
+                    let retention = if summary.active_policies == 0 {
+                        "no active retention verified".to_owned()
+                    } else {
+                        match (
+                            summary.min_retention_days,
+                            summary.missing_or_unparseable_retention,
+                        ) {
+                            (Some(days), false) => format!("shortest retention {days} days"),
+                            (Some(days), true) => format!(
+                                "shortest parsed retention {days} days; at least one active policy has missing or unparseable retention"
+                            ),
+                            (None, _) => "missing or unparseable retention".to_owned(),
+                        }
                     };
-                    format!(
-                        "{workload}: {} active policy(ies), {retention}.",
-                        summary.active_policies
-                    )
+                    let mut parts = vec![
+                        format!("{} active policy(ies)", summary.active_policies),
+                        retention,
+                    ];
+                    if summary.active_with_errors_policies > 0 {
+                        parts.push(format!(
+                            "{} activeWithErrors policy(ies)",
+                            summary.active_with_errors_policies
+                        ));
+                    }
+                    if summary.unverified_policies > 0 {
+                        parts.push(format!(
+                            "{} unverified/transitional policy(ies)",
+                            summary.unverified_policies
+                        ));
+                    }
+                    format!("{workload}: {}.", parts.join(", "))
                 }
             };
             facts.push(obs(
                 format!("workload-policy:{workload}"),
                 "Workload backup policy",
                 detail,
+                snapshot.backup_policies.observed_at,
+                finished_at,
+            ));
+        }
+        if inputs.unrecognized_workload_policies > 0 {
+            facts.push(obs(
+                "unrecognized-workload-policies",
+                "Unrecognized backup policy workload",
+                format!(
+                    "{} protection policy(ies) had an unrecognized @odata.type and could not be mapped to a workload.",
+                    inputs.unrecognized_workload_policies
+                ),
                 snapshot.backup_policies.observed_at,
                 finished_at,
             ));
@@ -1447,7 +1662,8 @@ struct WorkloadRestoreSummary {
     workload: String,
     latest_successful_at: Option<DateTime<Utc>>,
     latest_failed_at: Option<DateTime<Utc>>,
-    unparseable: usize,
+    latest_unparseable_at: Option<DateTime<Utc>>,
+    unparseable_without_timestamp: usize,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1456,7 +1672,8 @@ struct RestoreSessionsInputs {
     service: ServiceState,
     sessions_listed: bool,
     total_sessions: usize,
-    unparseable_unknown_workload: usize,
+    latest_unknown_workload_at: Option<DateTime<Utc>>,
+    unknown_workload_without_timestamp: usize,
     workloads: Vec<WorkloadRestoreSummary>,
 }
 
@@ -1464,8 +1681,15 @@ impl RestoreSessionsInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         if !self.sessions_listed
             && (self.total_sessions != 0
-                || self.unparseable_unknown_workload != 0
+                || self.latest_unknown_workload_at.is_some()
+                || self.unknown_workload_without_timestamp != 0
                 || !self.workloads.is_empty())
+        {
+            return false;
+        }
+        if self
+            .latest_unknown_workload_at
+            .is_some_and(|at| at > finished_at)
         {
             return false;
         }
@@ -1476,7 +1700,12 @@ impl RestoreSessionsInputs {
         if !ordered {
             return false;
         }
-        let mut min_sessions = self.unparseable_unknown_workload;
+        let Some(mut min_sessions) = self
+            .unknown_workload_without_timestamp
+            .checked_add(usize::from(self.latest_unknown_workload_at.is_some()))
+        else {
+            return false;
+        };
         for summary in &self.workloads {
             if !constants::M365_BACKUP_WORKLOADS.contains(&summary.workload.as_str()) {
                 return false;
@@ -1485,14 +1714,18 @@ impl RestoreSessionsInputs {
                 .latest_successful_at
                 .is_some_and(|at| at > finished_at)
                 || summary.latest_failed_at.is_some_and(|at| at > finished_at)
+                || summary
+                    .latest_unparseable_at
+                    .is_some_and(|at| at > finished_at)
             {
                 return false;
             }
-            let Some(next) = min_sessions.checked_add(summary.unparseable) else {
+            let Some(next) = min_sessions.checked_add(summary.unparseable_without_timestamp) else {
                 return false;
             };
             let outcome_slots = usize::from(summary.latest_successful_at.is_some())
-                + usize::from(summary.latest_failed_at.is_some());
+                + usize::from(summary.latest_failed_at.is_some())
+                + usize::from(summary.latest_unparseable_at.is_some());
             let Some(next) = next.checked_add(outcome_slots) else {
                 return false;
             };
@@ -1520,26 +1753,40 @@ fn restore_sessions_outcome(
     }
     let limit = Duration::days(i64::from(interval_days));
     let in_window = |at: DateTime<Utc>| finished_at - at <= limit;
+    let has_unknown_workload_in_window = inputs.unknown_workload_without_timestamp > 0
+        || inputs.latest_unknown_workload_at.is_some_and(in_window);
 
     let mut any_failed = false;
-    let mut any_unverified = inputs.unparseable_unknown_workload > 0;
+    let mut any_unverified = has_unknown_workload_in_window;
     for req in &required {
         let summary = inputs.workloads.iter().find(|w| w.workload == *req);
-        if summary
+        let latest_success = summary
+            .and_then(|s| s.latest_successful_at)
+            .filter(|at| in_window(*at));
+        let latest_failure = summary
             .and_then(|s| s.latest_failed_at)
-            .is_some_and(in_window)
+            .filter(|at| in_window(*at));
+        let latest_unparseable = summary
+            .and_then(|s| s.latest_unparseable_at)
+            .filter(|at| in_window(*at));
+        let has_unparseable_in_window =
+            summary.is_some_and(|s| s.unparseable_without_timestamp > 0)
+                || latest_unparseable.is_some();
+
+        // The newest restore test within the interval decides; ties fail closed.
+        if let Some(failed_at) = latest_failure
+            && latest_success.is_none_or(|passed_at| passed_at <= failed_at)
         {
             any_failed = true;
             continue;
         }
-        let has_unparseable = summary.is_some_and(|s| s.unparseable > 0);
-        if has_unparseable {
+        if has_unparseable_in_window {
             any_unverified = true;
         }
-        let has_success = summary
-            .and_then(|s| s.latest_successful_at)
-            .is_some_and(in_window);
-        if !has_success && !has_unparseable && inputs.unparseable_unknown_workload == 0 {
+        if latest_success.is_none()
+            && !has_unparseable_in_window
+            && !has_unknown_workload_in_window
+        {
             any_failed = true;
         }
     }
@@ -1566,66 +1813,128 @@ fn judge_restore_sessions(judged: &Judged<'_>) -> Option<Outcome> {
     ))
 }
 
+fn workload_restore_entry<'a>(
+    map: &'a mut BTreeMap<&'static str, WorkloadRestoreSummary>,
+    workload: super::collect::BackupWorkload,
+) -> &'a mut WorkloadRestoreSummary {
+    map.entry(workload.as_str())
+        .or_insert_with(|| WorkloadRestoreSummary {
+            workload: workload.as_str().to_owned(),
+            latest_successful_at: None,
+            latest_failed_at: None,
+            latest_unparseable_at: None,
+            unparseable_without_timestamp: 0,
+        })
+}
+
 fn summarize_restore_sessions(
     sessions: &[BackupRestoreSession],
     finished_at: DateTime<Utc>,
-) -> (usize, Vec<WorkloadRestoreSummary>) {
+) -> (Option<DateTime<Utc>>, usize, Vec<WorkloadRestoreSummary>) {
     let mut map: BTreeMap<&'static str, WorkloadRestoreSummary> = BTreeMap::new();
-    let mut unparseable_unknown_workload: usize = 0;
+    let mut latest_unknown_workload_at: Option<DateTime<Utc>> = None;
+    let mut unknown_workload_without_timestamp: usize = 0;
 
     for session in sessions {
-        let status = session.status.as_deref().unwrap_or_default();
-        let has_failure = status == "failed"
-            || status == "completedwitherror"
-            || session.failed_artifacts.is_some_and(|failed| failed > 0);
-        let is_terminal = has_failure || status == "completed";
-        let is_corrupt = session.artifact_count_corrupt
-            || session.completed_at_unparseable
-            || session.completed_at.is_some_and(|at| at > finished_at)
-            || (is_terminal && session.completed_at.is_none());
+        let valid_completed_at = session
+            .completed_at
+            .filter(|at| !session.completed_at_unparseable && *at <= finished_at);
+        let bad_timestamp = session.completed_at_unparseable
+            || session.completed_at.is_some_and(|at| at > finished_at);
+
         let Some(workload) = session.workload else {
-            if is_corrupt {
-                unparseable_unknown_workload = unparseable_unknown_workload.saturating_add(1);
+            if let Some(at) = valid_completed_at {
+                latest_unknown_workload_at =
+                    Some(latest_unknown_workload_at.map_or(at, |prev| prev.max(at)));
+            } else {
+                unknown_workload_without_timestamp =
+                    unknown_workload_without_timestamp.saturating_add(1);
             }
             continue;
         };
-        let entry = map
-            .entry(workload.as_str())
-            .or_insert_with(|| WorkloadRestoreSummary {
-                workload: workload.as_str().to_owned(),
-                latest_successful_at: None,
-                latest_failed_at: None,
-                unparseable: 0,
-            });
-        if is_corrupt {
-            entry.unparseable = entry.unparseable.saturating_add(1);
+
+        let status = session.status.as_deref();
+        let is_in_progress_status = matches!(status, Some("draft" | "activating" | "active"));
+        let is_failed_status = matches!(status, Some("failed" | "completedwitherror"));
+        let is_completed_status = status == Some("completed");
+        let is_known_status = is_in_progress_status || is_failed_status || is_completed_status;
+        let has_failed_artifacts = session.failed_artifacts.is_some_and(|failed| failed > 0);
+        let has_failure = is_failed_status || has_failed_artifacts;
+
+        // Missing, unknownFutureValue, or unrecognized status fails closed (never skipped).
+        if !is_known_status && !has_failed_artifacts {
+            let entry = workload_restore_entry(&mut map, workload);
+            if let Some(at) = valid_completed_at {
+                entry.latest_unparseable_at =
+                    Some(entry.latest_unparseable_at.map_or(at, |prev| prev.max(at)));
+            } else {
+                entry.unparseable_without_timestamp =
+                    entry.unparseable_without_timestamp.saturating_add(1);
+            }
             continue;
         }
-        let Some(completed_at) = session.completed_at else {
+
+        if is_in_progress_status
+            && !has_failure
+            && !session.artifact_count_corrupt
+            && !bad_timestamp
+        {
+            continue;
+        }
+
+        let entry = workload_restore_entry(&mut map, workload);
+        if session.artifact_count_corrupt || bad_timestamp {
+            if let Some(at) = valid_completed_at {
+                entry.latest_unparseable_at =
+                    Some(entry.latest_unparseable_at.map_or(at, |prev| prev.max(at)));
+            } else {
+                entry.unparseable_without_timestamp =
+                    entry.unparseable_without_timestamp.saturating_add(1);
+            }
+            continue;
+        }
+
+        let Some(completed_at) = valid_completed_at else {
+            entry.unparseable_without_timestamp =
+                entry.unparseable_without_timestamp.saturating_add(1);
             continue;
         };
+
         if has_failure {
             entry.latest_failed_at = Some(
                 entry
                     .latest_failed_at
                     .map_or(completed_at, |prev| prev.max(completed_at)),
             );
-        } else if status == "completed"
+        } else if is_completed_status
             && session.failed_artifacts == Some(0)
-            && session.completed_artifacts.is_some_and(|done| done > 0)
+            && session.in_progress_artifacts.is_none_or(|n| n == 0)
+            && matches!(
+                (session.total_artifacts, session.completed_artifacts),
+                (Some(total), Some(completed)) if total > 0 && completed == total
+            )
         {
             entry.latest_successful_at = Some(
                 entry
                     .latest_successful_at
                     .map_or(completed_at, |prev| prev.max(completed_at)),
             );
-        } else if status == "completed" {
-            // Completed status without verified artifact counts cannot prove restoration succeeded.
-            entry.unparseable = entry.unparseable.saturating_add(1);
+        } else {
+            // Completed status without total == completed > 0, failed == 0, and inProgress absent/0
+            // cannot prove restoration succeeded.
+            entry.latest_unparseable_at = Some(
+                entry
+                    .latest_unparseable_at
+                    .map_or(completed_at, |prev| prev.max(completed_at)),
+            );
         }
     }
 
-    (unparseable_unknown_workload, map.into_values().collect())
+    (
+        latest_unknown_workload_at,
+        unknown_workload_without_timestamp,
+        map.into_values().collect(),
+    )
 }
 
 fn evaluate_restore_sessions(
@@ -1653,20 +1962,26 @@ fn evaluate_restore_sessions(
         coverage = add_gap(coverage, observed, *err, true);
     }
 
-    let (total_sessions, unparseable_unknown_workload, workloads) =
-        match &snapshot.backup_restore_sessions.value {
-            Ok(items) => {
-                let (unknown_corrupt, summaries) = summarize_restore_sessions(items, finished_at);
-                (items.len(), unknown_corrupt, summaries)
-            }
-            Err(_) => (0, 0, Vec::new()),
-        };
+    let (
+        total_sessions,
+        latest_unknown_workload_at,
+        unknown_workload_without_timestamp,
+        workloads,
+    ) = match &snapshot.backup_restore_sessions.value {
+        Ok(items) => {
+            let (unknown_at, unknown_unparseable, summaries) =
+                summarize_restore_sessions(items, finished_at);
+            (items.len(), unknown_at, unknown_unparseable, summaries)
+        }
+        Err(_) => (0, None, 0, Vec::new()),
+    };
 
     let inputs = RestoreSessionsInputs {
         service,
         sessions_listed,
         total_sessions,
-        unparseable_unknown_workload,
+        latest_unknown_workload_at,
+        unknown_workload_without_timestamp,
         workloads,
     };
     let evaluated = restore_sessions_outcome(&inputs, settings, finished_at);
@@ -1701,20 +2016,40 @@ fn evaluate_restore_sessions(
             let detail = match inputs.workloads.iter().find(|w| w.workload == workload) {
                 None => format!("{workload}: no restore sessions recorded."),
                 Some(summary) => format!(
-                    "{workload}: latest successful {}, latest failed {}, unparseable/corrupt {}.",
+                    "{workload}: latest successful {}, latest failed {}, latest unparseable {}, unparseable without timestamp {}.",
                     summary
                         .latest_successful_at
                         .map_or_else(|| "none".to_owned(), |at| at.to_rfc3339()),
                     summary
                         .latest_failed_at
                         .map_or_else(|| "none".to_owned(), |at| at.to_rfc3339()),
-                    summary.unparseable
+                    summary
+                        .latest_unparseable_at
+                        .map_or_else(|| "none".to_owned(), |at| at.to_rfc3339()),
+                    summary.unparseable_without_timestamp
                 ),
             };
             facts.push(obs(
                 format!("workload-restore:{workload}"),
                 "Workload restore sessions",
                 detail,
+                snapshot.backup_restore_sessions.observed_at,
+                finished_at,
+            ));
+        }
+        if inputs.latest_unknown_workload_at.is_some()
+            || inputs.unknown_workload_without_timestamp > 0
+        {
+            facts.push(obs(
+                "unrecognized-workload-restore-sessions",
+                "Unrecognized restore session workload",
+                format!(
+                    "Unrecognized @odata.type restore sessions: latest timestamp {}, without valid timestamp {}.",
+                    inputs
+                        .latest_unknown_workload_at
+                        .map_or_else(|| "none".to_owned(), |at| at.to_rfc3339()),
+                    inputs.unknown_workload_without_timestamp
+                ),
                 snapshot.backup_restore_sessions.observed_at,
                 finished_at,
             ));

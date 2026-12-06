@@ -76,12 +76,16 @@ fn is_permission_or_licence_refusal_code(code: &str) -> bool {
     [
         "Authorization_RequestDenied",
         "AccessDenied",
+        "ErrorAccessDenied",
         "Forbidden",
         "InsufficientPermissions",
         "AuthorizationFailed",
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
         "Authentication_RequestFromUnsupportedUserRole",
+        "AadPremiumLicenseRequired",
         "Request_ResourceAccessDenied",
         "BackupRestoreForbidden",
+        "TenantNotEnabledForBackupRestore",
         "NotAllowed",
     ]
     .iter()
@@ -112,9 +116,10 @@ pub(crate) fn classify(status: StatusCode) -> SourceError {
 }
 
 /// Classifies a Microsoft Graph error response using both HTTP status and `error.code`.
-/// Expired or invalid access tokens (`401` or token-expiry error codes) stay distinct from
-/// missing permissions/licences (`403`), and unknown error codes never grant permission or
-/// masquerade as `NotFound`.
+/// Expired or invalid access tokens (`401` or token-expiry error codes) and rate-limit codes stay
+/// distinct from permission/licence refusals; any remaining HTTP `403` classifies as `Refused`
+/// (failing closed as `MissingPermission`/`OutOfLicence`), while unknown `404` error codes stay
+/// `Unavailable` so they never masquerade as `NotFound`.
 pub(crate) fn classify_response(status: StatusCode, body: Option<&Value>) -> SourceError {
     let code = graph_error_code(body);
     if code.is_some_and(is_expired_or_invalid_token_code) {
@@ -125,11 +130,7 @@ pub(crate) fn classify_response(status: StatusCode, body: Option<&Value>) -> Sou
     }
     match status {
         StatusCode::UNAUTHORIZED => SourceError::Unauthorized,
-        StatusCode::FORBIDDEN => match code {
-            None => SourceError::Refused,
-            Some(code) if is_permission_or_licence_refusal_code(code) => SourceError::Refused,
-            Some(_) => SourceError::Unavailable,
-        },
+        StatusCode::FORBIDDEN => SourceError::Refused,
         StatusCode::NOT_FOUND => match code {
             None => SourceError::NotFound,
             Some(code) if is_not_found_code(code) => SourceError::NotFound,
@@ -139,6 +140,21 @@ pub(crate) fn classify_response(status: StatusCode, body: Option<&Value>) -> Sou
         StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
         _ => SourceError::Unavailable,
     }
+}
+
+/// Microsoft Graph `Prefer` header value opting into evolvable enum members (such as
+/// `restoreSessionStatus::failed` and `protectionPolicyStatus::offboardRequested`/`offboarded`)
+/// instead of the `unknownFutureValue` sentinel.
+/// Source: <https://learn.microsoft.com/en-us/graph/best-practices-concept#handling-future-members-in-evolvable-enumerations>
+pub(crate) const PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS: &str = "include-unknown-enum-members";
+
+/// Whether a Microsoft Graph v1.0 request targets the Microsoft 365 Backup Storage API
+/// (`/v1.0/solutions/backupRestore` or any sub-resource or pagination link beneath it).
+pub(crate) fn needs_unknown_enum_members_header(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix(&format!("{GRAPH}/solutions/backupRestore")) else {
+        return false;
+    };
+    rest.is_empty() || rest.starts_with('/') || rest.starts_with('?')
 }
 
 /// Microsoft Graph with a short-lived bearer token.
@@ -151,19 +167,28 @@ impl Graph {
     pub fn new(client: reqwest::Client, token: String) -> Self {
         Self { client, token }
     }
-}
 
-impl Fetch for Graph {
-    async fn get(&self, url: String) -> Result<Value, SourceError> {
+    /// Builds one GET request against Microsoft Graph v1.0, rejecting non-Graph hosts and adding
+    /// `Prefer: include-unknown-enum-members` on Microsoft 365 Backup Storage routes.
+    pub(crate) fn build_request(&self, url: &str) -> Result<reqwest::Request, SourceError> {
         // A next link names its own host; only Microsoft Graph receives the token.
         if !url.starts_with(&format!("{GRAPH}/")) {
             return Err(SourceError::Unavailable);
         }
+        let mut request = self.client.get(url).bearer_auth(&self.token);
+        if needs_unknown_enum_members_header(url) {
+            request = request.header("Prefer", PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS);
+        }
+        request.build().map_err(|_| SourceError::Unavailable)
+    }
+}
+
+impl Fetch for Graph {
+    async fn get(&self, url: String) -> Result<Value, SourceError> {
+        let request = self.build_request(&url)?;
         let response = self
             .client
-            .get(&url)
-            .bearer_auth(&self.token)
-            .send()
+            .execute(request)
             .await
             .map_err(|_| SourceError::Unavailable)?;
         let status = response.status();

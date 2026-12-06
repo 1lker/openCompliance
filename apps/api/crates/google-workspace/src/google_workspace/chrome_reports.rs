@@ -6,7 +6,7 @@
 //! Player fails unconditionally (globally end-of-life under `ISM-1704`); supported Chrome major
 //! versions and flagged unsupported extension IDs remain unset until configured by an operator.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use reqwest::header::HeaderValue;
 use serde::{Deserialize, Deserializer, de};
@@ -14,7 +14,8 @@ use tokio::time::Instant;
 
 use super::{
     Directory, MAX_BODY, MAX_TOKEN_LENGTH, Outcome, SourceError,
-    chrome_policy::normalize_extension_id, constants::CHROME_REPORTS_PAGE_SIZE,
+    chrome_policy::normalize_extension_id,
+    constants::{CHROME_REPORTS_PAGE_SIZE, FLASH_PLAYER_COMPONENT_IDS},
 };
 
 const MAX_PAGE_BYTES: usize = 200 * MAX_BODY;
@@ -64,7 +65,8 @@ pub struct BrowserVersionReport {
     pub device_os_version: Option<String>,
 }
 
-/// One installed app/extension row returned by `reports:countInstalledApps`.
+/// One installed app/extension row returned by `reports:countInstalledApps`:
+/// <https://developers.google.com/chrome/management/reference/rest/v1/customers.reports/countInstalledApps>.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledAppReport {
@@ -81,12 +83,22 @@ pub struct InstalledAppReport {
     pub browser_device_count: u64,
     #[serde(default, deserialize_with = "deserialize_non_negative_u64")]
     pub os_user_count: u64,
+    /// Managed Chrome user profiles with this app installed (including unmanaged/BYOD endpoints).
+    #[serde(default, deserialize_with = "deserialize_non_negative_u64")]
+    pub profile_count: u64,
+    /// Whether Chrome reports the app as currently disabled. Still counts as installed because
+    /// `ISM-1704` requires removal; surfaced in observations so operators can distinguish disabled
+    /// installs from enabled ones.
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 impl InstalledAppReport {
-    /// Checked sum of browser-device and ChromeOS-user install counts.
+    /// Checked sum of browser-device, ChromeOS-user, and managed-profile install counts.
     pub fn total_installs(&self) -> Option<u64> {
-        self.browser_device_count.checked_add(self.os_user_count)
+        self.browser_device_count
+            .checked_add(self.os_user_count)?
+            .checked_add(self.profile_count)
     }
 
     /// Whether this record represents a Chrome browser extension.
@@ -98,11 +110,50 @@ impl InstalledAppReport {
     }
 
     /// Whether this installed app/extension is Adobe Flash Player (globally EOL under `ISM-1704`).
+    ///
+    /// Matches documented Chromium Component Updater IDs for PepperFlash (desktop and ChromeOS)
+    /// even when `displayName` is omitted, paired with bounded canonical Flash display-name
+    /// matching (exact product names or product name followed by a version/variant qualifier) so
+    /// unrelated extensions mentioning "Flash Player" (such as blockers or guides) are not flagged.
     pub fn is_flash_player(&self) -> bool {
-        self.display_name
-            .as_deref()
-            .map(str::to_ascii_lowercase)
-            .is_some_and(|lower| lower.contains("adobe flash") || lower.contains("flash player"))
+        let normalized_id = normalize_extension_id(&self.app_id)
+            .unwrap_or_else(|| self.app_id.trim().to_ascii_lowercase());
+        if FLASH_PLAYER_COMPONENT_IDS.contains(&normalized_id.as_str()) {
+            return true;
+        }
+        let Some(raw_name) = self.display_name.as_deref() else {
+            return false;
+        };
+        let normalized_name: String = raw_name
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_ascii_lowercase();
+        const EXACT_FLASH_NAMES: [&str; 6] = [
+            "adobe flash player",
+            "adobe flash",
+            "pepper flash",
+            "pepper flash player",
+            "shockwave flash",
+            "flash player",
+        ];
+        if EXACT_FLASH_NAMES.contains(&normalized_name.as_str()) {
+            return true;
+        }
+        const VERSIONED_PREFIXES: [&str; 4] = [
+            "adobe flash player ",
+            "adobe flash ",
+            "pepper flash ",
+            "shockwave flash ",
+        ];
+        VERSIONED_PREFIXES.iter().any(|prefix| {
+            normalized_name.strip_prefix(prefix).is_some_and(|rest| {
+                let bytes = rest.as_bytes();
+                bytes.first().is_some_and(|&b| b.is_ascii_digit() || b == b'(')
+                    || (bytes.first() == Some(&b'v')
+                        && bytes.get(1).is_some_and(u8::is_ascii_digit))
+            })
+        })
     }
 }
 
@@ -291,12 +342,15 @@ pub struct UnsupportedBrowser {
 }
 
 /// One flagged unsupported extension or Adobe Flash Player installation observed on active
-/// devices.
+/// devices/profiles, aggregated across all `countInstalledApps` rows for the same `app_id`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlaggedApp {
     pub app_id: String,
     pub display_name: Option<String>,
     pub installs: u64,
+    /// Subset of `installs` reported with `disabled: true` (still counts as installed under
+    /// `ISM-1704`).
+    pub disabled_installs: u64,
     pub flash_player: bool,
 }
 
@@ -305,6 +359,7 @@ pub struct FlaggedApp {
 pub struct Evaluation {
     pub outcome: Outcome,
     pub total_active_browsers: u64,
+    pub active_app_count: usize,
     pub active_extension_count: usize,
     pub min_supported_major: Option<u32>,
     pub unsupported_browsers: Vec<UnsupportedBrowser>,
@@ -365,8 +420,9 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
         }
     }
 
+    let mut active_app_ids = BTreeSet::new();
     let mut active_extension_ids = BTreeSet::new();
-    let mut flagged_apps = Vec::new();
+    let mut flagged_by_id: BTreeMap<String, FlaggedApp> = BTreeMap::new();
     for app in &snapshot.installed_apps {
         let Some(installs) = app.total_installs() else {
             count_overflow = true;
@@ -377,6 +433,7 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
         }
         let normalized_id = normalize_extension_id(&app.app_id)
             .unwrap_or_else(|| app.app_id.trim().to_ascii_lowercase());
+        active_app_ids.insert(normalized_id.clone());
         if app.is_extension() {
             active_extension_ids.insert(normalized_id.clone());
         }
@@ -385,15 +442,46 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
             .as_ref()
             .is_some_and(|set| set.contains(&normalized_id));
         if is_flash || is_flagged {
-            flagged_apps.push(FlaggedApp {
-                app_id: normalized_id,
-                display_name: app.display_name.clone(),
-                installs,
-                flash_player: is_flash,
-            });
+            let trimmed_name = app
+                .display_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(ToOwned::to_owned);
+            let row_disabled = if app.disabled { installs } else { 0 };
+            match flagged_by_id.get_mut(&normalized_id) {
+                Some(existing) => {
+                    match existing.installs.checked_add(installs) {
+                        Some(sum) => existing.installs = sum,
+                        None => count_overflow = true,
+                    }
+                    match existing.disabled_installs.checked_add(row_disabled) {
+                        Some(sum) => existing.disabled_installs = sum,
+                        None => count_overflow = true,
+                    }
+                    existing.flash_player |= is_flash;
+                    if existing.display_name.is_none() {
+                        existing.display_name = trimmed_name;
+                    }
+                }
+                None => {
+                    flagged_by_id.insert(
+                        normalized_id.clone(),
+                        FlaggedApp {
+                            app_id: normalized_id,
+                            display_name: trimmed_name,
+                            installs,
+                            disabled_installs: row_disabled,
+                            flash_player: is_flash,
+                        },
+                    );
+                }
+            }
         }
     }
+    let active_app_count = active_app_ids.len();
     let active_extension_count = active_extension_ids.len();
+    let flagged_apps: Vec<FlaggedApp> = flagged_by_id.into_values().collect();
 
     let missing_unsupported_extensions_setting =
         active_extension_count > 0 && parameters.unsupported_extension_ids.is_none();
@@ -415,6 +503,7 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     Evaluation {
         outcome,
         total_active_browsers,
+        active_app_count,
         active_extension_count,
         min_supported_major,
         unsupported_browsers,

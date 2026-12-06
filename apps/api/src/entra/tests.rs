@@ -220,6 +220,7 @@ fn compliant() -> Snapshot {
             completed_at_unparseable: false,
             total_artifacts: Some(3),
             completed_artifacts: Some(3),
+            in_progress_artifacts: None,
             failed_artifacts: Some(0),
             artifact_count_corrupt: false,
         }]),
@@ -723,6 +724,16 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
                 .to_ascii_lowercase()
                 .contains(&format!("authorization: bearer {}", microsoft::BEARER)))
     );
+    let backup_restore_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/solutions/backupRestore"))
+        .collect();
+    assert!(!backup_restore_requests.is_empty());
+    assert!(backup_restore_requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
 
     // Nothing secret is in a log line, a response or a stored record.
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();

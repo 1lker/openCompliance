@@ -90,7 +90,8 @@ pub async fn collect(
     let mut results = Vec::new();
     for id in &config.subscriptions {
         let started_at = Utc::now();
-        let snapshot = collect::snapshot(fetch, id, &config.tenant_id).await;
+        let snapshot =
+            collect::snapshot(fetch, id, &config.tenant_id, &config.parameters, started_at).await;
         results.extend(rules::results(
             &snapshot,
             &config.parameters,
@@ -109,12 +110,11 @@ pub async fn collect(
 }
 
 /// The checks of a run whose token could not be had: every test of every subscription is
-/// insufficient evidence and names why. A refused or expired OAuth credential is recorded as a
-/// credential error (`SourceUnavailable`), never as a missing RBAC permission.
+/// insufficient evidence and names why. A refused or unreadable credential records the same
+/// `MissingPermission` reason that connector health records alongside `HealthState::Revoked`.
 pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
     let source_error = match error {
-        AuthError::Refused => SourceError::CredentialExpired,
-        AuthError::Unreadable => SourceError::PermissionDenied,
+        AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
     };
     let now = Utc::now();

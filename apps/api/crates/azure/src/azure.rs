@@ -107,8 +107,9 @@ pub struct Parameters {
     /// Vault backupJobs API retained job-history window in days, used to distinguish a missed
     /// restore test from history truncation when zero restore jobs return. Unset by default.
     pub backup_job_history_days: Option<u32>,
-    /// Required Azure Backup vault storage redundancy tiers (`GeoRedundant`, `ZoneRedundant`).
-    /// Unset by default: ISM-1811 states no fixed redundancy model.
+    /// Required Azure Backup vault storage redundancy tiers (`GeoRedundant`, `ZoneRedundant`,
+    /// `ReadAccessGeoRedundant`, `ReadAccessGeoZoneRedundant`). Unset by default: ISM-1811 states
+    /// no fixed redundancy model.
     pub backup_required_redundancy: Option<Vec<String>>,
     /// Minimum Azure Backup vault soft-delete retention period in days. Unset by default: ISM-1811
     /// states no fixed day count.
@@ -507,7 +508,14 @@ fn apply_essential_eight_parameters(
         supported_runtimes,
     ] = values;
     if let Some(value) = approved_backup_admins {
-        parameters.approved_backup_admin_principals = Some(normalized_list(&value));
+        let principals = normalized_list(&value);
+        if principals.is_empty() || !principals.iter().all(|id| valid_guid(id)) {
+            return Err(invalid(
+                "APPROVED_BACKUP_ADMIN_PRINCIPALS",
+                "must list one or more principal object IDs (GUIDs), separated by commas",
+            ));
+        }
+        parameters.approved_backup_admin_principals = Some(principals);
     }
     if let Some(value) = machine_config_packages {
         let packages = normalized_list(&value);

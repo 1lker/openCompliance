@@ -14,7 +14,7 @@ use crate::{
         constants::{
             BACKUP_CAPABLE_ROLES, ISM_1407_1501_DEVICE_ACTIVE_WINDOW_DAYS,
             ISM_1407_1501_SUPPORTED_OS_RELEASES, ISM_1511_MIN_RETENTION_DAYS,
-            ISM_1515_RESTORE_TEST_INTERVAL_DAYS, normalize_observed_device_os,
+            ISM_1515_RESTORE_TEST_INTERVAL_DAYS, backup_capable_role, normalize_observed_device_os,
             os_version_matches_allowed, valid_supported_os_release,
         },
         essential_eight::SUPPORTED_OS_RELEASES,
@@ -24,7 +24,10 @@ use crate::{
             PARAMETERS, ReadState,
         },
         run,
-        source::{SourceError, classify, classify_response},
+        source::{
+            Graph, PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS, SourceError, classify, classify_response,
+            list_all,
+        },
     },
     test_settings::{Setting, State as SettingState, Value as SettingValue},
 };
@@ -34,6 +37,7 @@ const ENTRA_BACKUP_ADMIN: &str = "b6a27b2b-f905-4b2e-81b5-0d90e0ef1fdb";
 const ENTRA_BACKUP_READER: &str = "f42252d9-5400-4d7b-b9ef-cc582dbb8577";
 const SHAREPOINT_ADMIN: &str = "f28a1f50-f6e7-4571-818b-6a12f2af6b6c";
 const GLOBAL_ADMIN: &str = "62e90394-69f5-4237-9190-012177145e10";
+const GLOBAL_READER: &str = "f2ef992c-3afb-46b9-b7cf-a126ee74c451";
 const DIRECTORY_READERS: &str = "88d8e3e3-8f55-4a1e-953a-9b9898b8876b";
 
 const BACKUP_ADMIN_1: &str = "11111111-1111-4111-8111-000000000001";
@@ -300,11 +304,12 @@ fn graph_error_classification_distinguishes_expired_token_missing_permission_and
         );
     }
 
-    // Unknown error codes on 403 or 404 NEVER grant permission and NEVER masquerade as NotFound.
+    // Unknown error codes on 403 default to Refused (failing closed as missing permission/licence),
+    // while unknown error codes on 404 stay Unavailable and NEVER masquerade as NotFound.
     let unknown = json!({ "error": { "code": "CompletelyUnknownGraphCode_XYZ" } });
     assert_eq!(
         classify_response(StatusCode::FORBIDDEN, Some(&unknown)),
-        SourceError::Unavailable
+        SourceError::Refused
     );
     assert_eq!(
         classify_response(StatusCode::NOT_FOUND, Some(&unknown)),
@@ -1795,4 +1800,656 @@ async fn entra_duplicate_device_ids_produce_unique_observation_keys() {
         results[1].observations().len(),
         "observation keys must be unique within check"
     );
+}
+
+// ---------------------------------------------------------------------------
+// 10. PR #283 Phase 2 coverage (283-9 wire header, 283-10..11 edges,
+//     283-22..24, 283-34, Decision 2, Decision 9 / Q5)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn graph_sends_prefer_include_unknown_enum_members_on_backup_restore_routes_and_next_links() {
+    let graph = Graph::new(reqwest::Client::new(), "synthetic-test-token".to_owned());
+
+    for url in [
+        collect::backup_restore_root_url(),
+        collect::backup_protection_policies_url(),
+        collect::backup_restore_sessions_url(),
+        format!(
+            "{}?$skiptoken=page2",
+            collect::backup_protection_policies_url()
+        ),
+        format!(
+            "{}?$skiptoken=page2",
+            collect::backup_restore_sessions_url()
+        ),
+    ] {
+        let req = graph.build_request(&url).expect("valid Graph backup URL");
+        assert_eq!(
+            req.headers()
+                .get("prefer")
+                .and_then(|value| value.to_str().ok()),
+            Some(PREFER_INCLUDE_UNKNOWN_ENUM_MEMBERS),
+            "expected Prefer: include-unknown-enum-members on {url}"
+        );
+        assert_eq!(
+            req.headers()
+                .get(reqwest::header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok()),
+            Some("Bearer synthetic-test-token")
+        );
+    }
+
+    for url in [
+        collect::devices_url(),
+        collect::roles_url(),
+        format!(
+            "{}/solutions/backupRestoreOther",
+            crate::entra::source::GRAPH
+        ),
+    ] {
+        let req = graph.build_request(&url).expect("valid Graph URL");
+        assert!(
+            req.headers().get("prefer").is_none(),
+            "non-backup URL {url} must not send Prefer header"
+        );
+    }
+
+    assert_eq!(
+        graph
+            .build_request("https://evil.example/v1.0/solutions/backupRestore")
+            .unwrap_err(),
+        SourceError::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn restore_session_with_zero_in_progress_passes_and_corrupt_in_progress_fails_closed() {
+    let recent = (fixed_time() - Duration::days(5)).to_rfc3339();
+    let settings =
+        EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
+
+    // Explicit inProgress: 0 with total == completed > 0 and failed == 0 passes cleanly.
+    let mut ok_zero_in_progress = base_tenant_for_e8();
+    ok_zero_in_progress.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-ok",
+                "status": "completed",
+                "completedDateTime": recent,
+                "restoreSessionArtifactCount": {
+                    "total": 5,
+                    "completed": 5,
+                    "inProgress": 0,
+                    "failed": 0
+                }
+            }
+        ] })),
+    );
+    let passed = run_e8(&ok_zero_in_progress, &settings).await;
+    assert_eq!(passed[3].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed[3]).unwrap().outcome, Outcome::Passed);
+
+    // Zero-artifact completed session or corrupt inProgress field fails closed.
+    for counts in [
+        json!({ "total": 0, "completed": 0, "inProgress": 0, "failed": 0 }),
+        json!({ "total": 5, "completed": 5, "inProgress": -1, "failed": 0 }),
+        json!({ "total": 5, "completed": 5, "inProgress": "0", "failed": 0 }),
+    ] {
+        let mut fetch = base_tenant_for_e8();
+        fetch.set(
+            collect::backup_restore_sessions_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-bad",
+                    "status": "completed",
+                    "completedDateTime": recent,
+                    "restoreSessionArtifactCount": counts.clone()
+                }
+            ] })),
+        );
+        let res = run_e8(&fetch, &settings).await;
+        assert_eq!(
+            res[3].outcome(),
+            Outcome::InsufficientEvidence,
+            "counts={counts} must fail closed"
+        );
+        assert_eq!(
+            replay_e8(&res[3]).unwrap().outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+}
+
+#[tokio::test]
+async fn m365_backup_policies_handles_offboard_inactive_and_mixed_transitional_statuses() {
+    let settings =
+        EssentialEightSettings::defaults().with_backup_policy_settings(&["exchange"], 180);
+
+    // Documented non-active/offboarding statuses alone provide no protection -> Failed.
+    for status in ["inactive", "offboardRequested", "offboarded"] {
+        let mut fetch = base_tenant_for_e8();
+        fetch.set(
+            collect::backup_protection_policies_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                    "id": "pol-off",
+                    "status": status,
+                    "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+                }
+            ] })),
+        );
+        let res = run_e8(&fetch, &settings).await;
+        assert_eq!(res[2].outcome(), Outcome::Failed, "status={status}");
+        assert_eq!(replay_e8(&res[2]).unwrap().outcome, Outcome::Failed);
+    }
+
+    // Active compliant policy + old offboarded policy -> Passed.
+    let mut active_plus_offboarded = base_tenant_for_e8();
+    active_plus_offboarded.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-ok",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-old",
+                "status": "offboarded",
+                "retentionSettings": [{ "interval": "P1D", "period": "P30D" }]
+            }
+        ] })),
+    );
+    let passed = run_e8(&active_plus_offboarded, &settings).await;
+    assert_eq!(passed[2].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed[2]).unwrap().outcome, Outcome::Passed);
+
+    // Active compliant policy + updating policy -> InsufficientEvidence (fail closed).
+    let mut active_plus_updating = base_tenant_for_e8();
+    active_plus_updating.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-ok",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-upd",
+                "status": "updating",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let ie = run_e8(&active_plus_updating, &settings).await;
+    assert_eq!(ie[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie[2]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Confirmed failure (activeWithErrors or short retention) still fails alongside unrecognized @odata.type.
+    let mut fail_plus_unknown = base_tenant_for_e8();
+    fail_plus_unknown.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-err",
+                "status": "activeWithErrors",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.customProtectionPolicy",
+                "id": "pol-unknown",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let failed = run_e8(&fail_plus_unknown, &settings).await;
+    assert_eq!(failed[2].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed[2]).unwrap().outcome, Outcome::Failed);
+}
+
+#[tokio::test]
+async fn global_reader_is_flagged_as_read_only_backup_role_and_modify_roles_are_distinguished() {
+    // 283-22 & 283-34: Global Reader (f2ef992c-3afb-46b9-b7cf-a126ee74c451) is included as a
+    // read-only backup-capable role, and can_modify_or_delete shapes holder observations.
+    let global_reader = backup_capable_role(GLOBAL_READER).expect("Global Reader registered");
+    assert_eq!(global_reader.display_name, "Global Reader");
+    assert!(!global_reader.can_modify_or_delete);
+    assert!(backup_capable_role(M365_BACKUP_ADMIN).unwrap().can_modify_or_delete);
+
+    let mut fetch = base_tenant_for_e8();
+    fetch.set(
+        collect::roles_url(),
+        Ok(json!({ "value": [
+            { "id": GLOBAL_ADMIN, "displayName": "Global Administrator", "templateId": GLOBAL_ADMIN },
+            { "id": GLOBAL_READER, "displayName": "Global Reader", "templateId": GLOBAL_READER },
+            { "id": M365_BACKUP_ADMIN, "displayName": "Microsoft 365 Backup Administrator", "templateId": M365_BACKUP_ADMIN }
+        ] })),
+    );
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(BACKUP_ADMIN_1, "user", "Nadia Backup", M365_BACKUP_ADMIN),
+            assignment(UNAUTHORIZED_USER, "user", "Unapproved Reader", GLOBAL_READER)
+        ] })),
+    );
+    fetch.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+
+    let settings =
+        EssentialEightSettings::defaults().with_approved_backup_admins(&[BACKUP_ADMIN_1]);
+    let failed_reader = run_e8(&fetch, &settings).await;
+    assert_eq!(failed_reader[0].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_reader[0]).unwrap().outcome, Outcome::Failed);
+    let reader_obs = failed_reader[0]
+        .observations()
+        .iter()
+        .find(|o| o.key == format!("unauthorized-holder:{UNAUTHORIZED_USER}"))
+        .expect("unauthorized Global Reader observation");
+    assert!(reader_obs.detail.contains("Global Reader"));
+    assert!(reader_obs.detail.contains("read-only backup access"));
+
+    // A modify/delete backup role holder reports access and modify/delete capability.
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(UNAUTHORIZED_USER, "user", "Rogue Admin", M365_BACKUP_ADMIN)
+        ] })),
+    );
+    let failed_admin = run_e8(&fetch, &settings).await;
+    let admin_obs = failed_admin[0]
+        .observations()
+        .iter()
+        .find(|o| o.key == format!("unauthorized-holder:{UNAUTHORIZED_USER}"))
+        .expect("unauthorized admin observation");
+    assert!(admin_obs.detail.contains("access and modify/delete"));
+}
+
+#[tokio::test]
+async fn restore_sessions_newest_within_interval_decides_and_scoping_ignores_ancient_unparseable() {
+    let settings =
+        EssentialEightSettings::defaults().with_restore_session_settings(&["exchange"], 90);
+    let days_ago = |days: i64| (fixed_time() - Duration::days(days)).to_rfc3339();
+
+    // Decision 9 / Q5: failed restore test followed by a newer passing one within interval -> Passed.
+    let mut failed_then_passed = base_tenant_for_e8();
+    failed_then_passed.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-old-fail",
+                "status": "failed",
+                "completedDateTime": days_ago(10),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 0, "failed": 5 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-new-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(2),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            }
+        ] })),
+    );
+    let passed_retest = run_e8(&failed_then_passed, &settings).await;
+    assert_eq!(passed_retest[3].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed_retest[3]).unwrap().outcome, Outcome::Passed);
+
+    // Decision 9: passing restore test followed by a newer failed one -> Failed.
+    let mut passed_then_failed = base_tenant_for_e8();
+    passed_then_failed.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-old-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(10),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-new-fail",
+                "status": "failed",
+                "completedDateTime": days_ago(2),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 0, "failed": 5 }
+            }
+        ] })),
+    );
+    let failed_newer = run_e8(&passed_then_failed, &settings).await;
+    assert_eq!(failed_newer[3].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_newer[3]).unwrap().outcome, Outcome::Failed);
+
+    // Decision 9 tie-breaker: equal timestamps fail closed.
+    let mut tie = base_tenant_for_e8();
+    tie.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-tie-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(5),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-tie-fail",
+                "status": "failed",
+                "completedDateTime": days_ago(5),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 0, "failed": 5 }
+            }
+        ] })),
+    );
+    assert_eq!(run_e8(&tie, &settings).await[3].outcome(), Outcome::Failed);
+
+    // 283-23: An ancient (2-year-old) unparseable session does NOT poison a fresh passing run.
+    let mut ancient_unparseable_fresh_pass = base_tenant_for_e8();
+    ancient_unparseable_fresh_pass.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-ancient-zero",
+                "status": "completed",
+                "completedDateTime": days_ago(730),
+                "restoreSessionArtifactCount": { "total": 0, "completed": 0, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-fresh-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(3),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            }
+        ] })),
+    );
+    let passed_ancient = run_e8(&ancient_unparseable_fresh_pass, &settings).await;
+    assert_eq!(passed_ancient[3].outcome(), Outcome::Passed);
+    assert_eq!(
+        replay_e8(&passed_ancient[3]).unwrap().outcome,
+        Outcome::Passed
+    );
+
+    // Tampering interval from 90 to 800 days pulls the 2-year-old unparseable session into window
+    // and replay rejects the tampered Passed outcome!
+    let mut tampered = portable::export("northwind", &passed_ancient[3]).unwrap();
+    tampered.record["settings"][1]["value"] = json!({ "kind": "days", "days": 800 });
+    let tampered = readdress(tampered, M365_BACKUP_RESTORE_SESSIONS.check_prefix);
+    assert!(
+        tampered
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // 283-23: An ancient unparseable session with NO recent restore test MUST NOT hide Failed.
+    let mut ancient_only = base_tenant_for_e8();
+    ancient_only.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-ancient-zero",
+                "status": "completed",
+                "completedDateTime": days_ago(730),
+                "restoreSessionArtifactCount": { "total": 0, "completed": 0, "failed": 0 }
+            }
+        ] })),
+    );
+    let failed_stale = run_e8(&ancient_only, &settings).await;
+    assert_eq!(failed_stale[3].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_stale[3]).unwrap().outcome, Outcome::Failed);
+
+    // 283-23: Non-corrupt unrecognized @odata.type inside window yields InsufficientEvidence,
+    // while an ancient one outside the window does not poison a fresh pass.
+    let mut unknown_in_window = base_tenant_for_e8();
+    unknown_in_window.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-fresh-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(10),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.teamsRestoreSession",
+                "id": "rs-unknown-workload",
+                "status": "completed",
+                "completedDateTime": days_ago(2),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            }
+        ] })),
+    );
+    let ie_unknown = run_e8(&unknown_in_window, &settings).await;
+    assert_eq!(ie_unknown[3].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_unknown[3]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    let mut unknown_ancient = base_tenant_for_e8();
+    unknown_ancient.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-fresh-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(10),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.teamsRestoreSession",
+                "id": "rs-unknown-old",
+                "status": "completed",
+                "completedDateTime": days_ago(730),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            }
+        ] })),
+    );
+    let passed_ancient_unknown = run_e8(&unknown_ancient, &settings).await;
+    assert_eq!(passed_ancient_unknown[3].outcome(), Outcome::Passed);
+    assert_eq!(
+        replay_e8(&passed_ancient_unknown[3]).unwrap().outcome,
+        Outcome::Passed
+    );
+
+    // An in-progress ("active") session with no failures does not poison an existing passing run.
+    let mut with_in_progress = base_tenant_for_e8();
+    with_in_progress.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-fresh-pass",
+                "status": "completed",
+                "completedDateTime": days_ago(10),
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-running",
+                "status": "active",
+                "completedDateTime": null,
+                "restoreSessionArtifactCount": { "total": 5, "completed": 2, "inProgress": 3, "failed": 0 }
+            }
+        ] })),
+    );
+    assert_eq!(
+        run_e8(&with_in_progress, &settings).await[3].outcome(),
+        Outcome::Passed
+    );
+}
+
+#[tokio::test]
+async fn device_os_normalizes_windows_editions_legacy_versions_linux_distros_and_emits_missing_telemetry_diagnostics() {
+    // 283-24: Windows edition/version-prefixed strings and Linux distro-version strings normalize.
+    for (os, ver, expected) in [
+        ("Windows 7", "6.1.7601", Some("windows:6.1.7601")),
+        ("Windows 8.1", "6.3.9600", Some("windows:6.3.9600")),
+        ("Windows 10 Enterprise", "10.0.19045.5011", Some("windows:10.0.19045.5011")),
+        ("Windows 11 Pro", "10.0.26300.10075", Some("windows:10.0.26300.10075")),
+        (
+            "Windows Server 2022 Datacenter",
+            "10.0.20348.2849",
+            Some("windows-server:10.0.20348.2849"),
+        ),
+        ("Ubuntu 22.04.4 LTS", "22.04.4", Some("linux:22.04.4")),
+        ("Red Hat Enterprise Linux 9.4", "9.4", Some("linux:9.4")),
+        ("Debian GNU/Linux 12", "12.8", Some("linux:12.8")),
+        ("Windows Phone 8.1", "8.10", None),
+        ("Solaris 11", "11.4", None),
+    ] {
+        assert_eq!(
+            normalize_observed_device_os(Some(os), Some(ver)).as_deref(),
+            expected,
+            "os={os} ver={ver}"
+        );
+    }
+
+    let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let settings = EssentialEightSettings::defaults()
+        .with_device_os_settings(30, &["windows:10.0.26300", "linux:22.04"]);
+
+    // Legacy hybrid-joined Windows 7 fails as EOL instead of degrading to missing_telemetry.
+    let mut win7 = base_tenant_for_e8();
+    win7.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-win7", "legacy-pc", Some("Windows 7"), Some("6.1.7601"), Some(true), Some(&recent))
+        ] })),
+    );
+    let failed_win7 = run_e8(&win7, &settings).await;
+    assert_eq!(failed_win7[1].outcome(), Outcome::Failed);
+    assert!(
+        failed_win7[1]
+            .observations()
+            .iter()
+            .any(|o| o.key == "device-noncompliant:d-win7")
+    );
+    assert_eq!(replay_e8(&failed_win7[1]).unwrap().outcome, Outcome::Failed);
+
+    // Windows 11 Pro + Ubuntu 22.04.4 LTS both normalize and pass.
+    let mut modern = base_tenant_for_e8();
+    modern.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-w11", "eng-laptop", Some("Windows 11 Pro"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d-ub", "dev-box", Some("Ubuntu 22.04.4 LTS"), Some("22.04.4"), Some(true), Some(&recent))
+        ] })),
+    );
+    let passed_modern = run_e8(&modern, &settings).await;
+    assert_eq!(passed_modern[1].outcome(), Outcome::Passed);
+    assert_eq!(
+        replay_e8(&passed_modern[1]).unwrap().outcome,
+        Outcome::Passed
+    );
+
+    // Missing telemetry devices emit bounded diagnostic observations naming offending devices.
+    let mut missing = base_tenant_for_e8();
+    missing.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-null-en", "null-enabled", Some("Windows"), Some("10.0.26300"), None, Some(&recent)),
+            device_json("d-no-signin", "no-signin", Some("Windows"), Some("10.0.26300"), Some(true), None),
+            device_json("d-solaris", "legacy-unix", Some("Solaris 11"), Some("11.4"), Some(true), Some(&recent))
+        ] })),
+    );
+    let ie_missing = run_e8(&missing, &settings).await;
+    assert_eq!(ie_missing[1].outcome(), Outcome::InsufficientEvidence);
+    for id in ["d-null-en", "d-no-signin", "d-solaris"] {
+        assert!(
+            ie_missing[1]
+                .observations()
+                .iter()
+                .any(|o| o.key == format!("device-missing-telemetry:{id}")),
+            "expected diagnostic missing_telemetry observation for {id}"
+        );
+    }
+
+    // 500 missing-telemetry devices stay bounded under portable::MAX_BYTES and replay cleanly.
+    let many_missing: Vec<Value> = (0_u32..500)
+        .map(|i| {
+            device_json(
+                &format!("dm-{i:04}"),
+                &format!("unknown-os-{i:04}"),
+                Some("Solaris 11"),
+                Some("11.4"),
+                Some(true),
+                Some(&recent),
+            )
+        })
+        .collect();
+    let mut big_missing = base_tenant_for_e8();
+    big_missing.set(collect::devices_url(), Ok(json!({ "value": many_missing })));
+    let res_big = run_e8(&big_missing, &settings).await;
+    assert_eq!(res_big[1].outcome(), Outcome::InsufficientEvidence);
+    assert!(portable::fits("northwind", &res_big[1]));
+    assert!(
+        res_big[1]
+            .observations()
+            .iter()
+            .any(|o| o.key == "devices-not-listed")
+    );
+    let bundle = portable::export("northwind", &res_big[1]).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest,
+        rules::ESSENTIAL_EIGHT_RULES,
+        &JUDGES,
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn devices_url_requests_graph_max_top_999_and_list_all_follows_pages_without_artificial_cap() {
+    // 283-34 + Decision 2: devices_url requests Graph's documented max $top=999, and list_all
+    // follows all pages until @odata.nextLink ends without an arbitrary page-count cap.
+    assert!(collect::devices_url().contains("$top=999"));
+
+    let mut fetch = base_tenant_for_e8();
+    let base = format!("{}/devices?$top=999", crate::entra::source::GRAPH);
+    for page in 0_u32..12 {
+        let url = if page == 0 {
+            base.clone()
+        } else {
+            format!("{base}&$skiptoken=p{page}")
+        };
+        let body = if page < 11 {
+            json!({
+                "value": [{ "id": format!("d-{page}") }],
+                "@odata.nextLink": format!("{base}&$skiptoken=p{}", page + 1)
+            })
+        } else {
+            json!({ "value": [{ "id": format!("d-{page}") }] })
+        };
+        fetch.set(url, Ok(body));
+    }
+    let listing = list_all(&fetch, base.clone()).await;
+    assert_eq!(listing.gap, None);
+    assert_eq!(listing.items.len(), 12);
+
+    // A page missing its "value" array records a gap (never empty).
+    let mut bad_page = base_tenant_for_e8();
+    bad_page.set(base.clone(), Ok(json!({ "@odata.context": "missing-value" })));
+    let broken = list_all(&bad_page, base).await;
+    assert_eq!(broken.gap, Some(SourceError::Unavailable));
 }

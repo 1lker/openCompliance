@@ -403,12 +403,25 @@ pub async fn complete(
         )
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
-    let expected = {
+    let (expected, required_policy_schemas) = {
         let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
-        roster::read(&mut connection, &member.workspace_id)
+        let expected = roster::read(&mut connection, &member.workspace_id)
             .await
             .map_err(access::unavailable)?
-            .expected()
+            .expected();
+        let required_policy_schemas = crate::test_settings::resolve(
+            &mut *connection,
+            &member.workspace_id,
+            &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
+        )
+        .await
+        .map_err(access::unavailable)?
+        .names(
+            crate::connector_contract::google_directory::essential_eight::REQUIRED_POLICY_SCHEMAS
+                .key,
+        )
+        .unwrap_or_default();
+        (expected, required_policy_schemas)
     };
     let started_at = chrono::Utc::now();
     let open_compliance_google_workspace::oauth::Grant {
@@ -417,7 +430,13 @@ pub async fn complete(
         scopes,
     } = grant;
     let (collection, reading, essential_eight) = directory_grant
-        .collect_all(&config.directory, &config.customer, &expected, &scopes)
+        .collect_all_with_policy_schemas(
+            &config.directory,
+            &config.customer,
+            &expected,
+            &scopes,
+            &required_policy_schemas,
+        )
         .await;
 
     let (mut tx, current) = access::guard(&state, &headers).await?;

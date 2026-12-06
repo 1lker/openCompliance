@@ -23,8 +23,11 @@ use super::{
 };
 
 const MAX_PAGE_BYTES: usize = 300 * MAX_BODY;
+const MAX_VERSION_COMPONENT: u32 = 9999;
 
-const CHROMEOS_FIELDS: &str = "chromeosdevices(deviceId,status,lastSync,osVersion,platformVersion,autoUpdateExpiration,supportEndDate,orgUnitPath),nextPageToken";
+/// Partial-response field selectors for Admin SDK `chromeosdevices.list` and `mobiledevices.list`:
+/// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/chromeosdevices>.
+const CHROMEOS_FIELDS: &str = "chromeosdevices(deviceId,status,lastSync,osVersion,platformVersion,autoUpdateThrough,autoUpdateExpiration,supportEndDate,orgUnitPath),nextPageToken";
 const MOBILE_FIELDS: &str = "mobiledevices(resourceId,deviceId,status,lastSync,os,releaseVersion,buildNumber,securityPatchLevel,type),nextPageToken";
 
 /// Operating system family for Workspace-managed endpoints.
@@ -115,14 +118,19 @@ pub fn parse_supported_release(raw: &str) -> Option<SupportedRelease> {
     let major = major_str
         .parse::<u32>()
         .ok()
-        .filter(|v| (1..=9999).contains(v))?;
+        .filter(|v| (1..=MAX_VERSION_COMPONENT).contains(v))?;
     let minor = match parts.next() {
         None => None,
         Some(minor_str) => {
             if minor_str.is_empty() || !minor_str.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            Some(minor_str.parse::<u32>().ok().filter(|&v| v <= 9999)?)
+            Some(
+                minor_str
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|&v| v <= MAX_VERSION_COMPONENT)?,
+            )
         }
     };
     if parts.next().is_some() {
@@ -143,8 +151,12 @@ pub fn valid_supported_release(raw: &str) -> bool {
         .is_some_and(|release| trimmed.eq_ignore_ascii_case(&release.canonical()))
 }
 
-/// Parses ChromeOS `autoUpdateExpiration` (epoch milliseconds as a positive integer string) or an
-/// RFC3339 / `YYYY-MM-DD` vendor date string.
+/// Parses ChromeOS `autoUpdateThrough` (RFC3339, `YYYY-MM-DD`, or `YYYY-MM`), deprecated
+/// `autoUpdateExpiration` (epoch milliseconds as a positive integer string), or `supportEndDate`.
+///
+/// Date-only (`YYYY-MM-DD`) and year-month (`YYYY-MM`) "through" dates are evaluated inclusively
+/// through the final moment of that UTC day (`23:59:59.999999999Z`):
+/// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/chromeosdevices>.
 pub fn parse_auto_update_expiration(raw: &str) -> Option<DateTime<Utc>> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -159,10 +171,42 @@ pub fn parse_auto_update_expiration(raw: &str) -> Option<DateTime<Utc>> {
         return (utc.timestamp() > 0).then_some(utc);
     }
     if let Ok(date) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
-        let utc = date.and_hms_opt(0, 0, 0)?.and_utc();
+        let utc = date.and_hms_nano_opt(23, 59, 59, 999_999_999)?.and_utc();
+        return (utc.timestamp() > 0).then_some(utc);
+    }
+    if let Some((year_str, month_str)) = trimmed.split_once('-')
+        && year_str.len() == 4
+        && month_str.len() == 2
+        && year_str.bytes().all(|b| b.is_ascii_digit())
+        && month_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        let year = year_str.parse::<i32>().ok()?;
+        let month = month_str.parse::<u32>().ok()?;
+        if !(1..=12).contains(&month) {
+            return None;
+        }
+        let (next_year, next_month) = if month == 12 {
+            (year.checked_add(1)?, 1)
+        } else {
+            (year, month + 1)
+        };
+        let last_day = NaiveDate::from_ymd_opt(next_year, next_month, 1)?.pred_opt()?;
+        let utc = last_day
+            .and_hms_nano_opt(23, 59, 59, 999_999_999)?
+            .and_utc();
         return (utc.timestamp() > 0).then_some(utc);
     }
     None
+}
+
+/// Parses a device `lastSync` RFC3339 timestamp, rejecting blank, unparseable, pre-epoch, and
+/// future timestamps (`ts > now`) as telemetry gaps (consistent with Entra device sync checks).
+pub fn parse_last_sync(raw: Option<&str>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Utc))
+        .filter(|dt| dt.timestamp() > 0 && *dt <= now)
 }
 
 fn parse_numeric_version(raw: &str) -> Option<(u32, Option<u32>)> {
@@ -170,11 +214,20 @@ fn parse_numeric_version(raw: &str) -> Option<(u32, Option<u32>)> {
         .split(|c: char| !(c.is_ascii_digit() || c == '.'))
         .find(|part| !part.is_empty() && part.bytes().next().is_some_and(|b| b.is_ascii_digit()))?;
     let mut parts = token.split('.');
-    let major = parts.next()?.parse::<u32>().ok().filter(|&v| v >= 1)?;
-    let minor = parts
-        .next()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| s.parse::<u32>().ok());
+    let major = parts
+        .next()?
+        .parse::<u32>()
+        .ok()
+        .filter(|v| (1..=MAX_VERSION_COMPONENT).contains(v))?;
+    let minor = match parts.next() {
+        None | Some("") => None,
+        Some(minor_str) => Some(
+            minor_str
+                .parse::<u32>()
+                .ok()
+                .filter(|&v| v <= MAX_VERSION_COMPONENT)?,
+        ),
+    };
     Some((major, minor))
 }
 
@@ -233,6 +286,11 @@ pub struct ChromeOsDevice {
     pub os_version: Option<String>,
     #[serde(default)]
     pub platform_version: Option<String>,
+    /// Current ChromeOS end-of-support timestamp (including 10-year Extended Updates opt-in),
+    /// replacing deprecated `autoUpdateExpiration`:
+    /// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/chromeosdevices>.
+    #[serde(default)]
+    pub auto_update_through: Option<String>,
     #[serde(default)]
     pub auto_update_expiration: Option<String>,
     #[serde(default)]
@@ -248,6 +306,33 @@ impl ChromeOsDevice {
             .as_deref()
             .map(str::trim)
             .is_some_and(|s| s.eq_ignore_ascii_case("ACTIVE"))
+    }
+
+    /// Effective auto-update expiration timestamp for this ChromeOS device: prefers
+    /// `autoUpdateThrough` (authoritative when non-empty), then falls back to deprecated
+    /// `autoUpdateExpiration` (treating `"0"` as unset) and `supportEndDate`.
+    pub fn effective_auto_update_expiration(&self) -> Option<DateTime<Utc>> {
+        if let Some(raw) = self
+            .auto_update_through
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return parse_auto_update_expiration(raw);
+        }
+        if let Some(raw) = self
+            .auto_update_expiration
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "0")
+        {
+            return parse_auto_update_expiration(raw);
+        }
+        self.support_end_date
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .and_then(parse_auto_update_expiration)
     }
 }
 
@@ -512,13 +597,7 @@ fn check_sync(
     now: DateTime<Utc>,
     gaps: &mut Vec<DeviceGapReason>,
 ) {
-    let parsed = last_sync
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.with_timezone(&Utc))
-        .filter(|dt| dt.timestamp() > 0);
-    match (parsed, max_sync_age_days) {
+    match (parse_last_sync(last_sync, now), max_sync_age_days) {
         (None, _) => gaps.push(DeviceGapReason::MissingLastSync),
         (Some(ts), Some(max_days)) => {
             let max_delta = TimeDelta::days(i64::from(max_days));
@@ -587,17 +666,7 @@ pub fn evaluate(
             let mut failures = Vec::new();
             let mut gaps = Vec::new();
 
-            let expiration = device
-                .auto_update_expiration
-                .as_deref()
-                .and_then(parse_auto_update_expiration)
-                .or_else(|| {
-                    device
-                        .support_end_date
-                        .as_deref()
-                        .and_then(parse_auto_update_expiration)
-                });
-            match expiration {
+            match device.effective_auto_update_expiration() {
                 Some(expired_at) if expired_at <= now => {
                     failures.push(DeviceFailureReason::AutoUpdateExpired { expired_at });
                 }
@@ -629,15 +698,16 @@ pub fn evaluate(
                 &mut gaps,
             );
 
+            let id = device.device_id.trim().to_owned();
             if !failures.is_empty() {
                 failing.push(FailingDevice {
-                    device_id: device.device_id.clone(),
+                    device_id: id,
                     class: "chromeos",
                     reasons: failures,
                 });
             } else if !gaps.is_empty() {
                 incomplete.push(IncompleteDevice {
-                    device_id: device.device_id.clone(),
+                    device_id: id,
                     class: "chromeos",
                     reasons: gaps,
                 });
@@ -691,13 +761,9 @@ pub fn evaluate(
                 &mut gaps,
             );
 
-            let id = device
-                .device_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&device.resource_id)
-                .to_owned();
+            // Always key mobile device observations by Admin SDK's unique primary `resourceId`
+            // (never non-unique `deviceId`) so distinct records cannot collide on observation keys.
+            let id = device.resource_id.trim().to_owned();
             if !failures.is_empty() {
                 failing.push(FailingDevice {
                     device_id: id,

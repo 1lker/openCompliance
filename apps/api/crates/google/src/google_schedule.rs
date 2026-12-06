@@ -148,6 +148,16 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     let job = claim(&mut claim_tx, workspace).await?;
     let stored = grant::read(&mut claim_tx, workspace, false).await?;
     let expected = roster::read(&mut claim_tx, workspace).await?.expected();
+    let required_policy_schemas = crate::test_settings::resolve(
+        &mut *claim_tx,
+        workspace,
+        &crate::connector_contract::google_directory::essential_eight::PARAMETERS[0],
+    )
+    .await?
+    .names(
+        crate::connector_contract::google_directory::essential_eight::REQUIRED_POLICY_SCHEMAS.key,
+    )
+    .unwrap_or_default();
     claim_tx.commit().await?;
     let Some(job) = job else {
         return Ok(false);
@@ -188,11 +198,12 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
                                 scopes
                             };
                             let collected = access
-                                .collect_all(
+                                .collect_all_with_policy_schemas(
                                     config.directory(),
                                     config.customer(),
                                     &expected,
                                     &granted,
+                                    &required_policy_schemas,
                                 )
                                 .await;
                             (collected, granted)

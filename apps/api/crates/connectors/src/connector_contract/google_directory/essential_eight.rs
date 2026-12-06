@@ -61,9 +61,9 @@ pub const CHROME_BROWSER_POLICIES_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enforce mandatory Chrome policies (Safe Browsing, Site Isolation, intrusive ads blocking, default extension blocklist, and a force-installed approved ad-blocking extension, with no legacy plugin allowances or recommended-only overrides) across every organizational unit in Google Admin console under Devices, Chrome, Settings. Configure your approved ad-blocker extension IDs and any additional ASD baseline policy schemas in this test's Settings section. When evidence is insufficient, reconnect Google Workspace with the read-only OrgUnits and Chrome Policy scopes and enable the Chrome Policy API.",
     versions: &[RuleVersion {
         version: CHROME_BROWSER_POLICIES.version,
-        checks: "Enumerates every organizational unit and resolves all chrome.users.* policies through the Chrome Policy API. Verifies mandatory enforcement of Safe Browsing, Site Isolation, intrusive ads blocking, default extension blocklist, no legacy plugin enablement, no recommended-only security policies, a force-installed operator-approved ad-blocking extension, and any additional operator-required ASD/vendor Chrome policy schemas.",
+        checks: "Enumerates every organizational unit and resolves chrome.users.*, chrome.users.apps.*, chrome.users.recommended.*, and any operator-configured baseline sub-namespaces through the Chrome Policy API. Verifies mandatory enforcement of Safe Browsing, Site Isolation, intrusive ads blocking, default extension blocklist, no legacy plugin enablement, no recommended-only security policies, a force-installed operator-approved ad-blocking extension, and any additional operator-required ASD/vendor Chrome policy schemas.",
         passes_when: "Every organizational unit has mandatory Chrome policies enforcing all core hardening, ad-blocking, extension-control, and operator-required baseline schemas, with at least one operator-approved ad-blocker extension force-installed and no recommended-only security policies.",
-        fails_when: "Any organizational unit omits or weakens Safe Browsing, Site Isolation, intrusive ads blocking, or default extension blocking, allows legacy plugins, sets a security policy as recommended-only, omits a force-installed approved ad-blocking extension, or omits an operator-required mandatory policy schema.",
+        fails_when: "Any organizational unit omits or weakens Safe Browsing, Site Isolation, intrusive ads blocking, or default extension blocking, allows legacy plugins, sets an enforced security policy as recommended-only, omits a force-installed approved ad-blocking extension, or omits an operator-required mandatory policy schema.",
         insufficient_when: "The OrgUnits or Chrome Policy read-only scope was not granted, Google refused or could not answer, no organizational units or Chrome policies exist in the tenant, or approved ad-blocker extension IDs or required baseline schemas are unset while no other violation was found.",
     }],
 };
@@ -82,13 +82,13 @@ pub const CHROMEOS_MOBILE_OS_EOL: RuleIdentity = RuleIdentity {
 pub const CHROMEOS_MOBILE_OS_EOL_CATALOG: CatalogRule = CatalogRule {
     rule: CHROMEOS_MOBILE_OS_EOL,
     resource_scope: "Active managed ChromeOS devices and approved mobile devices in the connected Google Workspace tenant.",
-    how_to_fix: "Replace or deprovision ChromeOS devices past their Google autoUpdateExpiration date and upgrade any active ChromeOS, Android, iOS, or iPadOS device running an unsupported or older-than-N-1 release. Configure the supported N/N-1 OS releases and maximum device sync age in this test's Settings section. When evidence is insufficient, reconnect Google Workspace with the read-only ChromeOS and mobile device scopes and verify devices are syncing.",
+    how_to_fix: "Replace or deprovision ChromeOS devices past their Google autoUpdateThrough / autoUpdateExpiration date and upgrade any active ChromeOS, Android, iOS, or iPadOS device running an unsupported or older-than-N-1 release. Configure the supported N/N-1 OS releases and maximum device sync age in this test's Settings section. When evidence is insufficient, reconnect Google Workspace with the read-only ChromeOS and mobile device scopes and verify devices are syncing.",
     versions: &[RuleVersion {
         version: CHROMEOS_MOBILE_OS_EOL.version,
-        checks: "Reads every managed ChromeOS device and managed mobile device through the Admin SDK Directory API. Checks that active ChromeOS devices have not passed Google's vendor autoUpdateExpiration date, that active ChromeOS and approved mobile devices run an operator-configured supported N or N-1 release for their OS platform, and that each device's lastSync timestamp is within the configured freshness limit.",
-        passes_when: "Both device inventories were read in full, at least one active device was judged, every active ChromeOS device has a future autoUpdateExpiration date, and every active ChromeOS and mobile device has fresh lastSync telemetry and runs a configured supported OS release.",
-        fails_when: "Any active ChromeOS device is past its vendor autoUpdateExpiration date (even when settings are unset or the mobile inventory could not be read), or any active ChromeOS or mobile device runs an OS version outside the configured supported N/N-1 releases for its platform.",
-        insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank autoUpdateExpiration, OS version, or lastSync, a device's lastSync exceeds the configured sync age, or supported OS releases or maximum sync age are unset while no failure was found.",
+        checks: "Reads every managed ChromeOS device and managed mobile device through the Admin SDK Directory API. Checks that active ChromeOS devices have not passed Google's vendor autoUpdateThrough date (falling back to autoUpdateExpiration and supportEndDate), that active ChromeOS and approved mobile devices run an operator-configured supported N or N-1 release for their OS platform, and that each device's lastSync timestamp is valid and within the configured freshness limit.",
+        passes_when: "Both device inventories were read in full, at least one active device was judged, every active ChromeOS device has a current or future autoUpdateThrough / autoUpdateExpiration date, and every active ChromeOS and mobile device has fresh lastSync telemetry and runs a configured supported OS release.",
+        fails_when: "Any active ChromeOS device is past its vendor autoUpdateThrough / autoUpdateExpiration date (even when settings are unset or the mobile inventory could not be read), or any active ChromeOS or mobile device runs an OS version outside the configured supported N/N-1 releases for its platform.",
+        insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable autoUpdateThrough / autoUpdateExpiration, OS version, or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, or supported OS releases or maximum sync age are unset while no failure was found.",
     }],
 };
 
@@ -109,7 +109,7 @@ pub const CHROME_BROWSER_VERSION_EXTENSIONS_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Upgrade managed Chrome browsers running versions below Google's supported release floor, and block or remove Adobe Flash Player and any flagged unsupported Chrome extensions in Google Admin console. Configure the supported Chrome major versions and flagged unsupported extension IDs (or confirm none) in this test's Settings section. When evidence is insufficient, reconnect Google Workspace with the read-only Chrome Management reports scope and enroll browsers in Chrome Browser Cloud Management.",
     versions: &[RuleVersion {
         version: CHROME_BROWSER_VERSION_EXTENSIONS.version,
-        checks: "Reads Chrome browser version counts (reports:countChromeVersions) and installed Chrome app/extension counts (reports:countInstalledApps) through the Chrome Management API. Checks active browser major versions against the operator-configured supported Chrome major version floor, flags any installed Adobe Flash Player unconditionally, and flags any active install of an operator-flagged unsupported Chrome extension ID.",
+        checks: "Reads Chrome browser version counts (reports:countChromeVersions) and installed Chrome app/extension counts across browserDeviceCount, osUserCount, and profileCount (reports:countInstalledApps) through the Chrome Management API. Checks active browser major versions against the operator-configured supported Chrome major version floor, flags any installed Adobe Flash Player unconditionally (by known Chromium component IDs and exact vendor names), and flags any active install of an operator-flagged unsupported Chrome extension ID (including disabled apps still installed on disk).",
         passes_when: "Both Chrome Management reports were read in full, at least one active managed Chrome browser was reported, every active browser meets or exceeds the configured supported Chrome major version floor, no Adobe Flash Player is installed, and no flagged unsupported Chrome extension is installed (with the unsupported extension list set or confirmed none when extensions are present).",
         fails_when: "Any active managed Chrome browser runs a major version below the configured supported floor, any active install of Adobe Flash Player is present, or any active install matches an operator-flagged unsupported Chrome extension ID.",
         insufficient_when: "The Chrome Management reports read-only scope was not granted, Google refused or could not answer, no active managed Chrome browsers were reported, a browser version cannot be parsed, the supported Chrome major versions setting is unset or empty, or installed extensions exist while the unsupported extension list is unset.",
@@ -257,6 +257,14 @@ impl EssentialEightTestSettings {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ChromePolicyInputs {
+    /// Sorted, strictly unique mandatory Chrome policy schema names recorded once and referenced
+    /// by index from `org_units`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    schemas: Vec<String>,
+    /// Sorted, strictly unique lowercase 32-character force-installed Chrome extension IDs
+    /// recorded once and referenced by index from `org_units`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extensions: Vec<String>,
     org_units: Vec<RecordedOuPolicies>,
 }
 
@@ -267,17 +275,42 @@ struct RecordedOuPolicies {
     org_unit_path: String,
     resolved_policy_count: usize,
     core_compliant: bool,
-    force_installed_extensions: Vec<String>,
-    mandatory_schemas: Vec<String>,
+    /// Strictly sorted unique indices into `ChromePolicyInputs::extensions`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    force_installed_extensions: Vec<usize>,
+    /// Strictly sorted unique indices into `ChromePolicyInputs::schemas`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mandatory_schemas: Vec<usize>,
 }
 
 fn strictly_sorted_unique(items: &[String]) -> bool {
     items.windows(2).all(|pair| pair[0] < pair[1])
 }
 
+fn strictly_sorted_unique_indices(items: &[usize]) -> bool {
+    items.windows(2).all(|pair| pair[0] < pair[1])
+}
+
 impl ChromePolicyInputs {
     fn consistent(&self) -> bool {
+        if !strictly_sorted_unique(&self.schemas)
+            || self
+                .schemas
+                .iter()
+                .any(|schema| !chrome_policy::valid_policy_schema(schema))
+        {
+            return false;
+        }
+        if !strictly_sorted_unique(&self.extensions)
+            || self.extensions.iter().any(|id| {
+                !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase()
+            })
+        {
+            return false;
+        }
         let mut seen_ous = BTreeSet::new();
+        let mut used_schemas = vec![false; self.schemas.len()];
+        let mut used_extensions = vec![false; self.extensions.len()];
         let mut total_policies: usize = 0;
         for ou in &self.org_units {
             if ou.org_unit_id.is_empty()
@@ -293,24 +326,29 @@ impl ChromePolicyInputs {
             if ou.core_compliant && ou.resolved_policy_count == 0 {
                 return false;
             }
-            if !strictly_sorted_unique(&ou.force_installed_extensions)
-                || ou.force_installed_extensions.iter().any(|id| {
-                    !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase()
-                })
-            {
+            if !strictly_sorted_unique_indices(&ou.force_installed_extensions) {
                 return false;
             }
-            if !strictly_sorted_unique(&ou.mandatory_schemas)
-                || ou
-                    .mandatory_schemas
-                    .iter()
-                    .any(|schema| !chrome_policy::valid_policy_schema(schema))
+            for &idx in &ou.force_installed_extensions {
+                let Some(used) = used_extensions.get_mut(idx) else {
+                    return false;
+                };
+                *used = true;
+            }
+            if !strictly_sorted_unique_indices(&ou.mandatory_schemas)
                 || ou.mandatory_schemas.len() > ou.resolved_policy_count
             {
                 return false;
             }
+            for &idx in &ou.mandatory_schemas {
+                let Some(used) = used_schemas.get_mut(idx) else {
+                    return false;
+                };
+                *used = true;
+            }
         }
-        true
+        used_schemas.into_iter().all(|used| used)
+            && used_extensions.into_iter().all(|used| used)
     }
 }
 
@@ -338,7 +376,7 @@ struct DeviceOsInputs {
 }
 
 impl DeviceOsInputs {
-    fn consistent(&self) -> bool {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         let Some(total_active) = self.active_chromeos.checked_add(self.active_mobile) else {
             return false;
         };
@@ -355,6 +393,9 @@ impl DeviceOsInputs {
             return false;
         }
         if total_active == 0 && self.oldest_last_sync.is_some() {
+            return false;
+        }
+        if self.oldest_last_sync.is_some_and(|ts| ts > finished_at) {
             return false;
         }
         if total_active > 0
@@ -398,8 +439,11 @@ struct ChromeReportsInputs {
     total_active_browsers: u64,
     observed_majors: Vec<u32>,
     unparseable_versions: usize,
+    active_app_count: usize,
     active_extension_count: usize,
-    active_app_ids: Vec<String>,
+    /// Strictly sorted unique active Chrome extension IDs matching `unsupported_extension_ids`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    matched_unsupported_extensions: Vec<String>,
     flash_player_apps: usize,
     count_overflow: bool,
 }
@@ -411,20 +455,22 @@ impl ChromeReportsInputs {
             total_active_browsers: 0,
             observed_majors: Vec::new(),
             unparseable_versions: 0,
+            active_app_count: 0,
             active_extension_count: 0,
-            active_app_ids: Vec::new(),
+            matched_unsupported_extensions: Vec::new(),
             flash_player_apps: 0,
             count_overflow: false,
         }
     }
 
-    fn consistent(&self) -> bool {
+    fn consistent(&self, settings: &Settings) -> bool {
         if !self.read {
             return self.total_active_browsers == 0
                 && self.observed_majors.is_empty()
                 && self.unparseable_versions == 0
+                && self.active_app_count == 0
                 && self.active_extension_count == 0
-                && self.active_app_ids.is_empty()
+                && self.matched_unsupported_extensions.is_empty()
                 && self.flash_player_apps == 0
                 && !self.count_overflow;
         }
@@ -450,15 +496,29 @@ impl ChromeReportsInputs {
         {
             return false;
         }
-        if !strictly_sorted_unique(&self.active_app_ids)
-            || self.active_app_ids.iter().any(|id| {
-                id.is_empty() || *id != id.to_ascii_lowercase() || id.chars().any(char::is_control)
+        if !strictly_sorted_unique(&self.matched_unsupported_extensions)
+            || self.matched_unsupported_extensions.iter().any(|id| {
+                !chrome_policy::valid_extension_id(id) || *id != id.to_ascii_lowercase()
             })
         {
             return false;
         }
-        self.active_extension_count <= self.active_app_ids.len()
-            && self.flash_player_apps <= self.active_app_ids.len()
+        let configured_unsupported = listed(settings, UNSUPPORTED_EXTENSION_IDS.key);
+        if !self.matched_unsupported_extensions.is_empty() {
+            let Some(configured) = configured_unsupported.as_deref() else {
+                return false;
+            };
+            if self
+                .matched_unsupported_extensions
+                .iter()
+                .any(|id| !configured.contains(id))
+            {
+                return false;
+            }
+        }
+        self.active_extension_count <= self.active_app_count
+            && self.matched_unsupported_extensions.len() <= self.active_app_count
+            && self.flash_player_apps <= self.active_app_count
     }
 }
 
@@ -480,21 +540,33 @@ fn chrome_policy_outcome(inputs: &ChromePolicyInputs, settings: &Settings) -> Ou
     let required_schemas = listed(settings, REQUIRED_POLICY_SCHEMAS.key);
     let active_ad_blockers = ad_blockers.as_deref().filter(|ids| !ids.is_empty());
 
+    let approved_indices: Option<Vec<usize>> = active_ad_blockers.map(|approved| {
+        approved
+            .iter()
+            .filter_map(|id| inputs.extensions.binary_search(id).ok())
+            .collect()
+    });
+    let required_indices: Option<Vec<Option<usize>>> = required_schemas.as_deref().map(|req| {
+        req.iter()
+            .map(|schema| inputs.schemas.binary_search(schema).ok())
+            .collect()
+    });
+
     let any_fail = inputs.org_units.iter().any(|ou| {
         if !ou.core_compliant {
             return true;
         }
-        if let Some(approved) = active_ad_blockers
+        if let Some(approved) = approved_indices.as_deref()
             && !approved
                 .iter()
-                .any(|id| ou.force_installed_extensions.binary_search(id).is_ok())
+                .any(|idx| ou.force_installed_extensions.binary_search(idx).is_ok())
         {
             return true;
         }
-        if let Some(required) = required_schemas.as_deref()
-            && required
-                .iter()
-                .any(|schema| ou.mandatory_schemas.binary_search(schema).is_err())
+        if let Some(required) = required_indices.as_deref()
+            && required.iter().any(|maybe_idx| {
+                maybe_idx.is_none_or(|idx| ou.mandatory_schemas.binary_search(&idx).is_err())
+            })
         {
             return true;
         }
@@ -590,7 +662,7 @@ fn chrome_reports_outcome(inputs: &ChromeReportsInputs, settings: &Settings) -> 
     let any_flagged_ext = unsupported_exts.as_deref().is_some_and(|flagged| {
         flagged
             .iter()
-            .any(|id| inputs.active_app_ids.binary_search(id).is_ok())
+            .any(|id| inputs.matched_unsupported_extensions.binary_search(id).is_ok())
     });
 
     if any_old_browser || any_flagged_ext || inputs.flash_player_apps > 0 {
@@ -622,7 +694,7 @@ fn judge_device_os_eol(judged: &Judged<'_>) -> Option<Outcome> {
     }
     let inputs = serde_json::from_value::<DeviceOsInputs>(judged.judged.clone())
         .ok()
-        .filter(DeviceOsInputs::consistent)?;
+        .filter(|inputs| inputs.consistent(judged.finished_at))?;
     Some(device_os_outcome(
         &inputs,
         &judged.settings,
@@ -636,7 +708,7 @@ fn judge_chrome_reports(judged: &Judged<'_>) -> Option<Outcome> {
     }
     let inputs = serde_json::from_value::<ChromeReportsInputs>(judged.judged.clone())
         .ok()
-        .filter(ChromeReportsInputs::consistent)?;
+        .filter(|inputs| inputs.consistent(&judged.settings))?;
     Some(chrome_reports_outcome(&inputs, &judged.settings))
 }
 
@@ -851,6 +923,8 @@ fn chrome_policies_result(
         Ok(snapshot) => snapshot,
         Err(error) => {
             let inputs = ChromePolicyInputs {
+                schemas: Vec::new(),
+                extensions: Vec::new(),
                 org_units: Vec::new(),
             };
             return CheckResult::new(
@@ -891,32 +965,55 @@ fn chrome_policies_result(
         .map(|ou| ou.org_unit_id.as_str())
         .collect();
 
-    let mut recorded_ous = Vec::with_capacity(snapshot.org_units.len());
+    let mut all_schemas = BTreeSet::new();
+    let mut all_extensions = BTreeSet::new();
+    let mut per_ou: Vec<(BTreeSet<String>, BTreeSet<String>)> =
+        Vec::with_capacity(snapshot.org_units.len());
     for ou in &snapshot.org_units {
         let mut mandatory_schemas = BTreeSet::new();
         for policy in &ou.policies {
             if chrome_policy::valid_policy_schema(&policy.policy_schema)
-                && policy
-                    .value
-                    .get("recommended")
-                    .and_then(serde_json::Value::as_bool)
-                    != Some(true)
+                && !chrome_policy::is_recommended_policy(policy)
             {
+                all_schemas.insert(policy.policy_schema.clone());
                 mandatory_schemas.insert(policy.policy_schema.clone());
             }
         }
         let forced = chrome_policy::forced_extensions(&ou.policies);
-        recorded_ous.push(RecordedOuPolicies {
-            org_unit_id: ou.org_unit.org_unit_id.clone(),
-            org_unit_path: ou.org_unit.org_unit_path.clone(),
-            resolved_policy_count: ou.policies.len(),
-            core_compliant: !ou.policies.is_empty()
-                && !core_non_compliant.contains(ou.org_unit.org_unit_id.as_str()),
-            force_installed_extensions: forced.into_iter().collect(),
-            mandatory_schemas: mandatory_schemas.into_iter().collect(),
-        });
+        for ext in &forced {
+            all_extensions.insert(ext.clone());
+        }
+        per_ou.push((mandatory_schemas, forced));
     }
+    let schemas: Vec<String> = all_schemas.into_iter().collect();
+    let extensions: Vec<String> = all_extensions.into_iter().collect();
+    let recorded_ous: Vec<RecordedOuPolicies> = snapshot
+        .org_units
+        .iter()
+        .zip(per_ou)
+        .map(|(ou, (mandatory_schemas, forced))| {
+            let schema_indices: Vec<usize> = mandatory_schemas
+                .iter()
+                .filter_map(|schema| schemas.binary_search(schema).ok())
+                .collect();
+            let ext_indices: Vec<usize> = forced
+                .iter()
+                .filter_map(|ext| extensions.binary_search(ext).ok())
+                .collect();
+            RecordedOuPolicies {
+                org_unit_id: ou.org_unit.org_unit_id.clone(),
+                org_unit_path: ou.org_unit.org_unit_path.clone(),
+                resolved_policy_count: ou.policies.len(),
+                core_compliant: !ou.policies.is_empty()
+                    && !core_non_compliant.contains(ou.org_unit.org_unit_id.as_str()),
+                force_installed_extensions: ext_indices,
+                mandatory_schemas: schema_indices,
+            }
+        })
+        .collect();
     let inputs = ChromePolicyInputs {
+        schemas,
+        extensions,
         org_units: recorded_ous,
     };
 
@@ -1048,13 +1145,7 @@ fn device_os_eol_result(
     let mut oldest_last_sync: Option<DateTime<Utc>> = None;
     let mut observed_versions = BTreeSet::new();
     let mut record_sync = |raw: Option<&str>| -> bool {
-        let parsed = raw
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|dt| dt.with_timezone(&Utc))
-            .filter(|dt| dt.timestamp() > 0);
-        if let Some(ts) = parsed {
+        if let Some(ts) = devices::parse_last_sync(raw, run.finished_at) {
             oldest_last_sync = Some(oldest_last_sync.map_or(ts, |prev| prev.min(ts)));
             true
         } else {
@@ -1065,17 +1156,7 @@ fn device_os_eol_result(
     if let Ok(list) = &reading.devices.chromeos {
         for device in list.iter().filter(|d| d.active()) {
             let mut missing_any = false;
-            let expiration = device
-                .auto_update_expiration
-                .as_deref()
-                .and_then(devices::parse_auto_update_expiration)
-                .or_else(|| {
-                    device
-                        .support_end_date
-                        .as_deref()
-                        .and_then(devices::parse_auto_update_expiration)
-                });
-            match expiration {
+            match device.effective_auto_update_expiration() {
                 Some(exp) if exp <= run.finished_at => {
                     expired_chromeos = expired_chromeos.saturating_add(1);
                 }
@@ -1162,7 +1243,7 @@ fn device_os_eol_result(
             .iter()
             .map(|r| match r {
                 DeviceFailureReason::AutoUpdateExpired { expired_at } => format!(
-                    "autoUpdateExpiration passed on {} (ISM-1501)",
+                    "autoUpdateThrough/autoUpdateExpiration passed on {} (ISM-1501)",
                     expired_at.format("%-d %b %Y")
                 ),
                 DeviceFailureReason::UnsupportedOsRelease { platform, observed } => format!(
@@ -1194,10 +1275,12 @@ fn device_os_eol_result(
             .iter()
             .map(|r| match r {
                 DeviceGapReason::MissingAutoUpdateExpiration => {
-                    "blank or unparseable autoUpdateExpiration".to_owned()
+                    "blank or unparseable autoUpdateThrough/autoUpdateExpiration".to_owned()
                 }
                 DeviceGapReason::MissingOsVersion => "blank or unparseable OS version".to_owned(),
-                DeviceGapReason::MissingLastSync => "blank or unparseable lastSync".to_owned(),
+                DeviceGapReason::MissingLastSync => {
+                    "blank, future, or unparseable lastSync".to_owned()
+                }
                 DeviceGapReason::StaleLastSync {
                     last_sync,
                     age_days,
@@ -1343,26 +1426,30 @@ fn chrome_reports_result(
             observed_majors.insert(major);
         }
     }
-    let mut active_app_ids = BTreeSet::new();
-    let mut flash_app_ids = BTreeSet::new();
-    for app in &snapshot.installed_apps {
-        if app.total_installs().is_some_and(|n| n > 0) {
-            let normalized = chrome_policy::normalize_extension_id(&app.app_id)
-                .unwrap_or_else(|| app.app_id.trim().to_ascii_lowercase());
-            if app.is_flash_player() {
-                flash_app_ids.insert(normalized.clone());
-            }
-            active_app_ids.insert(normalized);
-        }
-    }
+    let configured_flagged: BTreeSet<String> = listed(settings, UNSUPPORTED_EXTENSION_IDS.key)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let matched_unsupported_extensions: Vec<String> = evaluation
+        .flagged_apps
+        .iter()
+        .filter(|app| configured_flagged.contains(&app.app_id))
+        .map(|app| app.app_id.clone())
+        .collect();
+    let flash_player_apps = evaluation
+        .flagged_apps
+        .iter()
+        .filter(|app| app.flash_player)
+        .count();
     let inputs = ChromeReportsInputs {
         read: true,
         total_active_browsers: evaluation.total_active_browsers,
         observed_majors: observed_majors.into_iter().collect(),
         unparseable_versions: evaluation.unparseable_versions.len(),
+        active_app_count: evaluation.active_app_count,
         active_extension_count: evaluation.active_extension_count,
-        active_app_ids: active_app_ids.into_iter().collect(),
-        flash_player_apps: flash_app_ids.len(),
+        matched_unsupported_extensions,
+        flash_player_apps,
         count_overflow: evaluation.count_overflow,
     };
 
@@ -1421,12 +1508,22 @@ fn chrome_reports_result(
         } else {
             "flagged as a vendor-unsupported extension (ISM-1704)"
         };
+        let disabled_note = if app.disabled_installs == 0 {
+            String::new()
+        } else if app.disabled_installs == app.installs {
+            " (disabled by policy, still installed on disk)".to_owned()
+        } else {
+            format!(
+                " ({} disabled by policy, still installed on disk)",
+                app.disabled_installs
+            )
+        };
         facts.push(obs(
             run,
             format!("app-flagged-{}", app.app_id),
             "Unsupported Chrome app or extension",
             format!(
-                "{} ({}) has {} active installs: {reason_text}.",
+                "{} ({}) has {} active installs{disabled_note}: {reason_text}.",
                 app.display_name.as_deref().unwrap_or(&app.app_id),
                 app.app_id,
                 app.installs,

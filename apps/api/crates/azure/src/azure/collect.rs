@@ -1,13 +1,20 @@
 //! Reads one subscription for the shipped tests: its identity first, then each listing the
 //! tests evaluate, each read once and to its last page.
 
-use serde_json::Value;
-
-use super::source::{
-    Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph,
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Write,
 };
 
-/// API versions of the reads, as the audited research names them (4 December & 6 December 2026).
+use chrono::{DateTime, Duration, Utc};
+use serde_json::Value;
+
+use super::{
+    Parameters,
+    source::{Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph},
+};
+
+/// API versions of the reads, verified against Microsoft Learn REST API references.
 pub const SUBSCRIPTIONS_API: &str = "2022-12-01";
 pub const PRICINGS_API: &str = "2024-01-01";
 pub const SECURITY_CONTACTS_API: &str = "2023-12-01-preview";
@@ -22,7 +29,12 @@ pub const SUB_ASSESSMENTS_API: &str = "2019-01-01-preview";
 pub const COMPUTE_API: &str = "2026-04-01";
 pub const GUEST_CONFIG_API: &str = "2024-04-05";
 pub const MONITOR_DCR_API: &str = "2024-03-11";
-pub const RECOVERY_SERVICES_API: &str = "2026-11-01";
+/// Recovery Services vaults and Recovery Services Backup sub-endpoints (`/vaults`,
+/// `/backupPolicies`, `/backupProtectedItems`, `/backupJobs`, `/backupResourceGuardProxies`,
+/// `/backupstorageconfig/vaultstorageconfig`), Microsoft Learn REST reference `2025-02-01`.
+pub const RECOVERY_SERVICES_API: &str = "2025-02-01";
+/// Data Protection backup vaults and sub-endpoints (`Microsoft.DataProtection/backupVaults`),
+/// Microsoft Learn REST reference `2026-07-01`.
 pub const DATA_PROTECTION_API: &str = "2026-07-01";
 pub const WEB_APPS_API: &str = "2024-11-01";
 pub const AKS_API: &str = "2025-05-01";
@@ -138,8 +150,13 @@ pub(crate) struct Snapshot {
     pub(crate) virtual_machines: VirtualMachines,
     pub(crate) network_interfaces: Listing,
     pub(crate) public_ip_addresses: Listing,
+    pub(crate) load_balancers: Listing,
+    pub(crate) application_gateways: Listing,
     pub(crate) guest_config_assignments: Listing,
     pub(crate) data_collection_rules: Listing,
+    /// Data Collection Rules referenced by VM associations outside the subscription's own DCR
+    /// listing (e.g. a centralized Management subscription), keyed by lowercased ARM resource ID.
+    pub(crate) referenced_dcrs: HashMap<String, Result<Value, SourceError>>,
     pub(crate) role_definitions: Listing,
     pub(crate) recovery_vaults: RecoveryVaults,
     pub(crate) backup_vaults: BackupVaults,
@@ -167,8 +184,11 @@ impl Snapshot {
             virtual_machines: VirtualMachines::default(),
             network_interfaces: Listing::default(),
             public_ip_addresses: Listing::default(),
+            load_balancers: Listing::default(),
+            application_gateways: Listing::default(),
             guest_config_assignments: Listing::default(),
             data_collection_rules: Listing::default(),
+            referenced_dcrs: HashMap::new(),
             role_definitions: Listing::default(),
             recovery_vaults: RecoveryVaults::default(),
             backup_vaults: BackupVaults::default(),
@@ -194,6 +214,60 @@ pub fn vault_role_assignments_url(vault_id: &str) -> String {
     format!(
         "{RESOURCE_MANAGER}{vault_id}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}&$filter=atScope()"
     )
+}
+
+/// URL for reading a Recovery Services vault's backup storage config (`storageModelType`,
+/// `crossRegionRestoreFlag`), per Microsoft Learn Backup Resource Storage Configs - Get.
+pub fn vault_storage_config_url(vault_id: &str) -> String {
+    format!(
+        "{RESOURCE_MANAGER}{vault_id}/backupstorageconfig/vaultstorageconfig?api-version={RECOVERY_SERVICES_API}"
+    )
+}
+
+fn percent_encode(raw: &str) -> String {
+    let mut encoded = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+/// URL for listing Recovery Services Restore jobs with RFC 3986 percent-encoded OData `$filter`
+/// and optional UTC `startTime`/`endTime` bounds (Microsoft Learn Backup Jobs - List format:
+/// `startTime eq 'YYYY-MM-DD HH:MM:SS AM' and endTime eq 'YYYY-MM-DD HH:MM:SS AM'`).
+pub fn recovery_restore_jobs_url(
+    vault_id: &str,
+    window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+) -> String {
+    let filter = match window {
+        Some((start, end)) => format!(
+            "startTime eq '{}' and endTime eq '{}' and operation eq 'Restore'",
+            start.format("%Y-%m-%d %I:%M:%S %p"),
+            end.format("%Y-%m-%d %I:%M:%S %p"),
+        ),
+        None => "operation eq 'Restore'".to_owned(),
+    };
+    format!(
+        "{RESOURCE_MANAGER}{vault_id}/backupJobs?api-version={RECOVERY_SERVICES_API}&$filter={}",
+        percent_encode(&filter)
+    )
+}
+
+fn valid_dcr_resource_id(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let valid = lower.starts_with("/subscriptions/")
+        && lower.contains("/providers/microsoft.insights/datacollectionrules/")
+        && !trimmed.contains('?')
+        && !trimmed.contains('#')
+        && !trimmed.contains("..")
+        && !trimmed.contains('\\')
+        && !trimmed.chars().any(char::is_whitespace);
+    valid.then_some(trimmed)
 }
 
 /// Reads the subscription itself: its display name, its tenant and its state.
@@ -289,7 +363,13 @@ async fn get_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Result<Val
 
 /// Reads every listing the shipped tests evaluate. A listing that fails keeps what it read
 /// and names its gap; the other listings are read regardless.
-pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snapshot {
+pub(crate) async fn snapshot(
+    fetch: &impl Fetch,
+    id: &str,
+    tenant: &str,
+    parameters: &Parameters,
+    as_of: DateTime<Utc>,
+) -> Snapshot {
     let (subscription, refusal) = subscription(fetch, id, tenant).await;
     if let Some(refusal) = refusal {
         return Snapshot::refused(subscription, refusal);
@@ -379,6 +459,12 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
         url("Microsoft.Network/publicIPAddresses", NETWORK_API),
     )
     .await;
+    let load_balancers = list_all(fetch, url("Microsoft.Network/loadBalancers", NETWORK_API)).await;
+    let application_gateways = list_all(
+        fetch,
+        url("Microsoft.Network/applicationGateways", NETWORK_API),
+    )
+    .await;
     let guest_config_assignments = list_all(
         fetch,
         url(
@@ -392,6 +478,40 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
         url("Microsoft.Insights/dataCollectionRules", MONITOR_DCR_API),
     )
     .await;
+    // Follow VM DCR associations to referenced DCRs outside this subscription's DCR listing
+    // (e.g. a centralized Management subscription) using `Microsoft.Insights/dataCollectionRules/read`.
+    let local_dcr_ids: HashSet<String> = data_collection_rules
+        .items
+        .iter()
+        .filter_map(|dcr| dcr["id"].as_str().map(|id| id.trim().to_ascii_lowercase()))
+        .collect();
+    let mut referenced_dcrs = HashMap::new();
+    for associations in &dcr_associations {
+        for assoc in &associations.items {
+            let Some(raw_id) = assoc["properties"]["dataCollectionRuleId"]
+                .as_str()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+            else {
+                continue;
+            };
+            let norm = raw_id.to_ascii_lowercase();
+            if local_dcr_ids.contains(&norm) || referenced_dcrs.contains_key(&norm) {
+                continue;
+            }
+            let fetched = match valid_dcr_resource_id(raw_id) {
+                Some(dcr_id) => {
+                    fetch
+                        .get(format!(
+                            "{RESOURCE_MANAGER}{dcr_id}?api-version={MONITOR_DCR_API}"
+                        ))
+                        .await
+                }
+                None => Err(SourceError::Unavailable),
+            };
+            referenced_dcrs.insert(norm, fetched);
+        }
+    }
     let role_definitions = list_all(
         fetch,
         url("Microsoft.Authorization/roleDefinitions", PERMISSIONS_API),
@@ -409,6 +529,9 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
     let mut rsv_restores = Vec::with_capacity(rsvs.items.len());
     let mut rsv_proxies = Vec::with_capacity(rsvs.items.len());
     let mut rsv_configs = Vec::with_capacity(rsvs.items.len());
+    let restore_window = parameters
+        .backup_restore_test_interval_days
+        .map(|days| (as_of - Duration::days(i64::from(days)), as_of));
     for vault in &rsvs.items {
         rsv_roles.push(match valid_resource_id(vault) {
             Some(vault_id) => list_all(fetch, vault_role_assignments_url(vault_id)).await,
@@ -433,16 +556,15 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
             )
             .await,
         );
-        rsv_restores.push(
-            list_child(
-                fetch,
-                vault,
-                &format!(
-                    "/backupJobs?api-version={RECOVERY_SERVICES_API}&$filter=operation eq 'Restore'"
-                ),
-            )
-            .await,
-        );
+        rsv_restores.push(match valid_resource_id(vault) {
+            Some(vault_id) => {
+                list_all(fetch, recovery_restore_jobs_url(vault_id, restore_window)).await
+            }
+            None => Listing {
+                items: Vec::new(),
+                gap: Some(SourceError::Unavailable),
+            },
+        });
         rsv_proxies.push(
             list_child(
                 fetch,
@@ -451,14 +573,10 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
             )
             .await,
         );
-        rsv_configs.push(
-            get_child(
-                fetch,
-                vault,
-                &format!("/backupconfig/vaultconfig?api-version={RECOVERY_SERVICES_API}"),
-            )
-            .await,
-        );
+        rsv_configs.push(match valid_resource_id(vault) {
+            Some(vault_id) => fetch.get(vault_storage_config_url(vault_id)).await,
+            None => Err(SourceError::Unavailable),
+        });
     }
 
     let dpvs = list_all(
@@ -555,8 +673,11 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
         },
         network_interfaces,
         public_ip_addresses,
+        load_balancers,
+        application_gateways,
         guest_config_assignments,
         data_collection_rules,
+        referenced_dcrs,
         role_definitions,
         recovery_vaults: RecoveryVaults {
             vaults: rsvs,

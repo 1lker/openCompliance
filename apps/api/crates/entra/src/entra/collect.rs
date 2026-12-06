@@ -195,6 +195,7 @@ pub struct BackupRestoreSession {
     pub completed_at_unparseable: bool,
     pub total_artifacts: Option<u64>,
     pub completed_artifacts: Option<u64>,
+    pub in_progress_artifacts: Option<u64>,
     pub failed_artifacts: Option<u64>,
     pub artifact_count_corrupt: bool,
 }
@@ -262,9 +263,11 @@ pub(crate) fn policies_url() -> String {
     format!("{GRAPH}/identity/conditionalAccess/policies")
 }
 
+/// Microsoft Graph v1.0 `/v1.0/devices` documents a maximum page size of `$top=999` (default 100).
+/// Source: <https://learn.microsoft.com/en-us/graph/api/device-list?view=graph-rest-1.0>
 pub(crate) fn devices_url() -> String {
     format!(
-        "{GRAPH}/devices?$select=id,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,accountEnabled,approximateLastSignInDateTime"
+        "{GRAPH}/devices?$select=id,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,accountEnabled,approximateLastSignInDateTime&$top=999"
     )
 }
 
@@ -489,29 +492,32 @@ pub(crate) fn parse_iso8601_duration_days(raw: &str) -> Option<u64> {
 }
 
 fn parse_devices(items: &[Value]) -> Result<Vec<Device>, SourceError> {
-    items
-        .iter()
-        .map(|item| {
-            let id = text(item, "id")
-                .map(|id| id.trim().to_ascii_lowercase())
-                .filter(|id| !id.is_empty())
-                .ok_or(SourceError::Unavailable)?;
-            let (approximate_last_sign_in_at, last_sign_in_unparseable) =
-                parse_optional_timestamp(&item["approximateLastSignInDateTime"]);
-            Ok(Device {
-                id,
-                display_name: text(item, "displayName"),
-                operating_system: text(item, "operatingSystem"),
-                operating_system_version: text(item, "operatingSystemVersion"),
-                trust_type: text(item, "trustType"),
-                is_managed: item["isManaged"].as_bool(),
-                is_compliant: item["isCompliant"].as_bool(),
-                account_enabled: item["accountEnabled"].as_bool(),
-                approximate_last_sign_in_at,
-                last_sign_in_unparseable,
-            })
-        })
-        .collect()
+    let mut seen_ids = BTreeSet::new();
+    let mut devices = Vec::with_capacity(items.len());
+    for item in items {
+        let id = text(item, "id")
+            .map(|id| id.trim().to_ascii_lowercase())
+            .filter(|id| !id.is_empty())
+            .ok_or(SourceError::Unavailable)?;
+        if !seen_ids.insert(id.clone()) {
+            continue;
+        }
+        let (approximate_last_sign_in_at, last_sign_in_unparseable) =
+            parse_optional_timestamp(&item["approximateLastSignInDateTime"]);
+        devices.push(Device {
+            id,
+            display_name: text(item, "displayName"),
+            operating_system: text(item, "operatingSystem"),
+            operating_system_version: text(item, "operatingSystemVersion"),
+            trust_type: text(item, "trustType"),
+            is_managed: item["isManaged"].as_bool(),
+            is_compliant: item["isCompliant"].as_bool(),
+            account_enabled: item["accountEnabled"].as_bool(),
+            approximate_last_sign_in_at,
+            last_sign_in_unparseable,
+        });
+    }
+    Ok(devices)
 }
 
 fn backup_service_status(body: &Value) -> Result<BackupServiceStatus, SourceError> {
@@ -540,7 +546,9 @@ fn parse_backup_policies(items: &[Value]) -> Result<Vec<BackupProtectionPolicy>,
                 .filter(|kind| !kind.is_empty())
                 .ok_or(SourceError::Unavailable)?;
             let workload = BackupWorkload::from_odata_type(&odata_type);
-            let status = text(item, "status").map(|s| s.trim().to_ascii_lowercase());
+            let status = text(item, "status")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty());
             let mut retention_days: Option<u64> = None;
             let mut retention_unparseable = false;
             match &item["retentionSettings"] {
@@ -595,53 +603,60 @@ fn parse_backup_restore_sessions(
                 .filter(|kind| !kind.is_empty())
                 .ok_or(SourceError::Unavailable)?;
             let workload = BackupWorkload::from_odata_type(&odata_type);
-            let status = text(item, "status").map(|s| s.trim().to_ascii_lowercase());
+            let status = text(item, "status")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty());
             let (completed_at, completed_at_unparseable) =
                 parse_optional_timestamp(&item["completedDateTime"]);
             let counts = &item["restoreSessionArtifactCount"];
             let mut artifact_count_corrupt = false;
-            let (total_artifacts, completed_artifacts, failed_artifacts) = match counts {
-                Value::Null => (None, None, None),
-                Value::Object(_) => {
-                    let read_u64 = |key: &str, corrupt: &mut bool| match &counts[key] {
-                        Value::Null => None,
-                        Value::Number(num) => match num.as_u64() {
-                            Some(n) => Some(n),
-                            None => {
+            let (total_artifacts, completed_artifacts, in_progress_artifacts, failed_artifacts) =
+                match counts {
+                    Value::Null => (None, None, None, None),
+                    Value::Object(_) => {
+                        let read_u64 = |key: &str, corrupt: &mut bool| match &counts[key] {
+                            Value::Null => None,
+                            Value::Number(num) => match num.as_u64() {
+                                Some(n) => Some(n),
+                                None => {
+                                    *corrupt = true;
+                                    None
+                                }
+                            },
+                            _ => {
                                 *corrupt = true;
                                 None
                             }
-                        },
-                        _ => {
-                            *corrupt = true;
-                            None
+                        };
+                        let total = read_u64("total", &mut artifact_count_corrupt);
+                        let completed = read_u64("completed", &mut artifact_count_corrupt);
+                        let in_progress = read_u64("inProgress", &mut artifact_count_corrupt);
+                        let failed = read_u64("failed", &mut artifact_count_corrupt);
+                        if let Some(t) = total
+                            && (completed.is_some_and(|c| c > t)
+                                || in_progress.is_some_and(|p| p > t)
+                                || failed.is_some_and(|f| f > t))
+                        {
+                            artifact_count_corrupt = true;
                         }
-                    };
-                    let total = read_u64("total", &mut artifact_count_corrupt);
-                    let completed = read_u64("completed", &mut artifact_count_corrupt);
-                    let failed = read_u64("failed", &mut artifact_count_corrupt);
-                    if let (Some(t), Some(c)) = (total, completed)
-                        && c > t
-                    {
-                        artifact_count_corrupt = true;
+                        match completed
+                            .unwrap_or(0)
+                            .checked_add(in_progress.unwrap_or(0))
+                            .and_then(|sum| sum.checked_add(failed.unwrap_or(0)))
+                        {
+                            None => artifact_count_corrupt = true,
+                            Some(sum) if total.is_some_and(|t| sum > t) => {
+                                artifact_count_corrupt = true;
+                            }
+                            Some(_) => {}
+                        }
+                        (total, completed, in_progress, failed)
                     }
-                    if let (Some(t), Some(f)) = (total, failed)
-                        && f > t
-                    {
+                    _ => {
                         artifact_count_corrupt = true;
+                        (None, None, None, None)
                     }
-                    if let (Some(t), Some(c), Some(f)) = (total, completed, failed)
-                        && c.checked_add(f).is_none_or(|sum| sum > t)
-                    {
-                        artifact_count_corrupt = true;
-                    }
-                    (total, completed, failed)
-                }
-                _ => {
-                    artifact_count_corrupt = true;
-                    (None, None, None)
-                }
-            };
+                };
             Ok(BackupRestoreSession {
                 id,
                 workload,
@@ -651,6 +666,7 @@ fn parse_backup_restore_sessions(
                 completed_at_unparseable,
                 total_artifacts,
                 completed_artifacts,
+                in_progress_artifacts,
                 failed_artifacts,
                 artifact_count_corrupt,
             })

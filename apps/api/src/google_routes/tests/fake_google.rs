@@ -464,6 +464,19 @@ async fn list_org_units(State(directory): State<Shared>, Path(customer): Path<St
     Json(json!({"organizationUnits": directory.org_units})).into_response()
 }
 
+fn matches_policy_schema_filter(filter: &str, schema: &str) -> bool {
+    if filter.is_empty() {
+        return true;
+    }
+    if let Some(prefix) = filter.strip_suffix('*') {
+        schema
+            .strip_prefix(prefix)
+            .is_some_and(|leaf| !leaf.is_empty() && !leaf.contains('.'))
+    } else {
+        schema == filter
+    }
+}
+
 async fn resolve_chrome_policies(
     State(directory): State<Shared>,
     Path(customer): Path<String>,
@@ -477,7 +490,10 @@ async fn resolve_chrome_policies(
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    directory.requests.push(format!("chrome_policies:{target}"));
+    let filter = body["policySchemaFilter"].as_str().unwrap_or_default();
+    directory
+        .requests
+        .push(format!("chrome_policies:{target}:{filter}"));
     if let Some(refusal) = directory.chrome_policy_refusal {
         return (
             refusal,
@@ -486,11 +502,17 @@ async fn resolve_chrome_policies(
             .into_response();
     }
     let ou_id = target.strip_prefix("orgunits/").unwrap_or(&target);
-    let policies = directory
+    let policies: Vec<Value> = directory
         .chrome_policies
         .get(ou_id)
         .cloned()
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| {
+            let schema = entry["value"]["policySchema"].as_str().unwrap_or_default();
+            matches_policy_schema_filter(filter, schema)
+        })
+        .collect();
     Json(json!({"resolvedPolicies": policies})).into_response()
 }
 

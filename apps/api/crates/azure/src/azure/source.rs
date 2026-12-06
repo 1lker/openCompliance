@@ -243,7 +243,7 @@ pub struct Listing {
 }
 
 /// Reads a listing to its last page by following `nextLink`. A repeated link ends it with a
-/// pagination gap.
+/// pagination gap, and a page without a `"value"` array ends it with `SourceError::Unavailable`.
 pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
@@ -255,9 +255,11 @@ pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
         }
         match fetch.get(url).await {
             Ok(page) => {
-                if let Some(items) = page["value"].as_array() {
-                    listing.items.extend(items.iter().cloned());
-                }
+                let Some(items) = page["value"].as_array() else {
+                    listing.gap = Some(SourceError::Unavailable);
+                    break;
+                };
+                listing.items.extend(items.iter().cloned());
                 next = page["nextLink"]
                     .as_str()
                     .filter(|link| !link.is_empty())
@@ -272,8 +274,16 @@ pub async fn list_all(fetch: &impl Fetch, url: String) -> Listing {
     listing
 }
 
+fn result_truncated(page: &Value) -> bool {
+    page["resultTruncated"] == Value::Bool(true)
+        || page["resultTruncated"]
+            .as_str()
+            .is_some_and(|raw| raw.trim().eq_ignore_ascii_case("true"))
+}
+
 /// Reads an Azure Resource Graph query for one subscription to its last page by following
-/// `$skipToken`. A repeated token ends it with a pagination gap.
+/// `$skipToken`. A repeated token or a `resultTruncated` response without `$skipToken` ends it
+/// with a pagination gap.
 pub async fn query_resource_graph(
     fetch: &impl Fetch,
     subscription_id: &str,
@@ -303,7 +313,12 @@ pub async fn query_resource_graph(
                     .as_str()
                     .filter(|token| !token.is_empty())
                 {
-                    None => break,
+                    None => {
+                        if result_truncated(&page) {
+                            listing.gap = Some(SourceError::PaginationGap);
+                        }
+                        break;
+                    }
                     Some(token) if !seen_tokens.insert(token.to_owned()) => {
                         listing.gap = Some(SourceError::PaginationGap);
                         break;

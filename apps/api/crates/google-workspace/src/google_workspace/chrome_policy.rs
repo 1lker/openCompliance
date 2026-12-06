@@ -6,28 +6,42 @@
 //! Missing OAuth scopes return [`SourceError::ScopeDenied`] without calling Google, and any
 //! unfinished pagination returns an error so no partial OU policy set can ever pass.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 
-use reqwest::header::HeaderValue;
+use reqwest::{Client, header::HeaderValue};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::time::Instant;
+use tokio::{sync::Semaphore, task::JoinSet, time::Instant};
+use url::Url;
 
 use super::{
-    Directory, MAX_BODY, MAX_ID_LENGTH, MAX_TOKEN_LENGTH, Outcome, SourceError,
+    BACKOFF_DOUBLINGS, Directory, MAX_BODY, MAX_ID_LENGTH, MAX_TOKEN_LENGTH, Outcome, SourceError,
     constants::{
-        CHROME_EXTENSION_ID_LEN, CHROME_POLICY_PAGE_SIZE, CHROME_USERS_RECOMMENDED_PREFIX,
-        CHROME_USERS_SCHEMA_FILTER, CHROME_USERS_SCHEMA_PREFIX, SCHEMA_ADS_INTRUSIVE,
+        CHROME_EXTENSION_ID_LEN, CHROME_POLICY_CORE_SCHEMA_FILTERS,
+        CHROME_POLICY_CORE_SECURITY_SCHEMAS, CHROME_POLICY_PAGE_SIZE,
+        CHROME_USERS_RECOMMENDED_PREFIX, CHROME_USERS_SCHEMA_PREFIX, SCHEMA_ADS_INTRUSIVE,
         SCHEMA_ALLOW_OUTDATED_PLUGINS, SCHEMA_ALWAYS_AUTHORIZE_PLUGINS, SCHEMA_APPS_INSTALL_TYPE,
         SCHEMA_DEFAULT_PLUGINS_SETTING, SCHEMA_EXTENSION_BLOCKLIST, SCHEMA_EXTENSION_FORCELIST,
         SCHEMA_EXTENSION_SETTINGS, SCHEMA_SAFE_BROWSING_ENABLED,
         SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, SCHEMA_SITE_PER_PROCESS,
     },
-    valid_id,
+    post_json_with, valid_id,
 };
 
 /// Maximum response body size for OrgUnits and Chrome Policy pages.
 const MAX_PAGE_BYTES: usize = 200 * MAX_BODY;
+
+/// Partial-response field selector for Admin SDK `orgunits.list`:
+/// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/orgunits/list>.
+const ORGUNITS_FIELDS: &str = "organizationUnits(orgUnitId,orgUnitPath,name)";
+
+/// Bounded in-flight `policies:resolve` requests per collection, reusing [`BACKOFF_DOUBLINGS`]
+/// (matching the four concurrent Essential Eight reads) without capping organizational unit count.
+const RESOLVE_CONCURRENCY: usize = BACKOFF_DOUBLINGS as usize;
 
 /// One Google Workspace organizational unit returned by `orgunits.list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,9 +162,42 @@ pub fn valid_policy_schema(schema: &str) -> bool {
     }
     let suffix = &trimmed[CHROME_USERS_SCHEMA_PREFIX.len()..];
     !suffix.is_empty()
+        && !suffix.starts_with('.')
+        && !suffix.ends_with('.')
+        && !suffix.contains("..")
         && suffix
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+/// Returns the deduplicated leaf-only `policySchemaFilter` expressions needed to resolve every
+/// evaluated Chrome policy namespace (`chrome.users.*`, `chrome.users.apps.*`,
+/// `chrome.users.recommended.*`, plus any distinct sub-namespace present in
+/// `extra_policy_schemas`).
+///
+/// Chrome Policy API v1 `customers.policies:resolve` treats `*` strictly as a leaf wildcard and
+/// never matches sub-namespaces:
+/// <https://developers.google.com/chrome/policy/guides/view-policy-values>.
+pub fn schema_filters_for(extra_policy_schemas: &[String]) -> Vec<String> {
+    let mut filters: Vec<String> = CHROME_POLICY_CORE_SCHEMA_FILTERS
+        .iter()
+        .map(|filter| (*filter).to_owned())
+        .collect();
+    let mut extra = BTreeSet::new();
+    for schema in extra_policy_schemas {
+        let trimmed = schema.trim();
+        if !valid_policy_schema(trimmed) {
+            continue;
+        }
+        if let Some((namespace, _leaf)) = trimmed.rsplit_once('.') {
+            let filter = format!("{namespace}.*");
+            if !CHROME_POLICY_CORE_SCHEMA_FILTERS.contains(&filter.as_str()) {
+                extra.insert(filter);
+            }
+        }
+    }
+    filters.extend(extra);
+    filters
 }
 
 fn normalize_org_unit_id(raw: &str) -> Option<String> {
@@ -163,7 +210,10 @@ fn normalize_org_unit_id(raw: &str) -> Option<String> {
 }
 
 impl Directory {
-    /// Lists every organizational unit of `customer_id`, ordered by path then ID.
+    /// Lists every organizational unit of `customer_id` including the root OU (`/`), ordered by
+    /// path then ID. Passes `orgUnitPath=/` alongside `type=all_including_parent` so single-OU
+    /// tenants with zero sub-OUs still return root, and restricts fields to reduce payload size:
+    /// <https://developers.google.com/workspace/admin/directory/reference/rest/v1/orgunits/list>.
     pub(super) async fn list_org_units(
         &self,
         customer_id: &str,
@@ -173,7 +223,11 @@ impl Directory {
         let bytes = self
             .get(
                 &["customer", customer_id, "orgunits"],
-                &[("type", "all_including_parent")],
+                &[
+                    ("orgUnitPath", "/"),
+                    ("type", "all_including_parent"),
+                    ("fields", ORGUNITS_FIELDS),
+                ],
                 authorization,
                 MAX_PAGE_BYTES,
                 deadline,
@@ -214,94 +268,171 @@ impl Directory {
         Ok(units)
     }
 
-    /// Resolves every `chrome.users.*` policy for one organizational unit, paginating until no
-    /// `nextPageToken` remains.
-    pub(super) async fn resolve_chrome_policies(
-        &self,
-        customer_id: &str,
-        org_unit_id: &str,
-        authorization: &HeaderValue,
-        deadline: Instant,
-    ) -> Result<Vec<ResolvedPolicy>, SourceError> {
-        let expected_target = format!("orgunits/{org_unit_id}");
-        let url = self.chrome_policy_resolve_url(customer_id);
-        let mut policies = Vec::new();
-        let mut page_token: Option<String> = None;
-        let mut seen_tokens = BTreeSet::new();
-        loop {
-            let mut request_body = json!({
-                "policyTargetKey": {
-                    "targetResource": expected_target
-                },
-                "policySchemaFilter": CHROME_USERS_SCHEMA_FILTER,
-                "pageSize": CHROME_POLICY_PAGE_SIZE
-            });
-            if let Some(token) = &page_token {
-                request_body["pageToken"] = json!(token);
-            }
-            let bytes = self
-                .post_json(
-                    url.clone(),
-                    &request_body,
-                    authorization,
-                    MAX_PAGE_BYTES,
-                    deadline,
-                )
-                .await?;
-            let page: ResolveResponse =
-                serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
-            for raw in page.resolved_policies {
-                if raw.target_key.target_resource != expected_target
-                    || raw.value.policy_schema.trim().is_empty()
-                {
-                    return Err(SourceError::InvalidResponse);
-                }
-                policies.push(ResolvedPolicy {
-                    target_resource: raw.target_key.target_resource,
-                    additional_target_keys: raw.target_key.additional_target_keys,
-                    policy_schema: raw.value.policy_schema.trim().to_owned(),
-                    value: raw.value.value,
-                    source_resource: raw.source_key.map(|k| k.target_resource),
-                });
-            }
-            match page.next_page_token.filter(|next| !next.is_empty()) {
-                None => return Ok(policies),
-                Some(next) => {
-                    if next.len() > MAX_TOKEN_LENGTH
-                        || !next.bytes().all(|byte| byte.is_ascii_graphic())
-                        || !seen_tokens.insert(next.clone())
-                    {
-                        return Err(SourceError::InvalidResponse);
-                    }
-                    page_token = Some(next);
-                }
-            }
-        }
-    }
-
-    /// Collects all organizational units and resolves every Chrome browser policy for each OU.
+    /// Collects all organizational units and resolves every evaluated Chrome browser policy
+    /// namespace (`chrome.users.*`, `chrome.users.apps.*`, `chrome.users.recommended.*`, plus any
+    /// distinct sub-namespace in `extra_policy_schemas`) for each OU with bounded concurrency.
     pub(super) async fn collect_chrome_policies(
         &self,
         customer_id: &str,
+        extra_policy_schemas: &[String],
         authorization: &HeaderValue,
         deadline: Instant,
     ) -> Result<Snapshot, SourceError> {
         let units = self
             .list_org_units(customer_id, authorization, deadline)
             .await?;
-        let mut org_units = Vec::with_capacity(units.len());
-        for org_unit in units {
-            let policies = self
-                .resolve_chrome_policies(
-                    customer_id,
-                    &org_unit.org_unit_id,
-                    authorization,
-                    deadline,
-                )
-                .await?;
-            org_units.push(OuPolicies { org_unit, policies });
+        let filters = schema_filters_for(extra_policy_schemas);
+        let resolve_client = ResolveClient {
+            client: self.client.clone(),
+            backoff_unit: self.backoff_unit,
+            url: self.chrome_policy_resolve_url(customer_id),
+            authorization: authorization.clone(),
+            deadline,
+        };
+        let semaphore = Arc::new(Semaphore::new(RESOLVE_CONCURRENCY));
+        let mut per_ou: Vec<BTreeMap<PolicyKey, ResolvedPolicy>> =
+            vec![BTreeMap::new(); units.len()];
+        let mut join_set = JoinSet::new();
+
+        for (ou_idx, org_unit) in units.iter().enumerate() {
+            for filter in &filters {
+                let permit_sem = semaphore.clone();
+                let resolve_client = resolve_client.clone();
+                let org_unit_id = org_unit.org_unit_id.clone();
+                let filter = filter.clone();
+                join_set.spawn(async move {
+                    let _permit = permit_sem
+                        .acquire_owned()
+                        .await
+                        .map_err(|_| SourceError::Unavailable)?;
+                    let resolved =
+                        resolve_chrome_policies_filter(&resolve_client, &org_unit_id, &filter)
+                            .await?;
+                    Ok::<(usize, Vec<ResolvedPolicy>), SourceError>((ou_idx, resolved))
+                });
+            }
         }
+
+        while let Some(joined) = join_set.join_next().await {
+            let (ou_idx, batch) = match joined {
+                Ok(Ok(item)) => item,
+                Ok(Err(error)) => {
+                    join_set.abort_all();
+                    return Err(error);
+                }
+                Err(_) => {
+                    join_set.abort_all();
+                    return Err(SourceError::Unavailable);
+                }
+            };
+            let slot = &mut per_ou[ou_idx];
+            for policy in batch {
+                let key = PolicyKey {
+                    target_resource: policy.target_resource.clone(),
+                    additional_target_keys: policy.additional_target_keys.clone(),
+                    policy_schema: policy.policy_schema.clone(),
+                };
+                match slot.get(&key) {
+                    Some(existing) if existing != &policy => {
+                        join_set.abort_all();
+                        return Err(SourceError::InvalidResponse);
+                    }
+                    Some(_) => {}
+                    None => {
+                        slot.insert(key, policy);
+                    }
+                }
+            }
+        }
+
+        let org_units = units
+            .into_iter()
+            .zip(per_ou)
+            .map(|(org_unit, policies)| OuPolicies {
+                org_unit,
+                policies: policies.into_values().collect(),
+            })
+            .collect();
         Ok(Snapshot { org_units })
+    }
+}
+
+#[derive(Clone)]
+struct ResolveClient {
+    client: Client,
+    backoff_unit: Duration,
+    url: Url,
+    authorization: HeaderValue,
+    deadline: Instant,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct PolicyKey {
+    target_resource: String,
+    additional_target_keys: BTreeMap<String, String>,
+    policy_schema: String,
+}
+
+/// Resolves every Chrome policy matching a single leaf-only `schema_filter` for one organizational
+/// unit, paginating until no `nextPageToken` remains.
+async fn resolve_chrome_policies_filter(
+    resolve_client: &ResolveClient,
+    org_unit_id: &str,
+    schema_filter: &str,
+) -> Result<Vec<ResolvedPolicy>, SourceError> {
+    let expected_target = format!("orgunits/{org_unit_id}");
+    let mut policies = Vec::new();
+    let mut page_token: Option<String> = None;
+    let mut seen_tokens = BTreeSet::new();
+    loop {
+        let mut request_body = json!({
+            "policyTargetKey": {
+                "targetResource": expected_target
+            },
+            "policySchemaFilter": schema_filter,
+            "pageSize": CHROME_POLICY_PAGE_SIZE
+        });
+        if let Some(token) = &page_token {
+            request_body["pageToken"] = json!(token);
+        }
+        let bytes = post_json_with(
+            &resolve_client.client,
+            resolve_client.backoff_unit,
+            resolve_client.url.clone(),
+            &request_body,
+            &resolve_client.authorization,
+            MAX_PAGE_BYTES,
+            resolve_client.deadline,
+        )
+        .await?;
+        let page: ResolveResponse =
+            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        for raw in page.resolved_policies {
+            if raw.target_key.target_resource != expected_target
+                || raw.value.policy_schema.trim().is_empty()
+            {
+                return Err(SourceError::InvalidResponse);
+            }
+            policies.push(ResolvedPolicy {
+                target_resource: raw.target_key.target_resource,
+                additional_target_keys: raw.target_key.additional_target_keys,
+                policy_schema: raw.value.policy_schema.trim().to_owned(),
+                value: raw.value.value,
+                source_resource: raw.source_key.map(|k| k.target_resource),
+            });
+        }
+        match page.next_page_token.filter(|next| !next.is_empty()) {
+            None => return Ok(policies),
+            Some(next) => {
+                if next.len() > MAX_TOKEN_LENGTH
+                    || !next.bytes().all(|byte| byte.is_ascii_graphic())
+                    || !seen_tokens.insert(next.clone())
+                {
+                    return Err(SourceError::InvalidResponse);
+                }
+                page_token = Some(next);
+            }
+        }
     }
 }
 
@@ -350,7 +481,10 @@ pub struct Evaluation {
     pub missing_required_schemas_setting: bool,
 }
 
-fn is_recommended_policy(policy: &ResolvedPolicy) -> bool {
+/// Whether a resolved Chrome policy is recommended (user-overridable) rather than mandatory:
+/// either under `chrome.users.recommended.*`, carrying `recommended: true`, or carrying a Chrome
+/// Policy API `*PolicyMode` / `policyMode` field set to `"RECOMMENDED"`.
+pub fn is_recommended_policy(policy: &ResolvedPolicy) -> bool {
     policy
         .policy_schema
         .starts_with(CHROME_USERS_RECOMMENDED_PREFIX)
@@ -359,42 +493,76 @@ fn is_recommended_policy(policy: &ResolvedPolicy) -> bool {
             .get("recommended")
             .and_then(serde_json::Value::as_bool)
             == Some(true)
+        || policy.value.as_object().is_some_and(|map| {
+            map.iter().any(|(key, value)| {
+                (key == "policyMode" || key.ends_with("PolicyMode"))
+                    && value
+                        .as_str()
+                        .map(str::trim)
+                        .is_some_and(|mode| mode.eq_ignore_ascii_case("RECOMMENDED"))
+            })
+        })
+}
+
+/// Maps a recommended policy back to its mandatory schema name (stripping the `.recommended.`
+/// segment when present).
+fn recommended_base_schema(policy: &ResolvedPolicy) -> String {
+    if let Some(rest) = policy
+        .policy_schema
+        .strip_prefix(CHROME_USERS_RECOMMENDED_PREFIX)
+    {
+        format!("{CHROME_USERS_SCHEMA_PREFIX}{rest}")
+    } else {
+        policy.policy_schema.clone()
+    }
+}
+
+/// Whether `base_schema` is a security policy enforced by this test (one of the core schemas or
+/// an operator-configured `required_policy_schemas` entry).
+fn is_enforced_security_schema(base_schema: &str, required: Option<&BTreeSet<String>>) -> bool {
+    CHROME_POLICY_CORE_SECURITY_SCHEMAS.contains(&base_schema)
+        || required.is_some_and(|set| set.iter().any(|schema| schema.trim() == base_schema))
 }
 
 fn is_safe_browsing_enforced(policies: &[&ResolvedPolicy]) -> bool {
+    let mut has_protection_level = false;
     for policy in policies {
-        match policy.policy_schema.as_str() {
-            SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL => {
-                if let Some(level) = policy.value.get("safeBrowsingProtectionLevel") {
-                    let ok = match level {
-                        serde_json::Value::String(s) => matches!(
-                            s.trim().to_ascii_uppercase().as_str(),
-                            "SAFE_BROWSING_STANDARD"
-                                | "SAFE_BROWSING_ENHANCED"
-                                | "STANDARD_PROTECTION"
-                                | "ENHANCED_PROTECTION"
-                        ),
-                        serde_json::Value::Number(n) => matches!(n.as_u64(), Some(1 | 2)),
-                        _ => false,
-                    };
-                    if ok {
-                        return true;
-                    }
+        if policy.policy_schema == SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL {
+            has_protection_level = true;
+            if let Some(level) = policy.value.get("safeBrowsingProtectionLevel") {
+                let ok = match level {
+                    serde_json::Value::String(s) => matches!(
+                        s.trim().to_ascii_uppercase().as_str(),
+                        "STANDARD_PROTECTION"
+                            | "ENHANCED_PROTECTION"
+                            | "STANDARD"
+                            | "ENHANCED"
+                            | "SAFE_BROWSING_STANDARD"
+                            | "SAFE_BROWSING_ENHANCED"
+                    ),
+                    serde_json::Value::Number(n) => matches!(n.as_u64(), Some(1 | 2)),
+                    _ => false,
+                };
+                if ok {
+                    return true;
                 }
             }
-            SCHEMA_SAFE_BROWSING_ENABLED
-                if policy
-                    .value
-                    .get("safeBrowsingEnabled")
-                    .and_then(serde_json::Value::as_bool)
-                    == Some(true) =>
-            {
-                return true;
-            }
-            _ => {}
         }
     }
-    false
+    if has_protection_level {
+        // `SafeBrowsingProtectionLevel` supersedes deprecated `SafeBrowsingEnabled` in Chrome:
+        // when present (for example `NO_PROTECTION` / `0`), it is authoritative and never falls
+        // back to `SafeBrowsingEnabled = true`.
+        return false;
+    }
+    policies.iter().any(|policy| {
+        policy.policy_schema == SCHEMA_SAFE_BROWSING_ENABLED
+            && policy
+                .value
+                .get("safeBrowsingEnabled")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true)
+    })
 }
 
 fn is_site_isolation_enforced(policies: &[&ResolvedPolicy]) -> bool {
@@ -501,7 +669,8 @@ fn is_extension_blocklist_enforced(policies: &[&ResolvedPolicy]) -> bool {
                 .get("*")
                 .and_then(|entry| entry.get("installation_mode"))
                 .and_then(serde_json::Value::as_str)
-            && mode.trim().eq_ignore_ascii_case("blocked")
+            && (mode.trim().eq_ignore_ascii_case("blocked")
+                || mode.trim().eq_ignore_ascii_case("removed"))
         {
             return true;
         }
@@ -548,8 +717,10 @@ fn force_installed_extensions(policies: &[&ResolvedPolicy]) -> BTreeSet<String> 
                     .get("appInstallType")
                     .and_then(serde_json::Value::as_str)
                     .map(str::trim);
-                if install_type.is_some_and(|t| t.eq_ignore_ascii_case("FORCED"))
-                    && let Some(app_id) = policy.additional_target_keys.get("app_id")
+                if install_type.is_some_and(|t| {
+                    t.eq_ignore_ascii_case("FORCED")
+                        || t.eq_ignore_ascii_case("FORCED_AND_PIN_TO_TOOLBAR")
+                }) && let Some(app_id) = policy.additional_target_keys.get("app_id")
                     && let Some(id) = normalize_extension_id(app_id)
                 {
                     forced.insert(id);
@@ -637,7 +808,12 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
             violations.insert(Violation::ExtensionBlocklistNotEnforced);
         }
         for rec in &recommended {
-            violations.insert(Violation::RecommendedOnlyPolicy(rec.policy_schema.clone()));
+            let base = recommended_base_schema(rec);
+            if is_enforced_security_schema(&base, parameters.required_policy_schemas.as_ref())
+                && !mandatory_schema_set.contains(&base)
+            {
+                violations.insert(Violation::RecommendedOnlyPolicy(rec.policy_schema.clone()));
+            }
         }
         if let Some(approved) = ad_blockers.as_ref().filter(|set| !set.is_empty())
             && !approved.iter().any(|id| forced.contains(id))

@@ -360,12 +360,31 @@ impl DirectoryGrant {
         expected: &[String],
         granted: &[String],
     ) -> (admins::Collection, Reading, EssentialEightReading) {
+        self.collect_all_with_policy_schemas(directory, customer_id, expected, granted, &[])
+            .await
+    }
+
+    /// The same combined collection while also resolving any distinct Chrome Policy API
+    /// sub-namespaces named in operator-configured `extra_policy_schemas`.
+    pub async fn collect_all_with_policy_schemas(
+        self,
+        directory: &Directory,
+        customer_id: &str,
+        expected: &[String],
+        granted: &[String],
+        extra_policy_schemas: &[String],
+    ) -> (admins::Collection, Reading, EssentialEightReading) {
         let collection = directory
             .collect_admins(customer_id, expected, granted, self.0.secret())
             .await;
         let reading = directory.read(customer_id, granted, self.0.secret()).await;
         let essential_eight = directory
-            .read_essential_eight(customer_id, granted, self.0.secret())
+            .read_essential_eight_with_policy_schemas(
+                customer_id,
+                granted,
+                self.0.secret(),
+                extra_policy_schemas,
+            )
             .await;
         (collection, reading, essential_eight)
     }

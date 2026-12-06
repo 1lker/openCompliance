@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -9,6 +9,7 @@ use std::{
 
 use axum::{
     Json, Router,
+    extract::Query,
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{get, post},
@@ -17,15 +18,17 @@ use serde_json::{Value, json};
 
 use super::{
     OrgUnit, OuPolicies, Parameters, ResolvedPolicy, Snapshot, Violation, evaluate,
-    normalize_extension_id, valid_extension_id, valid_policy_schema,
+    is_recommended_policy, normalize_extension_id, schema_filters_for, valid_extension_id,
+    valid_policy_schema,
 };
 use crate::google_workspace::{
     CHROME_POLICY_SCOPE, ORGUNIT_SCOPE, Outcome, SourceError,
     constants::{
-        ISM_1412_DEFAULT_REQUIRED_POLICY_SCHEMAS, ISM_1485_DEFAULT_AD_BLOCKER_EXTENSION_IDS,
-        SCHEMA_ADS_INTRUSIVE, SCHEMA_ALLOW_OUTDATED_PLUGINS, SCHEMA_ALWAYS_AUTHORIZE_PLUGINS,
-        SCHEMA_APPS_INSTALL_TYPE, SCHEMA_DEFAULT_PLUGINS_SETTING, SCHEMA_EXTENSION_BLOCKLIST,
-        SCHEMA_EXTENSION_FORCELIST, SCHEMA_EXTENSION_SETTINGS,
+        CHROME_POLICY_CORE_SCHEMA_FILTERS, ISM_1412_DEFAULT_REQUIRED_POLICY_SCHEMAS,
+        ISM_1485_DEFAULT_AD_BLOCKER_EXTENSION_IDS, SCHEMA_ADS_INTRUSIVE,
+        SCHEMA_ALLOW_OUTDATED_PLUGINS, SCHEMA_ALWAYS_AUTHORIZE_PLUGINS, SCHEMA_APPS_INSTALL_TYPE,
+        SCHEMA_DEFAULT_PLUGINS_SETTING, SCHEMA_EXTENSION_BLOCKLIST, SCHEMA_EXTENSION_FORCELIST,
+        SCHEMA_EXTENSION_SETTINGS, SCHEMA_SAFE_BROWSING_ENABLED,
         SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, SCHEMA_SITE_PER_PROCESS,
     },
     tests::directory_serving,
@@ -69,7 +72,7 @@ fn compliant_policies(ou_id: &str) -> Vec<ResolvedPolicy> {
         policy(
             ou_id,
             SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
-            json!({ "safeBrowsingProtectionLevel": "SAFE_BROWSING_ENHANCED" }),
+            json!({ "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }),
         ),
         policy(
             ou_id,
@@ -79,7 +82,7 @@ fn compliant_policies(ou_id: &str) -> Vec<ResolvedPolicy> {
         policy(
             ou_id,
             SCHEMA_ADS_INTRUSIVE,
-            json!({ "adsSettingForIntrusiveAdsSites": "ADS_BLOCKED" }),
+            json!({ "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }),
         ),
         policy(
             ou_id,
@@ -233,7 +236,7 @@ fn accepts_extension_settings_and_apps_install_type_as_force_install_and_blockli
             policy(
                 "ou-2",
                 SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
-                json!({ "safeBrowsingProtectionLevel": "SAFE_BROWSING_STANDARD" }),
+                json!({ "safeBrowsingProtectionLevel": "STANDARD_PROTECTION" }),
             ),
             policy(
                 "ou-2",
@@ -243,7 +246,7 @@ fn accepts_extension_settings_and_apps_install_type_as_force_install_and_blockli
             policy(
                 "ou-2",
                 SCHEMA_ADS_INTRUSIVE,
-                json!({ "adsSettingForIntrusiveAdsSites": "ADS_BLOCKED" }),
+                json!({ "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }),
             ),
             policy(
                 "ou-2",
@@ -319,7 +322,7 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
     ads_allowed[2] = policy(
         "ou-1",
         SCHEMA_ADS_INTRUSIVE,
-        json!({ "adsSettingForIntrusiveAdsSites": "ADS_ALLOWED" }),
+        json!({ "adsSettingForIntrusiveAdsSites": "ALLOW_ADS" }),
     );
     let eval = evaluate(
         &Snapshot {
@@ -425,7 +428,7 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
     rec_only[0] = policy(
         "ou-1",
         "chrome.users.recommended.SafeBrowsingProtectionLevel",
-        json!({ "safeBrowsingProtectionLevel": "SAFE_BROWSING_ENHANCED" }),
+        json!({ "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }),
     );
     let eval = evaluate(
         &Snapshot {
@@ -517,7 +520,7 @@ fn insufficient_evidence_when_empty_or_settings_unset_but_known_failures_still_f
     failing[2] = policy(
         "ou-1",
         SCHEMA_ADS_INTRUSIVE,
-        json!({ "adsSettingForIntrusiveAdsSites": "ADS_ALLOWED" }),
+        json!({ "adsSettingForIntrusiveAdsSites": "ALLOW_ADS" }),
     );
     let eval = evaluate(
         &Snapshot {
@@ -538,23 +541,39 @@ async fn collects_org_units_and_paginated_policies_and_classifies_http_errors() 
     let app = Router::new()
         .route(
             "/admin/directory/v1/customer/Cfixture/orgunits",
-            get(async |headers: HeaderMap| {
-                assert_eq!(headers["authorization"], "Bearer fixture-access");
-                Json(json!({
-                    "organizationUnits": [
-                        { "orgUnitId": "id:03phroot", "orgUnitPath": "/", "name": "Root" },
-                        { "orgUnitId": "03pheng", "orgUnitPath": "/Engineering", "name": "Eng" }
-                    ]
-                }))
-            }),
+            get(
+                async |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
+                    assert_eq!(headers["authorization"], "Bearer fixture-access");
+                    assert_eq!(query["orgUnitPath"], "/");
+                    assert_eq!(query["type"], "all_including_parent");
+                    assert_eq!(
+                        query["fields"],
+                        "organizationUnits(orgUnitId,orgUnitPath,name)"
+                    );
+                    Json(json!({
+                        "organizationUnits": [
+                            { "orgUnitId": "id:03phroot", "orgUnitPath": "/", "name": "Root" },
+                            { "orgUnitId": "03pheng", "orgUnitPath": "/Engineering", "name": "Eng" }
+                        ]
+                    }))
+                },
+            ),
         )
         .route(
             "/v1/customers/Cfixture/policies:resolve",
             post(async move |Json(body): Json<Value>| {
                 let target = body["policyTargetKey"]["targetResource"].as_str().unwrap();
-                assert_eq!(body["policySchemaFilter"], "chrome.users.*");
-                match (target, body.get("pageToken").and_then(Value::as_str)) {
-                    ("orgunits/03phroot", None) => Json(json!({
+                let filter = body["policySchemaFilter"].as_str().unwrap();
+                assert!(
+                    CHROME_POLICY_CORE_SCHEMA_FILTERS.contains(&filter),
+                    "unexpected filter {filter}"
+                );
+                match (
+                    target,
+                    filter,
+                    body.get("pageToken").and_then(Value::as_str),
+                ) {
+                    ("orgunits/03phroot", "chrome.users.*", None) => Json(json!({
                         "resolvedPolicies": [{
                             "targetKey": { "targetResource": "orgunits/03phroot" },
                             "value": {
@@ -566,10 +585,10 @@ async fn collects_org_units_and_paginated_policies_and_classifies_http_errors() 
                         "nextPageToken": "empty"
                     }))
                     .into_response(),
-                    ("orgunits/03phroot", Some("empty")) => {
+                    ("orgunits/03phroot", "chrome.users.*", Some("empty")) => {
                         Json(json!({ "nextPageToken": "p2" })).into_response()
                     }
-                    ("orgunits/03phroot", Some("p2")) => {
+                    ("orgunits/03phroot", "chrome.users.*", Some("p2")) => {
                         if limited_post.fetch_add(1, Ordering::SeqCst) == 0 {
                             return (
                                 StatusCode::FORBIDDEN,
@@ -582,15 +601,13 @@ async fn collects_org_units_and_paginated_policies_and_classifies_http_errors() 
                                 "targetKey": { "targetResource": "orgunits/03phroot" },
                                 "value": {
                                     "policySchema": SCHEMA_ADS_INTRUSIVE,
-                                    "value": { "adsSettingForIntrusiveAdsSites": "ADS_BLOCKED" }
+                                    "value": { "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }
                                 }
                             }]
                         }))
                         .into_response()
                     }
-                    ("orgunits/03pheng", None) => {
-                        Json(json!({ "resolvedPolicies": [] })).into_response()
-                    }
+                    (_, _, None) => Json(json!({ "resolvedPolicies": [] })).into_response(),
                     _ => StatusCode::BAD_REQUEST.into_response(),
                 }
             }),
@@ -887,4 +904,404 @@ async fn resolves_apps_and_recommended_sub_namespaces_with_leaf_only_wildcards()
                 if s == "chrome.users.recommended.SafeBrowsingProtectionLevel"
         )
     }));
+}
+
+#[test]
+fn accepts_forced_and_pin_to_toolbar_and_extension_settings_removed_mode() {
+    // 283-26: FORCED_AND_PIN_TO_TOOLBAR is mandatory and non-removable; NORMAL_AND_PIN_TO_TOOLBAR
+    // still lets users disable the extension and fails.
+    // 283-35: ExtensionSettings "*": { "installation_mode": "removed" } is strictly stronger than
+    // "blocked" and satisfies default extension blocking.
+    let mut pinned = OuPolicies {
+        org_unit: org_unit("ou-pin", "/Pinned"),
+        policies: vec![
+            policy(
+                "ou-pin",
+                SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
+                json!({ "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }),
+            ),
+            policy(
+                "ou-pin",
+                SCHEMA_SITE_PER_PROCESS,
+                json!({ "sitePerProcess": true }),
+            ),
+            policy(
+                "ou-pin",
+                SCHEMA_ADS_INTRUSIVE,
+                json!({ "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }),
+            ),
+            policy(
+                "ou-pin",
+                SCHEMA_EXTENSION_SETTINGS,
+                json!({
+                    "extensionSettings": {
+                        "*": { "installation_mode": "removed" }
+                    }
+                }),
+            ),
+            app_install_policy("ou-pin", AD_BLOCKER_ID, "FORCED_AND_PIN_TO_TOOLBAR"),
+        ],
+    };
+    let params = configured_params(&[AD_BLOCKER_ID], &[]);
+    let eval = evaluate(
+        &Snapshot {
+            org_units: vec![pinned.clone()],
+        },
+        &params,
+    );
+    assert_eq!(eval.outcome, Outcome::Passed);
+
+    // NORMAL_AND_PIN_TO_TOOLBAR is user-removable and must still fail.
+    pinned.policies[4] = app_install_policy("ou-pin", AD_BLOCKER_ID, "NORMAL_AND_PIN_TO_TOOLBAR");
+    let eval = evaluate(
+        &Snapshot {
+            org_units: vec![pinned],
+        },
+        &params,
+    );
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::AdBlockerNotForceInstalled)
+    );
+}
+
+#[test]
+fn recommended_only_fails_only_for_enforced_security_policies_not_ux_preferences() {
+    // 283-27 / Decision 7: non-security UX recommended policies (HomepageLocation,
+    // BookmarkBarEnabled) must NOT fail a compliant OU.
+    let mut ux_rec = compliant_policies("ou-1");
+    ux_rec.push(policy(
+        "ou-1",
+        "chrome.users.recommended.HomepageLocation",
+        json!({ "homepageLocation": "https://intranet.example" }),
+    ));
+    ux_rec.push(policy(
+        "ou-1",
+        "chrome.users.recommended.BookmarkBarEnabled",
+        json!({ "bookmarkBarEnabled": true }),
+    ));
+    let params = configured_params(&[AD_BLOCKER_ID], &[]);
+    let eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: ux_rec,
+            }],
+        },
+        &params,
+    );
+    assert_eq!(eval.outcome, Outcome::Passed);
+
+    // Chrome Policy API `*PolicyMode: "RECOMMENDED"` on a core security schema fails.
+    let mut mode_rec = compliant_policies("ou-1");
+    mode_rec[0] = policy(
+        "ou-1",
+        SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
+        json!({
+            "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION",
+            "safeBrowsingProtectionLevelCategoryItemPolicyMode": "RECOMMENDED"
+        }),
+    );
+    assert!(is_recommended_policy(&mode_rec[0]));
+    let eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: mode_rec,
+            }],
+        },
+        &params,
+    );
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(eval.non_compliant_ous[0].violations.iter().any(|v| matches!(
+        v,
+        Violation::RecommendedOnlyPolicy(s) if s == SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL
+    )));
+
+    // Operator required schema set as recommended-only fails when required, but not when unrequired.
+    let mut req_rec = compliant_policies("ou-1");
+    req_rec.push(policy(
+        "ou-1",
+        "chrome.users.recommended.PasswordManagerEnabled",
+        json!({ "passwordManagerEnabled": false }),
+    ));
+    let unrequired_eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: req_rec.clone(),
+            }],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &[]),
+    );
+    assert_eq!(unrequired_eval.outcome, Outcome::Passed);
+
+    let required_eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: req_rec.clone(),
+            }],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &["chrome.users.PasswordManagerEnabled"]),
+    );
+    assert_eq!(required_eval.outcome, Outcome::Failed);
+    assert!(
+        required_eval.non_compliant_ous[0]
+            .violations
+            .iter()
+            .any(|v| matches!(
+                v,
+                Violation::RecommendedOnlyPolicy(s)
+                    if s == "chrome.users.recommended.PasswordManagerEnabled"
+            ))
+    );
+
+    // When the same required schema is ALSO enforced as mandatory, mandatory wins in Chrome.
+    req_rec.push(policy(
+        "ou-1",
+        "chrome.users.PasswordManagerEnabled",
+        json!({ "passwordManagerEnabled": false }),
+    ));
+    let enforced_eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: req_rec,
+            }],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &["chrome.users.PasswordManagerEnabled"]),
+    );
+    assert_eq!(enforced_eval.outcome, Outcome::Passed);
+}
+
+#[test]
+fn safe_browsing_protection_level_overrides_deprecated_safe_browsing_enabled() {
+    // 283-28: SafeBrowsingProtectionLevel = NO_PROTECTION (or 0) must NOT fall back to deprecated
+    // SafeBrowsingEnabled = true.
+    for disabled_value in [
+        json!({ "safeBrowsingProtectionLevel": "NO_PROTECTION" }),
+        json!({ "safeBrowsingProtectionLevel": 0 }),
+    ] {
+        let mut policies = compliant_policies("ou-1");
+        policies[0] = policy("ou-1", SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL, disabled_value);
+        policies.push(policy(
+            "ou-1",
+            SCHEMA_SAFE_BROWSING_ENABLED,
+            json!({ "safeBrowsingEnabled": true }),
+        ));
+        let eval = evaluate(
+            &Snapshot {
+                org_units: vec![OuPolicies {
+                    org_unit: org_unit("ou-1", "/"),
+                    policies,
+                }],
+            },
+            &configured_params(&[AD_BLOCKER_ID], &[]),
+        );
+        assert_eq!(eval.outcome, Outcome::Failed);
+        assert!(
+            eval.non_compliant_ous[0]
+                .violations
+                .contains(&Violation::SafeBrowsingNotEnforced)
+        );
+    }
+
+    // When SafeBrowsingProtectionLevel is absent, legacy SafeBrowsingEnabled = true still works.
+    let mut legacy_only = compliant_policies("ou-1");
+    legacy_only[0] = policy(
+        "ou-1",
+        SCHEMA_SAFE_BROWSING_ENABLED,
+        json!({ "safeBrowsingEnabled": true }),
+    );
+    let eval = evaluate(
+        &Snapshot {
+            org_units: vec![OuPolicies {
+                org_unit: org_unit("ou-1", "/"),
+                policies: legacy_only,
+            }],
+        },
+        &configured_params(&[AD_BLOCKER_ID], &[]),
+    );
+    assert_eq!(eval.outcome, Outcome::Passed);
+}
+
+#[tokio::test]
+async fn resolves_extra_operator_sub_namespaces_single_root_ou_and_bounded_concurrency() {
+    // 283-12: extra operator sub-namespaces derived cleanly without duplicating core filters.
+    assert_eq!(
+        schema_filters_for(&[
+            "chrome.users.PasswordManagerEnabled".to_owned(),
+            "chrome.users.apps.ManagedConfiguration".to_owned(),
+            "chrome.users.appsconfig.BlockExtensionsByPermission".to_owned(),
+            "chrome.users.appsconfig.AppExtensionInstallSources".to_owned(),
+        ]),
+        vec![
+            "chrome.users.*",
+            "chrome.users.apps.*",
+            "chrome.users.recommended.*",
+            "chrome.users.appsconfig.*",
+        ]
+    );
+    assert!(!valid_policy_schema("chrome.users..Bad"));
+    assert!(!valid_policy_schema("chrome.users.Trailing."));
+
+    // Q3 + 283-12 + 283-37: single root OU (zero sub-OUs) + extra operator sub-namespace +
+    // bounded concurrency across multiple OUs.
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let peak_in_flight = Arc::new(AtomicUsize::new(0));
+    let in_flight_post = in_flight.clone();
+    let peak_post = peak_in_flight.clone();
+
+    let org_units_json: Vec<Value> = (0..12)
+        .map(|i| {
+            let path = if i == 0 {
+                "/".to_owned()
+            } else {
+                format!("/Unit-{i:02}")
+            };
+            json!({
+                "orgUnitId": format!("id:03ph{i:02}"),
+                "orgUnitPath": path,
+                "name": format!("Unit {i:02}")
+            })
+        })
+        .collect();
+    let app = Router::new()
+        .route(
+            "/admin/directory/v1/customer/Cfixture/orgunits",
+            get(move |Query(query): Query<HashMap<String, String>>| {
+                let org_units_json = org_units_json.clone();
+                async move {
+                    assert_eq!(query["orgUnitPath"], "/");
+                    assert_eq!(query["type"], "all_including_parent");
+                    assert_eq!(
+                        query["fields"],
+                        "organizationUnits(orgUnitId,orgUnitPath,name)"
+                    );
+                    Json(json!({ "organizationUnits": org_units_json }))
+                }
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/policies:resolve",
+            post(move |Json(body): Json<Value>| {
+                let in_flight = in_flight_post.clone();
+                let peak = peak_post.clone();
+                async move {
+                    let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(current, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    let target = body["policyTargetKey"]["targetResource"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned();
+                    let filter = body["policySchemaFilter"].as_str().unwrap();
+                    let resolved = match filter {
+                        "chrome.users.*" => vec![json!({
+                            "targetKey": { "targetResource": target },
+                            "value": {
+                                "policySchema": SCHEMA_SITE_PER_PROCESS,
+                                "value": { "sitePerProcess": true }
+                            }
+                        })],
+                        "chrome.users.appsconfig.*" => vec![json!({
+                            "targetKey": { "targetResource": target },
+                            "value": {
+                                "policySchema": "chrome.users.appsconfig.BlockExtensionsByPermission",
+                                "value": { "blockedPermissions": ["debugger"] }
+                            }
+                        })],
+                        _ => Vec::new(),
+                    };
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+                    Json(json!({ "resolvedPolicies": resolved }))
+                }
+            }),
+        );
+
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(Duration::from_millis(1));
+    let reading = directory
+        .read_essential_eight_with_policy_schemas(
+            "Cfixture",
+            &[ORGUNIT_SCOPE.to_owned(), CHROME_POLICY_SCOPE.to_owned()],
+            "fixture-access",
+            &["chrome.users.appsconfig.BlockExtensionsByPermission".to_owned()],
+        )
+        .await;
+    let snapshot = reading.chrome_policies.unwrap();
+    assert_eq!(snapshot.org_units.len(), 12);
+    assert_eq!(snapshot.org_units[0].org_unit.org_unit_path, "/");
+    assert_eq!(snapshot.org_units[11].org_unit.org_unit_path, "/Unit-11");
+    for ou in &snapshot.org_units {
+        assert!(
+            ou.policies
+                .iter()
+                .any(|p| p.policy_schema == "chrome.users.appsconfig.BlockExtensionsByPermission"),
+            "missing extra sub-namespace policy on {}",
+            ou.org_unit.org_unit_path
+        );
+    }
+    assert!(peak_in_flight.load(Ordering::SeqCst) <= super::RESOLVE_CONCURRENCY);
+
+    // Question 3: single-OU tenant with zero sub-OUs (only root "/") still returns root OU cleanly
+    // when orgUnitPath=/ and type=all_including_parent are sent.
+    let root_only_app = Router::new()
+        .route(
+            "/admin/directory/v1/customer/Cfixture/orgunits",
+            get(async |Query(query): Query<HashMap<String, String>>| {
+                assert_eq!(query["orgUnitPath"], "/");
+                assert_eq!(query["type"], "all_including_parent");
+                assert_eq!(
+                    query["fields"],
+                    "organizationUnits(orgUnitId,orgUnitPath,name)"
+                );
+                Json(json!({
+                    "organizationUnits": [
+                        { "orgUnitId": "id:03phonlyroot", "orgUnitPath": "/", "name": "Root" }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/policies:resolve",
+            post(async |Json(body): Json<Value>| {
+                let target = body["policyTargetKey"]["targetResource"].as_str().unwrap();
+                let filter = body["policySchemaFilter"].as_str().unwrap();
+                if target == "orgunits/03phonlyroot" && filter == "chrome.users.*" {
+                    Json(json!({
+                        "resolvedPolicies": [{
+                            "targetKey": { "targetResource": "orgunits/03phonlyroot" },
+                            "value": {
+                                "policySchema": SCHEMA_SITE_PER_PROCESS,
+                                "value": { "sitePerProcess": true }
+                            }
+                        }]
+                    }))
+                } else {
+                    Json(json!({ "resolvedPolicies": [] }))
+                }
+            }),
+        );
+    let root_only_dir = directory_serving(root_only_app).await;
+    let root_only_snap = root_only_dir
+        .read_essential_eight(
+            "Cfixture",
+            &[ORGUNIT_SCOPE.to_owned(), CHROME_POLICY_SCOPE.to_owned()],
+            "fixture-access",
+        )
+        .await
+        .chrome_policies
+        .unwrap();
+    assert_eq!(root_only_snap.org_units.len(), 1);
+    assert_eq!(root_only_snap.org_units[0].org_unit.org_unit_path, "/");
+    assert_eq!(
+        root_only_snap.org_units[0].org_unit.org_unit_id,
+        "03phonlyroot"
+    );
+    assert_eq!(root_only_snap.org_units[0].policies.len(), 1);
 }

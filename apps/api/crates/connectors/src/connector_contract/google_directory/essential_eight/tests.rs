@@ -87,7 +87,7 @@ fn passing_reading() -> EssentialEightReading {
                     policy(
                         "03phroot",
                         SCHEMA_SAFE_BROWSING_PROTECTION_LEVEL,
-                        json!({ "safeBrowsingProtectionLevel": "SAFE_BROWSING_ENHANCED" }),
+                        json!({ "safeBrowsingProtectionLevel": "ENHANCED_PROTECTION" }),
                     ),
                     policy(
                         "03phroot",
@@ -97,7 +97,7 @@ fn passing_reading() -> EssentialEightReading {
                     policy(
                         "03phroot",
                         SCHEMA_ADS_INTRUSIVE,
-                        json!({ "adsSettingForIntrusiveAdsSites": "ADS_BLOCKED" }),
+                        json!({ "adsSettingForIntrusiveAdsSites": "BLOCK_ADS" }),
                     ),
                     policy(
                         "03phroot",
@@ -119,6 +119,7 @@ fn passing_reading() -> EssentialEightReading {
                 last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
                 os_version: Some("132.0.6834.154".to_owned()),
                 platform_version: None,
+                auto_update_through: None,
                 auto_update_expiration: Some(future_aue),
                 support_end_date: None,
                 org_unit_path: Some("/".to_owned()),
@@ -151,6 +152,8 @@ fn passing_reading() -> EssentialEightReading {
                 display_name: Some("Ad Blocker".to_owned()),
                 browser_device_count: 25,
                 os_user_count: 0,
+                profile_count: 0,
+                disabled: false,
             }],
         }),
     }
@@ -304,6 +307,8 @@ fn all_three_rules_fail_and_replay_offline_on_violations() {
             display_name: Some("Abandoned Extension".to_owned()),
             browser_device_count: 3,
             os_user_count: 0,
+            profile_count: 0,
+            disabled: false,
         });
 
     let out = results(&run(&granted), &reading, &configured_settings());
@@ -429,12 +434,24 @@ fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
     });
     assert!(impossible_expired.replay_judged(RULES, &JUDGES).is_err());
 
-    // 4. Duplicate / unsorted extension IDs in ChromePolicyInputs rejected.
-    let dup_ext = edited(&policies, |doc| {
-        doc["judged"]["orgUnits"][0]["forceInstalledExtensions"] =
-            json!([AD_BLOCKER_ID, AD_BLOCKER_ID]);
+    // 4. Duplicate / unsorted extension table, duplicate / out-of-bounds indices, and unreferenced
+    // table entries in ChromePolicyInputs rejected.
+    let dup_ext_table = edited(&policies, |doc| {
+        doc["judged"]["extensions"] = json!([AD_BLOCKER_ID, AD_BLOCKER_ID]);
     });
-    assert!(dup_ext.replay_judged(RULES, &JUDGES).is_err());
+    assert!(dup_ext_table.replay_judged(RULES, &JUDGES).is_err());
+    let dup_ext_idx = edited(&policies, |doc| {
+        doc["judged"]["orgUnits"][0]["forceInstalledExtensions"] = json!([0, 0]);
+    });
+    assert!(dup_ext_idx.replay_judged(RULES, &JUDGES).is_err());
+    let oob_schema_idx = edited(&policies, |doc| {
+        doc["judged"]["orgUnits"][0]["mandatorySchemas"] = json!([99]);
+    });
+    assert!(oob_schema_idx.replay_judged(RULES, &JUDGES).is_err());
+    let unreferenced_ext = edited(&policies, |doc| {
+        doc["judged"]["extensions"] = json!([AD_BLOCKER_ID, BAD_EXT_ID]);
+    });
+    assert!(unreferenced_ext.replay_judged(RULES, &JUDGES).is_err());
 
     // 5. Denormalized uppercase setting in recorded settings rejected.
     let denorm_setting = edited(&policies, |doc| {
@@ -449,7 +466,8 @@ fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
     assert!(bad_reports.replay_judged(RULES, &JUDGES).is_err());
 
     // 7. DeviceOsInputs tampering: removing oldestLastSync or observedVersions when
-    // missingTelemetry == 0 and total_active > 0 is rejected (cannot spoof Passed).
+    // missingTelemetry == 0 and total_active > 0 is rejected, and future oldestLastSync is
+    // rejected (283-36).
     let stripped_sync = edited(&devices, |doc| {
         doc["judged"]
             .as_object_mut()
@@ -457,17 +475,41 @@ fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
             .remove("oldestLastSync");
     });
     assert!(stripped_sync.replay_judged(RULES, &JUDGES).is_err());
+    let future_sync = edited(&devices, |doc| {
+        doc["judged"]["oldestLastSync"] = json!("2099-01-01T00:00:00Z");
+    });
+    assert!(future_sync.replay_judged(RULES, &JUDGES).is_err());
     let stripped_versions = edited(&devices, |doc| {
         doc["judged"]["observedVersions"] = json!([]);
     });
     assert!(stripped_versions.replay_judged(RULES, &JUDGES).is_err());
 
-    // 8. ChromeReportsInputs tampering: empty observedMajors with active browsers & zero
-    // unparseable versions is rejected.
+    // 8. ChromeReportsInputs tampering: empty observedMajors, unconfigured matched extension, or
+    // matched count exceeding activeAppCount are rejected.
     let stripped_majors = edited(&reports, |doc| {
         doc["judged"]["observedMajors"] = json!([]);
     });
     assert!(stripped_majors.replay_judged(RULES, &JUDGES).is_err());
+    let unconfigured_match = edited(&reports, |doc| {
+        doc["judged"]["matchedUnsupportedExtensions"] = json!([AD_BLOCKER_ID]);
+        doc["outcome"] = json!("failed");
+    });
+    assert!(unconfigured_match.replay_judged(RULES, &JUDGES).is_err());
+    let impossible_matched = edited(&reports, |doc| {
+        doc["judged"]["activeAppCount"] = json!(0);
+        doc["judged"]["activeExtensionCount"] = json!(0);
+        doc["judged"]["matchedUnsupportedExtensions"] = json!([BAD_EXT_ID]);
+        doc["outcome"] = json!("failed");
+    });
+    assert!(impossible_matched.replay_judged(RULES, &JUDGES).is_err());
+
+    // 9. Duplicate observation keys in any portable export bundle are rejected (283-1).
+    let dup_obs_key = edited(&policies, |doc| {
+        let mut copy = doc["observations"][0].clone();
+        copy["detail"] = json!("conflicting detail with the same key");
+        doc["observations"].as_array_mut().unwrap().push(copy);
+    });
+    assert!(dup_obs_key.replay_judged(RULES, &JUDGES).is_err());
 
     // Confirm rule IDs match expected stable names.
     assert_eq!(
@@ -494,6 +536,7 @@ fn large_failing_device_fleet_stays_within_export_limit_and_still_replays() {
             last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
             os_version: Some("120.0.1.0".to_owned()),
             platform_version: None,
+            auto_update_through: None,
             auto_update_expiration: Some(past_aue.clone()),
             support_end_date: None,
             org_unit_path: Some("/".to_owned()),
@@ -568,6 +611,8 @@ fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
                 display_name: Some("Unsupported Extension".to_owned()),
                 browser_device_count: 5,
                 os_user_count: 0,
+                profile_count: 0,
+                disabled: false,
             },
             InstalledAppReport {
                 app_id: BAD_EXT_ID.to_owned(),
@@ -577,6 +622,8 @@ fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
                 display_name: Some("Unsupported Extension".to_owned()),
                 browser_device_count: 3,
                 os_user_count: 0,
+                profile_count: 0,
+                disabled: false,
             },
         ]);
 
@@ -727,7 +774,38 @@ fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
     let [policies, _, _] = results(&run(&granted), &reading, &configured_settings());
     assert_eq!(policies.outcome(), Outcome::Passed);
     assert_unique_observation_keys(&policies);
+    let doc = policies.document().unwrap();
+    assert_eq!(doc["judged"]["schemas"].as_array().unwrap().len(), 70);
+    assert_eq!(doc["judged"]["extensions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        doc["judged"]["orgUnits"][0]["mandatorySchemas"]
+            .as_array()
+            .unwrap()
+            .len(),
+        70
+    );
     assert_eq!(verify_export_judged(&policies), Outcome::Passed);
+
+    // Also verify failing replay when an operator-required baseline schema is missing on 1 of 25 OUs.
+    let mut failing_reading = reading;
+    failing_reading
+        .chrome_policies
+        .as_mut()
+        .unwrap()
+        .org_units[24]
+        .policies
+        .retain(|p| p.policy_schema != "chrome.users.BaselineHardeningPolicy64");
+    let mut settings = configured_settings();
+    settings.chrome_policies = settings.chrome_policies.with(
+        REQUIRED_POLICY_SCHEMAS.key,
+        Value::Names {
+            names: vec!["chrome.users.BaselineHardeningPolicy64".to_owned()],
+        },
+    );
+    let [failing_policies, _, _] = results(&run(&granted), &failing_reading, &settings);
+    assert_eq!(failing_policies.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&failing_policies);
+    assert_eq!(verify_export_judged(&failing_policies), Outcome::Failed);
 }
 
 #[test]
@@ -742,6 +820,8 @@ fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
             display_name: Some(format!("Extension {i}")),
             browser_device_count: 1,
             os_user_count: 0,
+            profile_count: 0,
+            disabled: false,
         })
         .collect();
     let mut reading = passing_reading();
@@ -751,4 +831,128 @@ fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
     assert_eq!(reports.outcome(), Outcome::Passed);
     assert_unique_observation_keys(&reports);
     assert_eq!(verify_export_judged(&reports), Outcome::Passed);
+
+    // Adding a flagged unsupported extension among 1,900 active extensions still fits and replays Failed.
+    reading
+        .chrome_reports
+        .as_mut()
+        .unwrap()
+        .installed_apps
+        .push(InstalledAppReport {
+            app_id: BAD_EXT_ID.to_owned(),
+            app_type: Some("EXTENSION".to_owned()),
+            app_install_type: Some("NORMAL".to_owned()),
+            app_source: Some("CHROME_WEBSTORE".to_owned()),
+            display_name: Some("Flagged Extension".to_owned()),
+            browser_device_count: 0,
+            os_user_count: 0,
+            profile_count: 7,
+            disabled: false,
+        });
+    let [_, _, failing_reports] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(failing_reports.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&failing_reports);
+    assert_eq!(verify_export_judged(&failing_reports), Outcome::Failed);
+}
+
+#[test]
+fn profile_only_and_disabled_flagged_extensions_fail_with_disabled_note_and_replay() {
+    let granted = all_scopes();
+    let mut reading = passing_reading();
+    reading
+        .chrome_reports
+        .as_mut()
+        .unwrap()
+        .installed_apps
+        .push(InstalledAppReport {
+            app_id: BAD_EXT_ID.to_owned(),
+            app_type: Some("EXTENSION".to_owned()),
+            app_install_type: Some("NORMAL".to_owned()),
+            app_source: Some("CHROME_WEBSTORE".to_owned()),
+            display_name: Some("Disabled Profile Extension".to_owned()),
+            browser_device_count: 0,
+            os_user_count: 0,
+            profile_count: 15,
+            disabled: true,
+        });
+
+    let [_, _, reports] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(reports.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&reports);
+    let obs = reports
+        .observations()
+        .iter()
+        .find(|o| o.key == format!("app-flagged-{BAD_EXT_ID}"))
+        .expect("flagged observation");
+    assert!(obs.detail.contains("15 active installs"), "{}", obs.detail);
+    assert!(obs.detail.contains("disabled"), "{}", obs.detail);
+    assert_eq!(verify_export_judged(&reports), Outcome::Failed);
+
+    // Mixed disabled + enabled rows for the same app_id still produce one aggregated observation.
+    reading
+        .chrome_reports
+        .as_mut()
+        .unwrap()
+        .installed_apps
+        .push(InstalledAppReport {
+            app_id: BAD_EXT_ID.to_owned(),
+            app_type: Some("EXTENSION".to_owned()),
+            app_install_type: Some("ADMIN".to_owned()),
+            app_source: Some("CHROME_WEBSTORE".to_owned()),
+            display_name: Some("Disabled Profile Extension".to_owned()),
+            browser_device_count: 5,
+            os_user_count: 0,
+            profile_count: 0,
+            disabled: false,
+        });
+    let [_, _, mixed] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(mixed.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&mixed);
+    let mixed_obs = mixed
+        .observations()
+        .iter()
+        .find(|o| o.key == format!("app-flagged-{BAD_EXT_ID}"))
+        .expect("aggregated flagged observation");
+    assert!(
+        mixed_obs.detail.contains("20 active installs") && mixed_obs.detail.contains("15 disabled"),
+        "{}",
+        mixed_obs.detail
+    );
+    assert_eq!(verify_export_judged(&mixed), Outcome::Failed);
+}
+
+#[test]
+fn auto_update_through_inclusive_date_and_future_last_sync_replay_consistently() {
+    let granted = all_scopes();
+
+    // 1. autoUpdateThrough (inclusive date-only on finished_at day 2026-12-06) overrides expired
+    // legacy autoUpdateExpiration (283-29 + 283-36).
+    let mut reading = passing_reading();
+    let cb = &mut reading.devices.chromeos.as_mut().unwrap()[0];
+    cb.auto_update_expiration = Some(at("2025-01-01T00:00:00Z").timestamp_millis().to_string());
+    cb.auto_update_through = Some("2026-12-06".to_owned());
+    let [_, device_result, _] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(device_result.outcome(), Outcome::Passed);
+    assert_unique_observation_keys(&device_result);
+    assert_eq!(verify_export_judged(&device_result), Outcome::Passed);
+
+    // 2. Date-only autoUpdateThrough on the prior day (2026-12-05) fails and replays Failed.
+    reading.devices.chromeos.as_mut().unwrap()[0].auto_update_through =
+        Some("2026-12-05".to_owned());
+    let [_, expired_result, _] = results(&run(&granted), &reading, &configured_settings());
+    assert_eq!(expired_result.outcome(), Outcome::Failed);
+    assert_unique_observation_keys(&expired_result);
+    assert_eq!(verify_export_judged(&expired_result), Outcome::Failed);
+
+    // 3. Future lastSync is rejected as a telemetry gap and replays InsufficientEvidence (283-36).
+    let mut future_reading = passing_reading();
+    future_reading.devices.chromeos.as_mut().unwrap()[0].last_sync =
+        Some("2099-01-01T00:00:00Z".to_owned());
+    let [_, future_result, _] = results(&run(&granted), &future_reading, &configured_settings());
+    assert_eq!(future_result.outcome(), Outcome::InsufficientEvidence);
+    assert_unique_observation_keys(&future_result);
+    assert_eq!(
+        verify_export_judged(&future_result),
+        Outcome::InsufficientEvidence
+    );
 }

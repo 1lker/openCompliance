@@ -51,6 +51,8 @@ fn extension(app_id: &str, name: &str, browser_devices: u64, os_users: u64) -> I
         display_name: Some(name.to_owned()),
         browser_device_count: browser_devices,
         os_user_count: os_users,
+        profile_count: 0,
+        disabled: false,
     }
 }
 
@@ -435,4 +437,158 @@ fn aggregates_duplicate_count_installed_apps_rows_per_app_id() {
     assert_eq!(eval.flagged_apps.len(), 1);
     assert_eq!(eval.flagged_apps[0].app_id, EXT_BAD);
     assert_eq!(eval.flagged_apps[0].installs, 10);
+    assert_eq!(eval.active_app_count, 1);
+}
+
+#[tokio::test]
+async fn disabled_flagged_apps_still_fail_and_track_disabled_install_counts() {
+    // Question 4 / Decision 8: an app that is installed but disabled still counts as installed
+    // (ISM-1704 asks for removal), and disabled_installs is tracked for observations.
+    let app = Router::new()
+        .route(
+            "/v1/customers/Cfixture/reports:countChromeVersions",
+            get(async || {
+                Json(json!({
+                    "browserVersions": [{
+                        "version": "132.0.6834.154",
+                        "channel": "STABLE",
+                        "count": "25"
+                    }]
+                }))
+            }),
+        )
+        .route(
+            "/v1/customers/Cfixture/reports:countInstalledApps",
+            get(async || {
+                Json(json!({
+                    "installedApps": [
+                        {
+                            "appId": EXT_BAD,
+                            "appType": "EXTENSION",
+                            "appInstallType": "ADMIN",
+                            "displayName": "Legacy Ext",
+                            "browserDeviceCount": "4",
+                            "osUserCount": "0",
+                            "profileCount": "2",
+                            "disabled": true
+                        },
+                        {
+                            "appId": EXT_BAD,
+                            "appType": "EXTENSION",
+                            "appInstallType": "NORMAL",
+                            "displayName": "Legacy Ext",
+                            "browserDeviceCount": "3",
+                            "osUserCount": "0",
+                            "profileCount": "0",
+                            "disabled": false
+                        }
+                    ]
+                }))
+            }),
+        );
+
+    let directory = directory_serving(app)
+        .await
+        .with_backoff_unit(Duration::from_millis(1));
+    let snapshot = directory
+        .read_essential_eight(
+            "Cfixture",
+            &[CHROME_REPORTS_SCOPE.to_owned()],
+            "fixture-access",
+        )
+        .await
+        .chrome_reports
+        .unwrap();
+    assert!(snapshot.installed_apps[0].disabled);
+    assert!(!snapshot.installed_apps[1].disabled);
+
+    let eval = evaluate(&snapshot, &params(&[131, 132], Some(&[EXT_BAD])));
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert_eq!(eval.active_app_count, 1);
+    assert_eq!(eval.flagged_apps.len(), 1);
+    assert_eq!(eval.flagged_apps[0].installs, 9);
+    assert_eq!(eval.flagged_apps[0].disabled_installs, 6);
+
+    // Purely disabled single row still fails ISM-1704.
+    let all_disabled = Snapshot {
+        browser_versions: snapshot.browser_versions.clone(),
+        installed_apps: vec![snapshot.installed_apps[0].clone()],
+    };
+    let disabled_eval = evaluate(&all_disabled, &params(&[131, 132], Some(&[EXT_BAD])));
+    assert_eq!(disabled_eval.outcome, Outcome::Failed);
+    assert_eq!(disabled_eval.flagged_apps[0].installs, 6);
+    assert_eq!(disabled_eval.flagged_apps[0].disabled_installs, 6);
+}
+
+#[test]
+fn flash_player_detection_matches_component_ids_and_canonical_names_without_false_positives() {
+    // 283-38: documented Chromium PepperFlash component IDs match even without displayName.
+    for component_id in [
+        "mimojjlkmoijpicakmndhoigimigcmbb",
+        "ckjlcfmdbdglblbjglepgnoekdnkoklc",
+    ] {
+        let app = InstalledAppReport {
+            app_id: component_id.to_owned(),
+            app_type: Some("CHROME_APP".to_owned()),
+            app_install_type: None,
+            app_source: None,
+            display_name: None,
+            browser_device_count: 1,
+            os_user_count: 0,
+            profile_count: 0,
+            disabled: false,
+        };
+        assert!(app.is_flash_player(), "{component_id}");
+        let eval = evaluate(
+            &Snapshot {
+                browser_versions: vec![browser("132.0.6834.154", 5, "STABLE")],
+                installed_apps: vec![app],
+            },
+            &Parameters::default(),
+        );
+        assert_eq!(eval.outcome, Outcome::Failed, "{component_id}");
+        assert!(eval.flagged_apps[0].flash_player);
+    }
+
+    // Canonical Flash display names match.
+    for flash_name in [
+        "Adobe Flash Player",
+        "  Adobe   Flash   Player 32.0.0.465 ",
+        "Adobe Flash v32",
+        "Pepper Flash",
+        "Shockwave Flash (PPAPI)",
+        "Flash Player",
+    ] {
+        assert!(
+            extension(EXT_A, flash_name, 1, 0).is_flash_player(),
+            "expected Flash match for {flash_name}"
+        );
+    }
+
+    // Unrelated extensions mentioning "Flash Player" must NOT false-positive.
+    let benign: Vec<InstalledAppReport> = [
+        "Flash Player Blocker",
+        "Adobe Flash Player Guide",
+        "Ruffle Flash Player Emulator",
+        "Disable Adobe Flash",
+    ]
+    .into_iter()
+    .map(|name| extension(EXT_A, name, 2, 0))
+    .collect();
+    for app in &benign {
+        assert!(
+            !app.is_flash_player(),
+            "false positive Flash match for {:?}",
+            app.display_name
+        );
+    }
+    let eval = evaluate(
+        &Snapshot {
+            browser_versions: vec![browser("132.0.6834.154", 5, "STABLE")],
+            installed_apps: benign,
+        },
+        &params(&[131, 132], Some(&[])),
+    );
+    assert_eq!(eval.outcome, Outcome::Passed);
+    assert!(eval.flagged_apps.is_empty());
 }

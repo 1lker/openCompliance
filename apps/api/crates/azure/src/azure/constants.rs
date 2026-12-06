@@ -69,11 +69,22 @@ pub const BACKUP_READ_ONLY_ROLE_IDS: &[(&str, &str)] = &[
     ("a795c7a0-d4a2-40c1-ae25-d81f01202912", "Backup Reader"),
 ];
 
-/// Windows Event Log channels required for ISM-1660 (E8-AC, ML2/ML3: "Centralised logging of
-/// allowed and blocked application control events"), per Microsoft App Control for Business and
-/// AppLocker Event Viewer documentation (audited IAN-387 `sources.md` #286, #289, #290).
+/// Windows Event Log channel for App Control for Business (WDAC) binary/driver execution events
+/// (Microsoft Learn: App Control for Business event logs, `CodeIntegrity/Operational`).
+pub const WDAC_EVENT_CHANNEL: &str = "Microsoft-Windows-CodeIntegrity/Operational";
+
+/// Windows Event Log channels for AppLocker execution events (Microsoft Learn: Using Event Viewer
+/// with AppLocker). Either the complete WDAC channel or the complete AppLocker set satisfies
+/// ISM-1660; all four channels are not required simultaneously.
+pub const APPLOCKER_EVENT_CHANNELS: &[&str] = &[
+    "Microsoft-Windows-AppLocker/EXE and DLL",
+    "Microsoft-Windows-AppLocker/MSI and Script",
+    "Microsoft-Windows-AppLocker/Packaged app-Execution",
+];
+
+/// All Windows Event Log channels associated with ISM-1660 application control logging.
 pub const APP_CONTROL_EVENT_CHANNELS: &[&str] = &[
-    "Microsoft-Windows-CodeIntegrity/Operational",
+    WDAC_EVENT_CHANNEL,
     "Microsoft-Windows-AppLocker/EXE and DLL",
     "Microsoft-Windows-AppLocker/MSI and Script",
     "Microsoft-Windows-AppLocker/Packaged app-Execution",
@@ -83,6 +94,9 @@ pub const APP_CONTROL_EVENT_CHANNELS: &[&str] = &[
 /// module, script block, and transcription events"), per Microsoft PowerShell logging docs
 /// (`sources.md` #250, #279, #285).
 pub const POWERSHELL_EVENT_CHANNEL: &str = "Microsoft-Windows-PowerShell/Operational";
+/// PowerShell Operational Module Logging (4103) and Script Block Logging (4104) Event IDs.
+pub const POWERSHELL_MODULE_EVENT_ID: &str = "4103";
+pub const POWERSHELL_SCRIPT_BLOCK_EVENT_ID: &str = "4104";
 
 /// Windows Event Log channel required for ISM-1889 (E8-UH, ML2/ML3: "Centrally log command-line
 /// process creation events"), per Microsoft Windows Audit Process Creation docs (`sources.md`
@@ -90,14 +104,27 @@ pub const POWERSHELL_EVENT_CHANNEL: &str = "Microsoft-Windows-PowerShell/Operati
 pub const SECURITY_EVENT_CHANNEL: &str = "Security";
 pub const PROCESS_CREATION_EVENT_ID: &str = "4688";
 
-/// AppLocker and CodeIntegrity allowed execution Event IDs (Microsoft Learn `sources.md` #286,
-/// #290) used to detect XPath filters that drop allowed events by restricting to Error/Warning.
-pub const APP_CONTROL_ALLOWED_EVENT_IDS: &[&str] = &["8002", "8005", "8020", "3090", "8037"];
+/// Channel-scoped allowed and blocked/audit Event IDs per Microsoft Learn App Control for Business
+/// (`CodeIntegrity/Operational`) and AppLocker (`EXE and DLL`, `MSI and Script`, `Packaged
+/// app-Execution`) documentation.
+pub const WDAC_ALLOWED_EVENT_IDS: &[&str] = &["3090"];
+pub const WDAC_BLOCKED_EVENT_IDS: &[&str] = &["3076", "3077", "3091", "3092"];
+pub const APPLOCKER_EXE_ALLOWED_EVENT_IDS: &[&str] = &["8002"];
+pub const APPLOCKER_EXE_BLOCKED_EVENT_IDS: &[&str] = &["8003", "8004"];
+pub const APPLOCKER_MSI_SCRIPT_ALLOWED_EVENT_IDS: &[&str] = &["8005"];
+pub const APPLOCKER_MSI_SCRIPT_BLOCKED_EVENT_IDS: &[&str] = &["8006", "8007"];
+pub const APPLOCKER_PACKAGED_ALLOWED_EVENT_IDS: &[&str] = &["8020"];
+pub const APPLOCKER_PACKAGED_BLOCKED_EVENT_IDS: &[&str] = &["8021", "8022"];
 
 /// Storage redundancy values accepted for the `OPEN_COMPLIANCE_AZURE_BACKUP_REDUNDANCY` operator
 /// parameter (Azure Backup Recovery Services & Data Protection REST APIs; ISM-1811 states no
 /// single fixed redundancy tier, so the parameter itself stays unset until configured).
-pub const BACKUP_REDUNDANCY_TIERS: &[&str] = &["GeoRedundant", "ZoneRedundant"];
+pub const BACKUP_REDUNDANCY_TIERS: &[&str] = &[
+    "GeoRedundant",
+    "ZoneRedundant",
+    "ReadAccessGeoRedundant",
+    "ReadAccessGeoZoneRedundant",
+];
 
 /// Exact unit multipliers for converting Azure Backup retention periods to days with checked
 /// arithmetic (`daily`, `weekly`, `monthly`, `yearly`).

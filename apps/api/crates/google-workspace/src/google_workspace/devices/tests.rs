@@ -20,7 +20,7 @@ use serde_json::json;
 use super::{
     ChromeOsDevice, DeviceFailureReason, DeviceGapReason, MobileDevice, OsPlatform, OsVersion,
     Parameters, SupportedRelease, evaluate, parse_auto_update_expiration, parse_chromeos_version,
-    parse_mobile_os_version, parse_supported_release, valid_supported_release,
+    parse_last_sync, parse_mobile_os_version, parse_supported_release, valid_supported_release,
 };
 use crate::google_workspace::{
     CHROMEOS_DEVICES_SCOPE, MOBILE_DEVICES_SCOPE, Outcome, SourceError,
@@ -59,6 +59,7 @@ fn chromeos(
         last_sync: Some(last_sync.to_owned()),
         os_version: Some(os_version.to_owned()),
         platform_version: None,
+        auto_update_through: None,
         auto_update_expiration: aue.map(ToOwned::to_owned),
         support_end_date: None,
         org_unit_path: Some("/".to_owned()),
@@ -374,6 +375,11 @@ async fn collects_paginated_chromeos_and_mobile_devices_and_classifies_errors() 
                         assert_eq!(headers["authorization"], "Bearer fixture-access");
                         assert_eq!(query["projection"], "FULL");
                         assert_eq!(query["maxResults"], "300");
+                        assert!(
+                            query["fields"].contains("autoUpdateThrough"),
+                            "missing autoUpdateThrough in fields: {}",
+                            query["fields"]
+                        );
                         match query.get("pageToken").map(String::as_str) {
                             None => Json(json!({
                                 "chromeosdevices": [{
@@ -381,6 +387,7 @@ async fn collects_paginated_chromeos_and_mobile_devices_and_classifies_errors() 
                                     "status": "ACTIVE",
                                     "lastSync": "2026-12-05T10:00:00Z",
                                     "osVersion": "132.0.6834.154",
+                                    "autoUpdateThrough": "2029-06-30T23:59:59Z",
                                     "autoUpdateExpiration": future
                                 }],
                                 "nextPageToken": "p2"
@@ -552,4 +559,170 @@ fn keys_mobile_device_findings_and_gaps_by_unique_resource_id() {
         .map(|device| device.device_id.as_str())
         .collect();
     assert_eq!(gap_ids, vec!["res-gap-1", "res-gap-2"]);
+}
+
+#[test]
+fn prefers_auto_update_through_over_deprecated_auto_update_expiration_and_support_end_date() {
+    let valid_params = params(&["chromeos:132"], 14);
+    let past = past_aue_millis();
+    let future = future_aue_millis();
+
+    // Extended Updates opt-in: expired legacy autoUpdateExpiration, future autoUpdateThrough -> PASSES.
+    for through in ["2029-06-30T23:59:59Z", "2029-06-30", "2029-06"] {
+        let mut device = chromeos(
+            "cb-extended",
+            "ACTIVE",
+            "132.0.6834.154",
+            Some(&past),
+            "2026-12-05T10:00:00Z",
+        );
+        device.auto_update_through = Some(through.to_owned());
+        let eval = evaluate(Some(&[device]), Some(&[]), &valid_params, now());
+        assert_eq!(eval.outcome, Outcome::Passed, "autoUpdateThrough={through}");
+    }
+
+    // Absent legacy autoUpdateExpiration with valid future autoUpdateThrough -> PASSES.
+    let mut only_through = chromeos(
+        "cb-only-through",
+        "ACTIVE",
+        "132.0.6834.154",
+        None,
+        "2026-12-05T10:00:00Z",
+    );
+    only_through.auto_update_through = Some("2029-06".to_owned());
+    assert_eq!(
+        evaluate(Some(&[only_through]), Some(&[]), &valid_params, now()).outcome,
+        Outcome::Passed
+    );
+
+    // Expired autoUpdateThrough fails even if deprecated autoUpdateExpiration is future.
+    let mut expired_through = chromeos(
+        "cb-exp-through",
+        "ACTIVE",
+        "132.0.6834.154",
+        Some(&future),
+        "2026-12-05T10:00:00Z",
+    );
+    expired_through.auto_update_through = Some("2026-06-30".to_owned());
+    let eval = evaluate(Some(&[expired_through]), Some(&[]), &valid_params, now());
+    assert_eq!(eval.outcome, Outcome::Failed);
+    assert!(matches!(
+        eval.failing[0].reasons[0],
+        DeviceFailureReason::AutoUpdateExpired { .. }
+    ));
+
+    // Corrupt non-empty autoUpdateThrough fails closed instead of falling back to deprecated field.
+    let mut corrupt_through = chromeos(
+        "cb-bad-through",
+        "ACTIVE",
+        "132.0.6834.154",
+        Some(&future),
+        "2026-12-05T10:00:00Z",
+    );
+    corrupt_through.auto_update_through = Some("not-a-date".to_owned());
+    let eval = evaluate(Some(&[corrupt_through]), Some(&[]), &valid_params, now());
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .contains(&DeviceGapReason::MissingAutoUpdateExpiration)
+    );
+
+    // Legacy "0" autoUpdateExpiration falls back to supportEndDate.
+    let mut fallback_support = chromeos(
+        "cb-support-end",
+        "ACTIVE",
+        "132.0.6834.154",
+        Some("0"),
+        "2026-12-05T10:00:00Z",
+    );
+    fallback_support.support_end_date = Some("2029-06-30".to_owned());
+    assert_eq!(
+        evaluate(Some(&[fallback_support]), Some(&[]), &valid_params, now()).outcome,
+        Outcome::Passed
+    );
+}
+
+#[test]
+fn rejects_future_last_sync_and_evaluates_date_only_through_dates_inclusively() {
+    let valid_params = params(&["chromeos:132", "android:15"], 14);
+    let current = now(); // 2026-12-06T12:00:00Z
+
+    // Future lastSync is rejected as missing/corrupt telemetry (matching Entra).
+    assert_eq!(parse_last_sync(Some("2099-01-01T00:00:00Z"), current), None);
+    assert_eq!(parse_last_sync(Some("2026-12-06T12:00:01Z"), current), None);
+    assert_eq!(
+        parse_last_sync(Some("2026-12-06T12:00:00Z"), current),
+        Some(current)
+    );
+
+    let future_sync_mob = vec![mobile(
+        "m-future-sync",
+        "APPROVED",
+        "Android 15",
+        "2099-01-01T00:00:00Z",
+    )];
+    let eval = evaluate(Some(&[]), Some(&future_sync_mob), &valid_params, current);
+    assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .contains(&DeviceGapReason::MissingLastSync)
+    );
+
+    // Date-only "YYYY-MM-DD" through dates are inclusive through the entire final UTC day.
+    let mut final_day = chromeos(
+        "cb-final-day",
+        "ACTIVE",
+        "132.0.6834.154",
+        None,
+        "2026-12-06T10:00:00Z",
+    );
+    final_day.auto_update_through = Some("2026-12-06".to_owned());
+    assert_eq!(
+        evaluate(Some(&[final_day.clone()]), Some(&[]), &valid_params, current).outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        evaluate(
+            Some(&[final_day]),
+            Some(&[]),
+            &valid_params,
+            at("2026-12-07T00:00:00Z"),
+        )
+        .outcome,
+        Outcome::Failed
+    );
+
+    // Year-month "YYYY-MM" through dates include the entire final month (including leap years).
+    let leap = parse_auto_update_expiration("2028-02").unwrap();
+    assert_eq!(leap.format("%Y-%m-%d %H:%M:%S").to_string(), "2028-02-29 23:59:59");
+    let mut final_month = chromeos(
+        "cb-final-month",
+        "ACTIVE",
+        "132.0.6834.154",
+        None,
+        "2026-12-31T20:00:00Z",
+    );
+    final_month.auto_update_through = Some("2026-12".to_owned());
+    assert_eq!(
+        evaluate(
+            Some(&[final_month.clone()]),
+            Some(&[]),
+            &valid_params,
+            at("2026-12-31T23:00:00Z"),
+        )
+        .outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        evaluate(
+            Some(&[final_month]),
+            Some(&[]),
+            &valid_params,
+            at("2027-01-01T00:00:00Z"),
+        )
+        .outcome,
+        Outcome::Failed
+    );
 }
