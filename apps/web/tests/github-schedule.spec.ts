@@ -588,3 +588,117 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });
+
+test("shows a first-load skeleton, gives every schedule banner a heading title, and recovers on Retry", async ({ page }) => {
+  let releaseFirstLoad!: () => void;
+  const firstLoad = new Promise<void>((resolve) => { releaseFirstLoad = resolve; });
+  let reads = 0;
+
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
+  await routeChecks(page, (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, async (route) => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    reads += 1;
+    if (reads === 1) {
+      await firstLoad;
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        ...scope,
+        configured: false,
+        requiresScopeRefresh: true,
+        schedule: { enabled: true, intervalHours: 12, nextRunAt: null },
+        runs: [],
+        nextBefore: null,
+      },
+    });
+  });
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  try {
+    await expect(panel.getByRole("heading", { name: "GitHub schedule", level: 2, exact: true })).toBeVisible();
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(1);
+    await expect(panel.getByRole("progressbar")).toHaveCount(0);
+  } finally {
+    releaseFirstLoad();
+  }
+
+  const loadAlert = panel.getByRole("alert");
+  await expect(loadAlert).toHaveCount(1);
+  const loadBanner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(loadBanner.getByRole("heading", { level: 3 })).toBeVisible();
+  await loadBanner.getByRole("button", { name: "Retry", exact: true }).click();
+
+  await expect(panel.getByRole("heading", { level: 3, name: "GitHub connection unavailable", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { level: 3, name: "GitHub schedule connection changed", exact: true })).toBeVisible();
+
+  await panel.getByRole("button", { name: "Disable schedule", exact: true }).click();
+  const actionAlert = panel.getByRole("alert");
+  await expect(actionAlert).toHaveCount(1);
+  await expect(actionAlert.getByRole("heading", { level: 3 })).toBeVisible();
+});
+
+test("shows the explanation, check links, and backfill flow for a populated incomplete run", { tag: "@matrix" }, async ({ page }) => {
+  const secondEvidenceId = "capture-" + "b".repeat(56);
+  const from = "2026-11-24T01:00:00Z";
+  const until = "2026-11-24T09:00:00Z";
+  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
+  await routeChecks(page, (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, (route) => route.fulfill({
+    json: {
+      ...scope,
+      configured: true,
+      requiresScopeRefresh: false,
+      schedule: { enabled: true, intervalHours: 12, nextRunAt: nextRun },
+      runs: [{
+        ...run,
+        id: "9100",
+        windowFrom: from,
+        windowUntil: until,
+        result: "insufficient_evidence",
+        complete: false,
+        reason: "source_window_limit",
+        checkIds: [evidenceId, secondEvidenceId],
+      }],
+      nextBefore: null,
+    },
+  }));
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  const history = panel.getByRole("region", { name: "Run history" });
+  await expect(history.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(history.getByText("Partly covered", { exact: true })).toBeVisible();
+  await expect(history.getByText("The window exceeded the pull request limit.", { exact: true })).toBeVisible();
+  await expect(history.getByRole("link", { name: `Check ${evidenceId}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
+  await expect(history.getByRole("link", { name: `Check ${secondEvidenceId}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${secondEvidenceId}`);
+
+  const backfill = history.getByRole("button", { name: "Backfill a shorter window", exact: true });
+  await expect(backfill).toBeVisible();
+  await backfill.click();
+  const form = panel.getByRole("form", { name: "Backfill a shorter window" });
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel("Cutoff (UTC, exclusive)")).toBeFocused();
+  await panel.getByRole("button", { name: "Close backfill", exact: true }).click();
+  await expect(form).toHaveCount(0);
+});

@@ -7,6 +7,7 @@ import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import { RecentChecks } from "../WorkspaceOverview";
+import { PageHeaderDescription } from "../ui/PageHeader";
 import { reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
@@ -14,9 +15,9 @@ import HomeQueue from "./HomeQueue";
 import SetupChecklist from "./SetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4): the setup checklist while a step of a first audit is still to do, then what
- * needs them, most urgent first, then coverage as counts with their totals, then the recent record. The parts that read on their own share one banner under the
- * page header, which names the ones that could not be read.
+ * The operator's Home (DESIGN pattern 4): what needs them, most urgent first, then the setup checklist while a step of
+ * a first audit is still to do, then coverage as counts with their totals, then the recent record. The parts that read
+ * on their own share one banner under the page header, which names the ones that could not be read.
  */
 export default function OperatorHome({
   access,
@@ -35,13 +36,18 @@ export default function OperatorHome({
   const submitted = useCallback(() => setSubmissions((count) => count + 1), []);
   return (
     <HomeReads>
+    <PageHeaderDescription>
+      {isDemoWorkspace
+        ? "Check coverage and recent checks for this workspace."
+        : "What needs attention, program coverage and recent checks."}
+    </PageHeaderDescription>
     <VStack gap={6} className="operator-overview-root">
       <HomeReadsBanner />
-      {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
-        <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-      )}
       {!isDemoWorkspace && (
         <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
+      )}
+      {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
+        <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
       )}
       <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
       {overview && overview.total > 0 && <RecentChecks overview={overview} />}
