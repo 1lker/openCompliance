@@ -1,7 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -10,7 +12,10 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { workspaceHref } from "../routes/paths";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useActionToast } from "../ui/feedback";
+import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
@@ -30,7 +35,7 @@ import { listPolicyTemplates } from "./templatesTransport";
 import type { PolicyDetail } from "./transport";
 import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
-import { PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
+import { PageHeader, PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
 import { useRecordTitle } from "../ui/documentTitle";
 
 function PolicyRecordPending() {
@@ -38,10 +43,42 @@ function PolicyRecordPending() {
     <VStack gap={4} aria-busy="true">
       <VisuallyHidden role="status">Loading policy</VisuallyHidden>
       <VStack gap={4} aria-hidden="true">
-        <Skeleton width="min(100%, 24rem)" height="var(--spacing-8)" radius={1} />
-        <Skeleton width="100%" height="var(--spacing-16)" radius={1} />
-        <Skeleton width="min(100%, 30rem)" height="var(--spacing-8)" radius={1} />
-        <Skeleton width="100%" height="var(--spacing-24)" radius={1} />
+        <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
+          <Skeleton width="min(100%, 22rem)" height="var(--spacing-6)" radius={1} />
+          <HStack gap={2} vAlign="center">
+            <Skeleton width="min(100%, 9rem)" height="var(--spacing-8)" radius={1} />
+            <Skeleton width="var(--spacing-8)" height="var(--spacing-8)" radius={1} />
+          </HStack>
+        </HStack>
+        <Panel layout="columns">
+          {[0, 1, 2, 3, 4].map((item) => (
+            <VStack key={item} gap={1.5}>
+              <Skeleton width="min(65%, 5rem)" height="var(--spacing-3)" radius={1} />
+              <Skeleton width="min(85%, 9rem)" height="var(--spacing-4)" radius={1} />
+            </VStack>
+          ))}
+        </Panel>
+        <VStack gap={3}>
+          <HStack gap={4} wrap="wrap">
+            <Skeleton width="min(100%, 4.5rem)" height="var(--spacing-5)" radius={1} />
+            <Skeleton width="min(100%, 4.5rem)" height="var(--spacing-5)" radius={1} />
+            <Skeleton width="min(100%, 8rem)" height="var(--spacing-5)" radius={1} />
+            <Skeleton width="min(100%, 4rem)" height="var(--spacing-5)" radius={1} />
+          </HStack>
+          <Divider />
+          <VStack gap={3}>
+            <VStack gap={1.5}>
+              <Skeleton width="min(100%, 8rem)" height="var(--spacing-5)" radius={1} />
+              <Skeleton width="min(100%, 18rem)" height="var(--spacing-3)" radius={1} />
+              <Skeleton width="min(100%, 22rem)" height="var(--spacing-3)" radius={1} />
+            </VStack>
+            <VStack gap={2}>
+              <Skeleton width="min(100%, 42rem)" height="var(--spacing-4)" radius={1} />
+              <Skeleton width="min(92%, 38rem)" height="var(--spacing-4)" radius={1} />
+              <Skeleton width="min(80%, 32rem)" height="var(--spacing-4)" radius={1} />
+            </VStack>
+          </VStack>
+        </VStack>
       </VStack>
     </VStack>
   );
@@ -96,6 +133,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     : required.status === "error" || required.status === "unavailable" ? { status: "error" } : { status: "loading" };
 
   const recordTitle = records.page?.items.find(({ id }) => id === openId)?.title ?? (panel.kind === "ready" ? panel.detail.policy.title : undefined);
+  useOwnPageHeader(inRecord);
   useRecordTitle(inRecord ? recordTitle : undefined);
   const templateOf = (target: { controlId: string } | { starterEntryId: string }) => {
     if (!templates.data || !library.data) return undefined;
@@ -121,19 +159,27 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     return (
       <VStack gap={4} className="policy-view">
         <Breadcrumbs label="Policy navigation">
-          <BreadcrumbItem onClick={closeRecord}>Policies</BreadcrumbItem>
+          <BreadcrumbItem href={workspaceHref("policies")} onClick={(event) => { event.preventDefault(); closeRecord(); }}>
+            Policies
+          </BreadcrumbItem>
           <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
         </Breadcrumbs>
         {panel.kind === "loading" && <PolicyRecordPending />}
         {panel.kind === "error" && (
-          <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
-            description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
-            endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
+          <>
+            <PageHeader title={title} />
+            <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
+              description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
+          </>
         )}
         {panel.kind === "stale" && (
-          <Banner status="warning" role="alert" title="The policy revision changed."
-            description="Load the current policy before continuing."
-            endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
+          <>
+            <PageHeader title={title} />
+            <Banner status="warning" role="alert" title="The policy revision changed."
+              description="Load the current policy before continuing."
+              endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
+          </>
         )}
         {panel.kind === "ready" && (
           <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm}
