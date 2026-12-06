@@ -21,6 +21,7 @@ export function useConnectorCoverage(access: WorkspaceAccess, onAccessFailure: (
   }, [failure, onAccessFailure, outOfScope]);
   return {
     coverage: outOfScope ? undefined : query.data,
+    loadedAt: !outOfScope && query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : undefined,
     status: outOfScope ? "unavailable" as const : query.isError ? "error" as const : query.data ? "ready" as const : "loading" as const,
     reload: () => void query.refetch(),
   };

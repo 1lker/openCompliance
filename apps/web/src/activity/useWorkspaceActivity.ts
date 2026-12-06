@@ -1,65 +1,53 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../data/queryClient";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
 
-type ActivityState =
-  | { kind: "loading" | "error" | "unavailable" }
-  | { kind: "ready"; events: ActivityEvent[]; nextBefore: string | null; paging: "idle" | "loading" | "error" };
+export type ActivityPageData = {
+  events: ActivityEvent[];
+  nextBefore: string | null;
+};
 
-export function useWorkspaceActivity(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
-  const [state, setState] = useState<ActivityState>({ kind: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const lifetime = useRef<AbortController | null>(null);
-  const pagePending = useRef(false);
+/** Query keys of the workspace activity log, scoped to the signed-in session. */
+export const activityKeys = {
+  all: (access: WorkspaceAccess) => ["workspace-activity", ...sessionScopeKey(access)] as const,
+  page: (access: WorkspaceAccess, before: string | null) => [...activityKeys.all(access), before] as const,
+};
 
-  const handleAccessFailure = useCallback((error: unknown) => {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      setState({ kind: "unavailable" });
-      onAccessChange(error);
-      return true;
-    }
-    if (error instanceof ActivityScopeError || (error instanceof ApiError && error.status === 404)) {
-      setState({ kind: "unavailable" });
-      return true;
-    }
-    return false;
-  }, [onAccessChange]);
+function isActivityScopeFailure(error: unknown): boolean {
+  return error instanceof ActivityScopeError
+    || (error instanceof ApiError && [401, 403, 404].includes(error.status));
+}
 
-  useLayoutEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    pagePending.current = false;
-    const { signal } = controller;
-    void listActivity(access, null, signal).then(
-      ({ events, nextBefore }) => {
-        if (!signal.aborted) setState({ kind: "ready", events, nextBefore, paging: "idle" });
-      },
-      (error: unknown) => {
-        if (!signal.aborted && !handleAccessFailure(error)) setState({ kind: "error" });
-      },
-    );
-    return () => controller.abort();
-  }, [access, attempt, handleAccessFailure]);
+/**
+ * Workspace activity, one server page at a time (newest first). Page n reads before the cursor that ended
+ * page n - 1, keeping the previous cursors so the user can move back and forward with Pagination. While
+ * another page loads, and after a page fails, the last read page stays shown under the error Banner so
+ * Retry and Pagination stay in reach. A scope failure (session mismatch, unreadable reply, 401/403/404)
+ * withdraws every page of the session at once.
+ */
+export function useWorkspaceActivity(
+  access: WorkspaceAccess,
+  _onAccessChange?: (error?: ApiError) => void,
+) {
+  const paged = useCursorPagedQuery<ActivityPageData>({
+    family: activityKeys.all(access),
+    pageKey: (before) => activityKeys.page(access, before),
+    read: (before, signal) => listActivity(access, before, signal),
+    getNextCursor: (page) => page.nextBefore,
+    isOutOfScope: isActivityScopeFailure,
+  });
 
-  function retry() {
-    setState({ kind: "loading" });
-    setAttempt((current) => current + 1);
-  }
-
-  async function loadOlder() {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pagePending.current || state.kind !== "ready" || !state.nextBefore) return;
-    pagePending.current = true;
-    setState({ ...state, paging: "loading" });
-    try {
-      const { events, nextBefore } = await listActivity(access, state.nextBefore, signal);
-      if (!signal.aborted) setState({ kind: "ready", events: [...state.events, ...events], nextBefore, paging: "idle" });
-    } catch (error) {
-      if (!signal.aborted && !handleAccessFailure(error)) setState({ ...state, paging: "error" });
-    } finally {
-      if (!signal.aborted) pagePending.current = false;
-    }
-  }
-
-  return { state, loadOlder, retry };
+  return {
+    data: paged.data,
+    loadedAt: paged.loadedAt,
+    page: paged.page,
+    hasMore: paged.hasMore,
+    settled: paged.settled,
+    isFetching: paged.isFetching,
+    failure: paged.failure,
+    unavailable: paged.unavailable,
+    goTo: paged.goTo,
+    retry: paged.retry,
+  };
 }
