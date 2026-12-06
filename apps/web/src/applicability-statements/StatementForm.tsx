@@ -1,84 +1,186 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { Control } from "../controls/transport";
+import { trimProgramText } from "../program-scope/transport";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import StatementControlCatalog from "./StatementControlCatalog";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import StatementControlCatalog, { useStatementControlCatalog } from "./StatementControlCatalog";
 import {
-  applicabilityLabels, implementationLabels, isImplementation, normalizeStatement, statementLimit,
+  normalizeStatement, statementLimit,
   type DraftEntry, type StatementField, type StatementInput,
 } from "./transport";
 
-const statusOptions = Object.entries(implementationLabels).map(([value, label]) => ({ value, label }));
+type Step = "details" | "controls";
 
-export default function StatementForm({ access, busy, error, onAccessError, save, cancel }: {
-  access: WorkspaceAccess; busy: boolean; error: string; onAccessError: (failure: unknown) => void;
-  save: (input: StatementInput) => void; cancel: () => void;
+const TITLE_ERROR = "Enter a title of up to 160 characters.";
+const RATIONALE_ERROR = "Keep each statement rationale to 1,000 characters or fewer.";
+
+function isValidTitle(raw: string) {
+  const trimmed = trimProgramText(raw);
+  return trimmed.length > 0 && !trimmed.includes("\0") && [...trimmed].length <= 160;
+}
+
+function isValidRationale(raw: string) {
+  const trimmed = trimProgramText(raw);
+  return trimmed.length === 0 || (!trimmed.includes("\0") && [...trimmed].length <= 1000);
+}
+
+export default function StatementForm({
+  access,
+  busy,
+  error,
+  onAccessError,
+  save,
+  cancel,
+  isOpen = true,
+}: {
+  access: WorkspaceAccess;
+  busy: boolean;
+  error: string;
+  onAccessError: (failure: unknown) => void;
+  save: (input: StatementInput) => void;
+  cancel: () => void;
+  isOpen?: boolean;
 }) {
+  const [step, setStep] = useState<Step>("details");
+  const [visitedControls, setVisitedControls] = useState(false);
   const [title, setTitle] = useState("");
+  const [titleTouched, setTitleTouched] = useState(false);
   const [selected, setSelected] = useState(() => new Map<string, DraftEntry>());
-  const [showSelected, setShowSelected] = useState(false);
-  const [editing, setEditing] = useState<string>();
+  const [editingId, setEditingId] = useState<string>();
   const [problem, setProblem] = useState<FieldProblem<StatementField> | null>(null);
   const serverError = useServerError(error, problem);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => { heading.current?.focus(); }, []);
+  const markEditedRef = useRef(serverError.edited);
+  markEditedRef.current = serverError.edited;
+  const catalog = useStatementControlCatalog(access, visitedControls, onAccessError);
+  const formRef = useRef<HTMLFormElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef<Step>(step);
 
-  function pin(control: Control) {
+  useLayoutEffect(() => {
+    if (previousStep.current !== step) {
+      previousStep.current = step;
+      stepHeading.current?.focus();
+    }
+  }, [step]);
+
+  const pin = useCallback((control: Control) => {
+    markEditedRef.current();
     setSelected((previous) => {
       const existing = previous.get(control.id);
       if (!existing && previous.size >= statementLimit) return previous;
       return new Map(previous).set(control.id, { rationale: "", implementationStatus: null, ...existing, control });
     });
-    setShowSelected(true);
-  }
+    setProblem((current) => (current?.field === "entries" ? null : current));
+  }, []);
 
-  function bulkPin(controls: Control[]) {
+  const bulkPin = useCallback((controls: Control[]) => {
+    markEditedRef.current();
     setSelected((previous) => {
       const additions = controls.filter(({ id }) => !previous.has(id));
-      if (previous.size + additions.length > statementLimit) return previous;
+      if (!additions.length || previous.size + additions.length > statementLimit) return previous;
       const next = new Map(previous);
       for (const control of additions) next.set(control.id, { control, rationale: "", implementationStatus: null });
       return next;
     });
-  }
+    setProblem((current) => (current?.field === "entries" ? null : current));
+  }, []);
 
-  function edit(id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) {
+  const editEntry = useCallback((id: string, update: Partial<Pick<DraftEntry, "rationale" | "implementationStatus">>) => {
+    markEditedRef.current();
     setSelected((previous) => {
       const entry = previous.get(id);
       return entry ? new Map(previous).set(id, { ...entry, ...update }) : previous;
     });
-  }
+    if (update.rationale !== undefined && isValidRationale(update.rationale)) {
+      setProblem((current) => (current?.field === `rationale:${id}` ? null : current));
+    }
+  }, []);
 
-  function remove(id: string) {
+  const blurRationale = useCallback((id: string) => {
+    const entry = selected.get(id);
+    if (!entry) return;
+    if (!isValidRationale(entry.rationale)) {
+      setProblem({ field: `rationale:${id}`, message: RATIONALE_ERROR });
+    } else {
+      setProblem((current) => (current?.field === `rationale:${id}` ? null : current));
+    }
+  }, [selected]);
+
+  const remove = useCallback((id: string) => {
+    markEditedRef.current();
     setSelected((previous) => {
+      if (!previous.has(id)) return previous;
       const next = new Map(previous);
       next.delete(id);
       return next;
     });
-    if (editing === id) setEditing(undefined);
+    setEditingId((current) => (current === id ? undefined : current));
+    setProblem((current) => (current?.field === `rationale:${id}` ? null : current));
+  }, []);
+
+  const bulkRemove = useCallback((ids: string[]) => {
+    markEditedRef.current();
+    const removed = new Set(ids);
+    setSelected((previous) => {
+      const next = new Map(previous);
+      for (const id of removed) next.delete(id);
+      return next;
+    });
+    setEditingId((current) => (current && removed.has(current) ? undefined : current));
+    setProblem((current) => {
+      const rationaleOf = current ? /^rationale:(.+)$/.exec(current.field)?.[1] : undefined;
+      return rationaleOf && removed.has(rationaleOf) ? null : current;
+    });
+  }, []);
+
+  function handleTitleChange(value: string) {
+    serverError.edited();
+    setTitle(value);
+    if (problem?.field === "title" && isValidTitle(value)) setProblem(null);
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function handleTitleBlur() {
+    setTitleTouched(true);
+    if (!isValidTitle(title)) {
+      setProblem({ field: "title", message: TITLE_ERROR });
+    } else if (problem?.field === "title") {
+      setProblem(null);
+    }
+  }
+
+  function continueToControls() {
+    if (busy) return;
+    if (!isValidTitle(title)) {
+      setTitleTouched(true);
+      setProblem({ field: "title", message: TITLE_ERROR });
+      formRef.current?.querySelector<HTMLElement>("input")?.focus();
+      return;
+    }
+    setProblem((current) => (current?.field === "title" ? null : current));
+    setVisitedControls(true);
+    setStep("controls");
+  }
+
+  function submit() {
     if (busy) return;
     const result = normalizeStatement(title, [...selected.values()]);
     if ("error" in result) {
       setProblem(result.error);
+      if (result.error.field === "title") {
+        setStep("details");
+        requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("input")?.focus());
+        return;
+      }
       const rationaleOf = /^rationale:(.+)$/.exec(result.error.field)?.[1];
       if (rationaleOf) {
-        setShowSelected(true);
-        setEditing(rationaleOf);
+        setEditingId(rationaleOf);
+        requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("textarea")?.focus());
       }
       return;
     }
@@ -87,61 +189,90 @@ export default function StatementForm({ access, busy, error, onAccessError, save
     save(result.value);
   }
 
+  const trimmedTitle = trimProgramText(title);
+  const titleValid = isValidTitle(title);
+  const titleError = fieldStatus(problem, "title")
+    ?? ((trimmedTitle.length > 0 && !titleValid) || (titleTouched && !titleValid)
+      ? { type: "error" as const, message: TITLE_ERROR }
+      : undefined);
+
+  const disabledReason = step === "details"
+    ? (trimmedTitle.length === 0 ? "Enter a title to continue." : !titleValid ? TITLE_ERROR : undefined)
+    : (selected.size === 0 ? "Select at least one control." : undefined);
+
+  const isDirty = title !== "" || selected.size > 0;
+
   return (
-    <VStack as="section" aria-labelledby="new-applicability-statement-heading" gap={3}>
-      <Heading id="new-applicability-statement-heading" level={2} ref={heading} tabIndex={-1}>New statement</Heading>
-      <form noValidate onSubmit={submit} onChange={serverError.edited}>
-        <VStack gap={4}>
-          <TextInput label="Title" value={title} onChange={setTitle} isRequired isDisabled={busy} width="min(100%, 42rem)"
-            status={fieldStatus(problem, "title")} />
-          <VStack as="section" aria-labelledby="selected-statement-entries-heading" gap={2}>
-            <Heading level={3} id="selected-statement-entries-heading">Selected statement entries</Heading>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Text as="p" type="supporting" role="status">{selected.size} of {statementLimit} controls selected</Text>
-              {selected.size > 0 && (
-                <Button type="button" label={showSelected ? "Hide selected entries" : "View selected entries"} variant="ghost"
-                  isDisabled={busy} aria-expanded={showSelected} onClick={() => setShowSelected((open) => !open)} />
-              )}
-            </HStack>
-            {problem?.field === "entries" && <FieldStatus type="error" variant="detached" message={problem.message} />}
-            {showSelected && selected.size > 0 && (
-              <List aria-label="Selected statement entries" hasDividers density="compact">
-                {[...selected.values()].map(({ control, rationale, implementationStatus }) => (
-                  <ListItem key={control.id} label={<Text weight="semibold">{control.title}</Text>} description={(
-                    <VStack gap={2}>
-                      <Text type="supporting">Control {control.id} · Revision {control.revision} · {applicabilityLabels[control.applicability]}</Text>
-                      <HStack wrap="wrap" gap={2}>
-                        <Button type="button" label={editing === control.id ? "Close statement entry" : `Edit ${control.title} (control ${control.id})`}
-                          variant="ghost" isDisabled={busy} aria-expanded={editing === control.id}
-                          onClick={() => setEditing((id) => id === control.id ? undefined : control.id)} />
-                        <Button type="button" label={`Remove ${control.title} (control ${control.id})`} variant="ghost"
-                          isDisabled={busy} onClick={() => remove(control.id)} />
-                      </HStack>
-                      {editing === control.id && (
-                        <>
-                          <TextArea label="Statement rationale" value={rationale} onChange={(value) => edit(control.id, { rationale: value })}
-                            isOptional isDisabled={busy} rows={3} status={fieldStatus(problem, `rationale:${control.id}`)} />
-                          <Selector label="Implementation status" value={implementationStatus} options={statusOptions} hasClear isOptional
-                            isDisabled={busy} width="100%" onChange={(value) => {
-                              if (value === null || isImplementation(value)) edit(control.id, { implementationStatus: value });
-                            }} />
-                        </>
-                      )}
-                    </VStack>
-                  )} />
-                ))}
-              </List>
-            )}
-          </VStack>
-          <StatementControlCatalog access={access} disabled={busy} selected={selected} onAccessError={onAccessError}
-            onPin={pin} onBulkPin={bulkPin} />
-          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
-          <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Save statement" isDisabled={busy} isLoading={busy} />
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
-          </HStack>
+    <FormDrawer
+      isOpen={isOpen}
+      title="New statement"
+      subtitle={step === "details" ? "Step 1 of 2 · Details" : "Step 2 of 2 · Controls"}
+      size="wide"
+      onClose={cancel}
+      onSubmit={step === "details" ? continueToControls : submit}
+      submitLabel={step === "details" ? "Continue" : "Save statement"}
+      isSubmitting={busy}
+      isDirty={isDirty}
+      error={serverError.shown || undefined}
+      disabledReason={disabledReason}
+      onFormChange={serverError.edited}
+      formRef={formRef}
+      secondaryActions={step === "controls" ? (
+        <Button
+          type="button"
+          label="Back"
+          variant="ghost"
+          isDisabled={busy}
+          onClick={() => setStep("details")}
+        />
+      ) : undefined}
+    >
+      {step === "details" ? (
+        <VStack gap={3}>
+          <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
+            Details
+          </Heading>
+          <Text type="supporting" color="secondary">
+            Name this statement, then choose the controls it covers.
+          </Text>
+          <TextInput
+            label="Title"
+            description="Up to 160 characters."
+            value={title}
+            onChange={handleTitleChange}
+            onBlur={handleTitleBlur}
+            isRequired
+            hasAutoFocus={!visitedControls}
+            isDisabled={busy}
+            status={titleError}
+          />
         </VStack>
-      </form>
-    </VStack>
+      ) : (
+        <VStack gap={3}>
+          <Heading level={3} accessibilityLevel={2} ref={stepHeading} tabIndex={-1}>
+            Controls
+          </Heading>
+          <Text type="supporting" color="secondary">
+            Choose the controls included in this statement.
+          </Text>
+          <StatementControlCatalog
+            access={access}
+            catalog={catalog}
+            selected={selected}
+            editingId={editingId}
+            disabled={busy}
+            problem={problem}
+            onAccessError={onAccessError}
+            onPin={pin}
+            onBulkPin={bulkPin}
+            onRemove={remove}
+            onBulkRemove={bulkRemove}
+            onEditEntry={editEntry}
+            onBlurRationale={blurRationale}
+            onSelectEditing={setEditingId}
+          />
+        </VStack>
+      )}
+    </FormDrawer>
   );
 }
