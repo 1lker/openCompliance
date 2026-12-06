@@ -96,8 +96,8 @@ async fn holds_document(
         (status = 400, description = "Invalid input: nothing to add, a repeated item or an invalid ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or actor binding refused", body = ApiError),
-        (status = 404, description = "The engagement or a document pin is unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is revoked or completed, holds 50 records, or an item falls outside its period (listed in refused)", body = period::CreateConflict),
+        (status = 404, description = "The engagement is unavailable in this scope", body = ApiError),
+        (status = 409, description = "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), the engagement is completed or revoked, or it would hold more than 50 records", body = period::CreateConflict),
         (status = 500, description = "The evidence could not be added", body = ApiError)
     )
 )]
