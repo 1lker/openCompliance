@@ -8,9 +8,11 @@ import { parentName, searchCatalog } from "../src/vendors/catalog";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { notifications } from "./support/toast";
 import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
 
 type Vendor = components["schemas"]["Vendor"];
+type VendorRecord = Vendor & { securityPageUrl?: string | null; catalogVendorId?: string | null };
 type Tiering = components["schemas"]["Tiering"];
 
 const manager = {
@@ -56,7 +58,7 @@ const ironhost = catalogVendor({
 });
 const catalog = [paperlane, ironhost];
 
-function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vendor {
+function registered(vendor: Partial<VendorRecord> & Pick<Vendor, "id" | "name">): VendorRecord {
   return {
     service: "Document signing", ownerMemberId: "priya", owner: person("priya", "Priya Shah"), status: "in_use",
     dataShared: "personal", processingRole: "processor", country: "Germany", contractReference: null, contractSignedOn: null,
@@ -64,7 +66,8 @@ function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vend
     lastReviewedOn: null, nextReviewOn: null, reviewState: "not_scheduled", certificateState: "no_certificate",
     certificateName: null, certificateExpiresOn: null, approvedOn: null, approvedByMemberId: null, approvedBy: null,
     approvalConditions: null, endedOn: null, dataDisposition: null, dispositionConfirmation: null, change: "created", revision: 1,
-    legalEntity: null, website: null, trustPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+    legalEntity: null, website: null, trustPageUrl: null, securityPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+    catalogVendorId: null,
     createdAt: "2026-11-02T09:00:00Z", createdByMemberId: "priya", revisedAt: "2026-11-02T09:05:00Z", revisedByMemberId: "priya",
     revisedBy: person("priya", "Priya Shah"),
     ...vendor,
@@ -75,12 +78,13 @@ type Written = Record<string, unknown>;
 
 /** The register, the catalog and the session of a program manager; `registerPages` answers each register read. */
 async function openRegister(page: Page, options: {
-  registerPages?: (search: string | null, before: string | null) => { vendors: Vendor[]; nextBefore: string | null };
+  registerPages?: (search: string | null, before: string | null, catalogVendorId: string | null) => { vendors: VendorRecord[]; nextBefore: string | null };
   catalog?: Parameters<Page["route"]>[1];
   vendors?: CatalogVendor[];
-  records?: Vendor[];
+  records?: VendorRecord[];
 } = {}) {
   const reads: Array<{ search: string | null; before: string | null }> = [];
+  const catalogReads: Array<{ catalogVendorId: string; before: string | null }> = [];
   const writes: Written[] = [];
   // A vendor the register has just created has no tier until its tier questions are answered.
   const created = registered({ id: "31", name: "Paperlane", status: "proposed", change: "created", tier: null, tierAnswers: null });
@@ -98,9 +102,11 @@ async function openRegister(page: Page, options: {
     }
     const url = new URL(request.url());
     const search = url.searchParams.get("search");
+    const catalogVendorId = url.searchParams.get("catalogVendorId");
     const before = url.searchParams.get("before");
     reads.push({ search, before });
-    const result = options.registerPages?.(search, before) ?? { vendors: [], nextBefore: null };
+    if (catalogVendorId !== null) catalogReads.push({ catalogVendorId, before });
+    const result = options.registerPages?.(search, before, catalogVendorId) ?? { vendors: [], nextBefore: null };
     return route.fulfill({ json: { access: manager, tiering, vendors: result.vendors, total: result.vendors.length, nextBefore: result.nextBefore } });
   });
   for (const vendor of [created, registered({ id: "3", name: "Paperlane" }), ...(options.records ?? [])]) {
@@ -109,7 +115,7 @@ async function openRegister(page: Page, options: {
   }
   await page.goto("/?view=vendors");
   await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
-  return { reads, writes };
+  return { reads, catalogReads, writes };
 }
 
 async function openAddDrawer(page: Page) {
@@ -798,4 +804,282 @@ test("closing the form after a catalog vendor was picked asks first, and a form 
       await expect(field(drawer, "Name")).toHaveValue("Paperlane");
     },
     (drawer) => expect(field(drawer, "Name")).toHaveValue("Paperlane"));
+});
+
+test("picking a catalog vendor prefills a distinct security page, omits it when equal to trust page, and saves it", async ({ page }) => {
+  const samepage = catalogVendor({
+    id: "samepage",
+    name: "Samepage",
+    trustPageUrl: "https://trust.samepage.example/security",
+    securityPageUrl: "https://trust.samepage.example/security",
+    legalEntities: [legalEntity("Samepage Inc.", "US")],
+  });
+  const normpage = catalogVendor({
+    id: "normpage",
+    name: "Normpage",
+    trustPageUrl: "https://trust.normpage.example/security/",
+    securityPageUrl: "https://TRUST.normpage.example/security",
+    legalEntities: [legalEntity("Normpage Inc.", "US")],
+  });
+  const securityonly = catalogVendor({
+    id: "securityonly",
+    name: "Securityonly",
+    trustPageUrl: null,
+    securityPageUrl: "https://docs.securityonly.example/security",
+    legalEntities: [legalEntity("Securityonly Inc.", "US")],
+  });
+  const { writes } = await openRegister(page, { vendors: [paperlane, samepage, normpage, securityonly] });
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
+  await expect(field(drawer, "Security page")).toHaveValue("https://paperlane.example/security");
+  // Security page is now a saved form field, so the catalog reference does not repeat it.
+  const reference = drawer.getByRole("region", { name: "Paperlane", exact: true });
+  await expect(reference).toBeVisible();
+  await expect(reference.getByRole("link", { name: /^Security page/ })).toHaveCount(0);
+
+  await pickVendor(page, drawer, "Samepage");
+  await expect(field(drawer, "Trust page")).toHaveValue("https://trust.samepage.example/security");
+  await expect(field(drawer, "Security page")).toHaveValue("");
+
+  await pickVendor(page, drawer, "Normpage");
+  await expect(field(drawer, "Trust page")).toHaveValue("https://trust.normpage.example/security/");
+  await expect(field(drawer, "Security page")).toHaveValue("");
+
+  await pickVendor(page, drawer, "Securityonly");
+  await expect(field(drawer, "Trust page")).toHaveValue("");
+  await expect(field(drawer, "Security page")).toHaveValue("https://docs.securityonly.example/security");
+
+  await answerOwnUse(page, drawer);
+  await field(drawer, "Security page").fill("http://docs.securityonly.example/security");
+  await expect(field(drawer, "Security page")).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+
+  await field(drawer, "Security page").fill("https://docs.securityonly.example/security");
+  await expect(field(drawer, "Security page")).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await add.click();
+
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Securityonly",
+    trustPageUrl: null,
+    securityPageUrl: "https://docs.securityonly.example/security",
+    catalogVendorId: "securityonly",
+  });
+});
+
+test("the vendor record, edit form, and history show and update the security page link", async ({ page }) => {
+  let current = registered({
+    id: "45", name: "Paperlane", status: "proposed", revision: 1, change: "created",
+    website: "https://paperlane.example", trustPageUrl: "https://trust.paperlane.example/",
+    securityPageUrl: "https://paperlane.example/security", revisedAt: "2026-11-02T09:05:00Z",
+  });
+  const revisions: VendorRecord[] = [current];
+  const unsafeSecurity = registered({
+    id: "46", name: "Badsec", securityPageUrl: "http://badsec.example/security",
+  });
+  const edits: Written[] = [];
+  await openRegister(page, { records: [unsafeSecurity] });
+  await page.route("**/api/vendors/45", (route) =>
+    route.fulfill({ json: { access: manager, tiering, vendor: current, reviews: [], revisions, revisionsNextBefore: null } }));
+  await page.route("**/api/vendors/45/revisions", (route) => {
+    const body = route.request().postDataJSON() as Written;
+    edits.push(body);
+    current = registered({
+      ...current,
+      revision: 2,
+      change: "edited",
+      securityPageUrl: typeof body.securityPageUrl === "string" ? body.securityPageUrl : null,
+      revisedAt: "2026-11-03T09:05:00Z",
+    });
+    revisions.unshift(current);
+    return route.fulfill({ status: 201, json: { access: manager, vendor: current } });
+  });
+
+  await page.goto("/?view=vendors&vendor=45&tab=details");
+  const links = page.getByRole("region", { name: "Links", exact: true });
+  await expect(links.getByRole("link", { name: /^Security page/ })).toHaveAttribute("href", "https://paperlane.example/security");
+
+  await page.getByRole("button", { name: "More actions for Paperlane" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit vendor", exact: true });
+  await expect(field(editDrawer, "Security page")).toHaveValue("https://paperlane.example/security");
+  await field(editDrawer, "Security page").fill("https://docs.paperlane.example/security");
+  await editDrawer.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(editDrawer).toBeHidden();
+
+  expect(edits).toHaveLength(1);
+  expect(edits[0]).toMatchObject({ securityPageUrl: "https://docs.paperlane.example/security" });
+  expect(edits[0]).not.toHaveProperty("catalogVendorId");
+  await expect(links.getByRole("link", { name: /^Security page/ })).toHaveAttribute("href", "https://docs.paperlane.example/security");
+
+  await page.goto("/?view=vendors&vendor=45&tab=history");
+  const edited = page.getByRole("list", { name: "Revisions" }).getByRole("listitem").filter({ hasText: "Revision 2" });
+  await expect(edited.getByText("Security page", { exact: true })).toHaveCount(1);
+  await expect(edited.getByText("https://paperlane.example/security")).toBeVisible();
+  await expect(edited.getByText("https://docs.paperlane.example/security")).toBeVisible();
+
+  await page.goto("/?view=vendors&vendor=46&tab=details");
+  await expect(page.getByRole("heading", { name: "Badsec", exact: true, level: 1 })).toBeVisible();
+  await expect(links).toBeVisible();
+  await expect(links.getByRole("link", { name: /^Security page/ })).toHaveCount(0);
+});
+
+test("picking a catalog vendor that was renamed in the register opens the existing record via catalogVendorId", async ({ page }) => {
+  const renamed = registered({
+    id: "14", name: "Paperlane EU (renamed)", catalogVendorId: "paperlane", status: "in_use",
+  });
+  const { reads, catalogReads, writes } = await openRegister(page, {
+    records: [renamed],
+    registerPages: (_search, _before, catalogVendorId) => ({
+      vendors: catalogVendorId === "paperlane" ? [renamed] : [],
+      nextBefore: null,
+    }),
+  });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=14(?:&|$)/);
+  await expect(page.getByRole("heading", { name: "Paperlane EU (renamed)", exact: true, level: 1 })).toBeVisible();
+  await expect(notifications(page).getByText(/Paperlane EU \(renamed\)/)).toBeVisible();
+  expect(catalogReads).toEqual([{ catalogVendorId: "paperlane", before: null }]);
+  expect(reads.filter(({ search }) => search !== null)).toEqual([]);
+  expect(writes).toEqual([]);
+
+  // With unsaved input in the drawer, picking the renamed vendor asks before discarding changes.
+  await page.goto("/?view=vendors");
+  const dirtyDrawer = await openAddDrawer(page);
+  await field(dirtyDrawer, "Name").fill("Draft vendor");
+  await pickVendor(page, dirtyDrawer, "Paperlane");
+  const discard = discardDialog(page);
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toBeHidden();
+  await expect(dirtyDrawer).toBeVisible();
+  await expect(field(dirtyDrawer, "Name")).toHaveValue("Draft vendor");
+  await pickVendor(page, dirtyDrawer, "Paperlane");
+  await discard.getByRole("button", { name: "Discard changes" }).click();
+  await expect(dirtyDrawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=14(?:&|$)/);
+  expect(writes).toEqual([]);
+});
+
+test("an offboarded catalog vendor can be added again while a legacy vendor without catalogVendorId matches by exact name", async ({ page }) => {
+  const ended = registered({
+    id: "15", name: "Paperlane EU", catalogVendorId: "paperlane", status: "ended", endedOn: "2026-10-01",
+  });
+  const legacy = registered({
+    id: "16", name: "Ironhost", catalogVendorId: null, status: "in_use",
+  });
+  const { reads, catalogReads, writes } = await openRegister(page, {
+    records: [ended, legacy],
+    registerPages: (search, _before, catalogVendorId) => {
+      if (catalogVendorId === "paperlane") return { vendors: [ended], nextBefore: null };
+      if (catalogVendorId === "ironhost") return { vendors: [], nextBefore: null };
+      if (search === "Ironhost") return { vendors: [legacy], nextBefore: null };
+      return { vendors: [], nextBefore: null };
+    },
+  });
+
+  // Offboarded vendor with matching catalogVendorId does not block re-adding (even if renamed before save).
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(drawer).toBeVisible();
+  await expect(page).not.toHaveURL(/vendor=/);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await field(drawer, "Name").fill("Paperlane Global");
+  await answerOwnUse(page, drawer);
+  await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ name: "Paperlane Global", catalogVendorId: "paperlane" });
+
+  // Legacy active vendor with catalogVendorId: null still matches via exact-name fallback.
+  await page.goto("/?view=vendors");
+  const secondDrawer = await openAddDrawer(page);
+  await pickVendor(page, secondDrawer, "Ironhost");
+  await expect(secondDrawer).toBeHidden();
+  await expect(page).toHaveURL(/vendor=16(?:&|$)/);
+  await expect(page.getByRole("heading", { name: "Ironhost", exact: true, level: 1 })).toBeVisible();
+  expect(catalogReads).toContainEqual({ catalogVendorId: "ironhost", before: null });
+  expect(reads).toContainEqual({ search: "Ironhost", before: null });
+
+  // Clearing the catalog picker detaches catalogVendorId on save.
+  await page.goto("/?view=vendors");
+  const thirdDrawer = await openAddDrawer(page);
+  await pickVendor(page, thirdDrawer, "Paperlane");
+  await expect(field(thirdDrawer, "Name")).toHaveValue("Paperlane");
+  await thirdDrawer.getByRole("button", { name: "Clear selection" }).first().click();
+  await answerOwnUse(page, thirdDrawer);
+  await thirdDrawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({ name: "Paperlane", catalogVendorId: null });
+});
+
+test("gated catalog certifications display Sign-in or NDA required instead of Gated", async ({ page }) => {
+  const gatedVendor = catalogVendor({
+    id: "gatedhost",
+    name: "Gatedhost",
+    certifications: [
+      { ...statedCertification("SOC 2 Type II", "https://trust.gatedhost.example/soc2", "2026-12-03"), access: "gated" },
+      { ...statedCertification("ISO/IEC 27001", "https://trust.gatedhost.example/iso", "2026-12-03"), access: "trust-portal" },
+      { ...statedCertification("SOC 3", "https://trust.gatedhost.example/soc3", "2026-12-03"), access: "public" },
+      { ...statedCertification("Penetration test", "https://trust.gatedhost.example/pentest", "2026-12-03"), access: "on-request" },
+    ],
+  });
+  await openRegister(page, { vendors: [gatedVendor] });
+  const drawer = await openAddDrawer(page);
+  await pickVendor(page, drawer, "Gatedhost");
+  const reference = drawer.getByRole("region", { name: "Gatedhost", exact: true });
+
+  const soc2 = reference.getByRole("listitem").filter({ hasText: "SOC 2 Type II" });
+  await expect(soc2).toContainText("Sign-in or NDA required");
+  await expect(soc2).not.toContainText(/\bGated\b/);
+  await expect(reference.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Trust portal");
+  await expect(reference.getByRole("listitem").filter({ hasText: "SOC 3" })).toContainText("Public");
+  await expect(reference.getByRole("listitem").filter({ hasText: "Penetration test" })).toContainText("On request");
+});
+
+test("adding a vendor by hand starts Data shared and Processing role empty until both are chosen", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+
+  await expect(drawer.getByRole("combobox", { name: /^Data shared/ })).not.toContainText("No company data");
+  await expect(drawer.getByRole("combobox", { name: /^Processing role/ })).not.toContainText("Not a processor");
+
+  // Untouched empty form still closes immediately without asking to discard.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(discardDialog(page)).toHaveCount(0);
+
+  const manual = await openAddDrawer(page);
+  const manualAdd = manual.getByRole("button", { name: "Add vendor", exact: true });
+  await field(manual, "Name").fill("Hand typed");
+  await field(manual, "Service provided").fill("Typed by hand");
+  await field(manual, "Country").fill("Germany");
+  await expect(manualAdd).toBeDisabled();
+
+  await manual.getByRole("combobox", { name: /^Data shared/ }).click();
+  await page.getByRole("option", { name: "Personal data", exact: true }).click();
+  await expect(manualAdd).toBeDisabled();
+
+  await manual.getByRole("combobox", { name: /^Processing role/ }).click();
+  await page.getByRole("option", { name: "Processor", exact: true }).click();
+  await expect(manualAdd).toBeEnabled();
+  await manualAdd.click();
+
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    name: "Hand typed",
+    dataShared: "personal",
+    processingRole: "processor",
+    catalogVendorId: null,
+  });
 });
