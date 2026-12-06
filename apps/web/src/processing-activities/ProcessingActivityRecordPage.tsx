@@ -893,8 +893,8 @@ export default function ProcessingActivityRecordPage({
 
   if (notFound) {
     return (
-      <Layout height="auto" contentWidth={960}>
-        <LayoutContent padding={0} isScrollable={false}>
+      <Layout height="auto" contentWidth={960} padding={0}>
+        <LayoutContent isScrollable={false}>
           <VStack gap={4}>
             {breadcrumbs}
             <EmptyState
@@ -911,8 +911,8 @@ export default function ProcessingActivityRecordPage({
 
   if (!activity) {
     return (
-      <Layout height="auto" contentWidth={960}>
-        <LayoutContent padding={0} isScrollable={false}>
+      <Layout height="auto" contentWidth={960} padding={0}>
+        <LayoutContent isScrollable={false}>
           <VStack gap={4}>
             {breadcrumbs}
             {isLoading ? (
@@ -966,8 +966,8 @@ export default function ProcessingActivityRecordPage({
         ];
 
   return (
-    <Layout height="auto" contentWidth={960}>
-      <LayoutContent padding={0} isScrollable={false}>
+    <Layout height="auto" contentWidth={960} padding={0}>
+      <LayoutContent isScrollable={false}>
         <VStack gap={5}>
           {breadcrumbs}
 
