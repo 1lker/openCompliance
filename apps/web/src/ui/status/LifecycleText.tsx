@@ -155,6 +155,17 @@ export const LIFECYCLES = {
     unread: attention("Not read"),
   },
   okta_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  rippling_scope: { granted: on("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  rippling_device: {
+    encrypted: on("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    encryption_unknown: attention("No encryption state"),
+    sync_stale: attention("Sync too old"),
+    management_unknown: attention("Management not reported"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

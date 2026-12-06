@@ -29,6 +29,7 @@ export const viewPaths = {
   aws: "/aws",
   entra: "/entra",
   okta: "/okta",
+  rippling: "/rippling",
   "setup-check": "/setup-check",
   connectors: "/connectors",
   notifications: "/notifications",

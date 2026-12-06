@@ -37,6 +37,7 @@ export type WorkspaceView =
   | "aws"
   | "entra"
   | "okta"
+  | "rippling"
   | "setup-check"
   | "connectors"
   | "notifications"

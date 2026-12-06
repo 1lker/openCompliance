@@ -388,7 +388,7 @@ fn the_settings_leave_unset_parameters_undecided_and_refuse_bad_values() {
         );
     }
     assert!(Config::from_settings(&policy, false, settings(&base)).is_err());
-    let demo = AccessPolicy::new("http://localhost:3000", false, true).unwrap();
+    let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
     assert!(Config::from_settings(&demo, true, settings(&base)).is_err());
     let debug = format!("{config:?}");
     assert!(!debug.contains("/run/secrets"));

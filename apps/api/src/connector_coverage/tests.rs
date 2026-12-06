@@ -318,7 +318,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Azure,
             Provider::Aws,
             Provider::Entra,
-            Provider::Okta
+            Provider::Okta,
+            Provider::Rippling
         ]
     );
     let google_only = assembled(
@@ -654,7 +655,8 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "azure",
             "aws",
             "entra",
-            "okta"
+            "okta",
+            "rippling"
         ]
     );
     for provider in providers {

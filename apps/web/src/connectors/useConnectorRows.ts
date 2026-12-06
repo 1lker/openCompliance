@@ -6,6 +6,7 @@ import { emailDomainsQuery, isAccessFailure } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
 import type { GoogleCloudConnection } from "../google-cloud/transport";
+import { ripplingConnectionQuery } from "../rippling-connection/queries";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { providerDisplay } from "./providerDisplay";
@@ -77,6 +78,7 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled, retry: retryUnlessRefused });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled, retry: retryUnlessRefused });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
+  const rippling = useQuery({ ...ripplingConnectionQuery(access), enabled, retry: retryUnlessRefused });
   // A read the server refused (a 401 is already handled for every query) goes through the session's access path
   // once, as the inventory's own read does; one the scope check refused reads as not available, like the
   // inventory's, and neither is asked again unless the person presses Retry.
@@ -84,12 +86,12 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
   useEffect(() => {
-    for (const failure of [googleCloud.error, slack.error, emailDomains.error]) {
+    for (const failure of [googleCloud.error, slack.error, emailDomains.error, rippling.error]) {
       if (!(failure instanceof ApiError) || failure.status !== 403 || handled.current.has(failure)) continue;
       handled.current.add(failure);
       onAccessChangeRef.current(failure);
     }
-  }, [googleCloud.error, slack.error, emailDomains.error]);
+  }, [googleCloud.error, slack.error, emailDomains.error, rippling.error]);
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
     google_cloud: readOf(googleCloud, (data) => ({
@@ -115,13 +117,21 @@ function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: Api
       // Public DNS records need no credential.
       credential: { kind: "none" },
     })),
+    rippling: readOf(rippling, (data) => ({
+      enabled: data.configured,
+      health: data.health,
+      lastRunAt: data.latestRun?.finishedAt ?? null,
+      // A connected company always reads its API token from a file the deployment settings name.
+      credential: { kind: "named", text: "Token file on the server" },
+    })),
   } : {
     google_cloud: notEnabledRead,
     slack: notEnabledRead,
     email_domain: notEnabledRead,
+    rippling: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains],
+    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains], ["rippling", rippling],
   ];
   return {
     reads,

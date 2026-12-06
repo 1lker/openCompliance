@@ -279,9 +279,10 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
     assert_eq!(
         count(
             &pool,
-            "SELECT count(*) FROM connector_check_records
-             WHERE workspace_id = $1 AND rule_id = 'rippling.device-disk-encryption'
-               AND outcome = 'failed'",
+            "SELECT count(*) FROM connector_check_records record
+             JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+             WHERE record.workspace_id = $1 AND record.rule_id = 'rippling.device-disk-encryption'
+               AND checks.status = 'failed'",
             &workspace
         )
         .await,

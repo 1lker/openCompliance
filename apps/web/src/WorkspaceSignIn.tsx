@@ -37,6 +37,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   aws: "Sign in to view the AWS account",
   entra: "Sign in to view Microsoft Entra ID",
   okta: "Sign in to view the Okta connection",
+  rippling: "Sign in to view the Rippling connection",
   "setup-check": "Sign in to run the setup check",
   connectors: "Sign in to manage connectors",
   notifications: "Sign in to see notifications",

@@ -41,6 +41,7 @@ export type ShellActions = {
   onEmailDomainsHeaderAction: (action: ReactNode) => void;
   onAwsHeaderAction: (action: ReactNode) => void;
   onOktaHeaderAction: (action: ReactNode) => void;
+  onRipplingHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);
