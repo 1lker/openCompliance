@@ -16,7 +16,7 @@ pub mod fake_listing;
 mod settings;
 mod window;
 
-pub use settings::{Answer, Installation};
+pub use settings::{Answer, Installation, Paging, Unlisted};
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
@@ -467,11 +467,23 @@ impl GitHubTransport {
         request: reqwest::RequestBuilder,
         retry_read: bool,
     ) -> Result<Response, SourceError> {
+        self.respond(request, retry_read)
+            .await
+            .map_err(|(_, error)| error)
+    }
+
+    /// [`Self::send`], with the status GitHub refused the request with, when it answered one.
+    async fn respond(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry_read: bool,
+    ) -> Result<Response, (Option<StatusCode>, SourceError)> {
+        let unanswered = (None, SourceError::Unavailable);
         let request = request
             .header(header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", API_VERSION);
         let retry = retry_read.then(|| request.try_clone()).flatten();
-        let mut response = request.send().await.map_err(|_| SourceError::Unavailable)?;
+        let mut response = request.send().await.map_err(|_| unanswered)?;
         if let Some(retry) = retry
             && matches!(
                 response.status(),
@@ -485,7 +497,7 @@ impl GitHubTransport {
                 .filter(|seconds| *seconds <= 2)
         {
             tokio::time::sleep(Duration::from_secs(seconds)).await;
-            response = retry.send().await.map_err(|_| SourceError::Unavailable)?;
+            response = retry.send().await.map_err(|_| unanswered)?;
         }
         let rate_limited = response.headers().contains_key(header::RETRY_AFTER)
             || response
@@ -502,16 +514,20 @@ impl GitHubTransport {
         {
             self.note_rate_limit(response.headers());
         }
-        match response.status() {
+        let status = response.status();
+        let refused = |error: SourceError| -> Result<Response, (Option<StatusCode>, SourceError)> {
+            Err((Some(status), error))
+        };
+        match status {
             status if status == expected => Ok(response),
-            status if status.is_success() => Err(SourceError::InvalidResponse),
-            StatusCode::UNAUTHORIZED => Err(SourceError::Authentication),
-            StatusCode::TOO_MANY_REQUESTS => Err(SourceError::RateLimited),
-            StatusCode::FORBIDDEN if rate_limited => Err(SourceError::RateLimited),
-            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => Err(SourceError::ScopeDenied),
+            status if status.is_success() => refused(SourceError::InvalidResponse),
+            StatusCode::UNAUTHORIZED => refused(SourceError::Authentication),
+            StatusCode::TOO_MANY_REQUESTS => refused(SourceError::RateLimited),
+            StatusCode::FORBIDDEN if rate_limited => refused(SourceError::RateLimited),
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => refused(SourceError::ScopeDenied),
             // GitHub refuses a token request for a repository outside the installation with 422.
-            StatusCode::UNPROCESSABLE_ENTITY if !retry_read => Err(SourceError::ScopeDenied),
-            _ => Err(SourceError::Unavailable),
+            StatusCode::UNPROCESSABLE_ENTITY if !retry_read => refused(SourceError::ScopeDenied),
+            _ => refused(SourceError::Unavailable),
         }
     }
 }

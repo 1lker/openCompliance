@@ -408,7 +408,9 @@ use open_compliance_google::google_schedule;
 use open_compliance_identity::oidc_routes;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
-use open_compliance_views::{connector_inventory_routes, needs_attention, test_catalog_routes};
+use open_compliance_views::{
+    connector_inventory_routes, needs_attention, test_catalog_routes, test_settings_routes,
+};
 
 use access::{AccessPolicy, Role};
 use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};
@@ -419,8 +421,9 @@ use checks::{
 use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
+    SET_TEST_SETTINGS,
 };
 pub use route_guard_app::app;
 
@@ -674,6 +677,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         email_domain::routes::run_now,
         test_catalog_routes::list,
         test_catalog_routes::read,
+        test_settings_routes::change,
         connector_coverage::routes::read,
         vendors::list,
         vendors::catalog::list,
@@ -802,10 +806,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let [command, path, digest] = arguments.as_slice()
         && command == "verify-connector-check"
     {
-        let result = connector_contract::portable::verify(
+        let result = connector_contract::portable::verify_judged(
             File::open(path)?,
             digest,
             test_catalog::replayable_rules(),
+            &test_catalog::replay_judges(),
         )?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
@@ -2503,7 +2508,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/custom-rules/{ruleId}",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(READ_TESTS),
                 open_compliance_views::custom_rule_view::read,
             ),
         )
@@ -2702,23 +2707,23 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/test-catalog",
-            route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
-                test_catalog_routes::list,
-            ),
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::list),
         )
         .route(
             "/test-catalog/custom-rules",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(READ_TESTS),
                 open_compliance_views::custom_rule_view::catalog,
             ),
         )
         .route(
             "/test-catalog/{ruleId}",
-            route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
-                test_catalog_routes::read,
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::read),
+        )
+        .route(
+            "/test-catalog/{ruleId}/settings/{parameter}",
+            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change).layer(
+                DefaultBodyLimit::max(open_compliance_connectors::test_settings::BODY_LIMIT),
             ),
         )
         .route(

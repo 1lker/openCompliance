@@ -882,10 +882,10 @@ Use to show a framework's requirements, the controls mapped to them, and require
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Header | Framework name, version, `Map control` primary | Same, action full width |
+| Header | Framework name, one supporting line under it (what the pack is adapted from, its edition and licence, and a `Licence note` link that opens the full licence and source notes in an `InfoDrawer`), version, `Map control` primary | Same, action full width |
 | Filter row | `SegmentedControl` + search, one row | Stacked |
 | Tree | Left column, about two fifths | Full width |
-| Requirement detail | Right column: text, mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
+| Requirement detail | Right column: text, the levels the pack's source gives the requirement (a horizontal `MetadataList`, only when it gives any), mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
 
 ```text
 1440: [Header .................................... Map control]

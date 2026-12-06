@@ -274,6 +274,9 @@ pub struct RuleDetail {
     /// Controls adopted from a starter entry that names this rule whose current revision no
     /// longer names it, so adopting the entry again is not possible.
     detached_controls: Vec<DetachedControl>,
+    /// The settings the rule judges with, each with where its value comes from. Empty for a rule
+    /// without settings, and for a reviewer, who reads the values recorded on each result.
+    pub(crate) settings: Vec<crate::test_settings_routes::SettingView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) access: Option<Member>,
 }
@@ -969,6 +972,7 @@ pub async fn rule(
         intended_controls,
         starter_controls,
         detached_controls,
+        settings: Vec::new(),
         access: None,
     })
 }

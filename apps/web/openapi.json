@@ -13383,7 +13383,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/documents": {
@@ -23536,7 +23536,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/test-catalog/custom-rules": {
@@ -23627,7 +23627,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/test-catalog/{ruleId}": {
@@ -23658,7 +23658,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, and the starter controls that name it",
+            "description": "The rule's entry, its runs newest first, the controls that pin it and name it, the starter controls that name it, and its settings; a reviewer gets no settings and reads the values recorded on each result",
             "content": {
               "application/json": {
                 "schema": {
@@ -23718,7 +23718,108 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/test-catalog/{ruleId}/settings/{parameter}": {
+      "put": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "changeTestSetting",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "Rule identifier, such as github.dependabot-critical-within-sla",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parameter",
+            "in": "path",
+            "description": "The parameter's key within the rule",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSettingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The test's settings after the change. A change that alters the state is recorded in Activity with the state before and after it, and applies from the next run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The member's presets do not grant test_settings, or the request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such test, or the test has no such setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The setting could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "test_settings:workspace"
       }
     },
     "/api/v1/custom-rules/{ruleId}/results": {
@@ -26625,6 +26726,54 @@
               "null"
             ],
             "description": "Title of the applicability statement the event is about."
+          },
+          "testRuleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test whose setting changed, by its rule ID."
+          },
+          "testSetting": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The setting that changed, by its key, and its label."
+          },
+          "testSettingAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TestSettingState"
+              }
+            ]
+          },
+          "testSettingBefore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TestSettingState",
+                "description": "The setting's state before and after the change."
+              }
+            ]
+          },
+          "testSettingLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's title, from the catalog."
           },
           "vendorName": {
             "type": [
@@ -29579,7 +29728,8 @@
           "workspace_administration",
           "program_management",
           "contribution",
-          "approval"
+          "approval",
+          "test_settings"
         ]
       },
       "CaptureRequest": {
@@ -51555,6 +51705,106 @@
           }
         }
       },
+      "TestParameterKind": {
+        "type": "string",
+        "description": "The type of a parameter.",
+        "enum": [
+          "days",
+          "names",
+          "range",
+          "label"
+        ]
+      },
+      "TestParameterValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "names",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "names"
+                ]
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "min",
+              "max",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "range"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "min": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "label",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "label"
+                ]
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A parameter's value. Its kind matches the parameter's."
+      },
       "TestPinnedControl": {
         "type": "object",
         "required": [
@@ -51615,7 +51865,8 @@
           "controls",
           "intendedControls",
           "starterControls",
-          "detachedControls"
+          "detachedControls",
+          "settings"
         ],
         "properties": {
           "access": {
@@ -51664,6 +51915,13 @@
             "items": {
               "$ref": "#/components/schemas/TestRun"
             }
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSettingView"
+            },
+            "description": "The settings the rule judges with, each with where its value comes from. Empty for a rule\nwithout settings, and for a reviewer, who reads the values recorded on each result."
           },
           "starterControls": {
             "type": "array",
@@ -51836,6 +52094,243 @@
           "versionKnown": {
             "type": "boolean",
             "description": "False when the result names a version this release does not describe."
+          }
+        }
+      },
+      "TestSettingChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "operator"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "cleared"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a change asks for: a value, \"none\" for a list, or back to the default (or unset)."
+      },
+      "TestSettingDefault": {
+        "type": "object",
+        "description": "A default and the published source that states it.",
+        "required": [
+          "value",
+          "source",
+          "version"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/TestParameterValue"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TestSettingState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No value: the operator has not decided and no published source states one.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "unset"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The operator confirmed the list is empty. A set value.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The operator's value.",
+            "required": [
+              "value",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "operator"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A default a published source states for this exact parameter.",
+            "required": [
+              "value",
+              "source",
+              "version",
+              "state"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "default"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/TestParameterValue"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Where a parameter's value comes from, as a result records it and the test's page shows it."
+      },
+      "TestSettingView": {
+        "type": "object",
+        "description": "One parameter of a test, with its current state.",
+        "required": [
+          "key",
+          "label",
+          "description",
+          "kind",
+          "nameHint",
+          "current",
+          "default",
+          "setBy",
+          "setAt"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/TestSettingState",
+            "description": "The state runs judge with from now on."
+          },
+          "default": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TestSettingDefault",
+                "description": "The default a published source states, when one does."
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TestParameterKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nameHint": {
+            "type": "string",
+            "description": "What one name of a list is, such as \"Google Directory user ID\"; empty for other kinds."
+          },
+          "setAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "setBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who set the operator's value, and when; none while the value is the default or unset."
+              }
+            ]
+          }
+        }
+      },
+      "TestSettings": {
+        "type": "object",
+        "description": "The settings of one test.",
+        "required": [
+          "ruleId",
+          "settings"
+        ],
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSettingView"
+            }
           }
         }
       },
