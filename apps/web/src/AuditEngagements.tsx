@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -157,9 +158,17 @@ export default function AuditEngagements({
   if (verifyingNavigation) {
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
       return (
-        <VStack gap={4} className="engagements-workspace">
-          <EngagementRecordPending label="Verifying engagement access" />
-        </VStack>
+        <Layout
+          height="auto"
+          contentWidth={960}
+          content={(
+            <LayoutContent padding={0} isScrollable={false}>
+              <VStack gap={4} className="engagements-workspace">
+                <EngagementRecordPending label="Verifying engagement access" />
+              </VStack>
+            </LayoutContent>
+          )}
+        />
       );
     }
     return <EngagementsSkeleton label="Verifying workspace access" />;
@@ -177,45 +186,53 @@ export default function AuditEngagements({
 
   if (recordEngagementId) {
     return (
-      <VStack gap={4} className="engagements-workspace">
-        <EngagementDetailSheet
-          key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
-          access={access}
-          engagementId={recordEngagementId}
-          requestedItem={requestedItem}
-          requestedFollowUpId={requestedFollowUpId}
-          detailRefreshNonce={detailRefreshNonce}
-          focusHeadingOnLoad={focusDetailOnLoad}
-          onHeadingFocused={handleHeadingFocused}
-          focusSelectedEvidence={sampleFocusSearch === search}
-          onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
-          onSelectItem={selectItem}
-          onSelectSample={(selection) => selectItem(selection, true)}
-          onOpenFollowUp={(followUpId) => {
-            onNavigateSearch(
-              buildEngagementsSearch({
-                engagementId: recordEngagementId,
-                item: requestedItem === "invalid" ? undefined : requestedItem,
-                followUpId,
-              }),
-              { settled: true },
-            );
-          }}
-          onCloseFollowUp={() => {
-            onNavigateSearch(
-              buildEngagementsSearch({
-                engagementId: recordEngagementId,
-                item: requestedItem === "invalid" ? undefined : requestedItem,
-              }),
-              { replace: true, settled: true },
-            );
-          }}
-          onRevoked={reloadEngagements}
-          onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
-          onAuthFailure={handleAuthFailure}
-          headingRef={detailHeadingRef}
-        />
-      </VStack>
+      <Layout
+        height="auto"
+        contentWidth={960}
+        content={(
+          <LayoutContent padding={0} isScrollable={false}>
+            <VStack gap={4} className="engagements-workspace">
+              <EngagementDetailSheet
+                key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
+                access={access}
+                engagementId={recordEngagementId}
+                requestedItem={requestedItem}
+                requestedFollowUpId={requestedFollowUpId}
+                detailRefreshNonce={detailRefreshNonce}
+                focusHeadingOnLoad={focusDetailOnLoad}
+                onHeadingFocused={handleHeadingFocused}
+                focusSelectedEvidence={sampleFocusSearch === search}
+                onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
+                onSelectItem={selectItem}
+                onSelectSample={(selection) => selectItem(selection, true)}
+                onOpenFollowUp={(followUpId) => {
+                  onNavigateSearch(
+                    buildEngagementsSearch({
+                      engagementId: recordEngagementId,
+                      item: requestedItem === "invalid" ? undefined : requestedItem,
+                      followUpId,
+                    }),
+                    { settled: true },
+                  );
+                }}
+                onCloseFollowUp={() => {
+                  onNavigateSearch(
+                    buildEngagementsSearch({
+                      engagementId: recordEngagementId,
+                      item: requestedItem === "invalid" ? undefined : requestedItem,
+                    }),
+                    { replace: true, settled: true },
+                  );
+                }}
+                onRevoked={reloadEngagements}
+                onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
+                onAuthFailure={handleAuthFailure}
+                headingRef={detailHeadingRef}
+              />
+            </VStack>
+          </LayoutContent>
+        )}
+      />
     );
   }
 

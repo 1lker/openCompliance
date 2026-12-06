@@ -12,7 +12,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { formatBytes } from "../evidence-documents/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -55,8 +54,6 @@ export function PinnedEvidencePanel({
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const people = useMemberPeople(viewer);
-  const narrow = useIsNarrow();
-  const factsOrientation = narrow ? "vertical" : "horizontal";
 
   if (isInvalidItem) {
     return (
@@ -123,7 +120,7 @@ export function PinnedEvidencePanel({
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
         </VStack>
 
-        <MetadataList label={{ position: "top" }} orientation={factsOrientation}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
           {parsedCheck.selfReported ? (
             <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
           ) : (
@@ -195,7 +192,7 @@ export function PinnedEvidencePanel({
           <LifecycleText kind="finding" state={report.outcome} />
         </HStack>
 
-        <MetadataList label={{ position: "top" }} orientation={factsOrientation}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
           <MetadataListItem label="Assessed on (UTC)">
             <DateText value={report.assessedOn} />
           </MetadataListItem>

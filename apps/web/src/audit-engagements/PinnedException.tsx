@@ -6,7 +6,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { decidedAsLabel, singleOperatorText } from "../check-exceptions/approvalMark";
 import type { CheckException } from "../check-exceptions/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
@@ -22,7 +21,6 @@ const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(pe
  * granted on, then the proposal and the decision, each with who made it, when, and why.
  */
 export function PinnedException({ exception }: { exception: CheckException }) {
-  const narrow = useIsNarrow();
   const { decision } = exception;
   const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
   return (
@@ -34,7 +32,7 @@ export function PinnedException({ exception }: { exception: CheckException }) {
         </HStack>
         {decision?.singleOperator && <Text as="p" type="supporting" color="secondary">{singleOperatorText(exception)}</Text>}
       </VStack>
-      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
         <MetadataListItem label="Owner"><MemberPerson person={exception.owner} /></MetadataListItem>
         {expiry && <MetadataListItem label={expiry}><DateText value={exception.expiresAt} withTime /></MetadataListItem>}
         {exception.riskTitle && <MetadataListItem label="Accepted risk">{exception.riskTitle}</MetadataListItem>}

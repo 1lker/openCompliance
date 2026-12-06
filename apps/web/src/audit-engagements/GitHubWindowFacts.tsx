@@ -3,19 +3,16 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import type { CollectionWindow } from "./githubWindowTransport";
 
 export default function GitHubWindowFacts({ window, sampled }: { window: CollectionWindow; sampled?: number }) {
-  const narrow = useIsNarrow();
-  const orientation = narrow ? "vertical" : "horizontal";
   const populationText = sampled !== undefined
     ? `${sampled} of ${window.populationCount} sampled`
     : String(window.populationCount);
 
   return (
-    <VStack gap={2}>
-      <MetadataList label={{ position: "top" }} orientation={orientation}>
+    <VStack gap={3}>
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
         <MetadataListItem label="Window start">
           <CheckTimestamp value={window.windowFrom} />
         </MetadataListItem>
@@ -31,7 +28,7 @@ export default function GitHubWindowFacts({ window, sampled }: { window: Collect
         </MetadataListItem>
       </MetadataList>
       <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Collection identifiers</Text>}>
-        <MetadataList label={{ position: "top" }} orientation={orientation}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
           <MetadataListItem label="Collection run">
             <Text className="oc-machine-text">{window.collectionRunId}</Text>
           </MetadataListItem>

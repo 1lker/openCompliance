@@ -21,7 +21,6 @@ import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
 import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
 import { Person, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -351,7 +350,6 @@ export function EngagementDetailSheet({
       )}
     </>
   ) : undefined;
-  const factsOrientation = narrow ? "vertical" : "horizontal";
 
   return (
     <VStack
@@ -379,6 +377,8 @@ export function EngagementDetailSheet({
           </HStack>
         </VStack>
       </VStack>
+
+      <Divider />
 
       {detailStale && detailLoadedAt && (
         <Banner
@@ -410,175 +410,188 @@ export function EngagementDetailSheet({
         />
       )}
 
-      <Panel layout="padded">
-        <MetadataList label={{ position: "top" }} orientation={factsOrientation} columns={narrow ? undefined : "multi"}>
-          <MetadataListItem label="Audit type">
-            {isAuditTypeStated(engagement.assuranceType)
-              ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-              : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <MetadataListItem label="Audit type">
+          {isAuditTypeStated(engagement.assuranceType)
+            ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+            : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+        </MetadataListItem>
+        {engagement.asOfOn ? (
+          <MetadataListItem label="As of (UTC)">
+            <DateText value={engagement.asOfOn} />
           </MetadataListItem>
-          {engagement.asOfOn ? (
-            <MetadataListItem label="As of (UTC)">
-              <DateText value={engagement.asOfOn} />
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label="Period (UTC)">
-              <Text hasTabularNumbers>
-                <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
-                <DateText value={engagement.periodUntil} /> (exclusive)
-              </Text>
-            </MetadataListItem>
-          )}
-          <MetadataListItem label="Access">
-            <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
+        ) : (
+          <MetadataListItem label="Period (UTC)">
+            <Text hasTabularNumbers>
+              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+              <DateText value={engagement.periodUntil} /> (exclusive)
+            </Text>
           </MetadataListItem>
-          {engagement.frameworkPack && (
-            <MetadataListItem label="Framework">
-              <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
-              </Mark>
-            </MetadataListItem>
-          )}
-          {engagement.auditorFirm && (
-            <MetadataListItem label="Auditor firm">
-              <Text>{engagement.auditorFirm}</Text>
-            </MetadataListItem>
-          )}
-        </MetadataList>
-      </Panel>
+        )}
+        <MetadataListItem label="Access">
+          <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
+        </MetadataListItem>
+        {engagement.frameworkPack && (
+          <MetadataListItem label="Framework">
+            <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
+              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+            </Mark>
+          </MetadataListItem>
+        )}
+        {engagement.auditorFirm && (
+          <MetadataListItem label="Auditor firm">
+            <Text>{engagement.auditorFirm}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
 
       {(operator || detail.reviewers.length > 0) && (
-        <EngagementTeamSection
-          engagement={engagement}
-          reviewers={detail.reviewers}
-          currentMemberId={access.memberId}
-          canManage={operator && !locked}
-          busy={team.busy}
-          inviteButtonRef={inviteButton}
-          onInvite={() => { team.clearError(); setInviting(true); }}
-          onRemove={async (reviewer) => {
-            const done = await team.remove(reviewer.memberId);
-            if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
-            return done;
-          }}
-        />
+        <>
+          <Divider />
+          <EngagementTeamSection
+            engagement={engagement}
+            reviewers={detail.reviewers}
+            currentMemberId={access.memberId}
+            canManage={operator && !locked}
+            busy={team.busy}
+            inviteButtonRef={inviteButton}
+            onInvite={() => { team.clearError(); setInviting(true); }}
+            onRemove={async (reviewer) => {
+              const done = await team.remove(reviewer.memberId);
+              if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
+              return done;
+            }}
+          />
+        </>
       )}
 
-      <Divider />
-
       {(evidenceShown || canAddEvidence) && (
-        <VStack gap={5}>
-          <Region
-            title={`Selected evidence (${totalEvidenceCount})`}
-            headingId="selected-evidence-heading"
-            level={2}
-            isFocusTarget
-            actions={!narrow ? addEvidence : undefined}
-          >
-            {narrow && addEvidence}
-            {selections.length > 0 && detail.reviewSummary && (
-              <MetadataList label={{ position: "top" }} orientation="horizontal" columns="multi" aria-label="Review of checks and reports">
-                <MetadataListItem label="Accepted">
-                  <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text>
-                </MetadataListItem>
-                <MetadataListItem label="Waiting for review">
-                  <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
-                </MetadataListItem>
-                <MetadataListItem label="Flagged">
-                  <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text>
-                </MetadataListItem>
-              </MetadataList>
-            )}
-            {selections.length > 0 && (
-              <List hasDividers edge="flush" aria-label="Pinned checks and reports">
-                {selections.map((selection) => {
-                  const key = selectionKey(selection);
-                  const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-                  const label = pinnedSelectionLabel(selection);
-                  const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
-                  return (
-                    <ListItem
-                      key={key}
-                      label={(
-                        <Link
-                          href={engagementHref({ engagementId: engagement.id, item: selection, followUpId: requestedFollowUpId })}
-                          aria-current={selected ? "true" : undefined}
-                          onClick={(event) => {
-                            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                            event.preventDefault();
-                            onSelectItem(selection);
-                          }}
-                        >
-                          {label}
-                        </Link>
-                      )}
-                      description={selfReported ? <Text type="supporting" color="secondary">{SELF_REPORTED}</Text> : undefined}
-                      endContent={selected ? <Text type="supporting" color="secondary">Selected</Text> : undefined}
-                    />
-                  );
-                })}
-              </List>
-            )}
-          </Region>
+        <>
+          <Divider />
+          <VStack gap={6}>
+            <Region
+              title={`Selected evidence (${totalEvidenceCount})`}
+              headingId="selected-evidence-heading"
+              level={2}
+              isFocusTarget
+              actions={!narrow ? addEvidence : undefined}
+            >
+              <VStack gap={4}>
+                {narrow && addEvidence}
+                {selections.length > 0 && detail.reviewSummary && (
+                  <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }} aria-label="Review of checks and reports">
+                    <MetadataListItem label="Accepted">
+                      <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="Waiting for review">
+                      <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="Flagged">
+                      <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text>
+                    </MetadataListItem>
+                  </MetadataList>
+                )}
+                {selections.length > 0 && (
+                  <List hasDividers edge="flush" aria-label="Pinned checks and reports">
+                    {selections.map((selection) => {
+                      const key = selectionKey(selection);
+                      const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
+                      const label = pinnedSelectionLabel(selection);
+                      const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
+                      return (
+                        <ListItem
+                          key={key}
+                          label={(
+                            <Link
+                              href={engagementHref({ engagementId: engagement.id, item: selection, followUpId: requestedFollowUpId })}
+                              aria-current={selected ? "true" : undefined}
+                              onClick={(event) => {
+                                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                event.preventDefault();
+                                onSelectItem(selection);
+                              }}
+                            >
+                              {label}
+                            </Link>
+                          )}
+                          description={selfReported ? <Text type="supporting" color="secondary">{SELF_REPORTED}</Text> : undefined}
+                          endContent={selected ? <Text type="supporting" color="secondary">Selected</Text> : undefined}
+                        />
+                      );
+                    })}
+                  </List>
+                )}
+              </VStack>
+            </Region>
 
-          {evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && (
-            <>
-              <Divider />
-              <PinnedEvidencePanel
-                engagementId={engagementId}
+            {evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && (
+              <>
+                <Divider />
+                <PinnedEvidencePanel
+                  engagementId={engagementId}
+                  selection={activeSelection}
+                  checkEvidence={checkEvidence}
+                  reportEvidence={reportEvidence}
+                  loading={evidenceLoading}
+                  error={evidenceError || undefined}
+                  viewer={access}
+                  headingRef={pinnedHeadingRef}
+                  onRetry={retryEvidence}
+                  onClearInvalid={() => onSelectItem(undefined)}
+                  isInvalidItem={isInvalidItem}
+                />
+              </>
+            )}
+
+            {access.role === "reviewer" && !locked && activeSelection && !isInvalidItem && (
+              <ReviewerFeedbackForms
+                access={access}
+                engagementId={engagement.id}
                 selection={activeSelection}
-                checkEvidence={checkEvidence}
-                reportEvidence={reportEvidence}
-                loading={evidenceLoading}
-                error={evidenceError || undefined}
-                viewer={access}
-                headingRef={pinnedHeadingRef}
-                onRetry={retryEvidence}
-                onClearInvalid={() => onSelectItem(undefined)}
-                isInvalidItem={isInvalidItem}
+                onCommitted={() => { refreshLedger(); refreshDetail(); }}
+                onEngagementMissing={refreshDetail}
+                onAuthFailure={onAuthFailure}
               />
-            </>
-          )}
+            )}
 
-          {access.role === "reviewer" && !locked && activeSelection && !isInvalidItem && (
-            <ReviewerFeedbackForms
-              access={access}
-              engagementId={engagement.id}
-              selection={activeSelection}
-              onCommitted={() => { refreshLedger(); refreshDetail(); }}
-              onEngagementMissing={refreshDetail}
-              onAuthFailure={onAuthFailure}
-            />
-          )}
+            {manualSelections.length > 0 && (
+              <>
+                <Divider />
+                <PinnedManualEvidence
+                  key={`manual:${engagement.id}`}
+                  inspectorRef={manualInspector}
+                  access={access}
+                  engagementId={engagement.id}
+                  selections={manualSelections}
+                  onAuthFailure={onAuthFailure}
+                  onEngagementMissing={refreshDetail}
+                />
+              </>
+            )}
 
-          {manualSelections.length > 0 && (
-            <PinnedManualEvidence
-              key={`manual:${engagement.id}`}
-              inspectorRef={manualInspector}
-              access={access}
-              engagementId={engagement.id}
-              selections={manualSelections}
-              onAuthFailure={onAuthFailure}
-              onEngagementMissing={refreshDetail}
-            />
-          )}
+            {prowlerEvidence.length > 0 && (
+              <>
+                <Divider />
+                <PinnedProwlerEvidence items={prowlerEvidence} />
+              </>
+            )}
 
-          {prowlerEvidence.length > 0 && (
-            <PinnedProwlerEvidence items={prowlerEvidence} />
-          )}
-
-          {documentVersions.length > 0 && (
-            <PinnedDocumentVersions
-              key={`documents:${engagement.id}`}
-              access={access}
-              engagementId={engagement.id}
-              revoked={locked}
-              items={documentVersions}
-              onChanged={refreshDetail}
-              onAuthFailure={onAuthFailure}
-            />
-          )}
-        </VStack>
+            {documentVersions.length > 0 && (
+              <>
+                <Divider />
+                <PinnedDocumentVersions
+                  key={`documents:${engagement.id}`}
+                  access={access}
+                  engagementId={engagement.id}
+                  revoked={locked}
+                  items={documentVersions}
+                  onChanged={refreshDetail}
+                  onAuthFailure={onAuthFailure}
+                />
+              </>
+            )}
+          </VStack>
+        </>
       )}
 
       {detail.policies && detail.policies.length > 0 && (
@@ -704,7 +717,7 @@ export function EngagementDetailSheet({
       <Divider />
 
       <Region title="Engagement details" headingId="engagement-details-heading" level={2}>
-        <MetadataList label={{ position: "top" }} orientation={factsOrientation} columns={narrow ? undefined : "multi"}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
           <MetadataListItem label="Created">
             <DateText value={engagement.createdAt} withTime />
           </MetadataListItem>

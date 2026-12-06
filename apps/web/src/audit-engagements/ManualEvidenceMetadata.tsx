@@ -4,7 +4,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { EvidenceAcceptanceText, EvidenceFile } from "../controls/ManualEvidenceDetails";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
@@ -12,7 +11,6 @@ import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 
 /** Selected manual evidence in an engagement. Only an operator downloads its stored file from the document library. */
 export default function ManualEvidenceMetadata({ evidence, canDownload }: { evidence: ManualEvidence; canDownload: boolean }) {
-  const narrow = useIsNarrow();
   return (
     <VStack gap={2}>
       <VStack gap={0.5}>
@@ -23,7 +21,7 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
           <Fact>Uploaded <CheckTimestamp value={evidence.recordedAt} /></Fact>
         </Text>
       </VStack>
-      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
         <MetadataListItem label="Stored file">
           <EvidenceFile file={evidence.document} canDownload={canDownload} />
         </MetadataListItem>

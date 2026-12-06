@@ -4,7 +4,6 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
@@ -30,7 +29,6 @@ export default function ProwlerEvidenceMetadata({
   periodFailed?: boolean;
   showDisclaimer?: boolean;
 }) {
-  const narrow = useIsNarrow();
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap" vAlign="center">
@@ -53,7 +51,7 @@ export default function ProwlerEvidenceMetadata({
           Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
         </Text>
       )}
-      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
         <MetadataListItem label="Resource">
           <Code size="inherit"><bdi>{evidence.resourceId}</bdi></Code>
         </MetadataListItem>
