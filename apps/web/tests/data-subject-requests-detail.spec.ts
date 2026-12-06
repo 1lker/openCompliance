@@ -1166,7 +1166,7 @@ test("scope picker follows nextBefore pages, retries on error, and formats off-p
   // Retry fetches page 1 and follows nextBefore to page 2; opening the picker shows all options and readable kind.
   await retry.click();
   await expect(drawer.getByText("Could not load program scope")).toHaveCount(0);
-  await drawer.getByRole("button", { name: /Affected systems/i }).click();
+  await drawer.getByRole("combobox", { name: /Affected systems/i }).click();
   await expect(page.getByRole("option", { name: /Legacy warehouse/i })).toContainText("Data store");
   await expect(page.getByRole("option", { name: /Legacy warehouse/i })).not.toContainText("data_store");
   await expect(page.getByRole("option", { name: /Customer billing service/i })).toBeVisible();
