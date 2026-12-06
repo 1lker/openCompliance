@@ -796,7 +796,8 @@ async fn a_policy_read_that_was_refused_or_a_scope_not_granted_is_insufficient_e
     let (_, outcome, record) = setup.latest(ENFORCEMENT).await;
     assert_eq!(outcome, "insufficient_evidence");
     assert_eq!(record["coverage"]["state"], "partial");
-    assert!(detail(&record, "evidence-gap-users").contains("could not be read in full"));
+    // Google refused the list although the user scope was granted: the gap names that scope.
+    assert!(detail(&record, "evidence-gap-users").contains(READ_SCOPE));
     setup.directory.lock().unwrap().policies = vec![policy("root", Some(&later().0))];
     setup.run_scheduled().await;
     let (_, outcome, record) = setup.latest(ENFORCEMENT).await;

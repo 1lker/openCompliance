@@ -180,9 +180,12 @@ fn enforcement_of(policy: &Policy, now: DateTime<Utc>) -> Enforcement {
     }
 }
 
+/// A target's kind, the unit a group's policy is scoped to, and its ID.
+type TargetKey = (TargetKind, Option<String>, String);
+
 /// Which target a policy decides: a group within the unit its policy is scoped to, a unit, or
 /// another query. An empty field counts as absent.
-fn target_of(policy: &Policy) -> (TargetKind, Option<String>, String) {
+fn target_of(policy: &Policy) -> TargetKey {
     let query = policy.policy_query.as_ref();
     let named = |field: Option<&String>| field.filter(|value| !value.is_empty()).cloned();
     let unit = named(query.and_then(|query| query.org_unit.as_ref()));
@@ -203,8 +206,7 @@ fn target_of(policy: &Policy) -> (TargetKind, Option<String>, String) {
 /// of the same sort order that disagree leave the target unreadable.
 fn targets(policies: &[Policy], now: DateTime<Utc>) -> (Vec<Target>, usize) {
     let mut defaults = 0;
-    let mut grouped: BTreeMap<(TargetKind, Option<String>, String), Vec<(f64, &Policy)>> =
-        BTreeMap::new();
+    let mut grouped: BTreeMap<TargetKey, Vec<(f64, &Policy)>> = BTreeMap::new();
     for policy in policies {
         if policy.kind.as_deref() == Some(SYSTEM) {
             defaults += 1;
