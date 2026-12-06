@@ -261,7 +261,7 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 ## AWS account setup
 
-The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, and no public Systems Manager document. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
+The AWS connector reads one AWS account through a read-only IAM role and records each AWS test as a check: account-level S3 Block Public Access, CloudTrail logging in every selected Region, root user MFA, no root access keys, the IAM password policy, GuardDuty, EBS encryption by default, IAM Access Analyzer, the AWS Config recorder, Security Hub, MFA for IAM users with a console password, MFA for IAM administrators, no custom policy that grants full administrator access, no remote administration port or high-risk port open to the internet, encryption of attached EBS volumes, no public EBS snapshots or AMIs, no publicly accessible RDS DB instance, encryption at rest of RDS DB instances, DB clusters and snapshots, no public RDS snapshots, encryption at rest of Amazon DocumentDB and Amazon Neptune clusters, no public DocumentDB or Neptune snapshots, no SQS queue, SNS topic, KMS key, Lambda function or ECR repository policy open to everyone, Lambda function URLs that require IAM authentication, no public Systems Manager document, data-at-rest and exposure checks across EFS, ElastiCache, OpenSearch, Redshift, DAX and AWS Backup, plus Essential Eight checks covering Amazon Inspector vulnerability SLAs and scanning coverage, Systems Manager Windows features, application control compliance and supported OS versions, AWS Backup vault access, plan coverage and jobs, restore testing, Vault Lock immutability and resilience, centralised CloudWatch application control logging, S3 backup bucket Object Lock, and supported Lambda and EKS runtimes. It complements the [Prowler import](#import-a-prowler-report), which stays available. Open Compliance never calls an AWS write API.
 
 ### How it connects
 
@@ -278,12 +278,32 @@ The server takes its source credentials from the AWS SDK's default chain: enviro
 | `OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH` | Optional, default `8` (Security Hub IAM.7); CIS asks for 14 |
 | `OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION` | Optional, default `24` passwords remembered (Security Hub IAM.16) |
 | `OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS` | Optional, default `90` days (Security Hub IAM.17) |
+| `OPEN_COMPLIANCE_AWS_BACKUP_ADMIN_PRINCIPALS` | Optional comma-separated ARNs of IAM principals approved to administer AWS Backup vaults (no default; unset leaves vault access review insufficient evidence) |
+| `OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE` | Optional Systems Manager compliance type enforcing application control, for example `Custom:AppControl` (no default; set this or `OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION`) |
+| `OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION` | Optional Systems Manager document name of the State Manager association enforcing application control — uses the SSM document name because the same document name works in every Region while association IDs differ per Region (no default) |
+| `OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS` | Optional comma-separated vendor-supported `<PlatformName>:<PlatformVersion>` entries matching AWS Systems Manager `DescribeInstanceInformation` (case-insensitive, collapsed whitespace), for example `Amazon Linux:2023,Microsoft Windows Server 2022 Datacenter:10.0.20348` (no default) |
+| `OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS` | Optional comma-separated unsupported or end-of-life `<PlatformName>:<PlatformVersion>` entries matching AWS Systems Manager `DescribeInstanceInformation` (no default) |
+| `OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS` | Optional positive integer minimum retention period in days for AWS Backup plans (no default) |
+| `OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS` | Optional positive integer (`1`–`30`, bounded by AWS Backup job history) maximum age in days of the latest completed backup job (no default) |
+| `OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS` | Optional positive integer maximum interval in days between completed AWS Backup restore jobs (no default) |
+| `OPEN_COMPLIANCE_AWS_BACKUP_RESILIENCE_MODE` | Optional AWS Backup resilience policy: `cross-region`, `cross-account`, `air-gapped`, or `cross-region-or-account` (no default) |
+| `OPEN_COMPLIANCE_AWS_BACKUP_REQUIRE_CMK` | Optional `true` or `false`: require customer-managed KMS keys on AWS Backup vaults (no default) |
+| `OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER` | Optional opt-in SSM Parameter Store name holding the CloudWatch Agent configuration for application control logging; enables probing `ssm:GetParameter` (no default) |
+| `OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS` | Optional opt-in positive integer lookback window in hours for CloudWatch Logs application control events; enables probing `logs:FilterLogEvents` (no default) |
+| `OPEN_COMPLIANCE_AWS_S3_BACKUP_BUCKETS` | Optional comma-separated names of S3 backup buckets that must enforce Object Lock in Compliance mode (no default) |
+| `OPEN_COMPLIANCE_AWS_S3_OBJECT_LOCK_MIN_RETENTION_DAYS` | Optional positive integer minimum default retention period in days for S3 Object Lock Compliance mode (no default) |
 
 The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) and is unavailable in the public demo. The app refuses to start when sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape; `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
 
 ### Permissions
 
-The role holds the AWS managed `SecurityAudit` policy and nothing else. Every action the shipped tests call is in it: `s3:GetAccountPublicAccessBlock`, `ec2:DescribeRegions`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `rds:DescribeDBSnapshots`, `rds:DescribeDBSnapshotAttributes`, `rds:DescribeDBClusterSnapshots`, `rds:DescribeDBClusterSnapshotAttributes`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub`, `securityhub:GetEnabledStandards`, `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sns:ListTopics`, `sns:GetTopicAttributes`, `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyPolicy`, `lambda:ListFunctions`, `lambda:GetPolicy`, `lambda:ListFunctionUrlConfigs`, `ecr:DescribeRepositories`, `ecr:GetRepositoryPolicy`, `ssm:ListDocuments`, `ssm:DescribeDocumentPermission`, `ssm:GetServiceSetting`, `elasticfilesystem:DescribeFileSystems`, `elasticache:DescribeReplicationGroups`, `es:ListDomainNames`, `es:DescribeDomain`, `redshift:DescribeClusters`, `dax:DescribeClusters`, `backup:ListBackupVaults`, `backup:ListRecoveryPointsByBackupVault` and `redshift-serverless:ListWorkgroups`. The SQS, SNS, KMS, Lambda, ECR and Systems Manager actions were checked against SecurityAudit version v95, where `kms:Describe*`, `kms:Get*` and `kms:List*` grant the KMS ones, `lambda:List*` grants `lambda:ListFunctions` and `lambda:ListFunctionUrlConfigs`, and `ssm:Describe*` grants `ssm:DescribeDocumentPermission`. The data at rest actions were checked against the same version, where `elasticfilesystem:DescribeFileSystems` is listed by name, `elasticache:Describe*` grants `elasticache:DescribeReplicationGroups`, `es:ListDomainNames` is listed by name, `es:Describe*` grants `es:DescribeDomain`, `redshift:Describe*` grants `redshift:DescribeClusters`, `dax:Describe*` grants `dax:DescribeClusters`, and `backup:ListBackupVaults`, `backup:ListRecoveryPointsByBackupVault` and `redshift-serverless:ListWorkgroups` are listed by name. No inline policy is needed for these tests. A service control policy or permissions boundary can still deny one; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
+The default role shipped in [`deploy/aws/open-compliance-read-only-role.yaml`](../deploy/aws/open-compliance-read-only-role.yaml) and [`deploy/aws/create-read-only-role.sh`](../deploy/aws/create-read-only-role.sh) holds the AWS managed `SecurityAudit` policy plus one narrow read-only inline policy (`OpenComplianceBackupRestoreReadOnly`) granting `backup:ListRestoreJobs`.
+
+- **Covered by AWS managed `SecurityAudit` (79 required actions):** `s3:GetAccountPublicAccessBlock`, `s3:ListAllMyBuckets`, `s3:GetBucketObjectLockConfiguration`, `ec2:DescribeRegions`, `ec2:DescribeInstances`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `rds:DescribeDBSnapshots`, `rds:DescribeDBSnapshotAttributes`, `rds:DescribeDBClusterSnapshots`, `rds:DescribeDBClusterSnapshotAttributes`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub`, `securityhub:GetEnabledStandards`, `securityhub:BatchGetSecurityControls`, `securityhub:GetFindings`, `inspector2:BatchGetAccountStatus`, `inspector2:ListFindings`, `inspector2:ListCoverage`, `inspector2:GetConfiguration`, `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sns:ListTopics`, `sns:GetTopicAttributes`, `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyPolicy`, `lambda:ListFunctions`, `lambda:GetPolicy`, `lambda:ListFunctionUrlConfigs`, `ecr:DescribeRepositories`, `ecr:GetRepositoryPolicy`, `ssm:ListDocuments`, `ssm:DescribeDocumentPermission`, `ssm:GetServiceSetting`, `ssm:DescribeInstanceInformation`, `ssm:ListInventoryEntries`, `ssm:ListComplianceItems`, `ssm:ListAssociations`, `ssm:DescribeAssociation`, `logs:DescribeLogGroups`, `elasticfilesystem:DescribeFileSystems`, `elasticache:DescribeReplicationGroups`, `es:ListDomainNames`, `es:DescribeDomain`, `redshift:DescribeClusters`, `dax:DescribeClusters`, `backup:ListBackupVaults`, `backup:DescribeBackupVault`, `backup:GetBackupVaultAccessPolicy`, `backup:ListRecoveryPointsByBackupVault`, `backup:ListBackupPlans`, `backup:GetBackupPlan`, `backup:ListBackupSelections`, `backup:GetBackupSelection`, `backup:ListProtectedResources`, `backup:ListBackupJobs`, and `redshift-serverless:ListWorkgroups`.
+- **Covered by inline policy `OpenComplianceBackupRestoreReadOnly` (1 required action):** `backup:ListRestoreJobs`, which `SecurityAudit` does not grant and which `aws-backup-restore-testing` uses to verify completed restore jobs.
+- **Opt-in log inspection permissions (excluded from the default role):** `ssm:GetParameter` and `logs:FilterLogEvents` can read SSM parameter values and CloudWatch log event bodies, so the shipped CloudFormation template and setup script intentionally omit them. **Verify connection** probes `ssm:GetParameter` only when `OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_PARAMETER` is set, and probes `logs:FilterLogEvents` only when `OPEN_COMPLIANCE_AWS_CW_APP_CONTROL_EVENT_WINDOW_HOURS` is set. When an opt-in setting is configured without its permission, only `aws-cloudwatch-app-control-event-logging` records insufficient evidence; connector health stays healthy rather than degraded. To opt in, attach a narrow inline policy granting `ssm:GetParameter` on your CloudWatch Agent parameter ARN and `logs:FilterLogEvents` on your application-control log group ARNs.
+
+Amazon Inspector is an optional paid service: when Inspector is not enabled in the account, all four Inspector probes treat the inactive service consistently without failing verification. A service control policy or permissions boundary can still deny a required action; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
 
 ### Create the role
 
@@ -293,7 +313,7 @@ Generate a random external ID once and keep it with the deployment settings. It 
 external_id=$(openssl rand -hex 32)
 ```
 
-**CloudFormation (recommended).** The template [`deploy/aws/open-compliance-read-only-role.yaml`](../deploy/aws/open-compliance-read-only-role.yaml) creates the role with `SecurityAudit`. Its parameters are the trusted principal ARN and the external ID; its outputs are the role ARN, the external ID and the account ID.
+**CloudFormation (recommended).** The template [`deploy/aws/open-compliance-read-only-role.yaml`](../deploy/aws/open-compliance-read-only-role.yaml) creates the role with `SecurityAudit` and the narrow `OpenComplianceBackupRestoreReadOnly` inline policy (`backup:ListRestoreJobs`). Its parameters are the trusted principal ARN and the external ID; its outputs are the role ARN, the external ID and the account ID.
 
 ```sh
 aws cloudformation deploy \
@@ -309,7 +329,7 @@ aws cloudformation describe-stacks --stack-name open-compliance-read-only \
 
 In the AWS console instead: open **CloudFormation**, choose **Create stack**, then **With new resources (standard)**. Choose **Upload a template file** and select `deploy/aws/open-compliance-read-only-role.yaml`. Name the stack `open-compliance-read-only`, enter **TrustedPrincipalArn** and **ExternalId**, keep **RoleName**, and on the review page tick **I acknowledge that AWS CloudFormation might create IAM resources with custom names**. When the stack shows `CREATE_COMPLETE`, copy **RoleArn**, **ExternalId** and **AccountId** from its **Outputs** tab.
 
-**AWS CLI.** [`deploy/aws/create-read-only-role.sh`](../deploy/aws/create-read-only-role.sh) creates the same role with `aws iam create-role` and `aws iam attach-role-policy` and prints its ARN:
+**AWS CLI.** [`deploy/aws/create-read-only-role.sh`](../deploy/aws/create-read-only-role.sh) creates the same role with `aws iam create-role`, `aws iam attach-role-policy` (`SecurityAudit`), and `aws iam put-role-policy` (`OpenComplianceBackupRestoreReadOnly`), and prints its ARN:
 
 ```sh
 deploy/aws/create-read-only-role.sh arn:aws:iam::111122223333:root "$external_id"
@@ -404,6 +424,19 @@ The Redshift exposure tests judge the same `DescribeClusters` read as the Redshi
 | No publicly accessible Redshift cluster | Network security, Data masking and leakage prevention |
 | No Redshift cluster port open to the internet | Network security, Data masking and leakage prevention |
 | No publicly accessible Redshift Serverless workgroup | Network security, Data masking and leakage prevention |
+| Amazon Inspector vulnerability remediation SLAs | Vulnerability management |
+| AWS Backup vault access restricted to backup administrators | Access control rules, Backups and restore tests |
+| Amazon Inspector vulnerability scanning cadence | Vulnerability management |
+| Legacy Windows features disabled on SSM-managed servers | Configuration and operating procedures |
+| Application control compliance on SSM-managed servers | Configuration and operating procedures |
+| Supported and current operating systems on SSM-managed servers | Vulnerability management, Configuration and operating procedures |
+| AWS Backup plan retention and recent job completion | Backups and restore tests |
+| AWS Backup periodic restore testing | Backups and restore tests |
+| AWS Backup Vault Lock immutability in Compliance mode | Backups and restore tests |
+| AWS Backup vault encryption and replication resilience | Backups and restore tests |
+| Centralised CloudWatch logging of application control events | Logging and monitoring |
+| S3 backup buckets protected with Object Lock Compliance mode | Backups and restore tests |
+| Supported runtimes on AWS Lambda and Amazon EKS | Vulnerability management |
 
 ### Check it works
 
@@ -698,16 +731,46 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
+| `OPEN_COMPLIANCE_GCP_APPROVED_BACKUP_ADMIN_PRINCIPALS` | Optional comma-separated IAM members approved to hold backup administration roles on Backup and DR vaults, for example `group:backup-admins@example.com` (no default) |
+| `OPEN_COMPLIANCE_GCP_APP_CONTROL_POLICY_ASSIGNMENT_IDS` | Optional comma-separated VM Manager OS Policy Assignment IDs enforcing application control (no default) |
+| `OPEN_COMPLIANCE_GCP_SUPPORTED_OS_RELEASES` | Optional comma-separated vendor-supported `<shortName>:<version>` releases, for example `debian:12,windows:2022` (no default) |
+| `OPEN_COMPLIANCE_GCP_UNSUPPORTED_OS_RELEASES` | Optional comma-separated unsupported or end-of-life `<shortName>:<version>` releases (no default) |
+| `OPEN_COMPLIANCE_GCP_MIN_BACKUP_RETENTION_DAYS` | Optional positive integer minimum retention period in days for Backup and DR plans and backup lock floors (no default) |
+| `OPEN_COMPLIANCE_GCP_MAX_BACKUP_AGE_HOURS` | Optional positive integer maximum age in hours of the latest successful Backup and DR backup (no default) |
+| `OPEN_COMPLIANCE_GCP_RESTORE_TEST_INTERVAL_DAYS` | Optional positive integer maximum interval in days between completed Backup and DR restore operations (no default) |
+| `OPEN_COMPLIANCE_GCP_REQUIRE_BACKUP_VAULT_CMEK` | Optional `true` or `false`: require Customer-Managed Encryption Keys on BackupVaults (no default) |
+| `OPEN_COMPLIANCE_GCP_ALLOWED_BACKUP_VAULT_LOCATIONS` | Optional comma-separated Google Cloud locations permitted for BackupVault resilience (no default) |
+| `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` | Optional opt-in positive integer lookback window in hours for Cloud Logging application control events; enables probing `logging.logEntries.list` (no default) |
+| `OPEN_COMPLIANCE_GCP_BACKUP_BUCKETS` | Optional comma-separated Cloud Storage backup bucket names that must enforce locked retention policies (no default) |
+| `OPEN_COMPLIANCE_GCP_SUPPORTED_ONLINE_SERVICE_RUNTIMES` | Optional comma-separated supported Cloud Functions, App Engine, and GKE runtimes, for example `python312,nodejs22,gke:1.33` (no default) |
+| `OPEN_COMPLIANCE_GCP_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES` | Optional comma-separated unsupported Cloud Functions, App Engine, and GKE runtimes (no default) |
 
-Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. The schedule is not a setting: an operator sets it on the Google Cloud screen.
+Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters carry no invented defaults; leaving one unset leaves its test as insufficient evidence rather than passing on an assumed value. The schedule is not a setting: an operator sets it on the Google Cloud screen.
 
 ### Access the tests need
 
-The service account gets one role, **Security Reviewer** (`roles/iam.securityReviewer`), on each project or on the organization. It holds every read the shipped tests use: `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list` and `cloudsql.instances.list`, plus `resourcemanager.projects.list` and `resourcemanager.folders.list` for the organization walk, and `resourcemanager.organizations.getIamPolicy` and `resourcemanager.folders.getIamPolicy` to read the basic roles a project inherits. With a list of projects the inherited roles are not read, and the basic-roles result says so. No basic role, no custom role and no write role. The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM and Cloud SQL Admin accept only `cloud-platform`, so their reads use it, and the role keeps them read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+The service account receives **seven predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
+
+- **Predefined non-data viewer roles:**
+  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, and `cloudsql.instances.list`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited roles are not read, and the basic-roles result says so.
+  - `roles/osconfig.viewer` — `osconfig.vulnerabilityReports.list`, `osconfig.inventories.list`, `osconfig.osPolicyAssignments.list`, and `osconfig.osPolicyAssignmentReports.list`.
+  - `roles/securitycenter.findingsViewer` — `securitycenter.findings.list`.
+  - `roles/serviceusage.serviceUsageViewer` — `serviceusage.services.list`.
+  - `roles/cloudfunctions.viewer` — `cloudfunctions.functions.list`.
+  - `roles/appengine.appViewer` — `appengine.services.list` and `appengine.versions.list`.
+  - `roles/container.clusterViewer` — `container.clusters.list`.
+- **Custom role `openComplianceReadOnly` (9 exact read-only `.list` permissions where no non-data predefined viewer role fits):**
+  - `backupdr.backupVaults.list`, `backupdr.backupPlans.list`, `backupdr.backupPlanAssociations.list`, `backupdr.locations.list`, `backupdr.operations.list` — `roles/backupdr.viewer` includes backup object access and is flagged as a restricted backup role by `google-cloud.backupdr-vault-iam-controls`.
+  - `cloudsecurityscanner.scans.list`, `cloudsecurityscanner.scanruns.list` — Web Security Scanner has no read-only predefined viewer role (`roles/cloudsecurityscanner.runner` can start and stop scans).
+  - `compute.instances.list` — `roles/compute.viewer` also grants VM screenshots and guest attributes.
+  - `logging.sinks.list` — `roles/logging.viewer` grants opt-in log-content reading and `roles/logging.configWriter` grants write access.
+- **Opt-in log-content reading (`logging.logEntries.list`, excluded from the default setup):** Reading log entry contents is opt-in and is not granted by `deploy/gcp/setup-read-only.sh`. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
+
+The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM, Cloud SQL Admin, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
 
 ### Set up with the script
 
-`deploy/gcp/setup-read-only.sh` does every step below and prints the settings to add. Run it as someone who may change IAM on the projects or the organization. It is safe to run again.
+`deploy/gcp/setup-read-only.sh` does every step below — enabling the base read APIs, creating the service account, creating or updating the narrow custom role `openComplianceReadOnly`, binding the seven predefined viewer roles plus `openComplianceReadOnly`, and granting impersonation — and prints the settings to add. Run it as someone who may change IAM and custom roles on the projects or the organization. It is safe to run again.
 
 ```sh
 deploy/gcp/setup-read-only.sh --projects my-project --operator you@example.com \
@@ -717,10 +780,11 @@ deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-
   --operator you@example.com --workspace my-workspace
 ```
 
-With `--organization`, the script enables the Storage and Cloud SQL Admin APIs only in the host project. In every other project where they are off, the bucket and Cloud SQL tests show insufficient evidence until you enable them there:
+With `--organization`, the script enables the base APIs only in the host project. In every other project where they are off, enable them there so those tests do not report insufficient evidence:
 
 ```sh
-gcloud services enable storage.googleapis.com sqladmin.googleapis.com --project OTHER_PROJECT
+gcloud services enable serviceusage.googleapis.com storage.googleapis.com \
+  sqladmin.googleapis.com logging.googleapis.com --project OTHER_PROJECT
 ```
 
 ### The same steps with gcloud
@@ -728,18 +792,42 @@ gcloud services enable storage.googleapis.com sqladmin.googleapis.com --project 
 ```sh
 HOST=my-project                       # where the service account lives
 SA=open-compliance-reader@$HOST.iam.gserviceaccount.com
+CUSTOM_ROLE=openComplianceReadOnly
+CUSTOM_PERMS="backupdr.backupVaults.list,backupdr.backupPlans.list,backupdr.backupPlanAssociations.list,backupdr.locations.list,backupdr.operations.list,cloudsecurityscanner.scans.list,cloudsecurityscanner.scanruns.list,compute.instances.list,logging.sinks.list"
+
 gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
-  cloudresourcemanager.googleapis.com storage.googleapis.com sqladmin.googleapis.com --project "$HOST"
+  cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
+  storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com --project "$HOST"
 gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
   --display-name "Open Compliance read-only"
-# For each project (or once with: gcloud organizations add-iam-policy-binding ORG_ID ...):
-gcloud projects add-iam-policy-binding my-project \
-  --member "serviceAccount:$SA" --role roles/iam.securityReviewer --condition None
+
+# Create the narrow custom role on each project (or once with --organization ORG_ID):
+gcloud iam roles create "$CUSTOM_ROLE" --project my-project \
+  --title "Open Compliance Read-Only Metadata" \
+  --description "Least-privilege read-only metadata list permissions for Open Compliance Google Cloud tests. No data or log-content access." \
+  --permissions "$CUSTOM_PERMS" --stage GA
+
+# Bind the predefined viewer roles + custom role on each project
+# (or once with: gcloud organizations add-iam-policy-binding ORG_ID ... and organizations/ORG_ID/roles/$CUSTOM_ROLE):
+for role in \
+  roles/iam.securityReviewer \
+  roles/osconfig.viewer \
+  roles/securitycenter.findingsViewer \
+  roles/serviceusage.serviceUsageViewer \
+  roles/cloudfunctions.viewer \
+  roles/appengine.appViewer \
+  roles/container.clusterViewer \
+  "projects/my-project/roles/$CUSTOM_ROLE"
+do
+  gcloud projects add-iam-policy-binding my-project \
+    --member "serviceAccount:$SA" --role "$role" --condition None
+done
+
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
   --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
 ```
 
-The script and these steps leave the Compute Engine API as it is: enabling it creates the default network in a project that has none. Where it is off, the network and firewall tests show insufficient evidence for that project.
+The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, Cloud Functions, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Where an optional runtime API (Cloud Functions, App Engine, or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
 
 ### Connect the server
 
