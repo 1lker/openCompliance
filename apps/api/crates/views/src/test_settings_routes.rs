@@ -165,7 +165,7 @@ pub async fn change(
     path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
     payload: Result<Json<Change>, JsonRejection>,
 ) -> Result<Json<SettingsView>, ApiFailure> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Path((rule_id, key)) = path.map_err(|_| not_found())?;
     let rule = test_catalog::parameters(&rule_id).ok_or_else(not_found)?;
     let parameter = rule

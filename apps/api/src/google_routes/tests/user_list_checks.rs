@@ -1469,6 +1469,58 @@ async fn change_at_once(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_setting_change_waits_for_a_membership_change_of_its_workspace_and_both_finish() {
+    let setup = setup(Vec::new(), &[("5001", user(true, "/Sales"))]).await;
+    // A membership change in progress holds the workspace row, as every membership change takes
+    // it first, and locks the member's row next.
+    let (pool, workspace) = (setup.pool.clone(), setup.workspace.clone());
+    let mut membership = pool.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *membership)
+        .await
+        .unwrap();
+    access::lock_workspace(&mut *membership, &workspace)
+        .await
+        .unwrap();
+    let membership_change = async move {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)))",
+                )
+                .bind(holder)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the setting change should wait for the workspace row");
+        sqlx::query(
+            "SELECT 1 FROM workspace_members
+             WHERE workspace_id = $1 AND member_id = 'owner' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .execute(&mut *membership)
+        .await
+        .unwrap();
+        membership.commit().await.unwrap();
+    };
+    let ((status, body), ()) = tokio::join!(
+        change(&setup, ALL_USERS, "excluded_accounts", names(&["5001"])),
+        membership_change,
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(setting_events(&setup.pool, &setup.workspace).await.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn clearing_removes_a_stored_value_the_setting_no_longer_accepts_and_records_nothing() {
     let setup = setup(Vec::new(), &[("5001", user(true, "/Sales"))]).await;
     // A value stored before its parameter refused it: a name that cannot be a user ID.

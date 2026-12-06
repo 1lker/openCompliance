@@ -465,8 +465,10 @@ pub enum Refusal {
 
 /// Applies `change` to `parameter` of `rule_id` and returns the state before and after it.
 /// Writes nothing when the state does not change, except that clearing removes a stored value
-/// the parameter no longer accepts. Changes of one workspace's settings run one at a time, so
-/// the state read before is the one the change replaces.
+/// the parameter no longer accepts. The caller's transaction holds the workspace row, taken
+/// before the member's row as every workspace lock is (`access::guard_locking_workspace`), so
+/// changes of one workspace's settings run one at a time and the state read before is the one
+/// the change replaces.
 pub async fn change(
     connection: &mut PgConnection,
     workspace: &str,
@@ -475,7 +477,6 @@ pub async fn change(
     change: Change,
     member: &str,
 ) -> Result<Result<(State, State), Refusal>, sqlx::Error> {
-    crate::access::lock_workspace(&mut *connection, workspace).await?;
     let stored = sqlx::query_scalar::<_, sqlx::types::Json<serde_json::Value>>(
         "SELECT value FROM test_settings
          WHERE workspace_id = $1 AND rule_id = $2 AND parameter = $3 FOR UPDATE",
