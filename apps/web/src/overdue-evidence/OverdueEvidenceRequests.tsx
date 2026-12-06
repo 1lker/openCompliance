@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -223,15 +222,19 @@ export default function OverdueEvidenceRequests({
                         <Fact>{item.controlTitle}</Fact>
                         <Fact>Revision {item.controlRevision}</Fact>
                       </Text>
-                      <HStack gap={3} wrap="wrap" vAlign="center">
-                        <DueText date={item.dueOn} state="overdue" asOf={shown.asOf} />
-                        <MemberPerson
-                          person={item.assignee}
-                          operator={item.assigneeActive}
-                          secondary="Assignee"
-                          inline
-                        />
-                      </HStack>
+                      <Text as="span" color="secondary" className="oc-facts-line">
+                        <Fact>
+                          <DueText date={item.dueOn} state="overdue" asOf={shown.asOf} />
+                        </Fact>
+                        <Fact>
+                          <MemberPerson
+                            person={item.assignee}
+                            operator={item.assigneeActive}
+                            secondary="Assignee"
+                            inline
+                          />
+                        </Fact>
+                      </Text>
                     </VStack>
                   }
                 />

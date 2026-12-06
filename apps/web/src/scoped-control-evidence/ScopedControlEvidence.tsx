@@ -12,12 +12,13 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
+import { Fact } from "../ui/Fact";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -112,10 +113,17 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
     return <Text as="span" color="secondary">No pinned checks</Text>;
   }
   return (
-    <HStack as="span" gap={3} wrap="wrap" vAlign="center">
-      {items.map((item) => <Fragment key={item.key}>{item.node}</Fragment>)}
-    </HStack>
+    <Text as="span" color="secondary" className="oc-facts-line">
+      {items.map((item) => <Fact key={item.key}>{item.node}</Fact>)}
+    </Text>
   );
+}
+
+/** Whether a control has any pinned check outcome to render, avoiding empty fact separators. */
+function hasCheckOutcomes(outcomes: ScopeCheckOutcomes | undefined): outcomes is ScopeCheckOutcomes {
+  if (!outcomes) return false;
+  const { passed, failed, insufficientEvidence, notApplicable = 0, notReported = 0 } = outcomes;
+  return passed + failed + insufficientEvidence + notApplicable + notReported > 0;
 }
 
 /** Per-control pinned check summary through the shared status components. */
@@ -198,6 +206,7 @@ function ScopedEvidenceSkeleton({
         ) : (
           <HStack gap={4} wrap="wrap">{facts}</HStack>
         )}
+        <Divider />
         <VStack gap={0}>
           {SKELETON_ROWS.map((row) => (
             <VStack key={row} gap={0}>
@@ -444,11 +453,13 @@ export default function ScopedControlEvidence({
                       <MetadataList orientation="horizontal">{readinessFacts}</MetadataList>
                     )}
 
+                    <Divider />
+
                     {shown.controls.length > 0 ? (
                       <List aria-label="Scoped controls" hasDividers edge="flush">
                         {shown.controls.map((control) => {
                           const note = evidenceNote(control);
-                          const outcomes = control.currentCheckOutcomes ? (
+                          const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
                             <ControlCheckOutcomes outcomes={control.currentCheckOutcomes} />
                           ) : null;
                           return (
@@ -476,17 +487,17 @@ export default function ScopedControlEvidence({
                                     secondary={`Owner · Revision ${control.revision}`}
                                     inline
                                   />
-                                  <HStack as="span" gap={3} wrap="wrap" vAlign="center">
-                                    {control.freshness && (
-                                      <FreshnessText state={control.freshness.state} date={control.freshness.date} />
-                                    )}
-                                    {outcomes}
-                                    {note && (
-                                      <Text as="span" type="supporting" color="secondary">
-                                        {note}
-                                      </Text>
-                                    )}
-                                  </HStack>
+                                  {(control.freshness || outcomes || note) && (
+                                    <Text as="span" type="supporting" color="secondary" className="oc-facts-line">
+                                      {control.freshness && (
+                                        <Fact>
+                                          <FreshnessText state={control.freshness.state} date={control.freshness.date} />
+                                        </Fact>
+                                      )}
+                                      {outcomes && <Fact>{outcomes}</Fact>}
+                                      {note && <Fact>{note}</Fact>}
+                                    </Text>
+                                  )}
                                 </VStack>
                               }
                             />
