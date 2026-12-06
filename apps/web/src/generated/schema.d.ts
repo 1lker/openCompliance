@@ -10568,11 +10568,15 @@ export interface components {
             dpaReference: string | null;
             /** Format: date */
             dpaSignedOn: string | null;
+            /** @description Where the vendor publishes its data processing agreement. */
+            dpaUrl: string | null;
             /** Format: date */
             endedOn: string | null;
             id: string;
             /** Format: date */
             lastReviewedOn: string | null;
+            /** @description The legal entity the organisation contracts with. */
+            legalEntity: string | null;
             name: string;
             /** Format: date */
             nextReviewOn: string | null;
@@ -10590,6 +10594,7 @@ export interface components {
             revision: number;
             service: string;
             status: components["schemas"]["VendorStatus"];
+            subprocessorsUrl: string | null;
             tier: null | components["schemas"]["Tier"];
             /** @description Answers to the tier questions by question ID. */
             tierAnswers: {
@@ -10597,6 +10602,8 @@ export interface components {
             } | null;
             /** Format: date */
             tierAssessedOn: string | null;
+            trustPageUrl: string | null;
+            website: string | null;
         };
         /** @description API response for `GET /api/vendors/catalog`. */
         VendorCatalogResponse: {
@@ -10642,12 +10649,20 @@ export interface components {
             dpaReference?: string | null;
             /** Format: date */
             dpaSignedOn?: string | null;
+            /** @description Where the vendor publishes its data processing agreement. */
+            dpaUrl?: string | null;
+            /** @description The legal entity the organisation contracts with, up to 160 characters. */
+            legalEntity?: string | null;
             /** @description Up to 160 characters after trimming. */
             name: string;
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
             /** @description The service provided, up to 2,000 characters after trimming. */
             service: string;
+            subprocessorsUrl?: string | null;
+            trustPageUrl?: string | null;
+            /** @description Each link is an https URL with a host and no credentials, up to 2,000 characters. */
+            website?: string | null;
         };
         VendorFinding: {
             description: string | null;
