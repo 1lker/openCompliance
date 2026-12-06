@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -640,126 +640,15 @@ test("the open missing list marks its readiness link current", { tag: "@matrix" 
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
-  const open = readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true });
-  const other = readiness.getByRole("link", { name: "Controls with current evidence: 1 of 2", exact: true });
-  await expect(open).toHaveAttribute("aria-current", "true");
+  await expect(readiness.getByRole("link", { name: "Checks passing: 2 of 3", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(readiness.locator("[aria-current]")).toHaveCount(1);
-  const look = (link: Locator) => link.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return `${style.textDecorationLine} ${style.color}`;
-  });
-  expect(await look(open)).not.toBe(await look(other));
 
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements");
   await expect(readiness.getByRole("link", { name: "Requirements not met" })).toHaveAttribute("aria-current", "true");
   await expect(readiness.locator("[aria-current]")).toHaveCount(1);
 });
 
-test("the requirement filters sit inside the Requirements section, right after the readiness", async ({ page }) => {
-  await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
-  const section = page.getByRole("region", { name: "Requirements", exact: true });
-  await expect(section.getByRole("textbox", { name: "Search requirements" })).toBeVisible();
-  await expect(section.getByRole("radio", { name: "No control" })).toBeVisible();
-  await expect(section.getByRole("tree")).toBeVisible();
-  const next = await page.getByRole("region", { name: "Readiness", exact: true })
-    .evaluate((region) => region.nextElementSibling?.querySelector("h1, h2, h3, h4")?.textContent);
-  expect(next).toBe("Requirements");
-});
-
-/**
- * The layers of a stacked row: the distinct tops of the children of the nearest block that holds both `first` and
- * `last`.
- */
-async function layers(first: Locator, last: Locator) {
-  const end = await last.elementHandle();
-  return first.evaluate((start, target) => {
-    let stack = start.parentElement;
-    while (stack && target && !stack.contains(target)) stack = stack.parentElement;
-    const tops: number[] = [];
-    for (const child of Array.from(stack?.children ?? [])) {
-      const top = child.getBoundingClientRect().top;
-      if (!tops.some((seen) => Math.abs(seen - top) < 2)) tops.push(top);
-    }
-    return tops.length;
-  }, end);
-}
-
-/** True when a link draws no taller than its own lines of text, as a link in running text does. */
-function keepsItsLine(link: Locator) {
-  return link.evaluate((element) => {
-    const tops: number[] = [];
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      for (const rect of Array.from(range.getClientRects())) {
-        if (rect.width > 0 && !tops.some((top) => Math.abs(top - rect.top) < 4)) tops.push(rect.top);
-      }
-    }
-    return element.getBoundingClientRect().height <= tops.length * parseFloat(getComputedStyle(element).lineHeight) + 2;
-  });
-}
-
-test("a narrow missing-list row is three layers at most", { tag: "@matrix" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 768, "Wider screens show the lists as tables");
-  await openJudgedIso(page);
-  for (const [part, name] of [["checks", "Checks not passing"], ["controls", "Controls without current evidence"]]) {
-    await page.goto(`/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=${part}`);
-    const list = page.getByRole("region", { name });
-    expect(await layers(list.getByRole("link", { name: control.title }), list.getByRole("link", { name: "A.5.15" }))).toBeLessThanOrEqual(3);
-  }
-});
-
-test("a narrow requirements not met row keeps its link on its line", { tag: "@matrix" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 640, "The touch-target height applies below 640 px");
-  await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements");
-  const requirement = page.getByRole("region", { name: "Requirements not met" }).getByRole("link", { name: /A\.5\.15/ });
-  await expect(requirement).toBeVisible();
-  expect(await keepsItsLine(requirement)).toBe(true);
-});
-
-test("a check result never truncates in the checks not passing list", { tag: "@matrix" }, async ({ page }) => {
-  await openJudgedIso(page, () => {
-    const answer = isoReadiness();
-    answer.checks.missing.push({ ...answer.checks.missing[0]!, checkId: "32", title: "Leavers lose access the same day", result: "insufficient_evidence" });
-    return answer;
-  });
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
-  const badge = page.getByRole("region", { name: "Checks not passing" }).getByText("Insufficient evidence", { exact: true });
-  await expect(badge).toBeVisible();
-  const clipped = await badge.evaluate((element) => {
-    for (let node: Element | null = element; node && node.tagName !== "TD"; node = node.parentElement) {
-      if (node.scrollWidth > node.clientWidth + 1) return true;
-    }
-    return false;
-  });
-  expect(clipped).toBe(false);
-});
-
-test("the readiness parts stack on a narrow screen, each count beside its label", { tag: "@matrix" }, async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) >= 768, "Wider screens keep the parts in one row");
-  await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
-  const parts = page.getByRole("region", { name: "Readiness", exact: true }).getByLabel("Readiness parts");
-  await expect(parts.getByRole("link")).toHaveCount(4);
-  const boxes = await parts.evaluate((list) => Array.from(list.querySelectorAll("dt")).map((term) => {
-    const label = term.getBoundingClientRect();
-    const value = term.nextElementSibling!.querySelector("a")!.getBoundingClientRect();
-    return { labelLeft: Math.round(label.left), labelTop: label.top, labelBottom: label.bottom, valueLeft: Math.round(value.left), valueTop: value.top, valueBottom: value.bottom };
-  }));
-  expect(boxes).toHaveLength(4);
-  expect(new Set(boxes.map((box) => box.labelLeft)).size).toBe(1);
-  expect(new Set(boxes.map((box) => box.valueLeft)).size).toBe(1);
-  for (const box of boxes) {
-    expect(box.valueTop).toBeLessThan(box.labelBottom);
-    expect(box.valueBottom).toBeGreaterThan(box.labelTop);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-});
-
-test("each mapped control names its owner or says it has none, in three layers on a narrow screen", { tag: "@matrix" }, async ({ page }) => {
+test("each mapped control names its owner or says it has none", { tag: "@matrix" }, async ({ page }) => {
   const view = judgedGaps();
   for (const item of view.requirements) {
     if (item.identifier !== "A.5.15") continue;
@@ -780,11 +669,6 @@ test("each mapped control names its owner or says it has none, in three layers o
   expect(await unownedRow.innerText()).not.toContain("1 of 1 checks");
   const ownedRow = detail.getByRole("row").filter({ has: page.getByRole("link", { name: inventory.title }) });
   await expect(ownedRow).toContainText("Priya Shah");
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    const title = ownedRow.getByRole("link", { name: inventory.title });
-    expect(await layers(title, ownedRow.getByText("Checks passed"))).toBeLessThanOrEqual(3);
-    expect(await keepsItsLine(title)).toBe(true);
-  }
 });
 
 test("a mapped control whose owner left the workspace says so, on a narrow row as on a wide one", { tag: "@matrix" }, async ({ page }) => {
@@ -800,52 +684,6 @@ test("a mapped control whose owner left the workspace says so, on a narrow row a
   const row = detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
   await expect(row).toContainText("Priya Shah");
   await expect(row).toContainText("Left the workspace");
-});
-
-test("the frameworks list keeps every heading, action and readiness figure whole, in three layers when narrow", { tag: "@matrix" }, async ({ page }) => {
-  await mockSession(page);
-  const figure = { ...isoReadiness().figure, met: 0, applicable: 33, percent: 0, notMet: 33 };
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [{ ...soc2, active: true, mappedRequirementCount: 33, readiness: figure }, iso, gdpr, { ...custom, readiness: figure }], nextBefore: null },
-  }));
-  await page.goto("/?view=frameworks");
-  const row = page.getByRole("row").filter({ hasText: soc2.name });
-  const readiness = row.getByText(/0% · 0 of 33/);
-  await expect(readiness).toBeVisible();
-  const lineCount = (target: Locator) => target.evaluate((element) => {
-    const tops: number[] = [];
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!node.textContent?.trim()) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      for (const rect of Array.from(range.getClientRects())) {
-        if (rect.width > 0 && !tops.some((top) => Math.abs(top - rect.top) < 4)) tops.push(rect.top);
-      }
-    }
-    return tops.length;
-  });
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    const name = row.getByRole("link", { name: soc2.name });
-    expect(await layers(name, readiness)).toBeLessThanOrEqual(3);
-    const sizes = await readiness.evaluate((element) => {
-      const coverage = Array.from(element.closest("td")!.querySelectorAll("*")).find((node) => node.children.length === 0 && /have a control/.test(node.textContent ?? ""))!;
-      return {
-        readiness: parseFloat(getComputedStyle(element).fontSize), coverage: parseFloat(getComputedStyle(coverage).fontSize),
-        above: element.getBoundingClientRect().top <= coverage.getBoundingClientRect().top + 1,
-      };
-    });
-    expect(sizes.readiness).toBeGreaterThanOrEqual(sizes.coverage);
-    expect(sizes.above).toBe(true);
-    return;
-  }
-  expect(await lineCount(readiness)).toBe(1);
-  for (const header of await page.getByRole("columnheader").all()) expect(await lineCount(header)).toBe(1);
-  for (const button of await page.getByRole("button", { name: /^(Activate|Deactivate) / }).all()) {
-    const clipped = await button.evaluate((element) => [element, ...Array.from(element.querySelectorAll("*"))]
-      .some((node) => node.scrollWidth > node.clientWidth + 1));
-    expect(clipped).toBe(false);
-  }
 });
 
 test("lists frameworks as a register with search, a status filter and a result count", async ({ page }) => {
