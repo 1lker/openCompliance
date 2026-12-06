@@ -769,6 +769,8 @@ test("preserves older pre-PR-112 engagements without Prowler items cleanly and b
         evidenceRevisionDigest: digestA,
         captureDigest: null,
         evidence: legacyCheck,
+        exception: null,
+        coveredBy: null,
       },
     }),
   );

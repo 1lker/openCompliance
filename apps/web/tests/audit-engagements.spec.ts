@@ -243,6 +243,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
       evidenceRevisionDigest: digestA,
       captureDigest: null,
       evidence: sampleCheck,
+      exception: null,
+      coveredBy: null,
     },
   }));
   await page.route("**/api/audit-engagements/*/findings/*/reports/*", (route) => route.fulfill({
@@ -500,6 +502,8 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
         evidenceRevisionDigest: digestA,
         captureDigest,
         evidence: sampleCheck,
+        exception: null,
+        coveredBy: null,
       },
     });
   });

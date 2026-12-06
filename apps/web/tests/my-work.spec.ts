@@ -286,10 +286,8 @@ test("lists decisions that wait on an approver by how long they have waited, nev
   await expect(rows.nth(1).locator('time[datetime="2026-11-12"]')).toHaveText("12 Nov 2026");
   await expect(rows.nth(2)).toContainText("Backup encryption exception");
   await expect(rows.nth(2).getByText("Waiting since 1 Dec 2026")).toBeVisible();
-  await expect(rows.nth(1).getByRole("link", { name: "Decide" })).toHaveAttribute(
-    "href",
-    `/evidence?check=chk-failed-201&revision=sha256%3A${"b".repeat(64)}&exception=14`,
-  );
+  // A decision is recorded on the live check, not on the read-only revision the exception was proposed on.
+  await expect(rows.nth(1).getByRole("link", { name: "Decide" })).toHaveAttribute("href", "/evidence?check=chk-failed-201");
   await expect(page.getByText(/Overdue|Decide by/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });

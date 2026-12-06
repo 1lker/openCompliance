@@ -4,6 +4,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { check as pinnedCheck, digest as pinnedDigest, mockReviewerWorld, priya, reviewerEngagements } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
@@ -107,9 +108,13 @@ async function enterProposal(page: Page) {
   return form;
 }
 
+function decisionDrawer(page: Page) {
+  return page.getByRole("dialog", { name: "Record exception decision", exact: true });
+}
+
 async function enterDecision(page: Page) {
   await governance(page).getByRole("button", { name: "Record exception decision", exact: true }).click();
-  const form = governance(page).getByRole("region", { name: "Record exception decision", exact: true });
+  const form = decisionDrawer(page);
   await form.getByRole("radio", { name: "Approve", exact: true }).check();
   await form.getByRole("textbox", { name: /^Decision rationale/ }).fill(approval.reason);
   return form;
@@ -202,29 +207,21 @@ test("an internal approver decides while Failed and the legacy disposition remai
   await page.route("**/api/checks/check-42/review/revisions/*", (request) =>
     request.fulfill({ json: { evidenceRevisionDigest: digest, evidence: check } }));
   const writes: unknown[] = [];
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route(decisionPath, async (request) => {
     writes.push(request.request().postDataJSON());
-    await held;
     return request.fulfill({ status: 200, json: envelope(approver, { ...compensated, state: "approved", decision: approval }) });
   });
   await page.goto(route);
   const form = await enterDecision(page);
   await expect(form.getByRole("checkbox", { name: /^Approve without an independent approver/ })).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: "Propose exception" })).toHaveCount(0);
-  const started = page.waitForRequest(decisionPath);
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await started;
-  try {
-    await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
-    await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Hide snapshot", exact: true })).toBeVisible();
-  } finally {
-    release();
-  }
   const section = governance(page);
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
+  await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Hide snapshot", exact: true })).toBeVisible();
   await expect(section).toContainText(approval.reason);
   await expect(section).toContainText("Daniel Okafor");
   await expect(section).not.toContainText(approver.memberId);
@@ -243,7 +240,7 @@ test("an internal approver decides while Failed and the legacy disposition remai
   }]);
 });
 
-test("the proposer approves their own exception only as a marked approval without an independent approver", async ({ page }) => {
+test("the proposer approves their own exception only as a marked approval without an independent approver", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page, () => operator);
   let current: CheckException = proposal;
   await page.route(readPath, (request) => request.fulfill({ json: envelope(operator, current) }));
@@ -262,16 +259,18 @@ test("the proposer approves their own exception only as a marked approval withou
   await expect(alone).toHaveCount(0);
   await submit.click();
   await expect(form.getByRole("radio", { name: "Reject", exact: true })).toHaveAttribute("aria-invalid", "true");
+  // A new choice answers the error about the old one.
   await form.getByRole("radio", { name: "Approve", exact: true }).check();
+  await expect(form.getByRole("radio", { name: "Reject", exact: true })).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
   await expect(alone).toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
   await alone.check();
+  await expect(alone).not.toHaveAttribute("aria-invalid", "true");
   await submit.click();
   const section = governance(page);
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
-  const mark = section.getByRole("term").filter({ hasText: /^Independent approver$/ });
-  await expect(mark).toBeVisible();
+  await expect(section.getByText(/^No independent approver: the proposer /)).toBeVisible();
   expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: approval.reason, singleOperator: true })]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -293,15 +292,202 @@ test("an approver the server refuses as a control owner is told why and may then
   const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
   await expect(alone).toHaveCount(0);
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(form.getByRole("alert")).toBeVisible();
-  await expect(governance(page).getByRole("button", { name: "Retry exception" })).toHaveCount(0);
+  // The refusal is the mark's own error, not a banner, and the exception stays readable.
+  await expect(alone).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(governance(page).getByRole("alert").filter({ hasText: "Exception access unavailable" })).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await alone.check();
+  await expect(alone).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save exception decision" }).click();
   await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
-  await expect(governance(page).getByRole("term").filter({ hasText: /^Independent approver$/ })).toBeVisible();
+  await expect(governance(page).getByText(/^No independent approver: a control owner /)).toBeVisible();
   expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("an approver the server refused as a control owner decides again once the refusal no longer holds", async ({ page }) => {
+  await mockWorkspace(page, () => approver);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route(decisionPath, (request) => {
+    const body = request.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    // The control moved to another owner after the first refusal: the approver is independent again.
+    if (writes.length === 1) return request.fulfill({ status: 403, json: { error: "approver_owns_control" } });
+    if (body.singleOperator) return request.fulfill({ status: 400, json: { error: "invalid_request" } });
+    return request.fulfill({ status: 200, json: envelope(approver, { ...proposal, state: "approved",
+      decision: { ...approval, decidedAs: "operator" } }) });
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
+  const submit = form.getByRole("button", { name: "Save exception decision" });
+  await submit.click();
+  await expect(alone).toBeVisible();
+  await alone.check();
+  await submit.click();
+  // The server found the approver independent: the mark is no longer asked for and a plain approval is saved.
+  await expect(form.getByRole("alert")).toBeVisible();
+  await expect(alone).toHaveCount(0);
+  await submit.click();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  expect(writes.map((write) => write.singleOperator)).toEqual([undefined, true, undefined]);
+  await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
+});
+
+test("closing the decision form forgets a control owner refusal, so a reopened form can approve independently", async ({ page }) => {
+  await mockWorkspace(page, () => approver);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route(decisionPath, (request) => {
+    writes.push(request.request().postDataJSON() as Record<string, unknown>);
+    if (writes.length === 1) return request.fulfill({ status: 403, json: { error: "approver_owns_control" } });
+    return request.fulfill({ status: 200, json: envelope(approver, { ...proposal, state: "approved",
+      decision: { ...approval, decidedAs: "operator" } }) });
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(alone).toBeVisible();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(form).toHaveCount(0);
+  const reopened = await enterDecision(page);
+  await expect(reopened.getByRole("checkbox", { name: /^Approve without an independent approver/ })).toHaveCount(0);
+  await reopened.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  expect(writes.map((write) => write.singleOperator)).toEqual([undefined, undefined]);
+});
+
+test("only a member whose capabilities include approval is offered the exception decision", async ({ page }) => {
+  const controlOwner = {
+    ...approver, memberId: "control-owner", presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const complianceManager = {
+    ...approver, presets: ["compliance_manager"], capabilities: [
+      { capability: "program_management", reach: "workspace" }, { capability: "contribution", reach: "workspace" },
+      { capability: "approval", reach: "workspace" },
+    ],
+  } satisfies WorkspaceAccess;
+  for (const [access, offered] of [[controlOwner, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await mockWorkspace(page, () => access);
+    await page.route(readPath, (request) => request.fulfill({ json: envelope(access, proposal) }));
+    await page.goto(route);
+    const section = governance(page);
+    await expect(section.locator(`time[datetime="${proposal.proposedAt}"]`).first(), access.memberId).toBeVisible();
+    await expect(section.getByRole("button", { name: "Record exception decision", exact: true }), access.memberId).toHaveCount(offered);
+  }
+});
+
+test("an exception owner who did not propose it approves only as a marked approval", async ({ page }) => {
+  const owner = { ...operator, memberId: proposal.ownerMemberId } satisfies WorkspaceAccess;
+  await mockWorkspace(page, () => owner);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(owner, proposal) }));
+  const writes: Record<string, unknown>[] = [];
+  await page.route(decisionPath, (request) => {
+    writes.push(request.request().postDataJSON() as Record<string, unknown>);
+    return request.fulfill({ status: 200, json: envelope(owner, { ...proposal, state: "approved", decision: {
+      ...approval, decidedByMemberId: owner.memberId, decidedBy: { id: owner.memberId, displayName: ownerName },
+      decidedAs: "operator", singleOperator: true,
+    } }) });
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(alone).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+  await alone.check();
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  expect(writes).toEqual([expect.objectContaining({ decision: "approved", singleOperator: true })]);
+  await expect(governance(page).getByText(/^No independent approver: the owner /)).toBeVisible();
+});
+
+test("Decide on an exception waiting in My Work opens the live check, where the approver records the decision", async ({ page }) => {
+  await page.route("**/api/**", (request) => request.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockWorkspace(page, () => approver);
+  await page.route("**/api/authentication", (request) => request.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (request) => request.fulfill({ json: {
+    access: approver, total: 1, passed: 0, failed: 1, insufficientEvidence: 0, tenantCount: 0, repositoryCount: 1,
+    latestCheckedAt: check.checkedAt, recentChecks: [],
+  } }));
+  await page.route("**/api/my-work", (request) => request.fulfill({ json: {
+    access: approver, asOf: "2026-12-03T13:20:00Z", dueSoonDays: 7, asked: ["exception_decision"],
+    groups: {
+      overdue: { total: 0, items: [], nextCursor: null }, dueSoon: { total: 0, items: [], nextCursor: null },
+      upcoming: { total: 0, items: [], nextCursor: null }, noDate: { total: 0, items: [], nextCursor: null },
+      waiting: { total: 1, nextCursor: null, items: [{
+        kind: "exception_decision", id: proposal.id, title: "Production change approval exception", primaryAction: "decide_exception",
+        parentId: null, revision: null, checkId: check.id, evidenceRevisionDigest: digest, detail: null, dueOn: null,
+        waitingSince: "2026-12-03", count: 1,
+      }] },
+    },
+  } }));
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
+  const writes: unknown[] = [];
+  await page.route(decisionPath, (request) => {
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ status: 200, json: envelope(approver, { ...proposal, state: "approved",
+      decision: { ...approval, decidedAs: "operator" } }) });
+  });
+  await page.goto("/?view=my-work");
+  await page.getByRole("region", { name: "Waiting for you" }).getByRole("link", { name: "Decide", exact: true }).click();
+  const form = await enterDecision(page);
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(notifications(page).getByText("Exception decision recorded.")).toBeVisible();
+  expect(writes).toEqual([expect.objectContaining({ decision: "approved", reason: approval.reason })]);
+  await expect(governance(page)).toContainText("Daniel Okafor");
+});
+
+test("an engagement auditor reads the pinned check's exception with its mark, decides nothing and notes the exception", async ({ page }) => {
+  await mockReviewerWorld(page, reviewerEngagements(1));
+  const unrated = ({ id, displayName }: { id: string; displayName: string }) => ({ id, displayName });
+  const decided = {
+    ...proposal, checkId: pinnedCheck.id, owner: unrated(proposal.owner!), proposedBy: unrated(proposal.proposedBy!),
+    state: "approved", decision: {
+      ...approval, decidedByMemberId: proposal.proposedByMemberId, decidedBy: unrated(proposal.proposedBy!),
+      decidedAs: "operator", singleOperator: true,
+    },
+  } satisfies CheckException;
+  await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (request) => request.fulfill({ json: {
+    access: priya, evidenceRevisionDigest: pinnedDigest, captureDigest: null, evidence: { ...pinnedCheck, status: "failed" },
+    exception: decided, coveredBy: null,
+  } }));
+  let exceptionReads = 0;
+  await page.route(/\/api\/checks\/[^/]+\/exceptions/, (request) => {
+    exceptionReads += 1;
+    return request.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  const posts: Record<string, unknown>[] = [];
+  await page.route("**/api/audit-engagements/*/feedback*", (request) => {
+    if (request.request().method() !== "POST") return request.fulfill({ json: { access: priya, entries: [], nextBefore: null } });
+    const body = request.request().postDataJSON() as Record<string, unknown>;
+    posts.push(body);
+    return request.fulfill({ status: 201, json: {
+      id: "21", kind: "disposition", selection: body.selection, followUpId: null, disposition: body.disposition,
+      message: body.rationale, authorMemberId: priya.memberId, authorRole: "reviewer", recordedAt: "2026-12-03T13:30:00Z",
+    } });
+  });
+  await page.goto("/?view=engagements");
+  const exception = page.getByRole("region", { name: "Exception", exact: true });
+  await expect(exception).toContainText("Priya Shah");
+  await expect(exception).toContainText(ownerName);
+  await expect(exception).toContainText(proposal.reason);
+  await expect(exception).toContainText(approval.reason);
+  await expect(exception).toContainText("Internal approver");
+  await expect(exception.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
+  await expect(exception.getByText(/^No independent approver: the proposer /)).toBeVisible();
+  await expect(page.getByRole("button", { name: /exception/i })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Exception noted", exact: true }).check();
+  await page.getByLabel("Disposition rationale").fill("The approved exception covers this failure.");
+  await page.getByRole("button", { name: "Record disposition" }).click();
+  await expect.poll(() => posts).toEqual([expect.objectContaining({ action: "disposition", disposition: "exception_noted" })]);
+  expect(exceptionReads).toBe(0);
 });
 
 test("the external reviewer reads a pending and a decided exception and cannot decide either", async ({ page }) => {
@@ -319,7 +505,7 @@ test("the external reviewer reads a pending and a decided exception and cannot d
   await expect(section).toContainText("Priya Shah");
   await expect(section).toContainText(approval.reason);
   await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
-  await expect(section.getByRole("term").filter({ hasText: /^Independent approver$/ })).toBeVisible();
+  await expect(section.getByText(/^No independent approver: a control owner /)).toBeVisible();
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
 });
 
@@ -332,8 +518,9 @@ test("a decision an external reviewer recorded before internal approval keeps it
   await page.goto(route);
   const decidedBy = governance(page).getByRole("definition").filter({ hasText: "Marco Alvarez" });
   await expect(decidedBy).toBeVisible();
-  await expect(decidedBy).toContainText("External reviewer");
-  await expect(governance(page).getByRole("term").filter({ hasText: /^Independent approver$/ })).toHaveCount(0);
+  // The role follows the name on its line.
+  await expect(decidedBy.getByText(/^Marco Alvarez · External reviewer$/)).toBeVisible();
+  await expect(governance(page).getByText(/^No independent approver/)).toHaveCount(0);
 });
 
 test("pins the exact older compensating control explicitly, removes it and retries the same proposal", { tag: "@matrix" }, async ({ page }) => {
@@ -784,8 +971,15 @@ test("shows check exception activity alongside the original recorded review even
   // Decisions recorded since internal approval name the proposer and the rule that allowed them; the exception ID is not shown.
   const proposedByPriya = list.getByRole("listitem").filter({ hasText: "Priya Shah" });
   await expect(proposedByPriya).toHaveCount(2);
-  await expect(proposedByPriya.filter({ hasText: /Rule: Independent approver/ })).toHaveCount(1);
-  await expect(proposedByPriya.filter({ hasText: /Rule: No independent approver/ })).toHaveCount(1);
+  await expect(proposedByPriya.filter({ hasText: /No independent approver/ })).toHaveCount(1);
+  await expect(proposedByPriya.filter({ hasText: /Independent approver/ })).toHaveCount(1);
+  // The time, the proposer and the rule are one supporting line, with no second line under the proposer's name.
+  for (const row of await proposedByPriya.all()) {
+    const line = row.getByText(/Proposed by Priya Shah/);
+    await expect(line.locator("time")).toHaveCount(1);
+    await expect(line).toContainText(/Independent approver|No independent approver/);
+    await expect(line).not.toContainText("You");
+  }
   await expect(approved).toHaveCount(1);
   await expect(list).not.toContainText(`Audit item`);
 });
