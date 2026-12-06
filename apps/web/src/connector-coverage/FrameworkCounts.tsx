@@ -22,7 +22,7 @@ function Count({ framework, count, isSupporting }: { framework: CoverageFramewor
 /** The count of requirements with an automated test, or the plain fact that the framework has none. */
 function WithTest({ framework, isSupporting }: { framework: CoverageFramework; isSupporting?: boolean }) {
   return framework.withTest === 0
-    ? <Text as="span" type="supporting" color="secondary">{NO_AUTOMATED_TEST}</Text>
+    ? <Text as="span" type={isSupporting ? "supporting" : undefined} color="secondary">{NO_AUTOMATED_TEST}</Text>
     : <Count framework={framework} count={framework.withTest} isSupporting={isSupporting} />;
 }
 
