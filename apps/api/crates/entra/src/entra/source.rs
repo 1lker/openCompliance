@@ -13,10 +13,13 @@ pub const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceError {
-    /// Graph answered 401 or 403. Microsoft documents 403 as a missing permission or a missing
-    /// licence (<https://learn.microsoft.com/en-us/graph/errors>), so the two cannot be told
-    /// apart from the answer alone.
+    /// Graph answered 403 for a missing permission or missing licence
+    /// (<https://learn.microsoft.com/en-us/graph/errors>), so the two cannot be told apart from
+    /// the answer alone.
     Refused,
+    /// Graph answered 401 or a token-expiry/invalid-token error code: an authentication/credential
+    /// problem, never a missing permission or missing licence.
+    Unauthorized,
     /// The object does not exist or is not visible to the app.
     NotFound,
     RateLimited,
@@ -34,7 +37,9 @@ impl SourceError {
             Self::Refused | Self::NoToken => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::NotFound | Self::Unavailable => CoverageReason::SourceUnavailable,
+            Self::Unauthorized | Self::NotFound | Self::Unavailable => {
+                CoverageReason::SourceUnavailable
+            }
         }
     }
 }
@@ -44,11 +49,92 @@ pub trait Fetch: Sync {
     fn get(&self, url: String) -> impl Future<Output = Result<Value, SourceError>> + Send;
 }
 
-/// Classifies a Microsoft Graph error response.
+fn graph_error_code(body: Option<&Value>) -> Option<&str> {
+    body?
+        .get("error")?
+        .get("code")?
+        .as_str()
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+}
+
+fn is_expired_or_invalid_token_code(code: &str) -> bool {
+    [
+        "InvalidAuthenticationToken",
+        "ExpiredAuthenticationToken",
+        "TokenExpired",
+        "Authentication_ExpiredToken",
+        "Unauthenticated",
+        "InvalidToken",
+        "LifetimeValidationFailed",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_permission_or_licence_refusal_code(code: &str) -> bool {
+    [
+        "Authorization_RequestDenied",
+        "AccessDenied",
+        "Forbidden",
+        "InsufficientPermissions",
+        "AuthorizationFailed",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "Request_ResourceAccessDenied",
+        "BackupRestoreForbidden",
+        "NotAllowed",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_not_found_code(code: &str) -> bool {
+    [
+        "Request_ResourceNotFound",
+        "ResourceNotFound",
+        "ItemNotFound",
+        "NotFound",
+    ]
+    .iter()
+    .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+fn is_rate_limit_code(code: &str) -> bool {
+    ["TooManyRequests", "ActivityLimitReached"]
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(code))
+}
+
+/// Classifies a Microsoft Graph error response by HTTP status alone.
 pub(crate) fn classify(status: StatusCode) -> SourceError {
+    classify_response(status, None)
+}
+
+/// Classifies a Microsoft Graph error response using both HTTP status and `error.code`.
+/// Expired or invalid access tokens (`401` or token-expiry error codes) stay distinct from
+/// missing permissions/licences (`403`), and unknown error codes never grant permission or
+/// masquerade as `NotFound`.
+pub(crate) fn classify_response(status: StatusCode, body: Option<&Value>) -> SourceError {
+    let code = graph_error_code(body);
+    if code.is_some_and(is_expired_or_invalid_token_code) {
+        return SourceError::Unauthorized;
+    }
+    if code.is_some_and(is_rate_limit_code) {
+        return SourceError::RateLimited;
+    }
     match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => SourceError::Refused,
-        StatusCode::NOT_FOUND => SourceError::NotFound,
+        StatusCode::UNAUTHORIZED => SourceError::Unauthorized,
+        StatusCode::FORBIDDEN => match code {
+            None => SourceError::Refused,
+            Some(code) if is_permission_or_licence_refusal_code(code) => SourceError::Refused,
+            Some(_) => SourceError::Unavailable,
+        },
+        StatusCode::NOT_FOUND => match code {
+            None => SourceError::NotFound,
+            Some(code) if is_not_found_code(code) => SourceError::NotFound,
+            Some(code) if is_permission_or_licence_refusal_code(code) => SourceError::Refused,
+            Some(_) => SourceError::Unavailable,
+        },
         StatusCode::TOO_MANY_REQUESTS => SourceError::RateLimited,
         _ => SourceError::Unavailable,
     }
@@ -81,7 +167,8 @@ impl Fetch for Graph {
             .map_err(|_| SourceError::Unavailable)?;
         let status = response.status();
         if !status.is_success() {
-            return Err(classify(status));
+            let error_body = response.json::<Value>().await.ok();
+            return Err(classify_response(status, error_body.as_ref()));
         }
         match response.json::<Value>().await {
             Ok(body) if body.is_object() => Ok(body),

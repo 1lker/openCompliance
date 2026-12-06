@@ -8,7 +8,7 @@ use super::{
     Config,
     auth::{self, AuthError},
     collect::{self, Read, Snapshot},
-    rules::{self, Evidence},
+    rules::{self, EssentialEightSettings, Evidence},
     schedule::{self, Claim, Renewal},
     source::{Fetch, Graph, SourceError},
 };
@@ -77,6 +77,13 @@ pub struct Lease<'a> {
     pub claim: &'a Claim,
 }
 
+/// All checks produced by one Microsoft Entra ID run: the primary Administrator MFA check
+/// (whose evidence sits on `entra_runs`) plus the four Essential Eight checks.
+pub struct RunResults {
+    pub primary: (CheckResult, Evidence),
+    pub additional: Vec<CheckResult>,
+}
+
 /// The run's check and evidence, before they are stored. With a lease, the run renews it once
 /// the tenant is read and stops when the run was closed meanwhile.
 pub async fn collect(
@@ -84,16 +91,36 @@ pub async fn collect(
     config: &Config,
     lease: Option<Lease<'_>>,
 ) -> Result<(CheckResult, Evidence), RunError> {
+    let results = collect_all(fetch, config, &EssentialEightSettings::defaults(), lease).await?;
+    Ok(results.primary)
+}
+
+/// Collects one tenant snapshot and evaluates Administrator MFA together with all four Essential
+/// Eight rules using the resolved workspace test settings.
+pub async fn collect_all(
+    fetch: &impl Fetch,
+    config: &Config,
+    settings: &EssentialEightSettings,
+    lease: Option<Lease<'_>>,
+) -> Result<RunResults, RunError> {
     let started_at = Utc::now();
     let snapshot = collect::snapshot(fetch, config).await;
-    let result = rules::result(&snapshot, config, started_at, Utc::now());
+    let finished_at = Utc::now();
+    let primary = rules::result(&snapshot, config, started_at, finished_at);
+    let additional =
+        rules::essential_eight_results(&snapshot, config, settings, started_at, finished_at)
+            .into_iter()
+            .collect();
     if let Some(lease) = lease {
         match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
             Renewal::Renewed | Renewal::Disconnected => {}
             Renewal::Closed => return Err(RunError::Closed),
         }
     }
-    Ok(result)
+    Ok(RunResults {
+        primary,
+        additional,
+    })
 }
 
 /// The check and evidence of an already read snapshot of the tenant.
@@ -102,19 +129,33 @@ pub fn result_of(snapshot: &Snapshot, config: &Config) -> (CheckResult, Evidence
     rules::result(snapshot, config, now, now)
 }
 
-/// The check of a run whose token could not be had: nothing was read, so it is insufficient
-/// evidence and names why. Only Microsoft Entra ID refusing the credential reads as a refusal;
-/// a credential file the server cannot read, a certificate whose key is not RSA and an
-/// unreachable token endpoint read as the source being unavailable.
-pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
+/// All five checks of an already read snapshot of the tenant.
+pub fn results_of(
+    snapshot: &Snapshot,
+    config: &Config,
+    settings: &EssentialEightSettings,
+) -> RunResults {
+    let now = Utc::now();
+    RunResults {
+        primary: rules::result(snapshot, config, now, now),
+        additional: rules::essential_eight_results(snapshot, config, settings, now, now)
+            .into_iter()
+            .collect(),
+    }
+}
+
+fn unread_snapshot(
+    config: &Config,
+    error: AuthError,
+    now: chrono::DateTime<Utc>,
+) -> Snapshot {
     let error = match error {
         AuthError::Refused => SourceError::NoToken,
         AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
             SourceError::Unavailable
         }
     };
-    let now = Utc::now();
-    let snapshot = Snapshot {
+    Snapshot {
         tenant_id: config.tenant_id.clone(),
         roles: failed_read(error, now),
         active: failed_read(error, now),
@@ -133,8 +174,38 @@ pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
             .collect(),
         security_defaults: failed_read(error, now),
         policies: failed_read(error, now),
-    };
+        devices: failed_read(error, now),
+        devices_unfinished: Vec::new(),
+        backup_service: failed_read(error, now),
+        backup_policies: failed_read(error, now),
+        backup_restore_sessions: failed_read(error, now),
+    }
+}
+
+/// The check of a run whose token could not be had: nothing was read, so it is insufficient
+/// evidence and names why. Only Microsoft Entra ID refusing the credential reads as a refusal;
+/// a credential file the server cannot read, a certificate whose key is not RSA and an
+/// unreachable token endpoint read as the source being unavailable.
+pub fn unread(config: &Config, error: AuthError) -> (CheckResult, Evidence) {
+    let now = Utc::now();
+    let snapshot = unread_snapshot(config, error, now);
     rules::result(&snapshot, config, now, now)
+}
+
+/// All five checks of a run whose token could not be had.
+pub fn unread_all(
+    config: &Config,
+    settings: &EssentialEightSettings,
+    error: AuthError,
+) -> RunResults {
+    let now = Utc::now();
+    let snapshot = unread_snapshot(config, error, now);
+    RunResults {
+        primary: rules::result(&snapshot, config, now, now),
+        additional: rules::essential_eight_results(&snapshot, config, settings, now, now)
+            .into_iter()
+            .collect(),
+    }
 }
 
 fn failed_read<T>(error: SourceError, at: chrono::DateTime<Utc>) -> Read<T> {
@@ -144,7 +215,7 @@ fn failed_read<T>(error: SourceError, at: chrono::DateTime<Utc>) -> Read<T> {
     }
 }
 
-/// Runs the rule once for the tenant and records the run, check and health. A run that cannot
+/// Runs the rules once for the tenant and records the run, checks and health. A run that cannot
 /// read records insufficient evidence; it never stops the schedule.
 pub async fn execute(
     pool: &PgPool,
@@ -152,28 +223,59 @@ pub async fn execute(
     client: &reqwest::Client,
     claim: &Claim,
 ) -> Result<Summary, RunError> {
+    let mut connection = pool.acquire().await?;
+    let settings = EssentialEightSettings::resolve(&mut *connection, &config.workspace).await?;
+    drop(connection);
     let lease = Lease { pool, claim };
-    let (result, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
+    let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
-            collect(&Graph::new(client.clone(), token), config, Some(lease)).await?,
+            collect_all(&Graph::new(client.clone(), token), config, &settings, Some(lease)).await?,
             None,
         ),
-        Err(error) => (unread(config, error), Some(error)),
+        Err(error) => (unread_all(config, &settings, error), Some(error)),
     };
-    record_run(pool, config, claim, &result, sign_in).await
+    record_run_all(pool, config, claim, &results, sign_in).await
 }
 
-/// Stores the run's check and evidence, finishes the run and records health, in one
-/// transaction that first holds the connector's inventory row and then the run's own row. When
-/// the connector was disconnected since the run started, even if it was reconnected, the run
-/// finishes incomplete and stores no check, no evidence and no health. A run that was closed
-/// meanwhile stores nothing at all. `sign_in` is why the run got no token, if it got none.
+/// Stores the run's primary Administrator MFA check and evidence, finishes the run and records
+/// health. Preserved for callers and tests recording only the primary check.
 pub async fn record_run(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
+    primary: &(CheckResult, Evidence),
+    sign_in: Option<AuthError>,
+) -> Result<Summary, RunError> {
+    record_run_checks(pool, config, claim, primary, &[], sign_in).await
+}
+
+/// Stores the primary Administrator MFA check, every additional Essential Eight check, the run
+/// row, and connection health in one transaction.
+pub async fn record_run_all(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    results: &RunResults,
+    sign_in: Option<AuthError>,
+) -> Result<Summary, RunError> {
+    record_run_checks(
+        pool,
+        config,
+        claim,
+        &results.primary,
+        &results.additional,
+        sign_in,
+    )
+    .await
+}
+
+async fn record_run_checks(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
     (check, evidence): &(CheckResult, Evidence),
+    additional: &[CheckResult],
     sign_in: Option<AuthError>,
 ) -> Result<Summary, RunError> {
     let mut tx = pool.begin().await?;
@@ -191,6 +293,15 @@ pub async fn record_run(
                 None
             }
         };
+        for extra in additional {
+            if let Err(error) = store::record(&mut tx, &config.workspace, extra).await {
+                tracing::warn!(
+                    rule = extra.collection().rule.id,
+                    %error,
+                    "Entra Essential Eight check was not stored"
+                );
+            }
+        }
         (
             Summary {
                 accounts: config.accounts.len(),

@@ -1,0 +1,1216 @@
+//! Test-first unit tests for Microsoft Entra ID Essential Eight rules, provider error-code
+//! classification, checked arithmetic, normalization, and offline replay. No test calls Microsoft.
+
+use chrono::{Duration, TimeZone, Utc};
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+use super::{PRIYA, Recorded, config, tenant};
+use crate::{
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
+    entra::{
+        auth::{AuthError, token_error_status},
+        collect::{self, parse_iso8601_duration_days},
+        constants::{
+            BACKUP_CAPABLE_ROLES, ISM_1407_1501_DEVICE_ACTIVE_WINDOW_DAYS,
+            ISM_1407_1501_SUPPORTED_OS_RELEASES, ISM_1511_MIN_RETENTION_DAYS,
+            ISM_1515_RESTORE_TEST_INTERVAL_DAYS, normalize_observed_device_os,
+            os_version_matches_allowed, valid_supported_os_release,
+        },
+        essential_eight::SUPPORTED_OS_RELEASES,
+        rules::{
+            self, BACKUP_ROLE_ASSIGNMENT_CONTROLS, DEVICE_OS_VERSION_INVENTORY,
+            EssentialEightSettings, JUDGES, M365_BACKUP_POLICIES, M365_BACKUP_RESTORE_SESSIONS,
+            PARAMETERS, ReadState,
+        },
+        run,
+        source::{SourceError, classify, classify_response},
+    },
+    test_settings::{Setting, State as SettingState, Value as SettingValue},
+};
+
+const M365_BACKUP_ADMIN: &str = "1707125e-0aa2-4d4d-8655-a7c786c76a25";
+const ENTRA_BACKUP_ADMIN: &str = "b6a27b2b-f905-4b2e-81b5-0d90e0ef1fdb";
+const ENTRA_BACKUP_READER: &str = "f42252d9-5400-4d7b-b9ef-cc582dbb8577";
+const SHAREPOINT_ADMIN: &str = "f28a1f50-f6e7-4571-818b-6a12f2af6b6c";
+const GLOBAL_ADMIN: &str = "62e90394-69f5-4237-9190-012177145e10";
+const DIRECTORY_READERS: &str = "88d8e3e3-8f55-4a1e-953a-9b9898b8876b";
+
+const BACKUP_ADMIN_1: &str = "11111111-1111-4111-8111-000000000001";
+const BACKUP_ADMIN_2: &str = "11111111-1111-4111-8111-000000000002";
+const UNAUTHORIZED_USER: &str = "22222222-2222-4222-8222-000000000003";
+const GROUP_BACKUP: &str = "33333333-3333-4333-8333-000000000004";
+
+fn fixed_time() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap()
+}
+
+fn replay_e8(check: &CheckResult) -> std::io::Result<portable::Verification> {
+    let bundle = portable::export("northwind", check).unwrap();
+    bundle.replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+}
+
+/// Recomputes `bundle.check_id` after mutating `bundle.record` so tampering tests exercise the
+/// rule's own `Judge` and invariant checks rather than failing on the outer SHA-256 address.
+fn readdress(mut bundle: portable::Bundle, check_prefix: &str) -> portable::Bundle {
+    use sha2::{Digest, Sha256};
+    bundle.record.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
+    bundle.check_id = format!("{check_prefix}-{digest:x}");
+    bundle
+}
+
+fn principal(id: &str, kind: &str, name: &str) -> Value {
+    json!({ "@odata.type": format!("#microsoft.graph.{kind}"), "id": id, "displayName": name })
+}
+
+fn assignment(id: &str, kind: &str, name: &str, role: &str) -> Value {
+    json!({
+        "principalId": id,
+        "roleDefinitionId": role,
+        "directoryScopeId": "/",
+        "principal": principal(id, kind, name)
+    })
+}
+
+fn device_json(
+    id: &str,
+    name: &str,
+    os: Option<&str>,
+    version: Option<&str>,
+    enabled: Option<bool>,
+    last_sign_in: Option<&str>,
+) -> Value {
+    json!({
+        "id": id,
+        "displayName": name,
+        "operatingSystem": os,
+        "operatingSystemVersion": version,
+        "trustType": "AzureAd",
+        "isManaged": true,
+        "isCompliant": true,
+        "accountEnabled": enabled,
+        "approximateLastSignInDateTime": last_sign_in
+    })
+}
+
+fn base_tenant_for_e8() -> Recorded {
+    let mut fetch = tenant();
+    fetch.set(
+        collect::roles_url(),
+        Ok(json!({ "value": [
+            { "id": GLOBAL_ADMIN, "displayName": "Global Administrator", "templateId": GLOBAL_ADMIN },
+            { "id": M365_BACKUP_ADMIN, "displayName": "Microsoft 365 Backup Administrator", "templateId": M365_BACKUP_ADMIN },
+            { "id": ENTRA_BACKUP_ADMIN, "displayName": "Entra Backup Administrator", "templateId": ENTRA_BACKUP_ADMIN },
+            { "id": ENTRA_BACKUP_READER, "displayName": "Entra Backup Reader", "templateId": ENTRA_BACKUP_READER },
+            { "id": SHAREPOINT_ADMIN, "displayName": "SharePoint Administrator", "templateId": SHAREPOINT_ADMIN },
+            { "id": DIRECTORY_READERS, "displayName": "Directory Readers", "templateId": DIRECTORY_READERS }
+        ] })),
+    );
+    fetch.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(BACKUP_ADMIN_1, "user", "Nadia Backup", M365_BACKUP_ADMIN),
+            assignment(PRIYA, "user", "Priya Reader", DIRECTORY_READERS)
+        ] })),
+    );
+    fetch.set(
+        collect::eligible_url(),
+        Ok(json!({ "value": [
+            assignment(BACKUP_ADMIN_2, "user", "Omar Breakglass", GLOBAL_ADMIN)
+        ] })),
+    );
+    let recent = (fixed_time() - Duration::days(3)).to_rfc3339();
+    fetch.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "win11-26h2", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d2", "mac-tahoe", Some("macOS"), Some("26.7.3"), Some(true), Some(&recent)),
+            device_json("d3", "retired-win10", Some("Windows"), Some("10.0.19045.5011"), Some(false), Some(&recent))
+        ] })),
+    );
+    fetch.set(
+        collect::backup_restore_root_url(),
+        Ok(json!({
+            "serviceStatus": {
+                "status": "enabled",
+                "backupServiceConsumer": "firstparty"
+            }
+        })),
+    );
+    fetch.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-exch",
+                "displayName": "Exchange Daily",
+                "status": "active",
+                "retentionSettings": [
+                    { "interval": "PT10M", "period": "P14D" },
+                    { "interval": "P1W", "period": "P365D" }
+                ]
+            },
+            {
+                "@odata.type": "#microsoft.graph.sharePointProtectionPolicy",
+                "id": "pol-sp",
+                "displayName": "SharePoint Daily",
+                "status": "active",
+                "retentionSettings": [
+                    { "interval": "P1D", "period": "P1Y" }
+                ]
+            },
+            {
+                "@odata.type": "#microsoft.graph.oneDriveForBusinessProtectionPolicy",
+                "id": "pol-od",
+                "displayName": "OneDrive Daily",
+                "status": "active",
+                "retentionSettings": [
+                    { "interval": "P1D", "period": "P180D" }
+                ]
+            }
+        ] })),
+    );
+    let restored_at = (fixed_time() - Duration::days(10)).to_rfc3339();
+    fetch.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-exch",
+                "status": "completed",
+                "restoreJobType": "standard",
+                "completedDateTime": restored_at,
+                "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.sharePointRestoreSession",
+                "id": "rs-sp",
+                "status": "completed",
+                "restoreJobType": "standard",
+                "completedDateTime": restored_at,
+                "restoreSessionArtifactCount": { "total": 3, "completed": 3, "failed": 0 }
+            },
+            {
+                "@odata.type": "#microsoft.graph.oneDriveForBusinessRestoreSession",
+                "id": "rs-od",
+                "status": "completed",
+                "restoreJobType": "standard",
+                "completedDateTime": restored_at,
+                "restoreSessionArtifactCount": { "total": 2, "completed": 2, "failed": 0 }
+            }
+        ] })),
+    );
+    fetch
+}
+
+async fn run_e8(fetch: &Recorded, settings: &EssentialEightSettings) -> [CheckResult; 4] {
+    let cfg = config(&[PRIYA]);
+    let snapshot = collect::snapshot(fetch, &cfg).await;
+    let at = fixed_time();
+    rules::essential_eight_results(&snapshot, &cfg, settings, at, at)
+}
+
+// ---------------------------------------------------------------------------
+// 1. Constants & "No numbers of your own" invariants
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ism_unset_thresholds_have_no_invented_defaults() {
+    assert_eq!(ISM_1407_1501_DEVICE_ACTIVE_WINDOW_DAYS, None);
+    assert_eq!(ISM_1407_1501_SUPPORTED_OS_RELEASES, None);
+    assert_eq!(ISM_1511_MIN_RETENTION_DAYS, None);
+    assert_eq!(ISM_1515_RESTORE_TEST_INTERVAL_DAYS, None);
+    assert_eq!(PARAMETERS[1].parameters.len(), 2);
+    for rule in PARAMETERS {
+        for param in rule.parameters {
+            assert!(
+                param.default.is_none(),
+                "{}.{} must remain unset when ISM states no universal value",
+                rule.rule_id,
+                param.key
+            );
+        }
+    }
+    assert!(BACKUP_CAPABLE_ROLES.len() >= 7);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Provider error-code classification (401 != 403; unknown never grants)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn graph_error_classification_distinguishes_expired_token_missing_permission_and_unknown_codes() {
+    // 401 is ALWAYS an authentication/token problem, NEVER a missing permission.
+    assert_eq!(classify(StatusCode::UNAUTHORIZED), SourceError::Unauthorized);
+    assert_eq!(SourceError::Unauthorized.reason(), CoverageReason::SourceUnavailable);
+    assert_ne!(SourceError::Unauthorized.reason(), CoverageReason::MissingPermission);
+
+    // 403 without a token-expiry code is a permission/licence refusal.
+    assert_eq!(classify(StatusCode::FORBIDDEN), SourceError::Refused);
+    assert_eq!(SourceError::Refused.reason(), CoverageReason::MissingPermission);
+
+    // Documented expired/invalid token codes classify as Unauthorized even if returned on 403 or 400.
+    for code in [
+        "InvalidAuthenticationToken",
+        "ExpiredAuthenticationToken",
+        "TokenExpired",
+        "Authentication_ExpiredToken",
+        "LifetimeValidationFailed",
+    ] {
+        let body = json!({ "error": { "code": code, "message": "Access token has expired." } });
+        assert_eq!(
+            classify_response(StatusCode::UNAUTHORIZED, Some(&body)),
+            SourceError::Unauthorized,
+            "401 {code}"
+        );
+        assert_eq!(
+            classify_response(StatusCode::FORBIDDEN, Some(&body)),
+            SourceError::Unauthorized,
+            "403 {code} must not be misclassified as missing permission"
+        );
+    }
+
+    // Documented Graph permission refusal codes on 403 classify as Refused.
+    for code in [
+        "Authorization_RequestDenied",
+        "AccessDenied",
+        "Forbidden",
+        "InsufficientPermissions",
+        "AuthorizationFailed",
+        "BackupRestoreForbidden",
+    ] {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response(StatusCode::FORBIDDEN, Some(&body)),
+            SourceError::Refused,
+            "403 {code}"
+        );
+    }
+
+    // Unknown error codes on 403 or 404 NEVER grant permission and NEVER masquerade as NotFound.
+    let unknown = json!({ "error": { "code": "CompletelyUnknownGraphCode_XYZ" } });
+    assert_eq!(
+        classify_response(StatusCode::FORBIDDEN, Some(&unknown)),
+        SourceError::Unavailable
+    );
+    assert_eq!(
+        classify_response(StatusCode::NOT_FOUND, Some(&unknown)),
+        SourceError::Unavailable
+    );
+    assert_eq!(
+        classify_response(StatusCode::INTERNAL_SERVER_ERROR, Some(&unknown)),
+        SourceError::Unavailable
+    );
+
+    // Documented not-found codes on 404 classify as NotFound.
+    for code in ["Request_ResourceNotFound", "ResourceNotFound", "ItemNotFound"] {
+        let body = json!({ "error": { "code": code } });
+        assert_eq!(
+            classify_response(StatusCode::NOT_FOUND, Some(&body)),
+            SourceError::NotFound,
+            "404 {code}"
+        );
+    }
+
+    // Token endpoint error classification distinguishes transient service errors from refused creds.
+    assert_eq!(
+        token_error_status(
+            StatusCode::BAD_REQUEST,
+            Some(&json!({ "error": "invalid_client" }))
+        ),
+        Err(AuthError::Refused)
+    );
+    assert_eq!(
+        token_error_status(
+            StatusCode::BAD_REQUEST,
+            Some(&json!({ "error": "invalid_grant" }))
+        ),
+        Err(AuthError::Refused)
+    );
+    assert_eq!(
+        token_error_status(
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some(&json!({ "error": "temporarily_unavailable" }))
+        ),
+        Err(AuthError::Unavailable)
+    );
+    assert_eq!(
+        token_error_status(
+            StatusCode::BAD_REQUEST,
+            Some(&json!({ "error": "temporarily_unavailable" }))
+        ),
+        Err(AuthError::Unavailable)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 3. Checked arithmetic & ISO 8601 duration parsing
+// ---------------------------------------------------------------------------
+
+#[test]
+fn iso8601_duration_parser_uses_checked_arithmetic_and_rejects_ambiguous_or_overflowing_values() {
+    assert_eq!(parse_iso8601_duration_days("P365D"), Some(365));
+    assert_eq!(parse_iso8601_duration_days("P1Y"), Some(365));
+    assert_eq!(parse_iso8601_duration_days("P4W"), Some(28));
+    assert_eq!(parse_iso8601_duration_days("P1Y10D"), Some(375));
+    assert_eq!(parse_iso8601_duration_days("PT48H"), Some(2));
+    assert_eq!(parse_iso8601_duration_days("P0D"), Some(0));
+    // Ambiguous month length (28..=31 days) must never guess 30 days.
+    assert_eq!(parse_iso8601_duration_days("P12M"), None);
+    assert_eq!(parse_iso8601_duration_days(""), None);
+    assert_eq!(parse_iso8601_duration_days("-P30D"), None);
+    assert_eq!(parse_iso8601_duration_days("365D"), None);
+    // Overflow must return None, never panic or wrap.
+    assert_eq!(parse_iso8601_duration_days("P999999999999999999999Y"), None);
+    assert_eq!(
+        parse_iso8601_duration_days("P18446744073709551615Y"),
+        None
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 4. Test 1: entra_backup_role_assignment_controls (6 controls: E8-RB)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn backup_role_assignment_controls_pass_fail_and_insufficient_evidence_fixtures() {
+    let fetch = base_tenant_for_e8();
+
+    // Insufficient evidence when approved_backup_admin_principals is unset.
+    let unset = run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    assert_eq!(unset[0].collection().rule.id, BACKUP_ROLE_ASSIGNMENT_CONTROLS.id);
+    assert_eq!(unset[0].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&unset[0]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    // Pass when every active & eligible backup-role holder is in the normalized allowlist
+    // (including uppercase + whitespace + duplicate inputs).
+    let settings = EssentialEightSettings::defaults().with_approved_backup_admins(&[
+        &format!("  {}  ", BACKUP_ADMIN_2.to_ascii_uppercase()),
+        BACKUP_ADMIN_1,
+        BACKUP_ADMIN_1,
+    ]);
+    let passed = run_e8(&fetch, &settings).await;
+    assert_eq!(passed[0].outcome(), Outcome::Passed);
+    assert_eq!(passed[0].collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(replay_e8(&passed[0]).unwrap().outcome, Outcome::Passed);
+
+    // Fail when an unapproved principal holds a backup-access role (active, eligible, or via group).
+    let mut with_unapproved = base_tenant_for_e8();
+    with_unapproved.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(BACKUP_ADMIN_1, "user", "Nadia Backup", M365_BACKUP_ADMIN),
+            assignment(GROUP_BACKUP, "group", "Backup Ops", SHAREPOINT_ADMIN)
+        ] })),
+    );
+    with_unapproved.set(
+        collect::members_url(GROUP_BACKUP),
+        Ok(json!({ "value": [principal(UNAUTHORIZED_USER, "user", "Rogue Admin")] })),
+    );
+    let failed = run_e8(&with_unapproved, &settings).await;
+    assert_eq!(failed[0].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed[0]).unwrap().outcome, Outcome::Failed);
+
+    // Fail also catches Entra Backup Reader (read access to backups: ISM-1705/1706/1812/1813).
+    let mut with_reader = base_tenant_for_e8();
+    with_reader.set(
+        collect::eligible_url(),
+        Ok(json!({ "value": [
+            assignment(UNAUTHORIZED_USER, "user", "Non-Backup Priv", ENTRA_BACKUP_READER)
+        ] })),
+    );
+    let failed_reader = run_e8(&with_reader, &settings).await;
+    assert_eq!(failed_reader[0].outcome(), Outcome::Failed);
+
+    // Insufficient evidence when PIM eligibility is refused (403 -> missing permission + licence).
+    let mut no_pim = base_tenant_for_e8();
+    no_pim.refuse(collect::eligible_url());
+    let ie_pim = run_e8(&no_pim, &settings).await;
+    assert_eq!(ie_pim[0].outcome(), Outcome::InsufficientEvidence);
+    assert!(ie_pim[0].collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+    assert!(ie_pim[0].collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+    assert_eq!(replay_e8(&ie_pim[0]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    // Expired token (401) is NOT misclassified as missing permission or out of licence.
+    let mut expired = base_tenant_for_e8();
+    expired.set(collect::eligible_url(), Err(SourceError::Unauthorized));
+    let ie_expired = run_e8(&expired, &settings).await;
+    assert_eq!(ie_expired[0].outcome(), Outcome::InsufficientEvidence);
+    assert!(ie_expired[0].collection().coverage.reasons().contains(&CoverageReason::SourceUnavailable));
+    assert!(!ie_expired[0].collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+    assert!(!ie_expired[0].collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+
+    // Admin MFA rule also keeps 401 distinct from 403 permission/licence refusal.
+    let cfg = config(&[PRIYA]);
+    let snap = collect::snapshot(&expired, &cfg).await;
+    let (admin_check, admin_ev) = rules::result(&snap, &cfg, fixed_time(), fixed_time());
+    assert_eq!(admin_ev.eligible_assignments, ReadState::Unread);
+    assert!(!admin_check.collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+    assert!(!admin_check.collection().coverage.reasons().contains(&CoverageReason::OutOfLicence));
+
+    // Partial read that already observed an unapproved holder STILL fails (failure survives partial coverage).
+    let mut partial_fail = base_tenant_for_e8();
+    partial_fail.set(
+        collect::active_url(),
+        Ok(json!({ "value": [
+            assignment(UNAUTHORIZED_USER, "user", "Rogue Admin", ENTRA_BACKUP_ADMIN)
+        ] })),
+    );
+    partial_fail.refuse(collect::eligible_url());
+    let failed_partial = run_e8(&partial_fail, &settings).await;
+    assert_eq!(failed_partial[0].outcome(), Outcome::Failed);
+    assert_eq!(failed_partial[0].collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(replay_e8(&failed_partial[0]).unwrap().outcome, Outcome::Failed);
+
+    // Explicit "none" allowlist passes when zero backup-capable role holders exist, fails otherwise.
+    let none_settings = EssentialEightSettings::defaults().with_no_approved_backup_admins();
+    assert_eq!(run_e8(&fetch, &none_settings).await[0].outcome(), Outcome::Failed);
+    let mut no_holders = base_tenant_for_e8();
+    no_holders.set(
+        collect::active_url(),
+        Ok(json!({ "value": [assignment(PRIYA, "user", "Priya Reader", DIRECTORY_READERS)] })),
+    );
+    no_holders.set(collect::eligible_url(), Ok(json!({ "value": [] })));
+    let passed_none = run_e8(&no_holders, &none_settings).await;
+    assert_eq!(passed_none[0].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed_none[0]).unwrap().outcome, Outcome::Passed);
+}
+
+#[tokio::test]
+async fn refused_oauth_token_maps_to_source_unavailable_on_essential_eight_checks() {
+    let cfg = config(&[PRIYA]);
+    let settings = EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[BACKUP_ADMIN_1])
+        .with_device_os_settings(30, &["windows:10.0.26300"])
+        .with_backup_policy_settings(&["exchange"], 180)
+        .with_restore_session_settings(&["exchange"], 90);
+    let results = run::unread_all(&cfg, &settings, AuthError::Refused);
+    assert_eq!(results.additional.len(), 4);
+    for check in &results.additional {
+        let rule_id = check.collection().rule.id;
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert_eq!(
+            check.collection().coverage.state(),
+            CoverageState::Unknown,
+            "{rule_id}"
+        );
+        assert!(
+            check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::SourceUnavailable),
+            "{rule_id}"
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission),
+            "{rule_id} must not report MissingPermission when OAuth token was refused"
+        );
+        assert!(
+            !check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence),
+            "{rule_id} must not report OutOfLicence when OAuth token was refused"
+        );
+        assert_eq!(
+            replay_e8(check).unwrap().outcome,
+            Outcome::InsufficientEvidence,
+            "{rule_id}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Test 2: entra_device_os_version_inventory (2 controls: E8-PO)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn supported_os_release_validation_and_platform_normalization_are_canonical() {
+    for valid in [
+        "windows:10.0.26300",
+        "Windows:10.0.26300.10075",
+        "windows-server:10.0.26100",
+        "macos:26",
+        "macos:26.7",
+        "ios:26",
+        "ipados:26",
+        "android:16",
+        "linux:6.8",
+        "linux:6.8.0",
+    ] {
+        assert!(valid_supported_os_release(valid), "expected valid: {valid}");
+    }
+    assert!(SUPPORTED_OS_RELEASES.accepts(&SettingValue::Names {
+        names: vec!["  Windows:10.0.26300  ".into(), "Windows-Server:10.0.26100".into()],
+    }));
+
+    for invalid in [
+        "",
+        "windows",
+        "windows:",
+        "windows:10.0.26300.",
+        "windows:.10.0.26300",
+        "windows: 10.0.26300",
+        "windows :10.0.26300",
+        "windows:10.0. 26300",
+        "macos:026",
+        "windows:10.0.026300",
+        "windows:10.00.26300",
+        "windows:10.0.26300.1.2",
+        "windows:4294967296",
+        "solaris:11",
+    ] {
+        assert!(
+            !valid_supported_os_release(invalid),
+            "expected invalid: {invalid}"
+        );
+        assert!(
+            !SUPPORTED_OS_RELEASES.accepts(&SettingValue::Names {
+                names: vec![invalid.to_owned()],
+            }),
+            "Parameter::accepts must reject {invalid}"
+        );
+    }
+
+    assert_eq!(
+        normalize_observed_device_os(Some("Windows"), Some("10.0.26100.9974")),
+        Some("windows:10.0.26100.9974".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("WindowsServer"), Some("10.0.26100.33828")),
+        Some("windows-server:10.0.26100.33828".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("Windows Server"), Some("10.0.26100.33828")),
+        Some("windows-server:10.0.26100.33828".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("macOS"), Some("26.7.3")),
+        Some("macos:26.7.3".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("iPadOS"), Some("26.1")),
+        Some("ipados:26.1".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("AndroidEnterprise"), Some("16.0")),
+        Some("android:16.0".to_owned())
+    );
+    assert_eq!(
+        normalize_observed_device_os(Some("Linux"), Some("6.8.0")),
+        Some("linux:6.8.0".to_owned())
+    );
+    assert_eq!(normalize_observed_device_os(Some("Windows"), None), None);
+    assert_eq!(normalize_observed_device_os(Some("Windows"), Some("abc")), None);
+
+    assert!(os_version_matches_allowed("windows:10.0.26300.10075", "windows:10.0.26300"));
+    assert!(!os_version_matches_allowed("windows:10.0.26100.9974", "windows-server:10.0.26100"));
+    assert!(os_version_matches_allowed(
+        "windows-server:10.0.26100.33828",
+        "windows-server:10.0.26100"
+    ));
+    assert!(os_version_matches_allowed("macos:26.7.3", "macos:26"));
+    assert!(!os_version_matches_allowed("macos:260.1", "macos:26"));
+    assert!(!os_version_matches_allowed("macos:26", "macos:26.7"));
+}
+
+#[tokio::test]
+async fn device_os_version_inventory_pass_fail_and_insufficient_evidence_fixtures() {
+    let fetch = base_tenant_for_e8();
+    let supported = &[
+        "  Windows:10.0.26300 ",
+        "windows:10.0.26200",
+        "Windows-Server:10.0.26100",
+        "MACOS:26",
+        "macos:27",
+        "macos:26",
+    ];
+
+    // Insufficient evidence when both settings are unset, or when only one of the two is set.
+    let unset = run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    assert_eq!(unset[1].collection().rule.id, DEVICE_OS_VERSION_INVENTORY.id);
+    assert_eq!(unset[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&unset[1]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    let window_only = EssentialEightSettings::defaults().with_active_device_window_days(30);
+    let ie_no_catalog = run_e8(&fetch, &window_only).await;
+    assert_eq!(ie_no_catalog[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_no_catalog[1]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    let catalog_only = EssentialEightSettings::defaults().with_supported_os_releases(supported);
+    let ie_no_window = run_e8(&fetch, &catalog_only).await;
+    assert_eq!(ie_no_window[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_no_window[1]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Pass when all enabled active devices match configured releases (disabled EOL device excluded).
+    let settings = EssentialEightSettings::defaults().with_device_os_settings(30, supported);
+    let passed = run_e8(&fetch, &settings).await;
+    assert_eq!(passed[1].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed[1]).unwrap().outcome, Outcome::Passed);
+
+    // Hybrid "WindowsServer" build 26100 matches windows-server:10.0.26100 (PASS), whereas
+    // client "Windows" build 26100 does NOT match windows:10.0.26300/26200 (FAIL).
+    let recent = (fixed_time() - Duration::days(2)).to_rfc3339();
+    let mut hybrid_server = base_tenant_for_e8();
+    hybrid_server.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-srv", "dc01", Some("WindowsServer"), Some("10.0.26100.33828"), Some(true), Some(&recent))
+        ] })),
+    );
+    let srv_passed = run_e8(&hybrid_server, &settings).await;
+    assert_eq!(srv_passed[1].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&srv_passed[1]).unwrap().outcome, Outcome::Passed);
+
+    let mut client_26100 = base_tenant_for_e8();
+    client_26100.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-24h2", "win11-24h2", Some("Windows"), Some("10.0.26100.9974"), Some(true), Some(&recent))
+        ] })),
+    );
+    let client_failed = run_e8(&client_26100, &settings).await;
+    assert_eq!(client_failed[1].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&client_failed[1]).unwrap().outcome, Outcome::Failed);
+
+    // Fail when an active enabled device runs a vendor-unsupported OS (Windows 10 22H2).
+    let mut eol_device = base_tenant_for_e8();
+    eol_device.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "win11-26h2", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d2", "eol-win10", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent))
+        ] })),
+    );
+    let failed = run_e8(&eol_device, &settings).await;
+    assert_eq!(failed[1].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed[1]).unwrap().outcome, Outcome::Failed);
+
+    // Insufficient evidence when an enabled device has stale sign-in, future sign-in,
+    // accountEnabled: null, null OS version, or a platform without configured releases.
+    let stale = (fixed_time() - Duration::days(60)).to_rfc3339();
+    let mut stale_device = base_tenant_for_e8();
+    stale_device.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "stale-laptop", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&stale))
+        ] })),
+    );
+    let ie_stale = run_e8(&stale_device, &settings).await;
+    assert_eq!(ie_stale[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&ie_stale[1]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    let future = (fixed_time() + Duration::hours(2)).to_rfc3339();
+    let mut future_sign_in = base_tenant_for_e8();
+    future_sign_in.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "win11-26h2", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d-future", "clock-skew", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&future))
+        ] })),
+    );
+    let ie_future = run_e8(&future_sign_in, &settings).await;
+    assert_eq!(ie_future[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&ie_future[1]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    let mut null_enabled = base_tenant_for_e8();
+    null_enabled.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "win11-26h2", Some("Windows"), Some("10.0.26300.10075"), Some(true), Some(&recent)),
+            device_json("d-null-enabled", "unknown-state", Some("Windows"), Some("10.0.19045.5011"), None, Some(&recent))
+        ] })),
+    );
+    let ie_null_enabled = run_e8(&null_enabled, &settings).await;
+    assert_eq!(ie_null_enabled[1].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        replay_e8(&ie_null_enabled[1]).unwrap().outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    let mut null_ver = base_tenant_for_e8();
+    null_ver.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d1", "no-ver", Some("Windows"), None, Some(true), Some(&recent))
+        ] })),
+    );
+    assert_eq!(run_e8(&null_ver, &settings).await[1].outcome(), Outcome::InsufficientEvidence);
+
+    // Missing Device.Read.All (403) degrades cleanly to insufficient evidence.
+    let mut no_perm = base_tenant_for_e8();
+    no_perm.refuse(collect::devices_url());
+    let ie_perm = run_e8(&no_perm, &settings).await;
+    assert_eq!(ie_perm[1].outcome(), Outcome::InsufficientEvidence);
+    assert!(ie_perm[1].collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+
+    // Platform with no configured releases (Linux) yields IE until configured, then PASS.
+    let mut linux = base_tenant_for_e8();
+    linux.set(
+        collect::devices_url(),
+        Ok(json!({ "value": [
+            device_json("d-lin", "linux-ws", Some("Linux"), Some("6.8.0"), Some(true), Some(&recent))
+        ] })),
+    );
+    assert_eq!(run_e8(&linux, &settings).await[1].outcome(), Outcome::InsufficientEvidence);
+    let with_linux = EssentialEightSettings::defaults().with_device_os_settings(30, &["linux:6.8"]);
+    let linux_passed = run_e8(&linux, &with_linux).await;
+    assert_eq!(linux_passed[1].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&linux_passed[1]).unwrap().outcome, Outcome::Passed);
+
+    // Partial pagination read that already saw an unsupported device STILL fails.
+    let next_devices = format!("{}&$skiptoken=page2", collect::devices_url());
+    let mut partial_eol = base_tenant_for_e8();
+    partial_eol.set(
+        collect::devices_url(),
+        Ok(json!({
+            "value": [device_json("d-eol", "old-win10", Some("Windows"), Some("10.0.19045.5011"), Some(true), Some(&recent))],
+            "@odata.nextLink": next_devices
+        })),
+    );
+    partial_eol.set(next_devices, Err(SourceError::RateLimited));
+    let failed_partial = run_e8(&partial_eol, &settings).await;
+    assert_eq!(failed_partial[1].outcome(), Outcome::Failed);
+    assert_eq!(failed_partial[1].collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(replay_e8(&failed_partial[1]).unwrap().outcome, Outcome::Failed);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Test 3: entra_m365_backup_policies (1 control: E8-RB ISM-1511)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn m365_backup_policies_pass_fail_and_insufficient_evidence_fixtures() {
+    let fetch = base_tenant_for_e8();
+
+    // Insufficient evidence when required_workloads / minimum_retention_days are unset.
+    let unset = run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    assert_eq!(unset[2].collection().rule.id, M365_BACKUP_POLICIES.id);
+    assert_eq!(unset[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&unset[2]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    // Pass when service is enabled and every required workload has an active policy >= 180 days.
+    let settings = EssentialEightSettings::defaults()
+        .with_backup_policy_settings(&["  Exchange ", "SHAREPOINT", "onedrive", "exchange"], 180);
+    let passed = run_e8(&fetch, &settings).await;
+    assert_eq!(passed[2].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed[2]).unwrap().outcome, Outcome::Passed);
+    for workload in ["exchange", "sharepoint", "onedrive"] {
+        assert!(
+            passed[2]
+                .observations()
+                .iter()
+                .any(|o| o.key == format!("workload-policy:{workload}")),
+            "expected per-workload policy observation for {workload}"
+        );
+    }
+
+    // Fail when retention is shorter than operator minimum (OneDrive has P180D < 365).
+    let strict = EssentialEightSettings::defaults()
+        .with_backup_policy_settings(&["exchange", "sharepoint", "onedrive"], 365);
+    let failed_retention = run_e8(&fetch, &strict).await;
+    assert_eq!(failed_retention[2].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_retention[2]).unwrap().outcome, Outcome::Failed);
+
+    // Mixed active policies on the same workload: a compliant policy (P365D) MUST NOT hide
+    // a second active policy with short retention (P14D < 180) -> Failed.
+    let exch_only = EssentialEightSettings::defaults().with_backup_policy_settings(&["exchange"], 180);
+    let mut mixed_short = base_tenant_for_e8();
+    mixed_short.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-long",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-short",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P14D" }]
+            }
+        ] })),
+    );
+    let failed_mixed = run_e8(&mixed_short, &exch_only).await;
+    assert_eq!(failed_mixed[2].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_mixed[2]).unwrap().outcome, Outcome::Failed);
+
+    // Mixed active policies on the same workload: a compliant policy (P365D) MUST NOT hide
+    // a second active policy with unparseable retention (P12M) -> InsufficientEvidence.
+    let mut mixed_unparseable = base_tenant_for_e8();
+    mixed_unparseable.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-long",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            },
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-month",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P12M" }]
+            }
+        ] })),
+    );
+    let ie_mixed = run_e8(&mixed_unparseable, &exch_only).await;
+    assert_eq!(ie_mixed[2].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&ie_mixed[2]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    // Policy missing @odata.type is rejected as a listing error (SourceUnavailable -> IE).
+    let mut missing_odata = base_tenant_for_e8();
+    missing_odata.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "id": "pol-no-type",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P365D" }]
+            }
+        ] })),
+    );
+    let ie_missing_type = run_e8(&missing_odata, &exch_only).await;
+    assert_eq!(ie_missing_type[2].outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        ie_missing_type[2]
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // Fail when Microsoft 365 Backup service is explicitly disabled while workloads are required.
+    let mut disabled = base_tenant_for_e8();
+    disabled.set(
+        collect::backup_restore_root_url(),
+        Ok(json!({ "serviceStatus": { "status": "disabled" } })),
+    );
+    let failed_disabled = run_e8(&disabled, &settings).await;
+    assert_eq!(failed_disabled[2].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_disabled[2]).unwrap().outcome, Outcome::Failed);
+
+    // Ambiguous ISO 8601 month duration ("P12M") yields InsufficientEvidence rather than guessing.
+    let mut ambiguous_period = base_tenant_for_e8();
+    ambiguous_period.set(
+        collect::backup_protection_policies_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeProtectionPolicy",
+                "id": "pol-month",
+                "status": "active",
+                "retentionSettings": [{ "interval": "P1D", "period": "P12M" }]
+            }
+        ] })),
+    );
+    assert_eq!(
+        run_e8(&ambiguous_period, &exch_only).await[2].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Clean degradation: 403 (standard non-Backup-Controller app) and 404 (unconfigured) return
+    // InsufficientEvidence without breaking Admin MFA or backup role checks.
+    for err in [SourceError::Refused, SourceError::NotFound, SourceError::Unauthorized] {
+        let mut degraded = base_tenant_for_e8();
+        degraded.set(collect::backup_restore_root_url(), Err(err));
+        degraded.set(collect::backup_protection_policies_url(), Err(err));
+        degraded.set(collect::backup_restore_sessions_url(), Err(err));
+
+        let cfg = config(&[PRIYA]);
+        let snapshot = collect::snapshot(&degraded, &cfg).await;
+        let full_settings = settings
+            .clone()
+            .with_approved_backup_admins(&[BACKUP_ADMIN_1, BACKUP_ADMIN_2])
+            .with_device_os_settings(30, &["windows:10.0.26300", "macos:26"])
+            .with_restore_session_settings(&["exchange"], 90);
+        let results =
+            rules::essential_eight_results(&snapshot, &cfg, &full_settings, fixed_time(), fixed_time());
+        // Backup role controls and device inventory still PASS unaffected!
+        assert_eq!(results[0].outcome(), Outcome::Passed, "{err:?}");
+        assert_eq!(results[1].outcome(), Outcome::Passed, "{err:?}");
+        // Both M365 Backup tests degrade cleanly to InsufficientEvidence.
+        assert_eq!(results[2].outcome(), Outcome::InsufficientEvidence, "{err:?}");
+        assert_eq!(results[3].outcome(), Outcome::InsufficientEvidence, "{err:?}");
+        if err == SourceError::Unauthorized {
+            assert!(!results[2].collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+            assert!(!results[3].collection().coverage.reasons().contains(&CoverageReason::MissingPermission));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Test 4: entra_m365_backup_restore_sessions (1 control: E8-RB ISM-1515)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn m365_backup_restore_sessions_pass_fail_and_insufficient_evidence_fixtures() {
+    let fetch = base_tenant_for_e8();
+
+    // Insufficient evidence when settings are unset.
+    let unset = run_e8(&fetch, &EssentialEightSettings::defaults()).await;
+    assert_eq!(unset[3].collection().rule.id, M365_BACKUP_RESTORE_SESSIONS.id);
+    assert_eq!(unset[3].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replay_e8(&unset[3]).unwrap().outcome, Outcome::InsufficientEvidence);
+
+    // Pass when every required workload completed a restore session within 90 days with 0 failures.
+    let settings = EssentialEightSettings::defaults()
+        .with_restore_session_settings(&["exchange", "sharepoint", "onedrive"], 90);
+    let passed = run_e8(&fetch, &settings).await;
+    assert_eq!(passed[3].outcome(), Outcome::Passed);
+    assert_eq!(replay_e8(&passed[3]).unwrap().outcome, Outcome::Passed);
+    for workload in ["exchange", "sharepoint", "onedrive"] {
+        assert!(
+            passed[3]
+                .observations()
+                .iter()
+                .any(|o| o.key == format!("workload-restore:{workload}")),
+            "expected per-workload restore observation for {workload}"
+        );
+    }
+
+    // Fail when a restore session within the interval had failed artifacts.
+    let recent = (fixed_time() - Duration::days(5)).to_rfc3339();
+    let mut failed_artifacts = base_tenant_for_e8();
+    failed_artifacts.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-fail",
+                "status": "completedWithError",
+                "completedDateTime": recent,
+                "restoreSessionArtifactCount": { "total": 5, "completed": 4, "failed": 1 }
+            }
+        ] })),
+    );
+    let failed = run_e8(&failed_artifacts, &settings).await;
+    assert_eq!(failed[3].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed[3]).unwrap().outcome, Outcome::Failed);
+
+    // Fail when no restore session occurred within the configured interval (5 days < 10 days ago).
+    let tight = EssentialEightSettings::defaults()
+        .with_restore_session_settings(&["exchange"], 5);
+    let failed_stale = run_e8(&fetch, &tight).await;
+    assert_eq!(failed_stale[3].outcome(), Outcome::Failed);
+    assert_eq!(replay_e8(&failed_stale[3]).unwrap().outcome, Outcome::Failed);
+
+    // Corrupt artifact count (completed + failed > total, or u64 overflow) degrades to
+    // InsufficientEvidence and never overflows or falsely passes.
+    let mut corrupt = base_tenant_for_e8();
+    corrupt.set(
+        collect::backup_restore_sessions_url(),
+        Ok(json!({ "value": [
+            {
+                "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                "id": "rs-corrupt",
+                "status": "completed",
+                "completedDateTime": recent,
+                "restoreSessionArtifactCount": {
+                    "total": 5,
+                    "completed": u64::MAX,
+                    "failed": 1
+                }
+            }
+        ] })),
+    );
+    let one_workload = EssentialEightSettings::defaults()
+        .with_restore_session_settings(&["exchange"], 90);
+    let ie_corrupt = run_e8(&corrupt, &one_workload).await;
+    assert_eq!(ie_corrupt[3].outcome(), Outcome::InsufficientEvidence);
+
+    // Partial artifact count corruption (completed > total with failed: null, or failed > total
+    // with completed: null) MUST also degrade to InsufficientEvidence.
+    for counts in [
+        json!({ "total": 5, "completed": 6, "failed": null }),
+        json!({ "total": 5, "completed": null, "failed": 6 }),
+    ] {
+        let mut partial_corrupt = base_tenant_for_e8();
+        partial_corrupt.set(
+            collect::backup_restore_sessions_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-ok",
+                    "status": "completed",
+                    "completedDateTime": recent,
+                    "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+                },
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-partial-corrupt",
+                    "status": "completed",
+                    "completedDateTime": recent,
+                    "restoreSessionArtifactCount": counts
+                }
+            ] })),
+        );
+        let ie_partial = run_e8(&partial_corrupt, &one_workload).await;
+        assert_eq!(ie_partial[3].outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            replay_e8(&ie_partial[3]).unwrap().outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    // Failed or completed sessions with completedDateTime: null MUST NOT be silently dropped;
+    // they increment unparseable and degrade the workload to InsufficientEvidence.
+    for (status, counts) in [
+        ("failed", json!({ "total": 5, "completed": 0, "failed": 5 })),
+        ("completedWithError", json!({ "total": 5, "completed": 4, "failed": 1 })),
+        ("completed", json!({ "total": 5, "completed": 5, "failed": 0 })),
+    ] {
+        let mut missing_completed_at = base_tenant_for_e8();
+        missing_completed_at.set(
+            collect::backup_restore_sessions_url(),
+            Ok(json!({ "value": [
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-ok",
+                    "status": "completed",
+                    "completedDateTime": recent,
+                    "restoreSessionArtifactCount": { "total": 5, "completed": 5, "failed": 0 }
+                },
+                {
+                    "@odata.type": "#microsoft.graph.exchangeRestoreSession",
+                    "id": "rs-null-time",
+                    "status": status,
+                    "completedDateTime": null,
+                    "restoreSessionArtifactCount": counts
+                }
+            ] })),
+        );
+        let ie_null_time = run_e8(&missing_completed_at, &one_workload).await;
+        assert_eq!(
+            ie_null_time[3].outcome(),
+            Outcome::InsufficientEvidence,
+            "status={status} with null completedDateTime must not be dropped"
+        );
+        assert_eq!(
+            replay_e8(&ie_null_time[3]).unwrap().outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    // Disabled M365 Backup service (not in use) degrades to InsufficientEvidence for restore test.
+    let mut not_in_use = base_tenant_for_e8();
+    not_in_use.set(
+        collect::backup_restore_root_url(),
+        Ok(json!({ "serviceStatus": { "status": "disabled" } })),
+    );
+    assert_eq!(
+        run_e8(&not_in_use, &settings).await[3].outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 8. Replay tampering, impossible counts, and setting normalization checks
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn replay_refuses_tampered_outcomes_impossible_counts_and_unnormalized_settings() {
+    let fetch = base_tenant_for_e8();
+    let settings = EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[BACKUP_ADMIN_1, BACKUP_ADMIN_2])
+        .with_device_os_settings(30, &["windows:10.0.26300", "macos:26"])
+        .with_backup_policy_settings(&["exchange"], 180)
+        .with_restore_session_settings(&["exchange"], 90);
+    let checks = run_e8(&fetch, &settings).await;
+
+    // Tampered impossible count on device inventory (disabled + active > total_devices) is rejected
+    // by the Judge itself (even after recomputing the record-addressed check ID).
+    let mut bundle = portable::export("northwind", &checks[1]).unwrap();
+    bundle.record["judged"]["totalDevices"] = json!(0);
+    let bundle = readdress(bundle, DEVICE_OS_VERSION_INVENTORY.check_prefix);
+    assert!(bundle.replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES).is_err());
+
+    // Tampered future active sign-in timestamp on device inventory is rejected by the Judge.
+    let mut future_bundle = portable::export("northwind", &checks[1]).unwrap();
+    future_bundle.record["judged"]["newestActiveSignIn"] =
+        json!((fixed_time() + Duration::seconds(1)).to_rfc3339());
+    let future_bundle = readdress(future_bundle, DEVICE_OS_VERSION_INVENTORY.check_prefix);
+    assert!(
+        future_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered supported_os_releases on a Passed device OS bundle is caught by Judge re-evaluation!
+    let mut os_setting_bundle = portable::export("northwind", &checks[1]).unwrap();
+    os_setting_bundle.record["settings"][1]["value"] = json!({
+        "kind": "names",
+        "names": ["macos:26", "windows:10.0.26200"]
+    });
+    let os_setting_bundle =
+        readdress(os_setting_bundle, DEVICE_OS_VERSION_INVENTORY.check_prefix);
+    assert!(
+        os_setting_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered outcome contradicting the judged inputs is rejected by the Judge.
+    let mut outcome_bundle = portable::export("northwind", &checks[0]).unwrap();
+    outcome_bundle.record["outcome"] = json!("failed");
+    let outcome_bundle = readdress(outcome_bundle, BACKUP_ROLE_ASSIGNMENT_CONTROLS.check_prefix);
+    assert!(
+        outcome_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered unnormalized setting (uppercase GUID in approved_backup_admin_principals) is rejected.
+    let mut role_bundle = portable::export("northwind", &checks[0]).unwrap();
+    role_bundle.record["settings"] = serde_json::to_value(vec![Setting {
+        key: "approved_backup_admin_principals".into(),
+        label: PARAMETERS[0].parameters[0].label.into(),
+        state: SettingState::Operator {
+            value: SettingValue::Names {
+                names: vec![BACKUP_ADMIN_1.to_ascii_uppercase()],
+            },
+        },
+    }])
+    .unwrap();
+    let role_bundle = readdress(role_bundle, BACKUP_ROLE_ASSIGNMENT_CONTROLS.check_prefix);
+    assert!(
+        role_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered label on setting is rejected.
+    let mut label_bundle = portable::export("northwind", &checks[0]).unwrap();
+    label_bundle.record["settings"][0]["label"] = json!("Wrong label");
+    let label_bundle = readdress(label_bundle, BACKUP_ROLE_ASSIGNMENT_CONTROLS.check_prefix);
+    assert!(
+        label_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+
+    // Tampered impossible restore session count (total_sessions < recorded outcomes) is rejected.
+    let mut restore_bundle = portable::export("northwind", &checks[3]).unwrap();
+    restore_bundle.record["judged"]["totalSessions"] = json!(0);
+    let restore_bundle = readdress(restore_bundle, M365_BACKUP_RESTORE_SESSIONS.check_prefix);
+    assert!(
+        restore_bundle
+            .replay_judged(rules::ESSENTIAL_EIGHT_RULES, &JUDGES)
+            .is_err()
+    );
+}

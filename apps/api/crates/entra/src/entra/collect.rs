@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::{
     Config,
+    constants::{DAYS_PER_NON_LEAP_YEAR, DAYS_PER_WEEK, HOURS_PER_DAY},
     source::{Fetch, GRAPH, SourceError, list_all},
     valid_guid,
 };
@@ -111,6 +112,94 @@ pub struct Registration {
     pub methods: Vec<String>,
 }
 
+/// One Microsoft Entra directory device from `GET /v1.0/devices`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    pub id: String,
+    pub display_name: Option<String>,
+    pub operating_system: Option<String>,
+    pub operating_system_version: Option<String>,
+    pub trust_type: Option<String>,
+    pub is_managed: Option<bool>,
+    pub is_compliant: Option<bool>,
+    pub account_enabled: Option<bool>,
+    pub approximate_last_sign_in_at: Option<DateTime<Utc>>,
+    pub last_sign_in_unparseable: bool,
+}
+
+/// A Microsoft 365 Backup workload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BackupWorkload {
+    Exchange,
+    SharePoint,
+    OneDrive,
+}
+
+impl BackupWorkload {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Exchange => "exchange",
+            Self::SharePoint => "sharepoint",
+            Self::OneDrive => "onedrive",
+        }
+    }
+
+    pub fn from_odata_type(odata_type: &str) -> Option<Self> {
+        let normalized = odata_type.trim();
+        if normalized.eq_ignore_ascii_case("#microsoft.graph.exchangeProtectionPolicy")
+            || normalized.eq_ignore_ascii_case("#microsoft.graph.exchangeRestoreSession")
+        {
+            Some(Self::Exchange)
+        } else if normalized.eq_ignore_ascii_case("#microsoft.graph.sharePointProtectionPolicy")
+            || normalized.eq_ignore_ascii_case("#microsoft.graph.sharePointRestoreSession")
+        {
+            Some(Self::SharePoint)
+        } else if normalized
+            .eq_ignore_ascii_case("#microsoft.graph.oneDriveForBusinessProtectionPolicy")
+            || normalized
+                .eq_ignore_ascii_case("#microsoft.graph.oneDriveForBusinessRestoreSession")
+        {
+            Some(Self::OneDrive)
+        } else {
+            None
+        }
+    }
+}
+
+/// Service activation state from `GET /v1.0/solutions/backupRestore`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupServiceStatus {
+    pub status: String,
+    pub consumer: Option<String>,
+}
+
+/// One Microsoft 365 Backup protection policy from `GET /v1.0/solutions/backupRestore/protectionPolicies`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupProtectionPolicy {
+    pub id: String,
+    pub display_name: Option<String>,
+    pub workload: Option<BackupWorkload>,
+    pub status: Option<String>,
+    /// Longest valid retention period parsed from `retentionSettings[].period`, in whole days.
+    pub retention_days: Option<u64>,
+    pub retention_unparseable: bool,
+}
+
+/// One Microsoft 365 Backup restore session from `GET /v1.0/solutions/backupRestore/restoreSessions`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupRestoreSession {
+    pub id: String,
+    pub workload: Option<BackupWorkload>,
+    pub status: Option<String>,
+    pub restore_job_type: Option<String>,
+    pub completed_at: Option<DateTime<Utc>>,
+    pub completed_at_unparseable: bool,
+    pub total_artifacts: Option<u64>,
+    pub completed_artifacts: Option<u64>,
+    pub failed_artifacts: Option<u64>,
+    pub artifact_count_corrupt: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub tenant_id: String,
@@ -129,6 +218,17 @@ pub struct Snapshot {
     pub registration: BTreeMap<String, Read<Option<Registration>>>,
     pub security_defaults: Read<bool>,
     pub policies: Read<Vec<Value>>,
+    /// Entra directory devices (`GET /v1.0/devices`).
+    pub devices: Read<Vec<Device>>,
+    /// Devices read before a pagination or transport gap on `GET /v1.0/devices`.
+    pub devices_unfinished: Vec<Device>,
+    /// Microsoft 365 Backup Storage root service status (`GET /v1.0/solutions/backupRestore`);
+    /// `Ok(None)` when Graph answers 404 (not configured/unavailable).
+    pub backup_service: Read<Option<BackupServiceStatus>>,
+    /// Microsoft 365 Backup protection policies (`GET /v1.0/solutions/backupRestore/protectionPolicies`).
+    pub backup_policies: Read<Vec<BackupProtectionPolicy>>,
+    /// Microsoft 365 Backup restore sessions (`GET /v1.0/solutions/backupRestore/restoreSessions`).
+    pub backup_restore_sessions: Read<Vec<BackupRestoreSession>>,
 }
 
 pub(crate) fn roles_url() -> String {
@@ -161,6 +261,24 @@ pub(crate) fn security_defaults_url() -> String {
 
 pub(crate) fn policies_url() -> String {
     format!("{GRAPH}/identity/conditionalAccess/policies")
+}
+
+pub(crate) fn devices_url() -> String {
+    format!(
+        "{GRAPH}/devices?$select=id,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,accountEnabled,approximateLastSignInDateTime"
+    )
+}
+
+pub(crate) fn backup_restore_root_url() -> String {
+    format!("{GRAPH}/solutions/backupRestore")
+}
+
+pub(crate) fn backup_protection_policies_url() -> String {
+    format!("{GRAPH}/solutions/backupRestore/protectionPolicies")
+}
+
+pub(crate) fn backup_restore_sessions_url() -> String {
+    format!("{GRAPH}/solutions/backupRestore/restoreSessions")
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -288,6 +406,254 @@ fn registration(body: &Value) -> Result<Registration, SourceError> {
     })
 }
 
+fn parse_optional_timestamp(value: &Value) -> (Option<DateTime<Utc>>, bool) {
+    match value {
+        Value::Null => (None, false),
+        Value::String(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                (None, true)
+            } else {
+                match DateTime::parse_from_rfc3339(trimmed) {
+                    Ok(dt) => (Some(dt.with_timezone(&Utc)), false),
+                    Err(_) => (None, true),
+                }
+            }
+        }
+        _ => (None, true),
+    }
+}
+
+/// Parses an ISO 8601 duration string (e.g. `P365D`, `P1Y`, `P4W`, `P1Y10D`, `PT48H`) into a
+/// conservative whole-day count using checked arithmetic. Ambiguous calendar months (`M` before
+/// `T`), negative, empty, malformed, duplicate-unit, or overflowing durations return `None`.
+pub(crate) fn parse_iso8601_duration_days(raw: &str) -> Option<u64> {
+    let rest = raw.trim().strip_prefix('P')?;
+    if rest.is_empty() {
+        return None;
+    }
+    let (date_part, time_part) = match rest.split_once('T') {
+        Some((date, time)) => {
+            if time.is_empty() || time.contains('T') {
+                return None;
+            }
+            (date, Some(time))
+        }
+        None => (rest, None),
+    };
+    let mut total_days: u64 = 0;
+    let mut seen_any = false;
+    let mut seen_units = BTreeSet::new();
+    let mut parse_section = |section: &str, in_time: bool| -> Option<()> {
+        let mut digits = String::new();
+        for ch in section.chars() {
+            if ch.is_ascii_digit() {
+                digits.push(ch);
+            } else {
+                if digits.is_empty() || !seen_units.insert((in_time, ch)) {
+                    return None;
+                }
+                let amount = digits.parse::<u64>().ok()?;
+                digits.clear();
+                seen_any = true;
+                let add_days = if in_time {
+                    match ch {
+                        'H' => amount / HOURS_PER_DAY,
+                        'M' => amount / (HOURS_PER_DAY * 60),
+                        'S' => amount / (HOURS_PER_DAY * 3600),
+                        _ => return None,
+                    }
+                } else {
+                    match ch {
+                        'Y' => amount.checked_mul(DAYS_PER_NON_LEAP_YEAR)?,
+                        'W' => amount.checked_mul(DAYS_PER_WEEK)?,
+                        'D' => amount,
+                        // Calendar months vary between 28 and 31 days; never invent a month length.
+                        _ => return None,
+                    }
+                };
+                total_days = total_days.checked_add(add_days)?;
+            }
+        }
+        if !digits.is_empty() {
+            return None;
+        }
+        Some(())
+    };
+    if !date_part.is_empty() {
+        parse_section(date_part, false)?;
+    }
+    if let Some(time_part) = time_part {
+        parse_section(time_part, true)?;
+    }
+    seen_any.then_some(total_days)
+}
+
+fn parse_devices(items: &[Value]) -> Result<Vec<Device>, SourceError> {
+    items
+        .iter()
+        .map(|item| {
+            let id = text(item, "id")
+                .map(|id| id.trim().to_ascii_lowercase())
+                .filter(|id| !id.is_empty())
+                .ok_or(SourceError::Unavailable)?;
+            let (approximate_last_sign_in_at, last_sign_in_unparseable) =
+                parse_optional_timestamp(&item["approximateLastSignInDateTime"]);
+            Ok(Device {
+                id,
+                display_name: text(item, "displayName"),
+                operating_system: text(item, "operatingSystem"),
+                operating_system_version: text(item, "operatingSystemVersion"),
+                trust_type: text(item, "trustType"),
+                is_managed: item["isManaged"].as_bool(),
+                is_compliant: item["isCompliant"].as_bool(),
+                account_enabled: item["accountEnabled"].as_bool(),
+                approximate_last_sign_in_at,
+                last_sign_in_unparseable,
+            })
+        })
+        .collect()
+}
+
+fn backup_service_status(body: &Value) -> Result<BackupServiceStatus, SourceError> {
+    let service = &body["serviceStatus"];
+    let status = service["status"]
+        .as_str()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .ok_or(SourceError::Unavailable)?;
+    Ok(BackupServiceStatus {
+        status,
+        consumer: text(service, "backupServiceConsumer"),
+    })
+}
+
+fn parse_backup_policies(items: &[Value]) -> Result<Vec<BackupProtectionPolicy>, SourceError> {
+    items
+        .iter()
+        .map(|item| {
+            let id = text(item, "id")
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+                .ok_or(SourceError::Unavailable)?;
+            let odata_type = text(item, "@odata.type")
+                .map(|kind| kind.trim().to_owned())
+                .filter(|kind| !kind.is_empty())
+                .ok_or(SourceError::Unavailable)?;
+            let workload = BackupWorkload::from_odata_type(&odata_type);
+            let status = text(item, "status").map(|s| s.trim().to_ascii_lowercase());
+            let mut retention_days: Option<u64> = None;
+            let mut retention_unparseable = false;
+            match &item["retentionSettings"] {
+                Value::Null => {}
+                Value::Array(settings) => {
+                    for setting in settings {
+                        match setting["period"].as_str().and_then(parse_iso8601_duration_days) {
+                            Some(days) => {
+                                retention_days =
+                                    Some(retention_days.map_or(days, |prev| prev.max(days)));
+                            }
+                            None => {
+                                retention_unparseable = true;
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    retention_unparseable = true;
+                }
+            }
+            if retention_unparseable {
+                retention_days = None;
+            }
+            Ok(BackupProtectionPolicy {
+                id,
+                display_name: text(item, "displayName"),
+                workload,
+                status,
+                retention_days,
+                retention_unparseable,
+            })
+        })
+        .collect()
+}
+
+fn parse_backup_restore_sessions(items: &[Value]) -> Result<Vec<BackupRestoreSession>, SourceError> {
+    items
+        .iter()
+        .map(|item| {
+            let id = text(item, "id")
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+                .ok_or(SourceError::Unavailable)?;
+            let odata_type = text(item, "@odata.type")
+                .map(|kind| kind.trim().to_owned())
+                .filter(|kind| !kind.is_empty())
+                .ok_or(SourceError::Unavailable)?;
+            let workload = BackupWorkload::from_odata_type(&odata_type);
+            let status = text(item, "status").map(|s| s.trim().to_ascii_lowercase());
+            let (completed_at, completed_at_unparseable) =
+                parse_optional_timestamp(&item["completedDateTime"]);
+            let counts = &item["restoreSessionArtifactCount"];
+            let mut artifact_count_corrupt = false;
+            let (total_artifacts, completed_artifacts, failed_artifacts) = match counts {
+                Value::Null => (None, None, None),
+                Value::Object(_) => {
+                    let read_u64 = |key: &str, corrupt: &mut bool| match &counts[key] {
+                        Value::Null => None,
+                        Value::Number(num) => match num.as_u64() {
+                            Some(n) => Some(n),
+                            None => {
+                                *corrupt = true;
+                                None
+                            }
+                        },
+                        _ => {
+                            *corrupt = true;
+                            None
+                        }
+                    };
+                    let total = read_u64("total", &mut artifact_count_corrupt);
+                    let completed = read_u64("completed", &mut artifact_count_corrupt);
+                    let failed = read_u64("failed", &mut artifact_count_corrupt);
+                    if let (Some(t), Some(c)) = (total, completed)
+                        && c > t
+                    {
+                        artifact_count_corrupt = true;
+                    }
+                    if let (Some(t), Some(f)) = (total, failed)
+                        && f > t
+                    {
+                        artifact_count_corrupt = true;
+                    }
+                    if let (Some(t), Some(c), Some(f)) = (total, completed, failed)
+                        && c.checked_add(f).is_none_or(|sum| sum > t)
+                    {
+                        artifact_count_corrupt = true;
+                    }
+                    (total, completed, failed)
+                }
+                _ => {
+                    artifact_count_corrupt = true;
+                    (None, None, None)
+                }
+            };
+            Ok(BackupRestoreSession {
+                id,
+                workload,
+                status,
+                restore_job_type: text(item, "restoreJobType"),
+                completed_at,
+                completed_at_unparseable,
+                total_artifacts,
+                completed_artifacts,
+                failed_artifacts,
+                artifact_count_corrupt,
+            })
+        })
+        .collect()
+}
+
 /// Reads everything the administrator MFA rule needs for the configured tenant.
 pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     let roles = listing(fetch, roles_url(), |items| {
@@ -402,6 +768,25 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
             .and_then(|body| body["isEnabled"].as_bool().ok_or(SourceError::Unavailable)),
     );
     let policies = listing(fetch, policies_url(), |items| Ok(items.to_vec())).await;
+    let devices_listing = list_all(fetch, devices_url()).await;
+    let (devices, devices_unfinished) = match (devices_listing.gap, parse_devices(&devices_listing.items)) {
+        (None, parsed) => (Read::now(parsed), Vec::new()),
+        (Some(error), Ok(read)) => (Read::now(Err(error)), read),
+        (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
+    };
+    let backup_service = single(fetch, backup_restore_root_url(), backup_service_status).await;
+    let backup_policies = listing(
+        fetch,
+        backup_protection_policies_url(),
+        parse_backup_policies,
+    )
+    .await;
+    let backup_restore_sessions = listing(
+        fetch,
+        backup_restore_sessions_url(),
+        parse_backup_restore_sessions,
+    )
+    .await;
     Snapshot {
         tenant_id: config.tenant_id.clone(),
         roles,
@@ -413,5 +798,10 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
         registration: registrations,
         security_defaults,
         policies,
+        devices,
+        devices_unfinished,
+        backup_service,
+        backup_policies,
+        backup_restore_sessions,
     }
 }
