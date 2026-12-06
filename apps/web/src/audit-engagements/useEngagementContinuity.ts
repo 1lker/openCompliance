@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { bounded } from "../program-scope/useScopeRecords";
 import { isAuthError, sameAccess } from "./helpers";
 import { readContinuity, type EngagementContinuity } from "./continuityTransport";
 import { auditEngagementKeys } from "./queries";
@@ -24,7 +23,6 @@ export function useEngagementContinuity({ access, engagementId, loadedAt, onAuth
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => readContinuity(engagementId, bounded(signal)),
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;

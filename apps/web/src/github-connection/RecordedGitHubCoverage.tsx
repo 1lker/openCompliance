@@ -204,7 +204,7 @@ export default function RecordedGitHubCoverage({
             GitHub schedule
           </Link>
           <Button
-            label={state.kind === "error" ? "Retry loading recorded coverage" : "Refresh recorded coverage"}
+            label={state.kind === "error" ? "Retry" : "Refresh recorded coverage"}
             variant="secondary"
             isLoading={state.kind === "loading"}
             onClick={() => load()}

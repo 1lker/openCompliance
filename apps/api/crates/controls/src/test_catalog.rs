@@ -257,6 +257,14 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_ACCESS_ANALYZER,
     aws::CATALOG_CONFIG_RECORDER,
     aws::CATALOG_SECURITY_HUB,
+    aws::CATALOG_CONSOLE_USERS_MFA,
+    aws::CATALOG_ADMIN_USERS_MFA,
+    aws::CATALOG_FULL_ADMIN_POLICIES,
+    aws::CATALOG_ADMIN_PORTS,
+    aws::CATALOG_HIGH_RISK_PORTS,
+    aws::CATALOG_VOLUMES_ENCRYPTED,
+    aws::CATALOG_PUBLIC_SNAPSHOTS,
+    aws::CATALOG_PUBLIC_IMAGES,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
@@ -275,6 +283,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .into_iter()
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
+    .chain(aws::ALL)
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])

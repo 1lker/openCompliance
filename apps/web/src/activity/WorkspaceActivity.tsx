@@ -306,7 +306,7 @@ export default function WorkspaceActivity({ access, onAccessChange }: {
       {state.nextBefore !== null && (
         <VStack hAlign="start">
           <Button
-            label={state.paging === "error" ? "Retry loading older activity" : "Load older activity"}
+            label={state.paging === "error" ? "Retry" : "Load older activity"}
             variant="secondary"
             isLoading={state.paging === "loading"}
             style={{ minHeight: "var(--spacing-11)" }}

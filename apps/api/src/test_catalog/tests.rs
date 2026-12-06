@@ -623,6 +623,14 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },
             CatalogProblem::UnknownRequirement {
+                rule: "aws-iam-console-users-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
+                rule: "aws-iam-admin-users-mfa",
+                codes: vec!["eu-gdpr/2016-679 ART-99".into()],
+            },
+            CatalogProblem::UnknownRequirement {
                 rule: "microsoft-entra-id-admin-mfa",
                 codes: vec!["eu-gdpr/2016-679 ART-99".into()],
             },

@@ -785,7 +785,7 @@ test("a connector read the server refuses goes through the access path, once", a
     return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Connectors" })).toHaveCount(0);
   const settled = reads;
   await page.waitForTimeout(2500);

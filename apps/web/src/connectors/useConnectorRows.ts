@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
-import { emailDomainsQuery, isAccessFailure } from "../email-domains/queries";
+import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { googleCloudConnectionQuery } from "../google-cloud/queries";
 import type { GoogleCloudConnection } from "../google-cloud/transport";
@@ -47,10 +46,6 @@ export type ConnectorRow =
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
-/** A refusal is never read again: asking again cannot change it. Any other failure is read again as the app's queries are. */
-const retryUnlessRefused = (failureCount: number, failure: unknown) =>
-  !isAccessFailure(failure) && shouldRetry(failureCount, failure);
-
 /** The Google Cloud page says "Key file on the server" for a key file; the setup guide names the other source. */
 const googleCloudCredentialText: Record<NonNullable<GoogleCloudConnection["credentialSource"]>, string> = {
   key_file: "Key file on the server",
@@ -75,8 +70,8 @@ const notEnabledRead: OwnRead = {
  */
 function useOwnConnections(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const enabled = access.workspaceId !== "demo";
-  const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled, retry: retryUnlessRefused });
-  const slack = useQuery({ ...slackConnectionQuery(access), enabled, retry: retryUnlessRefused });
+  const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
+  const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
   const rippling = useQuery({ ...ripplingConnectionQuery(access), enabled, retry: retryUnlessRefused });
   // A read the server refused (a 401 is already handled for every query) goes through the session's access path

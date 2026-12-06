@@ -345,7 +345,7 @@ test("discards cached records and clears selections on 401, 403, and access mism
 
   mode = "403";
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await expect(page.getByRole("heading", { name: "Workspace access unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: /^Tester/ })).toHaveCount(0);
 
   // 401 transitions to sign-in screen.

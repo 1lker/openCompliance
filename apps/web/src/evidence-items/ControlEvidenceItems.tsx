@@ -13,9 +13,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { ControlApiError } from "../controls/transport";
-import { shouldRetry } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -145,7 +144,6 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   const offered = useQuery({
     queryKey: changesKey,
     queryFn: ({ signal }) => readLibraryChanges(access, controlId, bounded(signal)),
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const offerFailure = offered.error;
   const { rejectScope } = list;

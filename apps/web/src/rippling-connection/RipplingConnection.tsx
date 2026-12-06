@@ -294,8 +294,8 @@ export default function RipplingConnection({ access, onHeaderAction }: {
     startRun(undefined, {
       onSuccess: () => toast.done("Run started"),
       onError: (error) => {
-        // An ended session goes back to sign-in through the query client's session scope.
-        if (error instanceof ApiError && error.status === 401) return;
+        // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
         if (error instanceof ControlApiError && (error.code === "rippling_run_in_progress" || error.code === "connector_disconnected")) {
           toast.failed(error.code === "rippling_run_in_progress" ? "A run is already in progress" : "Rippling is disconnected");
           refresh();
@@ -321,7 +321,7 @@ export default function RipplingConnection({ access, onHeaderAction }: {
         toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
       },
       onError: (error) => {
-        if (error instanceof ApiError && error.status === 401) return;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return;
         const message = error instanceof ControlApiError && error.code === "connector_disconnected"
           ? "Rippling is disconnected" : "The schedule could not be saved. Try again.";
         if (fromDialog) setScheduleError(message);

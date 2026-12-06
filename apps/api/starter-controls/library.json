@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 13,
+  "version": 14,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -387,7 +387,8 @@
         "google-cloud.bucket-not-public@1",
         "google-cloud.bucket-uniform-access@1",
         "azure-storage-no-public-blob-access@1",
-        "aws-s3-account-public-access-block@1"
+        "aws-s3-account-public-access-block@1",
+        "aws-iam-no-full-admin-custom-policies@1"
       ],
       "mappings": [
         {
@@ -474,7 +475,9 @@
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
-        "google-workspace.super-admin-count@1"
+        "google-workspace.super-admin-count@1",
+        "aws-iam-admin-users-mfa@1",
+        "aws-iam-no-full-admin-custom-policies@1"
       ],
       "mappings": [
         {
@@ -508,7 +511,9 @@
         "aws-root-mfa@1",
         "microsoft-entra-id-admin-mfa@1",
         "okta.admin-mfa@1",
-        "google-workspace.2sv-enforced-policy@1"
+        "google-workspace.2sv-enforced-policy@1",
+        "aws-iam-console-users-mfa@1",
+        "aws-iam-admin-users-mfa@1"
       ],
       "mappings": [
         {
@@ -551,7 +556,8 @@
         "aws-root-no-access-keys@1",
         "aws-iam-password-policy@1",
         "google-workspace.all-users-2sv@1",
-        "google-workspace.2sv-enforced-policy@1"
+        "google-workspace.2sv-enforced-policy@1",
+        "aws-iam-console-users-mfa@1"
       ],
       "mappings": [
         {
@@ -1028,6 +1034,7 @@
         "azure-storage-min-tls@1",
         "azure-keyvault-recoverable@1",
         "aws-ec2-ebs-default-encryption@1",
+        "aws-ec2-ebs-volumes-encrypted@1",
         "rippling.device-disk-encryption@1"
       ],
       "mappings": [
@@ -1100,7 +1107,9 @@
         "azure-storage-no-public-blob-access@1",
         "github.secret-scanning-enabled@1",
         "aws-s3-account-public-access-block@1",
-        "aws-access-analyzer-enabled@1"
+        "aws-access-analyzer-enabled@1",
+        "aws-ec2-ebs-snapshots-not-public@1",
+        "aws-ec2-no-public-amis@1"
       ],
       "mappings": [
         {
@@ -1243,7 +1252,9 @@
         "google-cloud.sql-not-open-to-internet@1",
         "azure-nsg-no-rdp-from-internet@1",
         "azure-nsg-no-ssh-from-internet@1",
-        "azure-sql-public-network@1"
+        "azure-sql-public-network@1",
+        "aws-ec2-no-admin-ports-open@1",
+        "aws-ec2-no-high-risk-ports-open@1"
       ],
       "mappings": [
         {

@@ -97,3 +97,8 @@ export async function routeRepositories(page: Page, serve: () => RepositoryRepor
   });
   return () => reads;
 }
+
+/** The GitHub screen is a signed-in view: these specs open it as the workspace's operator. */
+export async function routeOperatorSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+}

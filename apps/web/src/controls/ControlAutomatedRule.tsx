@@ -79,7 +79,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
         </MetadataListItem>
       </MetadataList>
       {catalog.status === "error" && (
-        <Button label="Retry loading the test" variant="secondary" onClick={() => void catalog.load()} />
+        <Button label="Retry" variant="secondary" onClick={() => void catalog.load()} />
       )}
     </VStack>
   );

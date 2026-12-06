@@ -104,7 +104,8 @@ test("the register shows state, revision in force, owner and next review, with s
 
 test("an empty register names the next step once", async ({ page }) => {
   await fixture(page, []);
-  await expect(page.getByRole("heading", { name: "No policies yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No policies yet", level: 3 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
 });
 

@@ -835,7 +835,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await reviewRegion.getByRole("button", { name: /Disposition history/ }).click();
   await reviewRegion.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
   await expect(reviewRegion.getByText("Could not load historical evidence snapshot", { exact: true })).toBeVisible();
-  await reviewRegion.getByRole("button", { name: "Retry snapshot", exact: true }).click();
+  await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reviewRegion.getByText("Could not load historical evidence snapshot", { exact: true })).toBeVisible();
 
   // 4. Mismatched checkId or missing memberId/role in card payload is rejected and never rendered.
