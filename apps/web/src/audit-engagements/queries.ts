@@ -21,4 +21,5 @@ export const assuranceChoiceKeys = {
   scopeEntries: (access: WorkspaceAccess, period: EngagementPeriod | undefined) =>
     ["program-scope", ...sessionScopeKey(access), period?.from ?? null, period?.until ?? null, "choices"] as const,
   policies: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access), "choices"] as const,
+  risks: (access: WorkspaceAccess) => ["risk-register", ...sessionScopeKey(access), "choices"] as const,
 };
