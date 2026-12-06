@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -55,6 +56,8 @@ function missingHref(pack: PackKey, part: MissingPart) {
   return packHref(pack, undefined, part);
 }
 
+const PART_LABELS = ["Controls with current evidence", "Checks passing", "Policies in force", "Evidence documents collected"] as const;
+
 /** A count with its total and no percent sign, linked to the list of what it is missing. */
 function PartLink({ pack, part, met, total, label }: { pack: PackKey; part: MissingPart; met: number; total: number; label: string }) {
   return (
@@ -79,7 +82,19 @@ export function ReadinessSummary({ pack, readiness, failed, onRetry }: {
       return failed ? (
         <Banner status="error" role="alert" title="Could not load readiness."
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-      ) : <Text type="supporting" color="secondary">Loading readiness</Text>;
+      ) : (
+        <VStack gap={3} aria-busy="true" aria-label="Loading readiness">
+          <VStack gap={1}>
+            <Skeleton height="var(--spacing-5)" width="40%" />
+            <Skeleton height="var(--spacing-4)" width="25%" />
+          </VStack>
+          <MetadataList orientation="horizontal" aria-label="Readiness parts">
+            {PART_LABELS.map((label) => (
+              <MetadataListItem key={label} label={label}><Skeleton height="var(--spacing-5)" width="100%" /></MetadataListItem>
+            ))}
+          </MetadataList>
+        </VStack>
+      );
     }
     const { figure } = readiness;
     const unmet = figure.needsAttention + figure.notMet;
