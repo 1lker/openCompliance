@@ -8,8 +8,10 @@ import { Region } from "./Region";
  * they stack under the heading and fill its width. The `menu` is an icon button and stays at the end of the heading
  * row at every width.
  */
-export function ActionRegion({ title, description, actions, menu, children }: {
+export function ActionRegion({ title, meta, description, actions, menu, children }: {
   title: string;
+  /** The region's one line of supporting text beside the title. */
+  meta?: ReactNode;
   description?: ReactNode;
   /** The region's secondary buttons. */
   actions?: ReactNode;
@@ -19,7 +21,7 @@ export function ActionRegion({ title, description, actions, menu, children }: {
   const narrow = useIsNarrow();
   const inRow = narrow ? menu : <>{actions}{menu}</>;
   return (
-    <Region title={title} description={description} actions={actions || menu ? inRow : undefined}>
+    <Region title={title} meta={meta} description={description} actions={actions || menu ? inRow : undefined}>
       {narrow && actions && <VStack gap={2}>{actions}</VStack>}
       {children}
     </Region>
