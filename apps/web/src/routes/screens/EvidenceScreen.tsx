@@ -37,12 +37,15 @@ export default function EvidenceScreen() {
   }
   if (session.unavailable) {
     return (
-      <EmptyState
-        title="Check unavailable"
-        description="This check could not be found in the current workspace."
-        headingLevel={2}
-        actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-      />
+      <>
+        {documentsAvailable && <EvidenceSections current="checks" />}
+        <EmptyState
+          title="Check unavailable"
+          description="This check could not be found in the current workspace."
+          headingLevel={2}
+          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+        />
+      </>
     );
   }
   if (session.selected || session.openingId !== null) {

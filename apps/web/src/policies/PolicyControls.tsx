@@ -16,7 +16,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { newRequestId } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { bounded } from "../program-scope/useScopeRecords";
-import { workspaceHref } from "../routes/paths";
+import { controlHref } from "../controls/links";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
@@ -26,10 +26,6 @@ import { invalidateLinkReads, policyLinkKeys, reportAccessError, useLinkQuery } 
 import { RequirementCodes } from "./RequiredPolicies";
 import type { Policy } from "./transport";
 import { useNarrowViewport } from "./useNarrowViewport";
-
-function controlHref(link: PolicyControlLink) {
-  return workspaceHref("controls", { control: link.controlId });
-}
 
 /** The controls a policy supports, with the requirements each is mapped to, and the links that were ended. */
 export default function PolicyControls({ access, policy, canWrite, onAccessChange }: {
@@ -81,7 +77,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
 
   const control = (link: PolicyControlLink) => (
     <VStack gap={1}>
-      <Link href={controlHref(link)} hasUnderline>{link.controlTitle}</Link>
+      <Link href={controlHref(link.controlId)} hasUnderline>{link.controlTitle}</Link>
       <RequirementCodes requirements={link.requirements} />
     </VStack>
   );

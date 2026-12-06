@@ -18,6 +18,7 @@ import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceTypeLabel } from "./evidenceType";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
+import { useControlSectionLevel } from "./outline";
 
 /** Placeholder rows while the first page loads: the latest period and the two before it. */
 const PENDING_ROWS = ["current", "previous", "earlier"] as const;
@@ -124,11 +125,12 @@ export default function ControlEvidencePeriods({
   control: Control;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError);
   const narrow = useNarrowViewport();
   return (
     <VStack as="section" id="control-evidence-periods" aria-labelledby="control-evidence-periods-heading" gap={3}>
-      <Heading level={3} id="control-evidence-periods-heading">Evidence periods</Heading>
+      <Heading level={sectionLevel} id="control-evidence-periods-heading">Evidence periods</Heading>
       {state.kind === "loading" && (
         <VStack gap={2}>
           <VisuallyHidden role="status">Loading evidence periods</VisuallyHidden>

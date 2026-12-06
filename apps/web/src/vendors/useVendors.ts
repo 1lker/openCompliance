@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api";
+import { isProgramRecordId } from "../program-scope/transport";
 import type { VendorRoute } from "./route";
 import { listVendors, loadVendor, VendorApiError, type VendorDetail, type VendorPage } from "./transport";
 
@@ -31,7 +32,7 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
   const { view, search, vendorId } = route;
 
   useEffect(() => {
-    if (vendorId) return;
+    if (vendorId !== null) return;
     const controller = new AbortController();
     moreRef.current?.abort();
     setPage({ status: "loading", data: pageRef.current });
@@ -46,7 +47,12 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
   }, [view, search, vendorId, generation, onAccessChange]);
 
   useEffect(() => {
-    if (!vendorId) return;
+    if (vendorId === null) return;
+    // A link whose vendor ID cannot name a vendor reads as not found, and is never sent.
+    if (!isProgramRecordId(vendorId)) {
+      setDetail({ status: "missing", data: null });
+      return;
+    }
     const controller = new AbortController();
     const previous = detailRef.current?.vendor.id === vendorId ? detailRef.current : null;
     setDetail({ status: "loading", data: previous });
@@ -55,7 +61,10 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
       setDetail({ status: "ready", data });
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
-      setDetail(settle(failure, previous, onAccessChange));
+      // A link whose vendor ID the server refuses as malformed names no vendor: it reads as not found, not as a failure to retry.
+      setDetail(failure instanceof VendorApiError && failure.status === 400
+        ? { status: "missing", data: null }
+        : settle(failure, previous, onAccessChange));
     });
     return () => controller.abort();
   }, [vendorId, generation, onAccessChange]);
