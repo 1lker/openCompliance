@@ -394,11 +394,11 @@ test("a refresh that fails keeps the last readiness under the page's one warning
 });
 
 /** Answers the ISO readiness read with `status` and `json` instead of a readiness, and returns once the answer has come. */
-async function refuseReadiness(page: Page, status: number, json: unknown) {
+async function refuseReadiness(page: Page, status: number, json: unknown, search = "") {
   await openJudgedIso(page);
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/readiness", (route) => route.fulfill({ status, json }));
   const answered = page.waitForResponse(/\/api\/framework-packs\/shipped\/iso-iec-27001\/2022\/readiness(?:\?|$)/);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  await page.goto(`/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022${search}`);
   await answered;
 }
 
@@ -413,6 +413,42 @@ test("a readiness answer that is not a readiness says the framework is unavailab
   await refuseReadiness(page, 200, { access: operator, pack: iso, readiness: malformed });
   await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
   await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
+});
+
+// Each list is opened, because a malformed item only fails where it is drawn.
+for (const [part, patch] of [
+  ["controls", (readiness: FrameworkReadiness) => {
+    readiness.controls.missing = [{ controlId: control.id, title: control.title }] as FrameworkReadiness["controls"]["missing"];
+  }],
+  ["policies", (readiness: FrameworkReadiness) => {
+    readiness.policies.missing = [{ title: "Access control policy", required: true, state: "no_policy_linked" }] as FrameworkReadiness["policies"]["missing"];
+  }],
+  ["documents", (readiness: FrameworkReadiness) => {
+    readiness.evidenceDocuments.missing = [{ itemId: "4", name: "Access review sign-off", state: "missing" }] as FrameworkReadiness["evidenceDocuments"]["missing"];
+  }],
+] as const) {
+  test(`a readiness whose ${part} are not items says the framework is unavailable, never a broken page`, async ({ page }) => {
+    const readiness = isoReadiness();
+    patch(readiness);
+    await refuseReadiness(page, 200, { access: operator, pack: iso, readiness }, `&missing=${part}`);
+    await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+    await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
+  });
+}
+
+test("a policy not in force for a reason this client does not know reads Not available", async ({ page }) => {
+  const policy = (title: string, state: string) => ({ title, required: true, state, policy: null, controls: [], requirements: ["A.5.1"] });
+  await openJudgedIso(page, () => ({
+    ...isoReadiness(),
+    policies: { met: 0, total: 2, missing: [
+      policy("Supplier policy", "reviewed_elsewhere"), policy("Access control policy", "toString"),
+    ] as unknown as FrameworkReadiness["policies"]["missing"] },
+  }));
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=policies");
+  const list = page.getByRole("region", { name: "Policies not in force" });
+  for (const title of ["Supplier policy", "Access control policy"]) {
+    await expect(list.getByRole("row").filter({ hasText: title })).toContainText("Not available");
+  }
 });
 
 test("a framework deactivated elsewhere shows the not-active state, with no Retry", async ({ page }) => {

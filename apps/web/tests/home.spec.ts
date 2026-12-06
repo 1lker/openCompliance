@@ -589,6 +589,21 @@ test("reads the session once when the framework counts answer is not a list of p
   await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
 });
 
+test("takes the framework counts away when a pack's readiness is not a readiness figure", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: { access: operator, packs: [{ ...soc2, readiness: { percent: 50 } }] },
+  }));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByLabel("Check results")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // The figure is not half drawn: the counts are withdrawn and the rest of Home stays.
+  await expect(coverage.getByLabel("Active frameworks")).toHaveCount(0);
+  await expect(coverage.getByText("undefined")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Workspace refresh status" })).toHaveCount(0);
+});
+
 for (const [status, heading] of [
   [401, "Sign in to Open Compliance"],
   [403, "View unavailable"],
