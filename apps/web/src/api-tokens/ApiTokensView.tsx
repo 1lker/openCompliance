@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -117,9 +118,10 @@ function sharedNames(tokens: readonly ApiTokenRow[]) {
   return shared;
 }
 
-function TokenTable({ tokens, layout, onRevoke }: {
+function TokenTable({ tokens, layout, isFetching, onRevoke }: {
   tokens: ApiTokenRow[];
   layout: Layout;
+  isFetching: boolean;
   onRevoke: (token: ApiTokenRow) => void;
 }) {
   const shared = sharedNames(tokens);
@@ -182,7 +184,7 @@ function TokenTable({ tokens, layout, onRevoke }: {
     ];
   return (
     <VStack className="oc-whole-times">
-      <Table aria-label="API tokens" data={tokens} idKey="id" density="compact" dividers="rows" hasHover
+      <Table aria-label="API tokens" aria-busy={isFetching} data={tokens} idKey="id" density="compact" dividers="rows" hasHover
         verticalAlign="middle" columns={columns} />
     </VStack>
   );
@@ -278,7 +280,10 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   }
   if (!vm.register && vm.status === "loading") return <WorkspacePending view="api-tokens" />;
   if (!vm.register) {
-    return <Banner status="error" role="alert" title="Could not load API tokens" endContent={<Button label="Retry" onClick={vm.retry} />} />;
+    return (
+      <Banner status="error" role="alert" title={<Heading level={2}>Could not load API tokens</Heading>}
+        endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
+    );
   }
   const { register } = vm;
   const count = register.tokens.length;
@@ -286,31 +291,38 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
   return (
     <VStack gap={4}>
       {vm.status === "error" && (
-        <Banner status="warning" role="status" title="Could not refresh API tokens. Showing the last loaded list."
-          endContent={<Button label="Retry" onClick={vm.retry} />} />
+        <Banner status="error" role="alert"
+          title={<Heading level={2}>{vm.current ? "Could not refresh API tokens" : "Could not load that page of API tokens"}</Heading>}
+          description={vm.loadedAt
+            ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
+            : "Showing the last loaded list."}
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
       )}
-      {count ? (
-        <VStack as="section" aria-label="Workspace API tokens" gap={3}>
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {count === 1 ? "1 API token" : `${count} API tokens`}{register.nextAfter ? " shown" : ""} · newest first
-            · {register.requestsPerMinute} requests a minute each
-          </Text>
-          <TokenTable tokens={register.tokens} layout={layout}
-            onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }} />
-          {vm.paging === "error" && (
-            <Banner status="error" role="alert" title="Could not load more API tokens."
-              endContent={<Button label="Retry" onClick={vm.loadMore} />} />
-          )}
-          {register.nextAfter && vm.paging !== "error" && (
-            <VStack hAlign="start">
-              <Button label="Load more API tokens" variant="secondary" isLoading={vm.paging === "loading"}
-                isDisabled={vm.status === "loading"} onClick={vm.loadMore} />
-            </VStack>
-          )}
-        </VStack>
-      ) : (
+      {count === 0 && vm.page === 1 ? (
         <EmptyState title="No API tokens yet" headingLevel={2}
           description="Use Create API token to let a script or internal tool read this workspace's status, push results for its custom rules or upload evidence to chosen evidence requests and controls." />
+      ) : (
+        <VStack as="section" aria-label="Workspace API tokens" gap={3}>
+          {count > 0 ? (
+            <>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {vm.page > 1 || register.nextAfter
+                  ? `Showing ${count === 1 ? "1 API token" : `${count} API tokens`}`
+                  : count === 1 ? "1 API token" : `${count} API tokens`} · newest first
+                · {register.requestsPerMinute} requests a minute each
+              </Text>
+              <TokenTable tokens={register.tokens} layout={layout} isFetching={vm.isFetching}
+                onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }} />
+            </>
+          ) : (
+            <EmptyState isCompact title="No API tokens on this page" headingLevel={2}
+              description="The list changed since this page was read. Return to the previous page to see the current API tokens." />
+          )}
+          {(vm.page > 1 || vm.hasMore) && (
+            <Pagination variant="none" page={vm.page} hasMore={vm.hasMore} onChange={vm.goTo}
+              isDisabled={!vm.settled} label="API token pages" />
+          )}
+        </VStack>
       )}
 
       {creating && (
