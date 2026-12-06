@@ -52,19 +52,24 @@ function Code({ children }: { children: string }) {
   return <Text className="framework-mono">{children}</Text>;
 }
 
+/** True when a non-section requirement matches the active state filter and search query. */
+function matchesFilter(requirement: Pick<Requirement, "identifier" | "title" | "state">, filter: GapFilter, query: string): boolean {
+  if (requirement.state === "section") return false;
+  if (filter !== "all" && requirement.state !== filter) return false;
+  const needle = query.trim().toLowerCase();
+  return !needle || `${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle);
+}
+
 /**
  * The requirements that match the filter and search, and every node to keep in the tree: the
  * matches and their ancestors. An ancestor may itself be a requirement that does not match.
  */
 function visibleIdentifiers(requirements: Requirement[], filter: GapFilter, query: string) {
   const byId = new Map(requirements.map((requirement) => [requirement.identifier, requirement]));
-  const needle = query.trim().toLowerCase();
   const keep = new Set<string>();
   const matched = new Set<string>();
   for (const requirement of requirements) {
-    if (requirement.state === "section") continue;
-    if (filter !== "all" && requirement.state !== filter) continue;
-    if (needle && !`${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle)) continue;
+    if (!matchesFilter(requirement, filter, query)) continue;
     matched.add(requirement.identifier);
     let current: Requirement | undefined = requirement;
     while (current && !keep.has(current.identifier)) {
@@ -279,12 +284,26 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
 
+  const { keep, matched, matches: shown } = useMemo(
+    () => visibleIdentifiers(requirements, filter, query),
+    [requirements, filter, query],
+  );
+  const selected = useMemo(() => {
+    if (!requirement) return undefined;
+    const target = requirements.find((item) => item.identifier === requirement);
+    if (!target) return undefined;
+    return (target.state === "section" ? keep.has(target.identifier) : matched.has(target.identifier))
+      ? target
+      : undefined;
+  }, [requirements, requirement, keep, matched]);
+  const selectedId = selected?.identifier ?? null;
+
   const open = useCallback((id: string | null) => {
     onNavigateSearch(packSearch(pack, id ?? undefined, undefined, period, filters));
   }, [onNavigateSearch, pack, period, filters]);
   const readOn = useCallback((next: string | null) => {
-    onNavigateSearch(packSearch(pack, requirement ?? undefined, missing, next, filters));
-  }, [onNavigateSearch, pack, requirement, missing, filters]);
+    onNavigateSearch(packSearch(pack, selectedId ?? undefined, missing, next, filters));
+  }, [onNavigateSearch, pack, selectedId, missing, filters]);
   const updateFilters = useCallback((nextFilter: GapFilter, nextQuery: string) => {
     const nextRequirement = requirementMatches(requirements, requirement, nextFilter, nextQuery)
       ? requirement ?? undefined
@@ -295,24 +314,28 @@ export default function GapView({ access, pack, requirement, missing, period, se
     );
   }, [onNavigateSearch, pack, period, requirement, requirements]);
 
-  const detailShown = Boolean(view?.requirements.some((item) => item.identifier === requirement));
+  // Drop a requirement from the URL once loaded data confirms it does not match the active filter or search.
+  useEffect(() => {
+    if (gaps.status !== "ready" || !view || missing || !requirement || selected) return;
+    onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
+  }, [gaps.status, view, missing, requirement, selected, onNavigateSearch, pack, period, filters]);
+
+  const detailShown = Boolean(selected);
 
   // On narrow screens the detail replaces the tree: move focus to its heading, and back to the node on return.
   useLayoutEffect(() => {
     if (!window.matchMedia("(width < 64rem)").matches) return;
-    if (detailShown && requirement !== lastRequirement.current) {
+    if (detailShown && selectedId !== lastRequirement.current) {
       detailHeading.current?.focus();
-      lastRequirement.current = requirement;
-    } else if (!requirement && lastRequirement.current) {
+      lastRequirement.current = selectedId;
+    } else if (!detailShown && lastRequirement.current) {
       document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(lastRequirement.current)}"]`)?.focus();
       lastRequirement.current = null;
     }
-  }, [requirement, detailShown]);
+  }, [selectedId, detailShown]);
 
-  const { keep, matches: shown } = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
-  const tree = useMemo(() => buildTree(requirements, keep, requirement, open, narrow), [requirements, keep, requirement, open, narrow]);
-  const openRequirement = requirements.find((item) => item.identifier === requirement);
-  useRecordTitle(view && [openRequirement && `${openRequirement.identifier} ${openRequirement.title}`, view.pack.name]
+  const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
+  useRecordTitle(view && [selected && `${selected.identifier} ${selected.title}`, view.pack.name]
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
@@ -343,7 +366,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
     ) : <WorkspacePending view="frameworks" />;
   }
 
-  const selected = requirements.find((item) => item.identifier === requirement);
   const parent = selected?.parent ? requirements.find((item) => item.identifier === selected.parent) : undefined;
   const ancestors = selected ? requirementAncestors(requirements, selected) : [];
   const total = view.counts.noControl + view.counts.mapped;
@@ -551,7 +573,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
         onMapped={(identifier, title) => {
           setMapOpen(false);
           toast.done(`${title} mapped to ${identifier}.`);
-          open(identifier);
+          const target = requirements.find((item) => item.identifier === identifier);
+          if (target && matchesFilter({ ...target, state: "mapped" }, filter, query)) {
+            open(identifier);
+          } else if (requirement === identifier) {
+            onNavigateSearch(packSearch(pack, undefined, undefined, period, filters), { replace: true, settled: true });
+          }
           void gaps.load();
           readAgain();
         }}
