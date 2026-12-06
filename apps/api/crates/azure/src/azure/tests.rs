@@ -5564,3 +5564,266 @@ async fn p2_283_42_vm_less_cloudposture_enabled_container_va_activates_non_vm_co
         "CloudPosture ContainerRegistriesVulnerabilityAssessments must not satisfy VM SLA scanner coverage"
     );
 }
+
+#[tokio::test]
+async fn p2_283_43_vm_read_gap_does_not_take_vm_less_failure_path() {
+    let now = fixed_now();
+    let params = Parameters::default();
+
+    let vm_va_assessment = |vm_id: &str| {
+        json!({
+            "id": format!("{vm_id}/providers/Microsoft.Security/assessments/ffff0522-1e88-47fc-8382-2a80ba848f5d"),
+            "name": "ffff0522-1e88-47fc-8382-2a80ba848f5d",
+            "properties": {
+                "displayName": "Machines should have a vulnerability assessment solution",
+                "resourceDetails": { "id": vm_id },
+                "status": { "code": "Healthy" }
+            }
+        })
+    };
+
+    let disabled_vm_pricings = json!([
+        {
+            "name": "VirtualMachines",
+            "properties": {
+                "pricingTier": "Standard",
+                "subPlan": "P2",
+                "extensions": [{ "name": "AgentlessVmScanning", "isEnabled": "False" }]
+            }
+        },
+        { "name": "CloudPosture", "properties": { "pricingTier": "Free" } },
+        { "name": "Containers", "properties": { "pricingTier": "Free" } }
+    ]);
+
+    let healthy_vm_assessments = json!([
+        vm_va_assessment(VM_PUBLIC_ID),
+        vm_va_assessment(VM_INTERNAL_ID)
+    ]);
+
+    // 1. Compliant agent-based Defender VA subscription whose VM listing fails with
+    // PermissionDenied or Unavailable must settle to InsufficientEvidence via eval.gap,
+    // never Failed on the VM-less disabled-extension path.
+    for (label, error, expected_reason) in [
+        (
+            "PermissionDenied",
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (
+            "Unavailable",
+            SourceError::Unavailable,
+            CoverageReason::SourceUnavailable,
+        ),
+    ] {
+        let mut mock = compliant_mock(now);
+        mock.fail(
+            "Microsoft.Compute/virtualMachines",
+            collect::COMPUTE_API,
+            error,
+        );
+        mock.list(
+            "Microsoft.Security/pricings",
+            collect::PRICINGS_API,
+            disabled_vm_pricings.clone(),
+        );
+        mock.list(
+            "Microsoft.Security/assessments",
+            collect::ASSESSMENTS_API,
+            healthy_vm_assessments.clone(),
+        );
+        mock.list(
+            "Microsoft.Security/subAssessments",
+            collect::SUB_ASSESSMENTS_API,
+            json!([]),
+        );
+        mock.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+        mock.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+
+        let res = evaluate_all(&mock, &params, now).await;
+        let coverage = find_rule(
+            &res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+        );
+        assert_eq!(
+            coverage.outcome(),
+            Outcome::InsufficientEvidence,
+            "compliant agent-based subscription with VM read gap ({label}) must return InsufficientEvidence, not Failed"
+        );
+        assert_eq!(
+            coverage.collection().coverage.state(),
+            CoverageState::Unknown,
+            "empty VM listing with read gap ({label}) must record Unknown coverage"
+        );
+        assert_eq!(
+            coverage.collection().coverage.reasons(),
+            [expected_reason],
+            "VM read gap ({label}) must propagate its coverage reason"
+        );
+        assert_unique_observation_keys(coverage);
+        assert!(
+            coverage
+                .observations()
+                .iter()
+                .any(|obs| obs.key == "gap-virtual machines"),
+            "VM read gap ({label}) must record gap-virtual machines; got: {:?}",
+            coverage.observations()
+        );
+        assert!(
+            !coverage.observations().iter().any(|obs| {
+                obs.key == "extension-virtualmachines-agentlessvmscanning"
+                    || obs.key == "scanner-active"
+                    || obs.key == "scanner-inactive"
+            }),
+            "VM read gap ({label}) must not enter the VM-less path; got: {:?}",
+            coverage.observations()
+        );
+        assert_eq!(
+            find_rule(&res, essential_eight::DEFENDER_VULNERABILITY_SLA).outcome(),
+            Outcome::InsufficientEvidence,
+            "SLA must also remain InsufficientEvidence when VM listing fails ({label})"
+        );
+    }
+
+    // Active non-VM plan with unreadable VM listing must also settle to InsufficientEvidence
+    // without entering the VM-less scanner-active branch.
+    let mut active_with_vm_gap = compliant_mock(now);
+    active_with_vm_gap.fail(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        SourceError::PermissionDenied,
+    );
+    active_with_vm_gap.list(
+        "Microsoft.Security/pricings",
+        collect::PRICINGS_API,
+        json!([
+            { "name": "VirtualMachines", "properties": { "pricingTier": "Free" } },
+            { "name": "Containers", "properties": { "pricingTier": "Free" } },
+            {
+                "name": "CloudPosture",
+                "properties": {
+                    "pricingTier": "Standard",
+                    "extensions": [{
+                        "name": "ContainerRegistriesVulnerabilityAssessments",
+                        "isEnabled": "True"
+                    }]
+                }
+            }
+        ]),
+    );
+    active_with_vm_gap.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([]),
+    );
+    active_with_vm_gap.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    active_with_vm_gap.set_graph("patchassessmentresults'", Ok(json!({ "data": [] })));
+    let active_gap_res = evaluate_all(&active_with_vm_gap, &params, now).await;
+    let active_gap_cov = find_rule(
+        &active_gap_res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        active_gap_cov.outcome(),
+        Outcome::InsufficientEvidence,
+        "unreadable VM listing with active non-VM plan must settle to InsufficientEvidence"
+    );
+    assert!(
+        active_gap_cov
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "gap-virtual machines"),
+        "unreadable VM listing with active non-VM plan must record gap-virtual machines; got: {:?}",
+        active_gap_cov.observations()
+    );
+    assert!(
+        !active_gap_cov
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "scanner-active"),
+        "unreadable VM listing must not take the VM-less scanner-active branch; got: {:?}",
+        active_gap_cov.observations()
+    );
+
+    // 2. Truly VM-less subscription (vms.gap.is_none()) with disabled AgentlessVmScanning
+    // and no active scanner or patch scans must still fail.
+    let vm_less = vm_less_defender_mock(now, disabled_vm_pricings.clone());
+    let vm_less_res = evaluate_all(&vm_less, &params, now).await;
+    let vm_less_cov = find_rule(
+        &vm_less_res,
+        essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    );
+    assert_eq!(
+        vm_less_cov.outcome(),
+        Outcome::Failed,
+        "genuinely VM-less subscription with disabled AgentlessVmScanning must still fail"
+    );
+    assert_unique_observation_keys(vm_less_cov);
+    assert!(
+        vm_less_cov
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "extension-virtualmachines-agentlessvmscanning"),
+        "genuinely VM-less subscription must record the disabled extension; got: {:?}",
+        vm_less_cov.observations()
+    );
+
+    // 3. Real Unhealthy VA assessment must still fail both when the VM listing has a read gap
+    // and on a genuinely VM-less subscription.
+    for (label, with_vm_gap) in [("with VM read gap", true), ("when truly VM-less", false)] {
+        let mut unhealthy_mock = vm_less_defender_mock(now, disabled_vm_pricings.clone());
+        if with_vm_gap {
+            unhealthy_mock.fail(
+                "Microsoft.Compute/virtualMachines",
+                collect::COMPUTE_API,
+                SourceError::PermissionDenied,
+            );
+        }
+        unhealthy_mock.list(
+            "Microsoft.Security/assessments",
+            collect::ASSESSMENTS_API,
+            json!([{
+                "name": "va-vm",
+                "properties": {
+                    "displayName": "Machines should have a vulnerability assessment solution",
+                    "status": { "code": "Unhealthy" }
+                }
+            }]),
+        );
+        let unhealthy_res = evaluate_all(&unhealthy_mock, &params, now).await;
+        let unhealthy_cov = find_rule(
+            &unhealthy_res,
+            essential_eight::DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+        );
+        assert_eq!(
+            unhealthy_cov.outcome(),
+            Outcome::Failed,
+            "Unhealthy VA assessment must still fail ({label})"
+        );
+        assert_unique_observation_keys(unhealthy_cov);
+        assert!(
+            unhealthy_cov.observations().iter().any(|obs| {
+                obs.label == "Scanner coverage assessment" && obs.detail.contains("Unhealthy")
+            }),
+            "Unhealthy VA assessment observation must be preserved ({label}); got: {:?}",
+            unhealthy_cov.observations()
+        );
+        if with_vm_gap {
+            assert!(
+                unhealthy_cov
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "gap-virtual machines"),
+                "VM read gap observation must still be recorded alongside Unhealthy failure; got: {:?}",
+                unhealthy_cov.observations()
+            );
+            assert!(
+                !unhealthy_cov
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "extension-virtualmachines-agentlessvmscanning"),
+                "VM read gap must not add VM-less disabled-extension failure alongside Unhealthy assessment; got: {:?}",
+                unhealthy_cov.observations()
+            );
+        }
+    }
+}
