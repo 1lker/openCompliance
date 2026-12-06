@@ -1,20 +1,30 @@
 //! The tests of resources that a resource policy or a share can open to everyone, per
 //! selected Region.
 
+use tokio::time::Instant;
+
 use super::{
-    Evaluation, Gap, RegionVerdict, all_pages,
+    Evaluation, Gap, RegionVerdict, all_pages, by,
     policy::{
-        Exposure, PolicyTest, ServiceKeys, Statement, exposure, global_exposure, last_part,
-        limited_by, resource_policies,
+        Exposure, Listings, Narrowing, PolicyTest, ServiceKeys, Statement, Wildcards, exposure,
+        global_exposure, limited_by, read_policies, resource_policies,
     },
     regional,
 };
 use crate::aws_connector::source::{PolicyResource, Source, UrlAuth};
 
-/// ListQueues lists queue URLs, which hold the account ID; evidence names the queue by the
-/// last path segment.
+/// What evidence calls a resource whose identifier has no name to give.
+const UNNAMED: &str = "(unnamed)";
+
+/// ListQueues lists queue URLs, `https://sqs.<region>.<DNS suffix>/<account ID>/<name>`; evidence
+/// names the queue by its name and never by the URL, which holds the account ID.
 fn queue_name(url: &str) -> String {
-    last_part(url, '/')
+    url.splitn(5, '/')
+        .nth(4)
+        .map(|name| name.trim_end_matches('/'))
+        .filter(|name| !name.is_empty())
+        .unwrap_or(UNNAMED)
+        .to_owned()
 }
 
 const QUEUES: PolicyTest = PolicyTest {
@@ -30,10 +40,14 @@ pub(crate) async fn queues<S: Source>(source: &S, regions: &[String]) -> Evaluat
     resource_policies(source, &QUEUES, regions).await
 }
 
-/// ListTopics lists topic ARNs, which hold the account ID; evidence names the topic by its
-/// name, the last part of the ARN.
+/// ListTopics lists topic ARNs, `arn:<partition>:sns:<region>:<account ID>:<name>`; evidence
+/// names the topic by its name and never by the ARN, which holds the account ID.
 fn topic_name(arn: &str) -> String {
-    last_part(arn, ':')
+    arn.splitn(6, ':')
+        .nth(5)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(UNNAMED)
+        .to_owned()
 }
 
 const TOPICS: PolicyTest = PolicyTest {
@@ -50,11 +64,16 @@ pub(crate) async fn topics<S: Source>(source: &S, regions: &[String]) -> Evaluat
 }
 
 /// `kms:CallerAccount` with a fixed account limits a statement that allows everyone to the
-/// identities of that account, as KMS documents for its own key policies.
+/// identities of that account, as KMS documents for its own key policies. A wildcard or a
+/// policy variable in a condition that would limit the statement leaves it open: the control
+/// behind the test, Security Hub CSPM KMS.5, does not evaluate such conditions, and the
+/// research fails a key policy that relies on one (aws-kms-keys-not-public).
 /// https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-caller-account
+/// https://docs.aws.amazon.com/securityhub/latest/userguide/kms-controls.html#kms-5
 const KMS_KEYS: ServiceKeys = ServiceKeys {
     narrowing: &["kms:calleraccount"],
     open: &[],
+    wildcards: Wildcards::Open,
 };
 
 fn key_exposure(statements: &[Statement]) -> Exposure {
@@ -82,9 +101,13 @@ pub(crate) async fn keys<S: Source>(source: &S, regions: &[String]) -> Evaluatio
 /// The Lambda condition keys that say how a caller reaches a function, never who the caller
 /// is: a statement that allows everyone stays open whatever they say.
 /// https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html
+/// A wildcard or a policy variable in a condition that would limit the statement leaves it
+/// open, as Security Hub CSPM Lambda.1 and the research fail a function policy that relies on
+/// one (aws-lambda-not-public).
 const LAMBDA_KEYS: ServiceKeys = ServiceKeys {
     narrowing: &[],
     open: &["lambda:functionurlauthtype", "lambda:invokedviafunctionurl"],
+    wildcards: Wildcards::Open,
 };
 /// The service principal of Amazon S3, which may invoke a function for a bucket of any account
 /// unless `aws:SourceAccount` names the bucket owner (Security Hub CSPM Lambda.1).
@@ -93,22 +116,31 @@ const S3_SERVICE: &str = "s3.amazonaws.com";
 const SOURCE_ACCOUNT: &str = "aws:sourceaccount";
 
 /// A function policy is open when a statement allows everyone without a condition that limits
-/// it, or lets Amazon S3 invoke the function without a fixed `aws:SourceAccount`.
+/// it, or lets Amazon S3 invoke the function without a fixed `aws:SourceAccount`. A statement
+/// that names both everyone and Amazon S3 is held to both rules; one that `exposure` already
+/// flagged is reported once.
 fn function_exposure(statements: &[Statement]) -> Exposure {
     let mut found = exposure(statements, &LAMBDA_KEYS);
     let from_s3 = statements.iter().filter(|statement| {
         statement.allows
-            && !statement.everyone
             && statement
                 .services
                 .iter()
                 .any(|service| service == S3_SERVICE)
     });
     for statement in from_s3 {
+        let flagged = exposure(std::slice::from_ref(statement), &LAMBDA_KEYS);
+        if !flagged.public.is_empty() || !flagged.unjudged.is_empty() {
+            continue;
+        }
         match limited_by(statement, SOURCE_ACCOUNT, &LAMBDA_KEYS) {
-            Some(true) => {}
-            Some(false) => found.unjudged.push(format!(
+            Some(Narrowing::Narrows) => {}
+            Some(Narrowing::Unjudged) => found.unjudged.push(format!(
                 "statement {} lets Amazon S3 invoke the function under condition key aws:SourceAccount, which this test cannot judge",
+                statement.name
+            )),
+            Some(Narrowing::Open) => found.public.push(format!(
+                "statement {} lets Amazon S3 invoke the function for a bucket of any account, with an aws:SourceAccount condition that holds a wildcard or a policy variable",
                 statement.name
             )),
             None => found.public.push(format!(
@@ -134,8 +166,27 @@ const FUNCTIONS: PolicyTest = PolicyTest {
     judge: function_exposure,
 };
 
-pub(crate) async fn functions<S: Source>(source: &S, regions: &[String]) -> Evaluation {
-    resource_policies(source, &FUNCTIONS, regions).await
+/// Every selected Region's Lambda functions, listed once for the two tests that read them, so
+/// that both judge the same list of functions.
+pub(crate) async fn list_functions<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Listings {
+    let mut listings = Vec::new();
+    for region in regions {
+        let listed = by(
+            deadline,
+            all_pages(|token| source.policy_resources(PolicyResource::Function, region, token)),
+        )
+        .await;
+        listings.push((region.clone(), listed));
+    }
+    listings
+}
+
+pub(crate) async fn functions<S: Source>(source: &S, listings: &Listings) -> Evaluation {
+    read_policies(source, &FUNCTIONS, listings).await
 }
 
 /// DescribeRepositories lists repository names.
@@ -158,24 +209,20 @@ pub(crate) async fn repositories<S: Source>(source: &S, regions: &[String]) -> E
 
 const FUNCTION_URLS_CALL: &str = "Lambda ListFunctionUrlConfigs";
 
-/// Every URL of every Lambda function in each selected Region, for one whose auth type is
-/// NONE.
-pub(crate) async fn function_urls<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+/// Every URL of every Lambda function of the listings, for one whose auth type is NONE.
+pub(crate) async fn function_urls<S: Source>(source: &S, listings: &Listings) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
-        let listed =
-            all_pages(|token| source.policy_resources(PolicyResource::Function, region, token))
-                .await;
+    for (region, listed) in listings {
         let verdict = match listed {
             Err(error) => {
-                RegionVerdict::Unread(error, PolicyResource::Function.list_call().to_owned())
+                RegionVerdict::Unread(*error, PolicyResource::Function.list_call().to_owned())
             }
             Ok(functions) => {
                 let mut open = Vec::new();
                 let mut gaps = Vec::new();
                 let mut read = 0;
                 for function in functions {
-                    match all_pages(|token| source.function_urls(region, &function, token)).await {
+                    match all_pages(|token| source.function_urls(region, function, token)).await {
                         Err(error) => gaps.push(Gap::call(
                             &format!("{FUNCTION_URLS_CALL} for function {function}"),
                             error,
@@ -184,7 +231,10 @@ pub(crate) async fn function_urls<S: Source>(source: &S, regions: &[String]) -> 
                             for url in urls {
                                 match url.auth {
                                     UrlAuth::Iam => read += 1,
-                                    UrlAuth::Open => open.push(url.name),
+                                    UrlAuth::Open => open.push(format!(
+                                        "Auth type NONE, open to anyone with the URL: function {}.",
+                                        url.name
+                                    )),
                                     UrlAuth::Unknown(auth) => gaps.push(Gap::unreadable(format!(
                                         "{FUNCTION_URLS_CALL} gave the URL of function {} the auth type {auth}, which this test does not know.",
                                         url.name
@@ -204,13 +254,8 @@ pub(crate) async fn function_urls<S: Source>(source: &S, regions: &[String]) -> 
                     })
                 } else {
                     RegionVerdict::Findings {
-                        failure: (!open.is_empty()).then(|| {
-                            format!(
-                                "Auth type NONE, open to anyone with the URL: function {}.",
-                                open.join(", function ")
-                            )
-                        }),
-                        unproven: None,
+                        failures: open,
+                        unproven: Vec::new(),
                         read: true,
                         gaps,
                     }
@@ -268,7 +313,6 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
             Err(error) => gaps.push(Gap::call(DOCUMENTS_CALL, error)),
             Ok(documents) => {
                 read = true;
-                let mut public = Vec::new();
                 for document in documents {
                     match all_pages(|token| source.document_shares(region, &document, token)).await
                     {
@@ -282,16 +326,12 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
                                 .iter()
                                 .any(|account| account.eq_ignore_ascii_case(EVERY_ACCOUNT))
                             {
-                                public.push(document);
+                                failures.push(format!(
+                                    "Shared with every AWS account: document {document}."
+                                ));
                             }
                         }
                     }
-                }
-                if !public.is_empty() {
-                    failures.push(format!(
-                        "Shared with every AWS account: document {}.",
-                        public.join(", document ")
-                    ));
                 }
             }
         }
@@ -305,8 +345,8 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
             })
         } else {
             RegionVerdict::Findings {
-                failure: (!failures.is_empty()).then(|| failures.join(" ")),
-                unproven: None,
+                failures,
+                unproven: Vec::new(),
                 read,
                 gaps,
             }
@@ -318,4 +358,53 @@ pub(crate) async fn documents<S: Source>(source: &S, regions: &[String]) -> Eval
         "AWS Systems Manager GetServiceSetting, ListDocuments and DescribeDocumentPermission",
         verdicts,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{UNNAMED, queue_name, topic_name};
+
+    /// Evidence names a queue by its name and a topic by its name, and never repeats the URL or
+    /// the ARN, whatever shape the identifier has: the account ID is in both.
+    #[test]
+    fn a_queue_or_topic_is_named_without_its_account_id() {
+        assert_eq!(
+            queue_name("https://sqs.us-east-1.amazonaws.com/111122223333/orders"),
+            "orders"
+        );
+        assert_eq!(
+            queue_name("https://sqs.us-east-1.amazonaws.com/111122223333/orders.fifo"),
+            "orders.fifo"
+        );
+        assert_eq!(
+            queue_name("https://sqs.us-east-1.amazonaws.com/111122223333/orders/"),
+            "orders"
+        );
+        assert_eq!(
+            topic_name("arn:aws:sns:us-east-1:111122223333:alerts"),
+            "alerts"
+        );
+        assert_eq!(
+            topic_name("arn:aws:sns:us-east-1:111122223333:alerts.fifo"),
+            "alerts.fifo"
+        );
+        for identifier in [
+            "",
+            "orders",
+            "https://sqs.us-east-1.amazonaws.com/111122223333/",
+            "https://sqs.us-east-1.amazonaws.com/111122223333",
+            "///",
+        ] {
+            assert_eq!(queue_name(identifier), UNNAMED, "{identifier}");
+        }
+        for identifier in [
+            "",
+            "alerts",
+            "arn:aws:sns:us-east-1:111122223333:",
+            "arn:aws:sns:us-east-1:111122223333",
+            ":::::",
+        ] {
+            assert_eq!(topic_name(identifier), UNNAMED, "{identifier}");
+        }
+    }
 }

@@ -8,7 +8,7 @@ use std::net::IpAddr;
 use serde_json::{Map, Value};
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, regional};
-use crate::aws_connector::source::{PolicyRead, PolicyResource, Source};
+use crate::aws_connector::source::{CallError, PolicyRead, PolicyResource, Source};
 
 /// Global condition keys that, matched against fixed values, narrow a statement that allows
 /// everyone to named callers. These are the keys S3 lists for a policy that is not public:
@@ -42,23 +42,38 @@ const MATCHING: &[&str] = &[
     "ArnLike",
 ];
 const IP_MATCHING: &str = "IpAddress";
-/// S3 treats `aws:SourceIp` ranges broader than /8 for IPv4 or /32 for IPv6 as public.
-const NARROWEST_PUBLIC_IPV4: u8 = 8;
-const NARROWEST_PUBLIC_IPV6: u8 = 32;
+/// S3 treats an `aws:SourceIp` range as public when its prefix is shorter than /8 (IPv4) or /32
+/// (IPv6): these are the shortest prefixes it accepts for a policy that is not public.
+const BROADEST_PRIVATE_IPV4_PREFIX: u8 = 8;
+const BROADEST_PRIVATE_IPV6_PREFIX: u8 = 32;
 
-/// Condition keys of one service that the reader also understands, in lower case.
+/// What a wildcard or a policy variable in a value of a condition that would otherwise narrow a
+/// statement means for a test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wildcards {
+    /// The test cannot say whom the wildcard lets in: the statement is insufficient evidence.
+    Unjudged,
+    /// The condition does not narrow the statement, as the control behind the test fails a
+    /// condition that holds a wildcard or a policy variable.
+    Open,
+}
+
+/// Condition keys of one service that the reader also understands, in lower case, and how the
+/// test reads a wildcard.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ServiceKeys {
     /// Keys that, matched against fixed values, narrow a statement as the global ones do.
     pub(crate) narrowing: &'static [&'static str],
     /// Keys that say how a caller reaches the resource, never who the caller is.
     pub(crate) open: &'static [&'static str],
+    pub(crate) wildcards: Wildcards,
 }
 
 /// No service key beyond the global ones.
 pub(crate) const GLOBAL_KEYS: ServiceKeys = ServiceKeys {
     narrowing: &[],
     open: &[],
+    wildcards: Wildcards::Unjudged,
 };
 
 /// One condition of a statement: an operator, a key and the values it is matched against.
@@ -99,16 +114,30 @@ fn texts(value: &Value) -> Option<Vec<String>> {
     }
 }
 
+/// The principals of one kind: a string, or a list of at least one string. None for anything
+/// else, which IAM does not accept in a principal.
+fn named_principals(value: &Value) -> Option<Vec<String>> {
+    match value {
+        Value::String(text) => Some(vec![text.clone()]),
+        Value::Array(many) if !many.is_empty() => many
+            .iter()
+            .map(|one| one.as_str().map(str::to_owned))
+            .collect(),
+        _ => None,
+    }
+}
+
 /// Whether the principal names everyone, and the service principals it names. None for a
-/// principal of a shape IAM does not accept.
+/// principal of a shape IAM does not accept: no kind, a kind with no principal, or a principal
+/// that is not a string.
 fn principal(value: &Value) -> Option<(bool, Vec<String>)> {
     match value {
         Value::String(text) if text == "*" => Some((true, Vec::new())),
-        Value::Object(kinds) => {
+        Value::Object(kinds) if !kinds.is_empty() => {
             let mut everyone = false;
             let mut services = Vec::new();
             for (kind, named) in kinds {
-                let named = texts(named)?;
+                let named = named_principals(named)?;
                 everyone |= named.iter().any(|name| name == "*");
                 if kind == "Service" {
                     services.extend(named);
@@ -172,7 +201,7 @@ fn statement(index: usize, statement: &Map<String, Value>) -> Option<Statement> 
 pub(crate) fn statements(document: &str) -> Option<Vec<Statement>> {
     let policy: Value = serde_json::from_str(document).ok()?;
     let listed = match policy.get("Statement")? {
-        Value::Array(many) => many.iter().collect::<Vec<_>>(),
+        Value::Array(many) if !many.is_empty() => many.iter().collect::<Vec<_>>(),
         one @ Value::Object(_) => vec![one],
         _ => return None,
     };
@@ -183,21 +212,30 @@ pub(crate) fn statements(document: &str) -> Option<Vec<Statement>> {
         .collect()
 }
 
+/// The length of a CIDR prefix: digits only, never a sign.
+fn prefix_length(prefix: &str) -> Option<u8> {
+    prefix
+        .bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| prefix.parse().ok())
+        .flatten()
+}
+
 /// Whether one `aws:SourceIp` value names a range no broader than S3 allows for a policy that
 /// is not public. None when it is not an address or a CIDR range.
 fn narrow_range(value: &str) -> Option<bool> {
     let (address, prefix) = match value.split_once('/') {
-        Some((address, prefix)) => (address, Some(prefix.parse::<u8>().ok()?)),
+        Some((address, prefix)) => (address, Some(prefix_length(prefix)?)),
         None => (value, None),
     };
     match address.parse::<IpAddr>().ok()? {
         IpAddr::V4(_) => {
             let prefix = prefix.unwrap_or(32);
-            (prefix <= 32).then_some(prefix >= NARROWEST_PUBLIC_IPV4)
+            (prefix <= 32).then_some(prefix >= BROADEST_PRIVATE_IPV4_PREFIX)
         }
         IpAddr::V6(_) => {
             let prefix = prefix.unwrap_or(128);
-            (prefix <= 128).then_some(prefix >= NARROWEST_PUBLIC_IPV6)
+            (prefix <= 128).then_some(prefix >= BROADEST_PRIVATE_IPV6_PREFIX)
         }
     }
 }
@@ -208,7 +246,7 @@ fn fixed(value: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Narrowing {
+pub(crate) enum Narrowing {
     /// The condition limits the statement to callers named with fixed values.
     Narrows,
     /// The condition does not limit who the caller is.
@@ -229,40 +267,57 @@ fn judge(condition: &Condition, keys: &ServiceKeys) -> Narrowing {
         if condition.operator != IP_MATCHING {
             return Narrowing::Unjudged;
         }
-        return match condition
+        // The values are alternatives: one range that is too broad lets that whole range in,
+        // whatever else the list holds.
+        let ranges: Vec<Option<bool>> = condition
             .values
             .iter()
             .map(|value| narrow_range(value))
-            .collect::<Option<Vec<bool>>>()
-        {
-            None => Narrowing::Unjudged,
-            Some(ranges) if ranges.iter().all(|narrow| *narrow) => Narrowing::Narrows,
-            Some(_) => Narrowing::Open,
+            .collect();
+        return if ranges.contains(&Some(false)) {
+            Narrowing::Open
+        } else if ranges.iter().all(|range| *range == Some(true)) {
+            Narrowing::Narrows
+        } else {
+            Narrowing::Unjudged
         };
     }
     let understood =
         NARROWING_KEYS.contains(&key.as_str()) || keys.narrowing.contains(&key.as_str());
-    if understood
-        && MATCHING.contains(&condition.operator.as_str())
-        && condition.values.iter().all(|value| fixed(value))
-    {
+    if !understood || !MATCHING.contains(&condition.operator.as_str()) {
+        Narrowing::Unjudged
+    } else if condition.values.iter().all(|value| fixed(value)) {
         Narrowing::Narrows
+    } else if keys.wildcards == Wildcards::Open {
+        Narrowing::Open
     } else {
         Narrowing::Unjudged
     }
 }
 
-/// Whether a statement's conditions on `key` (lower case) limit it with fixed values: true
-/// when one does, false when every condition on the key is one the reader cannot judge, None
-/// when no condition names the key.
-pub(crate) fn limited_by(statement: &Statement, key: &str, keys: &ServiceKeys) -> Option<bool> {
-    let mut named = statement
+/// How a statement's conditions on `key` (lower case) limit it: `Narrows` when one limits it
+/// with fixed values, `Unjudged` when none does and one is a condition the reader cannot judge,
+/// `Open` when none limits it, and None when no condition names the key.
+pub(crate) fn limited_by(
+    statement: &Statement,
+    key: &str,
+    keys: &ServiceKeys,
+) -> Option<Narrowing> {
+    let judged: Vec<Narrowing> = statement
         .conditions
         .iter()
         .filter(|condition| condition.key.eq_ignore_ascii_case(key))
-        .peekable();
-    named.peek()?;
-    Some(named.any(|condition| judge(condition, keys) == Narrowing::Narrows))
+        .map(|condition| judge(condition, keys))
+        .collect();
+    if judged.is_empty() {
+        None
+    } else if judged.contains(&Narrowing::Narrows) {
+        Some(Narrowing::Narrows)
+    } else if judged.contains(&Narrowing::Unjudged) {
+        Some(Narrowing::Unjudged)
+    } else {
+        Some(Narrowing::Open)
+    }
 }
 
 /// What a resource policy shows about access by everyone.
@@ -302,12 +357,19 @@ pub(crate) fn exposure(statements: &[Statement], keys: &ServiceKeys) -> Exposure
         {
             continue;
         }
-        let mut unjudged: Vec<&str> = judged
+        let mut unjudged: Vec<&str> = Vec::new();
+        for (_, condition) in judged
             .iter()
             .filter(|(narrowing, _)| *narrowing == Narrowing::Unjudged)
-            .map(|(_, condition)| condition.key.as_str())
-            .collect();
-        unjudged.dedup();
+        {
+            // Condition keys are compared without case, so a key named twice is named once.
+            if !unjudged
+                .iter()
+                .any(|key| key.eq_ignore_ascii_case(&condition.key))
+            {
+                unjudged.push(&condition.key);
+            }
+        }
         if unjudged.is_empty() {
             found
                 .public
@@ -347,13 +409,15 @@ fn plural(count: usize, noun: (&str, &str)) -> String {
     format!("{count} {}", if count == 1 { noun.0 } else { noun.1 })
 }
 
-/// Settles one Region from what each listed resource's policy shows. A failure stands next to
-/// a gap; a statement the test cannot judge is insufficient evidence that names its condition
-/// keys; a read that failed is a gap that names the call and the resource.
+/// Settles one Region from what each listed resource's policy shows, one sentence for each
+/// resource that is open to everyone, that the test cannot judge, or that could not be read. A
+/// failure stands next to a gap; a statement the test cannot judge is insufficient evidence
+/// that names its condition keys; a read that failed is a gap that names the call and the
+/// resource.
 pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>) -> RegionVerdict {
     let noun = test.noun.0;
-    let mut public = Vec::new();
-    let mut unjudged = Vec::new();
+    let mut failures = Vec::new();
+    let mut unproven = Vec::new();
     let mut gaps = Vec::new();
     let mut judged = 0;
     for (resource, read) in reads {
@@ -386,15 +450,19 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
         judged += 1;
         let found = (test.judge)(&read);
         if !found.public.is_empty() {
-            public.push(format!("{noun} {name} ({})", found.public.join("; ")));
+            failures.push(format!(
+                "Open to everyone: {noun} {name} ({}).",
+                found.public.join("; ")
+            ));
         }
         if !found.unjudged.is_empty() {
-            unjudged.push(format!("{noun} {name} ({})", found.unjudged.join("; ")));
+            unproven.push(format!(
+                "Not judged: {noun} {name} ({}).",
+                found.unjudged.join("; ")
+            ));
         }
     }
-    let failure = (!public.is_empty()).then(|| format!("Open to everyone: {}.", public.join(", ")));
-    let unproven = (!unjudged.is_empty()).then(|| format!("Not judged: {}.", unjudged.join(", ")));
-    if failure.is_none() && unproven.is_none() && gaps.is_empty() {
+    if failures.is_empty() && unproven.is_empty() && gaps.is_empty() {
         return RegionVerdict::Pass(if judged == 0 {
             format!("No {} to judge in this Region.", test.noun.1)
         } else {
@@ -405,12 +473,15 @@ pub(crate) fn region_verdict(test: &PolicyTest, reads: Vec<(String, PolicyRead)>
         });
     }
     RegionVerdict::Findings {
-        failure,
+        failures,
         unproven,
         read: true,
         gaps,
     }
 }
+
+/// Every selected Region's resources of one kind, listed to the last page.
+pub(crate) type Listings = Vec<(String, Result<Vec<String>, CallError>)>;
 
 /// Runs one per-resource policy test in every selected Region: lists the resources to the
 /// last page, then reads each one's policy.
@@ -419,16 +490,29 @@ pub(crate) async fn resource_policies<S: Source>(
     test: &PolicyTest,
     regions: &[String],
 ) -> Evaluation {
-    let mut verdicts = Vec::new();
+    let mut listings = Vec::new();
     for region in regions {
         let listed = all_pages(|token| source.policy_resources(test.kind, region, token)).await;
+        listings.push((region.clone(), listed));
+    }
+    read_policies(source, test, &listings).await
+}
+
+/// Reads the policy of each resource of a listing already read, and settles each Region.
+pub(crate) async fn read_policies<S: Source>(
+    source: &S,
+    test: &PolicyTest,
+    listings: &Listings,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for (region, listed) in listings {
         let verdict = match listed {
-            Err(error) => RegionVerdict::Unread(error, test.kind.list_call().to_owned()),
+            Err(error) => RegionVerdict::Unread(*error, test.kind.list_call().to_owned()),
             Ok(resources) => {
                 let mut reads = Vec::new();
                 for resource in resources {
-                    let read = source.resource_policy(test.kind, region, &resource).await;
-                    reads.push((resource, read));
+                    let read = source.resource_policy(test.kind, region, resource).await;
+                    reads.push((resource.clone(), read));
                 }
                 region_verdict(test, reads)
             }
@@ -438,18 +522,9 @@ pub(crate) async fn resource_policies<S: Source>(
     regional(test.label, test.source, verdicts)
 }
 
-/// The last part of an identifier after `separator`, or the whole identifier when that part
-/// is empty.
-pub(crate) fn last_part(identifier: &str, separator: char) -> String {
-    match identifier.rsplit(separator).next() {
-        Some(part) if !part.is_empty() => part.to_owned(),
-        _ => identifier.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{GLOBAL_KEYS, ServiceKeys, exposure, narrow_range, statements};
+    use super::{GLOBAL_KEYS, ServiceKeys, Wildcards, exposure, narrow_range, statements};
 
     fn public(document: &str) -> (Vec<String>, Vec<String>) {
         let found = exposure(&statements(document).unwrap(), &GLOBAL_KEYS);
@@ -566,6 +641,7 @@ mod tests {
         const KEYS: ServiceKeys = ServiceKeys {
             narrowing: &["kms:calleraccount"],
             open: &["lambda:functionurlauthtype"],
+            wildcards: Wildcards::Unjudged,
         };
         let document = |condition: &str| {
             statements(&format!(
@@ -574,7 +650,13 @@ mod tests {
             .unwrap()
         };
         let caller = document(r#"{"StringEquals":{"kms:CallerAccount":"111122223333"}}"#);
-        assert_eq!(exposure(&caller, &KEYS).public, Vec::<String>::new());
+        // Narrowed: neither open nor left unjudged. Without the service key the same
+        // statement is unjudged, which is how a test that ignores `narrowing` would show.
+        let narrowed = exposure(&caller, &KEYS);
+        assert_eq!(
+            (narrowed.public, narrowed.unjudged),
+            (Vec::<String>::new(), Vec::<String>::new())
+        );
         assert_eq!(exposure(&caller, &GLOBAL_KEYS).unjudged.len(), 1);
         let url = document(r#"{"StringEquals":{"lambda:FunctionUrlAuthType":"NONE"}}"#);
         assert_eq!(exposure(&url, &KEYS).public.len(), 1);
@@ -593,19 +675,127 @@ mod tests {
             r#"{"Statement":[{"Effect":"Allow","Principal":{"AWS":{"id":"*"}},"Action":"*"}]}"#,
             r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Condition":["aws:SourceAccount"]}]}"#,
             r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Condition":{"StringEquals":{"aws:SourceAccount":{"id":1}}}}]}"#,
+            r#"{"Statement":[]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Principal":{},"Action":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Principal":{"AWS":[]},"Action":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Principal":{"AWS":true},"Action":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Principal":{"AWS":123},"Action":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","Principal":{"AWS":["*",1]},"Action":"*"}]}"#,
+            r#"{"Statement":[{"Effect":"Allow","NotPrincipal":{},"Action":"*"}]}"#,
         ] {
             assert_eq!(statements(document), None, "{document}");
         }
+    }
+
+    /// A wildcard or a policy variable in a condition that would otherwise limit a statement:
+    /// a test whose control fails it reads the statement as open, the others leave it
+    /// unjudged; a fixed value narrows it either way.
+    #[test]
+    fn a_wildcard_in_a_limiting_condition_is_open_or_unjudged_as_the_test_reads_it() {
+        const FAILING: ServiceKeys = ServiceKeys {
+            narrowing: &[],
+            open: &[],
+            wildcards: Wildcards::Open,
+        };
+        for condition in [
+            r#"{"StringLike":{"aws:SourceAccount":"*"}}"#,
+            r#"{"StringLike":{"aws:SourceArn":"arn:aws:sns:*:111122223333:*"}}"#,
+            r#"{"StringEquals":{"aws:PrincipalOrgID":"${aws:PrincipalOrgID}"}}"#,
+            r#"{"ArnLike":{"aws:SourceArn":["arn:aws:s3:::reports","arn:aws:s3:::*"]}}"#,
+        ] {
+            let policy = statements(&format!(
+                r#"{{"Statement":[{{"Effect":"Allow","Principal":"*","Action":"*","Condition":{condition}}}]}}"#
+            ))
+            .unwrap();
+            let open = exposure(&policy, &FAILING);
+            assert_eq!(
+                (open.public.len(), open.unjudged.len()),
+                (1, 0),
+                "{condition}"
+            );
+            let unjudged = exposure(&policy, &GLOBAL_KEYS);
+            assert_eq!(
+                (unjudged.public.len(), unjudged.unjudged.len()),
+                (0, 1),
+                "{condition}"
+            );
+        }
+        // A condition the reader does not understand stays unjudged for every test, and a
+        // fixed value that narrows the statement wins over a wildcard beside it.
+        let mixed = statements(
+            r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Condition":{"Bool":{"aws:SecureTransport":"true"},"StringLike":{"aws:SourceAccount":"*"}}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(exposure(&mixed, &FAILING).unjudged.len(), 1);
+        let narrowed = statements(
+            r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Condition":{"StringLike":{"aws:SourceAccount":"*"},"StringEquals":{"aws:PrincipalOrgID":"o-a1b2c3d4e5"}}}]}"#,
+        )
+        .unwrap();
+        let found = exposure(&narrowed, &FAILING);
+        assert_eq!((found.public.len(), found.unjudged.len()), (0, 0));
+    }
+
+    /// A condition key named twice, in any case, is named once, in the order it first appears.
+    #[test]
+    fn an_unjudged_condition_key_is_named_once() {
+        let policy = statements(
+            r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"*","Condition":{"StringNotEquals":{"aws:SourceAccount":"111122223333","aws:SourceVpc":"vpc-0123"},"StringNotLike":{"AWS:SourceAccount":"444455556666"}}}]}"#,
+        )
+        .unwrap();
+        let named = &exposure(&policy, &GLOBAL_KEYS).unjudged[0];
+        assert!(
+            named.ends_with(
+                "under condition key aws:SourceAccount, aws:SourceVpc, which this test cannot judge"
+            ),
+            "{named}"
+        );
+    }
+
+    /// An `aws:SourceIp` list holding a range too broad for S3 is open, whatever else it
+    /// holds, and a list that holds only what the reader cannot judge stays unjudged.
+    #[test]
+    fn a_broad_source_range_decides_whatever_else_the_list_holds() {
+        let statement = |values: &str| {
+            statements(&format!(
+                r#"{{"Statement":[{{"Effect":"Allow","Principal":"*","Action":"*","Condition":{{"IpAddress":{{"aws:SourceIp":{values}}}}}}}]}}"#
+            ))
+            .unwrap()
+        };
+        let broad = exposure(
+            &statement(r#"["0.0.0.0/0","not-an-address"]"#),
+            &GLOBAL_KEYS,
+        );
+        assert_eq!((broad.public.len(), broad.unjudged.len()), (1, 0));
+        let unreadable = exposure(
+            &statement(r#"["203.0.113.0/24","not-an-address"]"#),
+            &GLOBAL_KEYS,
+        );
+        assert_eq!((unreadable.public.len(), unreadable.unjudged.len()), (0, 1));
     }
 
     #[test]
     fn a_source_range_is_narrow_only_within_the_s3_limits() {
         assert_eq!(narrow_range("203.0.113.7"), Some(true));
         assert_eq!(narrow_range("10.0.0.0/8"), Some(true));
+        assert_eq!(narrow_range("10.0.0.0/7"), Some(false));
         assert_eq!(narrow_range("0.0.0.0/1"), Some(false));
+        assert_eq!(narrow_range("0.0.0.0/0"), Some(false));
         assert_eq!(narrow_range("2001:db8::/32"), Some(true));
+        assert_eq!(narrow_range("2001:db8::/31"), Some(false));
         assert_eq!(narrow_range("2001::/16"), Some(false));
+        assert_eq!(narrow_range("::/0"), Some(false));
         assert_eq!(narrow_range("10.0.0.0/33"), None);
+        assert_eq!(narrow_range("2001:db8::/129"), None);
         assert_eq!(narrow_range("10.0.0/8"), None);
+        // A prefix is digits: a sign, a space or nothing at all is not a range.
+        for value in [
+            "10.0.0.0/+8",
+            "10.0.0.0/-8",
+            "10.0.0.0/ 8",
+            "10.0.0.0/",
+            "2001:db8::/+32",
+        ] {
+            assert_eq!(narrow_range(value), None, "{value}");
+        }
     }
 }

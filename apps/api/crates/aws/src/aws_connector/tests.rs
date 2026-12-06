@@ -71,6 +71,8 @@ struct Fake {
     image_state: HashMap<String, Answer<BlockPublicAccess>>,
     /// The resources of each kind a resource policy test lists, by Region and page token.
     resources: HashMap<(PolicyResource, String, Option<String>), Answer<Page<String>>>,
+    /// Every call that listed resources, as its kind and Region, in order.
+    resource_listings: Arc<Mutex<Vec<(PolicyResource, String)>>>,
     /// What reading a listed resource's policy gives, by kind, Region and resource.
     policies: HashMap<(PolicyResource, String, String), PolicyRead>,
     /// The URLs of a Lambda function, by Region, function and page token.
@@ -268,6 +270,7 @@ fn healthy() -> Fake {
         images: HashMap::new(),
         image_state: HashMap::new(),
         resources: HashMap::new(),
+        resource_listings: Arc::new(Mutex::new(Vec::new())),
         policies: HashMap::new(),
         function_urls: HashMap::new(),
         documents: HashMap::new(),
@@ -427,6 +430,10 @@ impl Source for Fake {
         region: &str,
         token: Option<String>,
     ) -> Answer<Page<String>> {
+        self.resource_listings
+            .lock()
+            .unwrap()
+            .push((kind, region.to_owned()));
         get(&self.resources, &(kind, region.to_owned(), token))
     }
     async fn resource_policy(

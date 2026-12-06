@@ -2,7 +2,11 @@
 //! Anything that could not be read is a coverage gap named per call and Region, never a
 //! pass.
 
-use std::{collections::BTreeMap, future::Future, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    future::Future,
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use tokio::time::Instant;
@@ -18,7 +22,7 @@ use super::{
 };
 use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
-    RuleIdentity, Target,
+    RuleIdentity, Target, portable,
 };
 
 mod ec2;
@@ -35,6 +39,18 @@ const CONFIG_SERVICE_LINKED_ROLE: &str =
 /// The research's sourced default for `includeConfigServiceLinkedRoleCheck`.
 const INCLUDE_CONFIG_SERVICE_LINKED_ROLE_CHECK: bool = true;
 
+/// How much one sentence of a fact matters when its result is too large to export: a result
+/// leaves out what it can spare first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Weight {
+    /// A resource that fails the test.
+    Failure,
+    /// A resource the test cannot judge.
+    Unproven,
+    /// A read that left a gap.
+    Gap,
+}
+
 /// One recorded fact before it gets its observation time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fact {
@@ -42,6 +58,9 @@ pub(crate) struct Fact {
     pub(crate) label: String,
     pub(crate) detail: String,
     pub(crate) source: String,
+    /// For a fact that lists what a Region held, one sentence for each resource or read, which
+    /// `detail` joins; empty for any other fact.
+    pub(crate) sentences: Vec<(Weight, String)>,
 }
 
 fn fact(
@@ -55,6 +74,7 @@ fn fact(
         label: label.into(),
         detail: detail.into(),
         source: source.into(),
+        sentences: Vec::new(),
     }
 }
 
@@ -127,21 +147,52 @@ pub(crate) enum RegionVerdict {
     Insufficient(String),
     Unread(CallError, String),
     /// Reads of the Region that left gaps. A failure the other reads found stands; `read`
-    /// says whether any read of the Region answered.
+    /// says whether any read of the Region answered. It is [`RegionVerdict::Findings`] with
+    /// nothing unproven, and `gaps` is never empty.
     Gaps {
         failure: Option<String>,
         read: bool,
         gaps: Vec<Gap>,
     },
-    /// What the reads of a Region found: a failure, something the test cannot judge, and the
-    /// reads that left gaps, any of which can stand next to the others. `read` says whether any
-    /// read of the Region answered.
+    /// What the reads of a Region found: the resources that fail, the ones the test cannot
+    /// judge and the reads that left gaps, any of which can stand next to the others, each
+    /// as one sentence. `read` says whether any read of the Region answered.
     Findings {
-        failure: Option<String>,
-        unproven: Option<String>,
+        failures: Vec<String>,
+        unproven: Vec<String>,
         read: bool,
         gaps: Vec<Gap>,
     },
+}
+
+/// What one Region's findings add to a test's result.
+struct Listed {
+    failed: bool,
+    unproven: bool,
+    /// The coverage reason of each read that left a gap.
+    gaps: Vec<CoverageReason>,
+    /// One sentence for each finding, failures first.
+    sentences: Vec<(Weight, String)>,
+}
+
+impl Listed {
+    fn new(failures: Vec<String>, unproven: Vec<String>, gaps: Vec<Gap>) -> Self {
+        Self {
+            failed: !failures.is_empty(),
+            unproven: !unproven.is_empty(),
+            gaps: gaps.iter().map(|gap| gap.reason).collect(),
+            sentences: failures
+                .into_iter()
+                .map(|sentence| (Weight::Failure, sentence))
+                .chain(
+                    unproven
+                        .into_iter()
+                        .map(|sentence| (Weight::Unproven, sentence)),
+                )
+                .chain(gaps.into_iter().map(|gap| (Weight::Gap, gap.detail)))
+                .collect(),
+        }
+    }
 }
 
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
@@ -159,68 +210,66 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
     let mut facts = Vec::new();
     let mut unread = Vec::new();
     for (region, verdict) in verdicts {
-        let detail = match verdict {
-            RegionVerdict::Pass(detail) => detail,
+        let (detail, listed) = match verdict {
+            RegionVerdict::Pass(detail) => (detail, None),
             RegionVerdict::Fail(detail) => {
                 outcome = Outcome::Failed;
-                detail
+                (detail, None)
             }
             RegionVerdict::Insufficient(detail) => {
                 if outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
-                detail
+                (detail, None)
             }
             RegionVerdict::Unread(error, call) => {
                 coverage = coverage.and(read_any, error.reason());
                 unread.push(region.clone());
-                format!("{call} {}.", error.describe())
+                (format!("{call} {}.", error.describe()), None)
             }
-            RegionVerdict::Gaps { failure, gaps, .. } => {
-                if failure.is_some() {
-                    outcome = Outcome::Failed;
-                }
-                for gap in &gaps {
-                    coverage = coverage.and(read_any, gap.reason);
-                }
-                unread.push(region.clone());
-                failure
-                    .into_iter()
-                    .chain(gaps.into_iter().map(|gap| gap.detail))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            }
+            RegionVerdict::Gaps { failure, gaps, .. } => (
+                String::new(),
+                Some(Listed::new(failure.into_iter().collect(), Vec::new(), gaps)),
+            ),
             RegionVerdict::Findings {
-                failure,
+                failures,
                 unproven,
                 gaps,
                 ..
-            } => {
-                if failure.is_some() {
+            } => (String::new(), Some(Listed::new(failures, unproven, gaps))),
+        };
+        let (detail, sentences) = match listed {
+            None => (detail, Vec::new()),
+            Some(listed) => {
+                if listed.failed {
                     outcome = Outcome::Failed;
-                } else if unproven.is_some() && outcome == Outcome::Passed {
+                } else if listed.unproven && outcome == Outcome::Passed {
                     outcome = Outcome::InsufficientEvidence;
                 }
-                for gap in &gaps {
-                    coverage = coverage.and(read_any, gap.reason);
+                for reason in &listed.gaps {
+                    coverage = coverage.and(read_any, *reason);
                 }
-                if !gaps.is_empty() {
+                if !listed.gaps.is_empty() {
                     unread.push(region.clone());
                 }
-                failure
-                    .into_iter()
-                    .chain(unproven)
-                    .chain(gaps.into_iter().map(|gap| gap.detail))
+                let detail = listed
+                    .sentences
+                    .iter()
+                    .map(|(_, sentence)| sentence.as_str())
                     .collect::<Vec<_>>()
-                    .join(" ")
+                    .join(" ");
+                (detail, listed.sentences)
             }
         };
-        facts.push(fact(
-            format!("region-{region}"),
-            format!("{label} in {region}"),
-            detail,
-            format!("{source}, {region}"),
-        ));
+        facts.push(Fact {
+            sentences,
+            ..fact(
+                format!("region-{region}"),
+                format!("{label} in {region}"),
+                detail,
+                format!("{source}, {region}"),
+            )
+        });
     }
     Evaluation {
         outcome,
@@ -902,8 +951,9 @@ pub(crate) async fn run_all<S: Source>(
     let queues = test_by(deadline, public::queues(source, regions)).await;
     let topics = test_by(deadline, public::topics(source, regions)).await;
     let keys = test_by(deadline, public::keys(source, regions)).await;
-    let functions = test_by(deadline, public::functions(source, regions)).await;
-    let function_urls = test_by(deadline, public::function_urls(source, regions)).await;
+    let lambdas = public::list_functions(source, regions, deadline).await;
+    let functions = test_by(deadline, public::functions(source, &lambdas)).await;
+    let function_urls = test_by(deadline, public::function_urls(source, &lambdas)).await;
     let repositories = test_by(deadline, public::repositories(source, regions)).await;
     let documents = test_by(deadline, public::documents(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
@@ -966,12 +1016,143 @@ fn is_regional(rule: &RuleIdentity) -> bool {
     rule.permissions.contains(&"ec2:DescribeRegions")
 }
 
-/// The contract result of one test of one run.
+/// The contract result of one test of one run, with every sentence it listed.
 pub(crate) fn result(
     account: &str,
     regions: &[String],
     rule: RuleIdentity,
     evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    build(
+        account,
+        regions,
+        rule,
+        &evaluation,
+        usize::MAX,
+        started_at,
+        finished_at,
+    )
+}
+
+/// The result of one test as a run records it. A result that lists what each Region held keeps
+/// as many of its sentences as the export of its check for `workspace` allows within the size
+/// `portable::verify` reads, failures first, and counts the rest, so that every recorded check
+/// can be exported and replayed offline. Its outcome and coverage are those of the whole.
+pub(crate) fn recorded(
+    workspace: &str,
+    account: &str,
+    regions: &[String],
+    rule: RuleIdentity,
+    evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let listed: usize = evaluation
+        .facts
+        .iter()
+        .map(|fact| fact.sentences.len())
+        .sum();
+    let keeping = |kept: usize| {
+        build(
+            account,
+            regions,
+            rule,
+            &evaluation,
+            kept,
+            started_at,
+            finished_at,
+        )
+    };
+    let whole = keeping(listed);
+    if listed == 0 || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    // The most sentences whose result still fits.
+    let (mut fitting, mut over) = (0, listed);
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
+}
+
+/// What a result says in place of the sentences it left out.
+fn left_out(count: usize) -> String {
+    format!(
+        "{count} more not listed here, so that this result can be exported and replayed offline."
+    )
+}
+
+/// The facts of an evaluation as observations, with the `kept` sentences that matter most
+/// across all of them: failures, then what the test could not judge, then the reads that left
+/// gaps. A fact that loses sentences ends with the count of those left out.
+fn observations(
+    evaluation: &Evaluation,
+    kept: usize,
+    observed_at: DateTime<Utc>,
+) -> Vec<Observation> {
+    let mut order: Vec<(Weight, usize, usize)> = evaluation
+        .facts
+        .iter()
+        .enumerate()
+        .flat_map(|(fact, one)| {
+            one.sentences
+                .iter()
+                .enumerate()
+                .map(move |(sentence, (weight, _))| (*weight, fact, sentence))
+        })
+        .collect();
+    order.sort();
+    let kept: HashSet<(usize, usize)> = order
+        .into_iter()
+        .take(kept)
+        .map(|(_, fact, sentence)| (fact, sentence))
+        .collect();
+    evaluation
+        .facts
+        .iter()
+        .enumerate()
+        .map(|(index, fact)| {
+            let shown: Vec<&str> = fact
+                .sentences
+                .iter()
+                .enumerate()
+                .filter(|(sentence, _)| kept.contains(&(index, *sentence)))
+                .map(|(_, (_, text))| text.as_str())
+                .collect();
+            let detail = if shown.len() == fact.sentences.len() {
+                fact.detail.clone()
+            } else {
+                let note = left_out(fact.sentences.len() - shown.len());
+                shown
+                    .into_iter()
+                    .chain(std::iter::once(note.as_str()))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            Observation {
+                key: fact.key.clone(),
+                label: fact.label.clone(),
+                detail,
+                source: fact.source.clone(),
+                observed_at,
+            }
+        })
+        .collect()
+}
+
+fn build(
+    account: &str,
+    regions: &[String],
+    rule: RuleIdentity,
+    evaluation: &Evaluation,
+    kept: usize,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
@@ -992,17 +1173,6 @@ pub(crate) fn result(
     } else {
         format!("{} for AWS account {account}.", rule.title)
     };
-    let observations = evaluation
-        .facts
-        .into_iter()
-        .map(|fact| Observation {
-            key: fact.key,
-            label: fact.label,
-            detail: fact.detail,
-            source: fact.source,
-            observed_at: finished_at,
-        })
-        .collect();
     CheckResult::new(
         Collection {
             rule,
@@ -1018,10 +1188,10 @@ pub(crate) fn result(
                 started_at,
                 finished_at,
             },
-            coverage: evaluation.coverage,
+            coverage: evaluation.coverage.clone(),
         },
         evaluation.outcome,
-        observations,
+        observations(evaluation, kept, finished_at),
         description,
     )
 }

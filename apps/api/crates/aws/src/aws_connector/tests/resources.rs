@@ -4,7 +4,13 @@ use super::{
     ACCOUNT, CallError, CoverageReason, CoverageState, EU, Fake, Outcome, Page, PolicyRead,
     PolicyResource, US, evaluated, healthy, outcome, page, region_fact, rules, settled,
 };
-use crate::aws_connector::source::{FunctionUrl, UrlAuth};
+use crate::{
+    aws_connector::{
+        collect,
+        source::{FunctionUrl, UrlAuth},
+    },
+    connector_contract::portable,
+};
 
 /// Every kind of resource whose policy a test reads.
 const KINDS: [PolicyResource; 5] = [
@@ -591,6 +597,27 @@ async fn a_function_policy_open_to_everyone_or_to_any_s3_bucket_fails() {
         "api",
         PolicyRead::Policy(from_s3(US, r#","StringLike":{"AWS:SourceAccount":"*"}"#)),
     );
+    // A wildcard or a policy variable in aws:SourceAccount names no bucket owner: Security Hub
+    // CSPM Lambda.1 fails it, and so does the test.
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("function api"), "{us}");
+    assert!(us.contains("wildcard or a policy variable"), "{us}");
+
+    // A condition the test cannot judge at all stays insufficient evidence and names the key.
+    read(
+        &mut fake,
+        PolicyResource::Function,
+        US,
+        "api",
+        PolicyRead::Policy(from_s3(
+            US,
+            r#","StringNotEquals":{"AWS:SourceAccount":"444455556666"}"#,
+        )),
+    );
     assert_eq!(
         settled(&fake, rules::FUNCTION_POLICY).await,
         (
@@ -655,6 +682,30 @@ async fn a_function_url_without_iam_auth_fails_and_an_unread_function_is_a_gap()
             .contains("Lambda ListFunctionUrlConfigs for function worker was denied")
     );
     assert!(region_fact(&evaluation, EU).contains("AWS_SIGV4A"));
+
+    // An open URL and an unread function in the same Region: the failure stands, the
+    // Region is unread, and its fact names both.
+    let mut fake = super::failing();
+    fake.function_urls.insert(
+        (EU.to_owned(), "worker".to_owned(), None),
+        Err(CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_URL_AUTH).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::FUNCTION_URL_AUTH).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    let eu = region_fact(&evaluation, EU);
+    assert!(eu.contains("function public-web"), "{eu}");
+    assert!(
+        eu.contains("Lambda ListFunctionUrlConfigs for function worker was denied"),
+        "{eu}"
+    );
 }
 
 /// A repository policy that allows everyone fails and names the repository and statement;
@@ -758,5 +809,538 @@ async fn an_unread_document_share_or_a_missing_setting_is_a_gap() {
             CoverageState::Partial,
             vec![CoverageReason::MissingPermission]
         )
+    );
+}
+
+/// A wildcard or a policy variable in a condition that would otherwise limit a statement that
+/// allows everyone: the key and function tests fail it, as Security Hub CSPM KMS.5 and Lambda.1
+/// do; the queue, topic and repository tests leave it insufficient evidence for review that
+/// names the condition key, as the research says for SQS.3, SNS.4 and the ECR test.
+#[tokio::test]
+async fn a_wildcard_in_a_limiting_condition_fails_keys_and_functions_only() {
+    for condition in [
+        r#","Condition":{"StringLike":{"aws:SourceAccount":"*"}}"#,
+        r#","Condition":{"StringEquals":{"aws:PrincipalOrgID":"${aws:PrincipalOrgID}"}}"#,
+        r#","Condition":{"ArnLike":{"aws:SourceArn":"arn:aws:sns:*:111122223333:*"}}"#,
+    ] {
+        for (kind, resource, rule, expected) in [
+            (
+                PolicyResource::Queue,
+                queue(EU, "events"),
+                rules::QUEUE_POLICY,
+                Outcome::InsufficientEvidence,
+            ),
+            (
+                PolicyResource::Topic,
+                topic(EU, "alerts"),
+                rules::TOPIC_POLICY,
+                Outcome::InsufficientEvidence,
+            ),
+            (
+                PolicyResource::Key,
+                OWN_KEY.to_owned(),
+                rules::KEY_POLICY,
+                Outcome::Failed,
+            ),
+            (
+                PolicyResource::Function,
+                "api".to_owned(),
+                rules::FUNCTION_POLICY,
+                Outcome::Failed,
+            ),
+            (
+                PolicyResource::Repository,
+                "build-cache".to_owned(),
+                rules::REPOSITORY_POLICY,
+                Outcome::InsufficientEvidence,
+            ),
+        ] {
+            let mut fake = healthy();
+            read(
+                &mut fake,
+                kind,
+                EU,
+                &resource,
+                PolicyRead::Policy(open_to_everyone("AnyAccount", condition)),
+            );
+            assert_eq!(
+                settled(&fake, rule).await,
+                (expected, CoverageState::Complete, Vec::new()),
+                "{}: {condition}",
+                rule.id
+            );
+            let eu = region_fact(&evaluated(&fake, rule).await, EU).to_owned();
+            assert!(eu.contains("statement 1 (AnyAccount)"), "{}: {eu}", rule.id);
+            if expected == Outcome::InsufficientEvidence {
+                assert!(eu.contains("aws:"), "{}: {eu}", rule.id);
+                assert!(eu.starts_with("Not judged:"), "{}: {eu}", rule.id);
+            } else {
+                assert!(eu.starts_with("Open to everyone:"), "{}: {eu}", rule.id);
+            }
+        }
+    }
+}
+
+/// A topic or repository policy the test cannot judge, or cannot read, leaves its test
+/// unproven and names the key or the call, never a pass.
+#[tokio::test]
+async fn a_topic_or_repository_policy_the_test_cannot_judge_is_insufficient() {
+    let mut fake = healthy();
+    read(
+        &mut fake,
+        PolicyResource::Topic,
+        EU,
+        &topic(EU, "alerts"),
+        PolicyRead::Policy(open_to_everyone(
+            "Anyone",
+            r#","Condition":{"StringNotEquals":{"aws:SourceOwner":"444455556666"}}"#,
+        )),
+    );
+    read(
+        &mut fake,
+        PolicyResource::Repository,
+        EU,
+        "build-cache",
+        PolicyRead::Policy(open_to_everyone(
+            "Anyone",
+            r#","Condition":{"Bool":{"aws:SecureTransport":"true"}}"#,
+        )),
+    );
+    for (rule, name, key) in [
+        (rules::TOPIC_POLICY, "topic alerts", "aws:SourceOwner"),
+        (
+            rules::REPOSITORY_POLICY,
+            "repository build-cache",
+            "aws:SecureTransport",
+        ),
+    ] {
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Complete,
+                Vec::new()
+            ),
+            "{}",
+            rule.id
+        );
+        let eu = region_fact(&evaluated(&fake, rule).await, EU).to_owned();
+        assert!(eu.contains(name), "{}: {eu}", rule.id);
+        assert!(eu.contains(key), "{}: {eu}", rule.id);
+    }
+
+    // A policy that cannot be parsed is a gap that names the call of its kind.
+    for (kind, resource, rule, call, name) in [
+        (
+            PolicyResource::Queue,
+            queue(EU, "orders"),
+            rules::QUEUE_POLICY,
+            "SQS GetQueueAttributes",
+            "queue orders",
+        ),
+        (
+            PolicyResource::Topic,
+            topic(EU, "alerts"),
+            rules::TOPIC_POLICY,
+            "SNS GetTopicAttributes",
+            "topic alerts",
+        ),
+        (
+            PolicyResource::Key,
+            OWN_KEY.to_owned(),
+            rules::KEY_POLICY,
+            "KMS GetKeyPolicy",
+            "key 1234abcd",
+        ),
+        (
+            PolicyResource::Function,
+            "api".to_owned(),
+            rules::FUNCTION_POLICY,
+            "Lambda GetPolicy",
+            "function api",
+        ),
+        (
+            PolicyResource::Repository,
+            "web".to_owned(),
+            rules::REPOSITORY_POLICY,
+            "ECR GetRepositoryPolicy",
+            "repository web",
+        ),
+    ] {
+        let mut fake = healthy();
+        read(
+            &mut fake,
+            kind,
+            EU,
+            &resource,
+            PolicyRead::Policy("{\"Statement\":".to_owned()),
+        );
+        assert_eq!(
+            settled(&fake, rule).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{}",
+            rule.id
+        );
+        let eu = region_fact(&evaluated(&fake, rule).await, EU).to_owned();
+        assert!(
+            eu.contains(&format!("{call} returned a policy for {name}")),
+            "{}: {eu}",
+            rule.id
+        );
+    }
+}
+
+/// A function policy's `lambda:InvokedViaFunctionUrl` says how a caller reaches the function,
+/// never who it is: with everyone allowed it stays open, and the test fails.
+#[tokio::test]
+async fn a_function_policy_open_through_its_url_fails() {
+    for condition in [
+        r#","Condition":{"Bool":{"lambda:InvokedViaFunctionUrl":"true"}}"#,
+        r#","Condition":{"StringEquals":{"lambda:FunctionUrlAuthType":"NONE"}}"#,
+    ] {
+        let mut fake = healthy();
+        read(
+            &mut fake,
+            PolicyResource::Function,
+            US,
+            "worker",
+            PolicyRead::Policy(open_to_everyone("ViaUrl", condition)),
+        );
+        assert_eq!(
+            settled(&fake, rules::FUNCTION_POLICY).await,
+            (Outcome::Failed, CoverageState::Complete, Vec::new()),
+            "{condition}"
+        );
+        let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+        assert!(us.contains("function worker"), "{us}");
+    }
+}
+
+/// A statement that names everyone and Amazon S3 is held to the S3 rule too: a bucket ARN
+/// names no account, so a source ARN alone does not make the permission private. A statement
+/// that both rules flag is reported once.
+#[tokio::test]
+async fn a_statement_for_everyone_and_amazon_s3_needs_a_source_account() {
+    let policy = |condition: &str| {
+        format!(
+            r#"{{"Statement":[{{"Sid":"Both","Effect":"Allow","Principal":{{"AWS":"*","Service":"s3.amazonaws.com"}},"Action":"lambda:InvokeFunction","Condition":{{"ArnLike":{{"aws:SourceArn":"arn:aws:s3:::northwind-reports"}}{condition}}}}}]}}"#
+        )
+    };
+    let with = |condition: &str| {
+        let mut fake = healthy();
+        read(
+            &mut fake,
+            PolicyResource::Function,
+            US,
+            "api",
+            PolicyRead::Policy(policy(condition)),
+        );
+        fake
+    };
+    let fake = with("");
+    assert_eq!(
+        settled(&fake, rules::FUNCTION_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("lets Amazon S3 invoke"), "{us}");
+    assert!(us.contains("no aws:SourceAccount condition"), "{us}");
+
+    let fake = with(&format!(
+        r#","StringEquals":{{"aws:SourceAccount":"{ACCOUNT}"}}"#
+    ));
+    assert_eq!(
+        outcome(&fake, rules::FUNCTION_POLICY).await,
+        Outcome::Passed
+    );
+
+    let fake = with(r#","StringLike":{"aws:SourceAccount":"*"}"#);
+    assert_eq!(
+        outcome(&fake, rules::FUNCTION_POLICY).await,
+        Outcome::Failed
+    );
+    let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+    assert!(us.contains("wildcard or a policy variable"), "{us}");
+
+    // Flagged by both rules, the statement is reported once.
+    for conditions in [
+        "",
+        r#","Condition":{"StringLike":{"aws:SourceAccount":"*"}}"#,
+    ] {
+        let mut fake = healthy();
+        read(
+            &mut fake,
+            PolicyResource::Function,
+            US,
+            "api",
+            PolicyRead::Policy(format!(
+                r#"{{"Statement":[{{"Sid":"Both","Effect":"Allow","Principal":{{"AWS":"*","Service":"s3.amazonaws.com"}},"Action":"lambda:InvokeFunction"{conditions}}}]}}"#
+            )),
+        );
+        assert_eq!(
+            outcome(&fake, rules::FUNCTION_POLICY).await,
+            Outcome::Failed,
+            "{conditions}"
+        );
+        let us = region_fact(&evaluated(&fake, rules::FUNCTION_POLICY).await, US).to_owned();
+        assert_eq!(us.matches("statement 1 (Both)").count(), 1, "{us}");
+    }
+}
+
+/// Every new test names the call it could not read and the Region, for a refusal and for a
+/// limit, and a limit is a rate limit and a refusal a missing permission.
+#[tokio::test]
+async fn every_resource_test_names_the_call_it_could_not_read() {
+    for (error, reason, said) in [
+        (
+            CallError::Denied,
+            CoverageReason::MissingPermission,
+            "was denied",
+        ),
+        (
+            CallError::Throttled,
+            CoverageReason::RateLimit,
+            "was rate limited",
+        ),
+    ] {
+        for (rule, call) in [
+            (rules::QUEUE_POLICY, "SQS ListQueues"),
+            (rules::TOPIC_POLICY, "SNS ListTopics"),
+            (rules::KEY_POLICY, "KMS ListKeys"),
+            (rules::FUNCTION_POLICY, "Lambda ListFunctions"),
+            (rules::FUNCTION_URL_AUTH, "Lambda ListFunctions"),
+            (rules::REPOSITORY_POLICY, "ECR DescribeRepositories"),
+            (rules::PUBLIC_DOCUMENTS, "SSM ListDocuments"),
+        ] {
+            let mut fake = healthy();
+            for kind in KINDS {
+                fake.resources
+                    .insert((kind, EU.to_owned(), None), Err(error));
+            }
+            fake.documents.insert((EU.to_owned(), None), Err(error));
+            assert_eq!(
+                settled(&fake, rule).await,
+                (
+                    Outcome::InsufficientEvidence,
+                    CoverageState::Partial,
+                    vec![reason]
+                ),
+                "{}",
+                rule.id
+            );
+            let evaluation = evaluated(&fake, rule).await;
+            assert_eq!(evaluation.unread, vec![EU.to_owned()], "{}", rule.id);
+            let eu = region_fact(&evaluation, EU);
+            assert!(eu.contains(&format!("{call} {said}")), "{}: {eu}", rule.id);
+        }
+
+        // The block public sharing setting of a Region, on its own.
+        let mut fake = healthy();
+        fake.document_sharing.insert(EU.to_owned(), Err(error));
+        assert_eq!(
+            settled(&fake, rules::PUBLIC_DOCUMENTS).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![reason]
+            )
+        );
+        let evaluation = evaluated(&fake, rules::PUBLIC_DOCUMENTS).await;
+        assert!(
+            region_fact(&evaluation, EU).contains(&format!("SSM GetServiceSetting {said}")),
+            "{}",
+            region_fact(&evaluation, EU)
+        );
+
+        // One document's sharing, on its own.
+        let mut fake = healthy();
+        fake.document_shares
+            .insert((EU.to_owned(), "deploy-app".to_owned(), None), Err(error));
+        assert_eq!(
+            settled(&fake, rules::PUBLIC_DOCUMENTS).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![reason]
+            )
+        );
+
+        // One policy read, on its own, for each kind.
+        for (kind, resource, rule, call, name) in [
+            (
+                PolicyResource::Queue,
+                queue(EU, "events"),
+                rules::QUEUE_POLICY,
+                "SQS GetQueueAttributes",
+                "queue events",
+            ),
+            (
+                PolicyResource::Topic,
+                topic(EU, "alerts"),
+                rules::TOPIC_POLICY,
+                "SNS GetTopicAttributes",
+                "topic alerts",
+            ),
+            (
+                PolicyResource::Key,
+                OWN_KEY.to_owned(),
+                rules::KEY_POLICY,
+                "KMS GetKeyPolicy",
+                "key 1234abcd",
+            ),
+            (
+                PolicyResource::Function,
+                "api".to_owned(),
+                rules::FUNCTION_POLICY,
+                "Lambda GetPolicy",
+                "function api",
+            ),
+            (
+                PolicyResource::Repository,
+                "web".to_owned(),
+                rules::REPOSITORY_POLICY,
+                "ECR GetRepositoryPolicy",
+                "repository web",
+            ),
+        ] {
+            let mut fake = healthy();
+            read(
+                &mut fake,
+                kind,
+                EU,
+                &resource,
+                PolicyRead::Failed(call, error),
+            );
+            assert_eq!(
+                settled(&fake, rule).await,
+                (
+                    Outcome::InsufficientEvidence,
+                    CoverageState::Partial,
+                    vec![reason]
+                ),
+                "{}",
+                rule.id
+            );
+            let evaluation = evaluated(&fake, rule).await;
+            assert_eq!(evaluation.unread, vec![EU.to_owned()], "{}", rule.id);
+            let eu = region_fact(&evaluation, EU);
+            assert!(
+                eu.contains(&format!("{call} for {name} {said}")),
+                "{}: {eu}",
+                rule.id
+            );
+        }
+    }
+}
+
+/// The two Lambda tests judge one list of functions, listed once for each Region.
+#[tokio::test]
+async fn the_lambda_tests_read_one_list_of_functions() {
+    let fake = healthy();
+    evaluated(&fake, rules::FUNCTION_POLICY).await;
+    let listings = fake.resource_listings.lock().unwrap().clone();
+    for region in [EU, US] {
+        for kind in KINDS {
+            assert_eq!(
+                listings
+                    .iter()
+                    .filter(|(listed, in_region)| *listed == kind && in_region == region)
+                    .count(),
+                1,
+                "{kind:?} in {region}"
+            );
+        }
+    }
+
+    // A listing that is denied leaves both Lambda tests unread in that Region.
+    let mut fake = healthy();
+    denied_region(&mut fake, US);
+    for rule in [rules::FUNCTION_POLICY, rules::FUNCTION_URL_AUTH] {
+        assert_eq!(evaluated(&fake, rule).await.unread, vec![US.to_owned()]);
+    }
+}
+
+/// A result that lists thousands of resources is cut to what its export allows, failures
+/// first, so it can be exported and replayed offline whatever the account holds; its outcome
+/// and its coverage are those of the whole.
+#[tokio::test]
+async fn a_result_too_large_to_export_keeps_its_failures_and_counts_the_rest() {
+    const WORKSPACE: &str = "workspace-a";
+    let rule = rules::QUEUE_POLICY;
+    let regions = vec![EU.to_owned(), US.to_owned()];
+    let now = chrono::Utc::now();
+    // Queues whose policy read failed, until the whole result no longer fits; the last queue
+    // of the listing is open to everyone.
+    let mut count = 1;
+    let (evaluation, whole) = loop {
+        let mut fake = healthy();
+        let mut queues: Vec<String> = (0..count)
+            .map(|number| queue(US, &format!("queue-{number:05}")))
+            .collect();
+        queues.push(queue(US, "public-intake"));
+        listed(&mut fake, PolicyResource::Queue, US, &queues);
+        read(
+            &mut fake,
+            PolicyResource::Queue,
+            US,
+            &queue(US, "public-intake"),
+            PolicyRead::Policy(open_to_everyone("PublicSend", "")),
+        );
+        let evaluation = evaluated(&fake, rule).await;
+        let whole = collect::result(ACCOUNT, &regions, rule, evaluation.clone(), now, now);
+        if !portable::fits(WORKSPACE, &whole) {
+            break (evaluation, whole);
+        }
+        count *= 2;
+    };
+    let recorded = collect::recorded(
+        WORKSPACE,
+        ACCOUNT,
+        &regions,
+        rule,
+        evaluation.clone(),
+        now,
+        now,
+    );
+    assert!(portable::fits(WORKSPACE, &recorded));
+    assert_eq!(recorded.outcome(), Outcome::Failed);
+    assert_eq!(recorded.outcome(), whole.outcome());
+    assert_eq!(recorded.collection().coverage, whole.collection().coverage);
+    let fact = recorded
+        .observations()
+        .iter()
+        .find(|observation| observation.key == format!("region-{US}"))
+        .unwrap();
+    assert!(
+        fact.detail.contains("queue public-intake"),
+        "{}",
+        fact.detail
+    );
+    assert!(
+        fact.detail.contains("more not listed here"),
+        "{}",
+        fact.detail
+    );
+    assert!(fact.detail.len() < region_fact(&evaluation, US).len());
+    assert_eq!(recorded.observations().len(), whole.observations().len());
+    // A result that fits is recorded as it is.
+    let small = collect::recorded(
+        WORKSPACE,
+        ACCOUNT,
+        &regions,
+        rule,
+        evaluated(&healthy(), rule).await,
+        now,
+        now,
+    );
+    assert!(
+        small
+            .observations()
+            .iter()
+            .all(|observation| !observation.detail.contains("not listed"))
     );
 }
