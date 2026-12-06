@@ -117,14 +117,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
     <VStack as="section" gap={4} aria-labelledby="connector-remediation-heading">
       <Divider />
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <VStack gap={1}>
-          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
-          <Text as="p" type="supporting" color="secondary">
-            {byFix
-              ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
-              : "The failed result stays recorded. The task is fixed when a later complete run of the same check passes."}
-          </Text>
-        </VStack>
+        <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
         {mayAssign && tasks !== undefined && assignable && (
           <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
             onClick={() => setDrawerOpen(true)} />
@@ -133,6 +126,11 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           <Button label="Verify fix" variant="secondary" isLoading={verifying} onClick={() => void verify(task.id)} />
         )}
       </HStack>
+      <Text as="p" type="supporting" color="secondary">
+        {byFix
+          ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
+          : "The failed result stays recorded. The task is fixed when a later complete run of the same check passes."}
+      </Text>
 
       {state.phase === "error" && (
         <Banner status="error" role="alert" title="Could not load the remediation task."
