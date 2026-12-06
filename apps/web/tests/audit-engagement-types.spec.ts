@@ -474,7 +474,8 @@ test("an engagement without an audit type offers the operator to set one, from t
   });
   await page.goto("/?view=engagements&engagement=eng-1");
   const detail = page.locator(".engagements-detail-sheet");
-  await detail.getByRole("button", { name: "Set audit type", exact: true }).click();
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await page.getByRole("menuitem", { name: "Set audit type" }).click();
   const dialog = page.getByRole("dialog", { name: "Set audit type" });
   await dialog.getByRole("combobox", { name: /^Audit type/ }).click();
   // The engagement has a period, so a point-in-time type is not offered.
@@ -492,7 +493,8 @@ test("an engagement without an audit type offers the operator to set one, from t
     scopeEntryIds: ["12"], auditorFirm: "Halden & Partners LLP", reason: "The engagement letter names a Type 2.",
   });
   await expect(detail.getByText("SOC 2 Type 2", { exact: true })).toBeVisible();
-  await expect(detail.getByRole("button", { name: "Set audit type" })).toHaveCount(0);
+  await detail.getByRole("button", { name: "More engagement actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Set audit type" })).toHaveCount(0);
 });
 
 test("an audit team whose access has no end shows no year 9999 in the list or on the engagement", { tag: "@matrix" }, async ({ page }) => {

@@ -229,6 +229,8 @@ export function EngagementDetailSheet({
     && detail.reviewers.some((reviewer) => reviewer.memberId === access.memberId && reviewer.lead && reviewer.removedAt === null);
   const canReadPinned = operator || (access.role === "reviewer" && !revoked);
   const menuItems = [
+    ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
+      ? [{ label: "Set audit type", onClick: () => setSettingType(true) }] : []),
     ...(operator && !locked && engagement.accessEndsOn ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
     ...((operator || leadReviewer) && !locked ? [{ label: "Complete engagement", onClick: () => setDialog("complete" as const) }] : []),
     ...(operator && completed && !revoked ? [{ label: "Reopen", onClick: () => setDialog("reopen" as const) }] : []),
@@ -357,14 +359,9 @@ export function EngagementDetailSheet({
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Audit type">
-            {isAuditTypeStated(engagement.assuranceType) ? <Text>{assuranceLabel(engagement.assuranceType)}</Text> : (
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text color="secondary">{NO_AUDIT_TYPE}</Text>
-                {operator && !locked && (
-                  <Button label="Set audit type" variant="secondary" size="sm" onClick={() => setSettingType(true)} />
-                )}
-              </HStack>
-            )}
+            {isAuditTypeStated(engagement.assuranceType)
+              ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+              : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
           </MetadataListItem>
           {engagement.asOfOn ? (
             <MetadataListItem label="As of (UTC)">
