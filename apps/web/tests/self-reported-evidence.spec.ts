@@ -214,7 +214,7 @@ test("an engagement lists a pinned self-reported check as self-reported and show
     json: { access: reviewer, engagement, selections: [pinnedScripted, pinnedConnector] },
   }));
   await page.route(`**/api/audit-engagements/eng-1/checks/${scripted.id}/revisions/*`, (route) => route.fulfill({
-    json: { access: reviewer, evidenceRevisionDigest: currentDigest, captureDigest: null, evidence: scripted },
+    json: { access: reviewer, evidenceRevisionDigest: currentDigest, captureDigest: null, evidence: scripted, exception: null, coveredBy: null },
   }));
   await page.route("**/api/audit-engagements/eng-1/feedback*", (route) => route.fulfill({
     json: { access: reviewer, entries: [], nextBefore: null },
