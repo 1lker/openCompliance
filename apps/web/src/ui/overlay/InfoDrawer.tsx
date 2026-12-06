@@ -29,7 +29,7 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
     <Drawer isOpen={isOpen} onOpenChange={close} label={title} purpose="info" experimental={{ isFullWidthOnMobile: true }}>
       <Layout
         header={<DrawerHeader title={mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title} subtitle={subtitle} onOpenChange={close} />}
-        content={<LayoutContent>{children}</LayoutContent>}
+        content={<LayoutContent><div className="oc-drawer-content">{children}</div></LayoutContent>}
         footer={footer ? (
           <LayoutFooter hasDivider>
             <HStack gap={2} wrap="wrap" vAlign="center" justify="end">{footer}</HStack>

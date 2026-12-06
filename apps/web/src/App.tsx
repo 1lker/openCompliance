@@ -32,7 +32,7 @@ import { useNotifications } from "./notifications/useNotifications";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -152,7 +152,8 @@ function WorkspaceApp({
   if (isProtectedView(view) && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
-  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo"
+    && reachesSection(access, "evidenceDocuments");
   let content: ReactNode;
   let screenHeader = false;
   if (needsStartRedirect && startView) {
@@ -258,9 +259,10 @@ function WorkspaceApp({
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : evidenceDocuments && access?.role === "operator" && !roleRestricted && !hideProtectedContent ? (
+        ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
           <UploadDocumentAction />
-        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester" ? (
+        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && !isEvidenceRequestsRoute(search) && selected && !hideProtectedContent && access.role !== "tester"
+          && (access.role !== "operator" || reachesSection(access, "exportCheck")) ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}

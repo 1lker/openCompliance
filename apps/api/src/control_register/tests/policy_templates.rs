@@ -68,6 +68,12 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("tr-kvkk", "6698-2024"),
         ("tr-big-rehberi", "1.1-2026-03"),
         ("au-essential-eight", "2023-11-ism-2026.09.4"),
+        ("eu-nis2", "2022-2555-2024-2690"),
+        ("eu-dora", "2022-2554-l2-2024-2025"),
+        ("eu-ai-act", "2024-1689-2026-07-27"),
+        ("eu-cra", "2024-2847"),
+        ("uk-gdpr", "2016-679-uk-2026-09-30"),
+        ("uk-cyber-essentials", "v3.3"),
     ];
     let listed = || {
         shipped_packs.into_iter().flat_map(|(framework, edition)| {
@@ -77,7 +83,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     // Every policy a shipped pack lists is served, flagged as a shipped required policy, and no
     // other template carries the flag.
     let required_slugs: HashSet<&str> = listed().map(|item| item.policy.as_str()).collect();
-    assert_eq!(required_slugs.len(), 14);
+    assert_eq!(required_slugs.len(), 15);
     let flagged: HashSet<&str> = templates
         .iter()
         .filter(|template| template["inShippedRequiredPolicies"] == true)

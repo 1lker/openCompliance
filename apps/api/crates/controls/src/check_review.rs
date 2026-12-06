@@ -548,7 +548,21 @@ pub async fn require_check(
     id: &str,
     lock: CheckLock,
 ) -> Result<(), ReviewFailure> {
-    if !member.is_operator() {
+    // An assignee reads only the checks their open tasks name; another check, or one whose task
+    // has closed, reads as not found, as an unshared check does for a reviewer.
+    if let Some(assignee) = member.task_scope() {
+        sqlx::query_scalar::<_, bool>(&format!(
+            "SELECT true WHERE {}",
+            checks::open_task_names("$2", "$3")
+        ))
+        .bind(&member.workspace_id)
+        .bind(assignee)
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    } else if !member.is_operator() {
         sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
         ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)

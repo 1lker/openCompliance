@@ -5,6 +5,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
 import { routeChecks } from "./support/checkRoutes";
 import { chosenPerson } from "./support/personPicker";
+import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "connector-remediation-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -24,7 +25,8 @@ const task: RemediationTask = {
   targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
   severity: "high", defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year.",
   overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
-  fixDocument: null, closureNote: null, vendor: null, verifiedAt: null, verifiedBy: null,
+  fixDocument: null, fixedAt: null, fixedBy: null, selfVerified: false, fixerMayVerify: false, closureNote: null, vendor: null,
+  verifiedAt: null, verifiedBy: null,
   history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high",
     defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year." }],
 };
@@ -248,4 +250,133 @@ test("a reviewer sees no connector remediation actions", async ({ page }) => {
   await expect(section(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Assign owner|Change owner/ })).toHaveCount(0);
   expect(reads).toEqual([]);
+});
+
+const complianceManager: WorkspaceAccess = {
+  ...operator, presets: ["compliance_manager"],
+  capabilities: [{ capability: "program_management", reach: "workspace" }, { capability: "contribution", reach: "workspace" }],
+};
+const controlOwner: WorkspaceAccess = {
+  ...operator, memberId: "operator-control-owner", presets: ["control_owner"],
+  capabilities: [{ capability: "contribution", reach: "own_controls" }],
+};
+const contributor: WorkspaceAccess = {
+  ...operator, memberId: "operator-contributor", presets: ["contributor"],
+  capabilities: [{ capability: "contribution", reach: "assigned_work" }],
+};
+const verifier = { id: complianceManager.memberId, displayName: "Mia Chen", active: true };
+
+/** A review disposition's task on the check whose assignee recorded the fix document, waiting for verification. */
+function fixedTask(): RemediationTask {
+  const fixedAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  return {
+    ...task, id: "51", sourceKind: "review_disposition", status: "fixed", fixedAt, fixedBy: owner,
+    fixDocument: { id: "81", version: 1, title: "Super admin enforcement settings" },
+    history: [...task.history, { kind: "fixed", actor: owner, owner: null, recordedAt: fixedAt }],
+  };
+}
+
+test("program management verifies a fixed task's fix on the check, which closes it naming the verifier", async ({ page }) => {
+  let current = fixedTask();
+  await workspace(page, complianceManager, () => current);
+  const verifications: unknown[] = [];
+  await page.route("**/api/remediations/51/verify", (request) => {
+    verifications.push(request.request().postDataJSON());
+    current = { ...current, status: "verified", closedBy: "evidence", verifiedAt: new Date().toISOString(), verifiedBy: verifier,
+      history: [...current.history, { kind: "verified", actor: verifier, owner: null, recordedAt: new Date().toISOString() }] };
+    return request.fulfill({ json: current });
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.locator(`time[datetime="${current.fixedAt}"]`).first()).toBeVisible();
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+  await remediation.getByRole("button", { name: "Verify fix", exact: true }).click();
+
+  await expect(remediation.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+  await expect(remediation.getByText(verifier.displayName, { exact: true }).first()).toBeVisible();
+  expect(verifications).toEqual([{ workspaceId: complianceManager.workspaceId, memberId: complianceManager.memberId }]);
+});
+
+test("only program management is offered to verify a fixed task's fix on the check", async ({ page }) => {
+  for (const [access, offered] of [[contributor, 0], [controlOwner, 0], [complianceManager, 1]] as const) {
+    await page.unrouteAll();
+    await workspace(page, access, fixedTask);
+    await page.goto(route);
+    const remediation = section(page);
+    await expect(remediation.getByText(owner.displayName, { exact: true }).first(), access.memberId).toBeVisible();
+    await expect(remediation.getByRole("button", { name: "Verify fix", exact: true }), access.memberId).toHaveCount(offered);
+  }
+});
+
+test("a fixed task names its fix and fixer, and a fixer whose owner role ended needs no new owner", async ({ page }) => {
+  await workspace(page, complianceManager, () => ({ ...fixedTask(), owner: { ...owner, active: true }, unowned: true }));
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
+  await expect(remediation.getByRole("link", { name: "Super admin enforcement settings", exact: true }))
+    .toHaveAttribute("href", /document=81/);
+  await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
+  await expect(remediation.locator('[data-status-form="attention"]', { hasText: "Needs a new owner" })).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+});
+
+test("a fixer verifies their own fix only when no other member manages the program, and the task says so", async ({ page }) => {
+  const own = (fixerMayVerify: boolean): RemediationTask => ({
+    ...fixedTask(), fixedBy: verifier, fixerMayVerify,
+    history: [...task.history, { kind: "fixed", actor: verifier, owner: null, recordedAt: fixedTask().fixedAt! }],
+  });
+  await workspace(page, complianceManager, () => own(false));
+  await page.goto(route);
+  await expect(section(page).getByText(verifier.displayName, { exact: true }).first()).toBeVisible();
+  await expect(section(page).getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+
+  let current = own(true);
+  await page.unrouteAll();
+  await workspace(page, complianceManager, () => current);
+  await page.route("**/api/remediations/51/verify", (request) => {
+    current = { ...current, status: "verified", closedBy: "evidence", verifiedAt: new Date().toISOString(), verifiedBy: verifier,
+      selfVerified: true };
+    return request.fulfill({ json: current });
+  });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect(section(page).getByText("Self-verified", { exact: false }).first()).toBeVisible();
+  await expect(section(page).getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
+});
+
+test("a verification that fails, finds the task changed, or is refused on the check recovers", async ({ page }) => {
+  let current = fixedTask();
+  let reads = 0;
+  let sessions = 0;
+  await workspace(page, complianceManager, () => { reads += 1; return current; });
+  await page.route("**/api/session", (request) => { sessions += 1; return request.fulfill({ json: complianceManager }); });
+  const answers = [500, 409, 403];
+  await page.route("**/api/remediations/51/verify", (request) => {
+    const status = answers.shift() ?? 200;
+    if (status === 409) current = { ...current, status: "verified", closedBy: "evidence", verifiedAt: new Date().toISOString(),
+      verifiedBy: { id: "operator-other", displayName: "Omar Reyes", active: true } };
+    if (status !== 200) return request.fulfill({ status, json: { error: status === 409 ? "remediation_not_fixed" : "failed" } });
+    return request.fulfill({ json: current });
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  const verify = remediation.getByRole("button", { name: "Verify fix", exact: true });
+
+  // A failure leaves the fix to verify again.
+  await verify.click();
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await expect(verify).toBeEnabled();
+  // Someone else verified it meanwhile: the task is read again and offers nothing.
+  const before = reads;
+  await verify.click();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(remediation.getByText("Omar Reyes", { exact: true }).first()).toBeVisible();
+  await expect(verify).toHaveCount(0);
+
+  // A refusal reads the session again.
+  current = fixedTask();
+  await page.reload();
+  const seen = sessions;
+  await section(page).getByRole("button", { name: "Verify fix", exact: true }).click();
+  await expect.poll(() => sessions).toBeGreaterThan(seen);
 });
