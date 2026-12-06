@@ -186,32 +186,32 @@ fn valid_slug(value: &str) -> bool {
         })
 }
 
-fn check_url(value: &str, field: &str) -> Result<(), String> {
-    let invalid = || {
-        format!(
-            "{field} must be an https URL with a host, no credentials and no surrounding whitespace"
-        )
-    };
-    if value != value.trim()
-        || value.chars().count() > TEXT_MAX
+/// An https URL with a host, no credentials, no whitespace and at most `TEXT_MAX` characters: the
+/// links of the catalog and of the register.
+pub(crate) fn is_https_link(value: &str) -> bool {
+    if value.chars().count() > TEXT_MAX
         || value
             .chars()
             .any(|ch| ch.is_whitespace() || ch.is_control())
     {
-        return Err(invalid());
+        return false;
     }
-    let Ok(parsed) = Url::parse(value) else {
-        return Err(invalid());
-    };
-    let has_host = parsed.host_str().is_some_and(|host| !host.is_empty());
-    if parsed.scheme() != "https"
-        || !has_host
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-    {
-        return Err(invalid());
+    Url::parse(value).is_ok_and(|parsed| {
+        parsed.scheme() == "https"
+            && parsed.host_str().is_some_and(|host| !host.is_empty())
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+    })
+}
+
+fn check_url(value: &str, field: &str) -> Result<(), String> {
+    if is_https_link(value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{field} must be an https URL with a host, no credentials and no surrounding whitespace"
+        ))
     }
-    Ok(())
 }
 
 /// The file as read; each vendor is then parsed on its own so an error names the vendor.

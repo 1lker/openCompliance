@@ -47231,6 +47231,11 @@
           "endedOn",
           "dataDisposition",
           "dispositionConfirmation",
+          "legalEntity",
+          "website",
+          "trustPageUrl",
+          "dpaUrl",
+          "subprocessorsUrl",
           "certificateName",
           "certificateExpiresOn",
           "certificateState",
@@ -47354,6 +47359,13 @@
             ],
             "format": "date"
           },
+          "dpaUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the vendor publishes its data processing agreement."
+          },
           "endedOn": {
             "type": [
               "string",
@@ -47370,6 +47382,13 @@
               "null"
             ],
             "format": "date"
+          },
+          "legalEntity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The legal entity the organisation contracts with."
           },
           "name": {
             "type": "string"
@@ -47415,6 +47434,12 @@
           "status": {
             "$ref": "#/components/schemas/VendorStatus"
           },
+          "subprocessorsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tier": {
             "oneOf": [
               {
@@ -47444,6 +47469,18 @@
               "null"
             ],
             "format": "date"
+          },
+          "trustPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -47624,6 +47661,20 @@
             ],
             "format": "date"
           },
+          "dpaUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the vendor publishes its data processing agreement."
+          },
+          "legalEntity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The legal entity the organisation contracts with, up to 160 characters."
+          },
           "name": {
             "type": "string",
             "description": "Up to 160 characters after trimming."
@@ -47637,6 +47688,25 @@
           "service": {
             "type": "string",
             "description": "The service provided, up to 2,000 characters after trimming."
+          },
+          "subprocessorsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trustPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Each link is an https URL with a host and no credentials, up to 2,000 characters."
           }
         }
       },
