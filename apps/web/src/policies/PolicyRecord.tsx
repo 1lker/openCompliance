@@ -110,7 +110,7 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
   );
 
   return (
-    <VStack gap={4}>
+    <VStack gap={4} className="oc-whole-times">
       <PageHeader
         title={policy.title}
         headingRef={heading}

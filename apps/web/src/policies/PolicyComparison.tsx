@@ -48,7 +48,7 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
             <li key={index} className={`policy-comparison-${change.kind}`}>
               <VStack gap={1}>
                 <Text as="span" type="supporting" weight="semibold" color={change.kind === "unchanged" ? "secondary" : "primary"}>
-                  {changeLabels[change.kind].mark} {changeLabels[change.kind].label}
+                  <span aria-hidden="true">{changeLabels[change.kind].mark}</span> {changeLabels[change.kind].label}
                 </Text>
                 <WrittenText as="p" dir="auto" color={change.kind === "removed" ? "secondary" : "primary"}>
                   {change.text.replace(edgeNewlines, "")}

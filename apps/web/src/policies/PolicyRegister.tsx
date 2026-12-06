@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -102,8 +102,8 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
     <OpenPolicy policy={policy} disabled={!canOpen} onOpen={onOpen} buttonRef={rowRef(policy.id)} />
   );
 
-  // Every column shares the width proportionally with minWidth 0 so all five remain visible from 640 px up without
-  // sideways scroll.
+  // Next review keeps a fixed 130 px so an overdue date never clips from 640 px up; the other columns share what
+  // remains with minWidth 0 so all five fit without sideways scroll.
   const wide: TableColumn<Policy>[] = [
     { key: "title", header: "Policy", width: proportional(3, { minWidth: 0 }), renderCell: open },
     {
@@ -118,7 +118,7 @@ export default function PolicyRegister({ policies, canOpen, onOpen, rowRef }: Pr
     },
     { key: "owner", header: "Owner", width: proportional(1.8, { minWidth: 0 }),
       renderCell: (policy) => <MemberPerson person={policy.owner} /> },
-    { key: "nextReview", header: "Next review", width: proportional(1.9, { minWidth: 0 }),
+    { key: "nextReview", header: "Next review", width: pixel(130),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];
   const stacked: TableColumn<Policy>[] = [
