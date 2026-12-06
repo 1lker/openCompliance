@@ -392,17 +392,14 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
 ) -> Result<Vec<RawTarMember>, ArchiveError> {
     let decoder = GzDecoder::new(reader);
     let mut bounded = BoundedReader::new(decoder, max_tar_bytes);
-    let members = {
+    let members = (|| -> Result<Vec<RawTarMember>, ArchiveError> {
         let mut archive = tar::Archive::new(&mut bounded);
         let mut members = Vec::new();
         let entries = archive
             .entries()
             .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
         for entry_result in entries {
-            let mut entry = match entry_result {
-                Ok(entry) => entry,
-                Err(_) => return Err(ArchiveError::Invalid("corrupt tar entry")),
-            };
+            let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
             let entry_type = entry.header().entry_type();
             if entry_type.is_dir() {
                 continue;
@@ -442,8 +439,8 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
 
             members.push(RawTarMember { segments, payload });
         }
-        Ok::<Vec<RawTarMember>, ArchiveError>(members)
-    };
+        Ok(members)
+    })();
 
     if bounded.exceeded {
         return Err(ArchiveError::TooLarge);

@@ -203,6 +203,19 @@ fn rejects_empty_corrupt_traversal_symlink_duplicate_and_bomb_archives() {
         parse_ciso_backup_archive(&bomb_gz).unwrap_err(),
         ArchiveError::TooLarge
     );
+
+    // Valid tar entry whose decompressed payload expands past MAX_ARCHIVE_TAR_BYTES (16 MiB)
+    // must still return TooLarge (413) rather than Invalid (400).
+    let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let tar_entry_bomb = build_raw_ustar_gz(&[
+        ("backup.json.gz", b'0', &valid_dump),
+        ("attachments/evidence-revisions/ev1_v1_bomb.txt", b'0', &giant_entry),
+    ]);
+    assert!(tar_entry_bomb.len() < 1024 * 1024);
+    assert_eq!(
+        parse_ciso_backup_archive(&tar_entry_bomb).unwrap_err(),
+        ArchiveError::TooLarge
+    );
 }
 
 #[test]

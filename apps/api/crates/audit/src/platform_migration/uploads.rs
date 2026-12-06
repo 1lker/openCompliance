@@ -184,6 +184,7 @@ pub(crate) fn create_staged_file(
         .write(true)
         .create_new(true)
         .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(&path)?;
     Ok(path)
 }
@@ -205,7 +206,11 @@ pub(crate) fn write_chunk_at_offset(
             "staged upload must be a private regular file",
         ));
     }
-    let mut file = OpenOptions::new().read(true).write(true).open(&path)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&path)?;
     let opened = file.metadata()?;
     if !opened.is_file()
         || !is_private_owned(&opened)
@@ -242,7 +247,10 @@ pub(crate) fn open_staged_file_for_read(
             "staged upload must be a private regular file",
         ));
     }
-    let file = File::open(&path)?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&path)?;
     let opened = file.metadata()?;
     if !opened.is_file()
         || !is_private_owned(&opened)
