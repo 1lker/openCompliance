@@ -262,6 +262,9 @@ export function ChangeRecordPeek({
                   ) : (
                     <Text color="secondary">No time recorded</Text>
                   )}
+                  {record.changeType === "emergency" && record.approvedAt && (
+                    <Text>Approved: <DateText value={record.approvedAt} withTime /></Text>
+                  )}
                   {record.changeType === "emergency" && record.emergencyApprovalStatus !== "not_applicable" && (
                     record.emergencyApprovalDueAt && !record.approvedAt ? (
                       <DueText

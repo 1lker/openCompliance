@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -12,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -21,6 +21,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { RowWithAction } from "../ui/RowWithAction";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
@@ -83,6 +84,12 @@ function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
   );
 }
 
+function classificationLabel(value: string): string {
+  return Object.hasOwn(classificationLabels, value)
+    ? classificationLabels[value as Classification]
+    : value;
+}
+
 function EvidenceDocumentsTable({
   documents,
   narrow,
@@ -101,7 +108,7 @@ function EvidenceDocumentsTable({
             <Text weight="semibold">{doc.title}</Text>
             <Text type="supporting" color="secondary" className="oc-facts-line">
               <Fact>Version {doc.version}</Fact>
-              <Fact>{doc.classification}</Fact>
+              <Fact>{classificationLabel(doc.classification)}</Fact>
               <Fact><DateText value={doc.linkedAt} withTime /></Fact>
             </Text>
           </VStack>
@@ -124,7 +131,7 @@ function EvidenceDocumentsTable({
         key: "classification",
         header: "Classification",
         width: pixel(130),
-        renderCell: (doc) => <Text color="secondary">{doc.classification}</Text>,
+        renderCell: (doc) => <Text color="secondary">{classificationLabel(doc.classification)}</Text>,
       },
       {
         key: "version",
@@ -494,10 +501,10 @@ export default function ChangeRecordPage({
                 const checked = Boolean(record.checklist[index]);
                 return (
                   <li key={index}>
-                    <HStack gap={3} justify="between" vAlign="start" wrap="wrap">
-                      <Text>{stepText}</Text>
-                      <StatusMark form={checked ? "on" : "plain"} label={checked ? "Completed" : "Not completed"} />
-                    </HStack>
+                    <RowWithAction
+                      summary={<Text>{stepText}</Text>}
+                      action={<StatusMark form={checked ? "on" : "plain"} label={checked ? "Completed" : "Not completed"} />}
+                    />
                   </li>
                 );
               })}
