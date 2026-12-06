@@ -377,15 +377,18 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
                 {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
                 {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
               </HStack>
-              <HStack gap={1.5} wrap="wrap" vAlign="center">
-                <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
-                <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
-                {request.requestedBy ? (
-                  <Person person={request.requestedBy} secondary={`Requested ${formatDateTime(request.requestedAt)}`} inline />
-                ) : (
-                  <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
-                )}
-              </HStack>
+              <Text color="secondary" className="oc-facts-line">
+                <Fact>
+                  <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
+                </Fact>
+                <Fact>
+                  {request.requestedBy ? (
+                    <Person person={request.requestedBy} secondary={`Requested ${formatDateTime(request.requestedAt)}`} inline />
+                  ) : (
+                    <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+                  )}
+                </Fact>
+              </Text>
               <Text type="supporting" color="secondary" className="oc-facts-line">
                 <Fact>{request.controlTitle} · Revision {request.controlRevision}</Fact>
                 {request.period && (

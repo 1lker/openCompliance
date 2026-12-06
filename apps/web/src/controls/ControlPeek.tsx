@@ -106,9 +106,14 @@ export default function ControlPeek({
       : peek.kind === "error"
         ? "Could not load control"
         : "Control unavailable";
-  const subtitle = control ? `Control ${control.id} · Revision ${control.revision}` : undefined;
+  const externalCode = control?.externalCode?.trim();
+  const subtitle = control
+    ? (externalCode ? `${externalCode} · Revision ${control.revision}` : `Revision ${control.revision}`)
+    : undefined;
   const canEdit = control ? changesControl(access, control) : false;
   const canRequest = control ? meets(access, MANAGE_CONTROL_REQUIRES) : false;
+  const hasNav = Boolean(previousControl || nextControl);
+  const hasTopActions = canRequest || hasNav;
 
   const footer = control ? (
     <>
@@ -133,22 +138,32 @@ export default function ControlPeek({
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
         <Banner status="warning" role="alert" title="Control unavailable." />
       ) : (
-        <VStack gap={5}>
-          {(previousControl || nextControl) && (
-            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-              <Button
-                label="Previous"
-                variant="ghost"
-                isDisabled={!previousControl}
-                onClick={() => { if (previousControl) onStep(previousControl.id); }}
-              />
-              <Button
-                label="Next"
-                variant="ghost"
-                isDisabled={!nextControl}
-                onClick={() => { if (nextControl) onStep(nextControl.id); }}
-              />
-            </HStack>
+        <VStack gap={4}>
+          {hasTopActions && (
+            <>
+              <HStack gap={2} justify={canRequest ? "between" : "end"} vAlign="center" wrap="wrap">
+                {canRequest && (
+                  <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
+                )}
+                {hasNav && (
+                  <HStack gap={2} vAlign="center">
+                    <Button
+                      label="Previous"
+                      variant="ghost"
+                      isDisabled={!previousControl}
+                      onClick={() => { if (previousControl) onStep(previousControl.id); }}
+                    />
+                    <Button
+                      label="Next"
+                      variant="ghost"
+                      isDisabled={!nextControl}
+                      onClick={() => { if (nextControl) onStep(nextControl.id); }}
+                    />
+                  </HStack>
+                )}
+              </HStack>
+              <Divider />
+            </>
           )}
           <MetadataList label={narrow ? { position: "top" } : undefined}>
             <MetadataListItem label="Owner">
@@ -158,30 +173,27 @@ export default function ControlPeek({
             <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
             <MetadataListItem label="Evidence"><ControlEvidenceState control={control} /></MetadataListItem>
             <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
-            {control.applicabilityRationale && (
-              <MetadataListItem label="Applicability rationale">
-                <WrittenText as="span">{control.applicabilityRationale}</WrittenText>
-              </MetadataListItem>
-            )}
           </MetadataList>
+          <Divider />
           <VStack gap={3}>
             <VStack gap={1}>
               <Heading level={3} accessibilityLevel={2}>Objective</Heading>
-              <WrittenText type="body">{control.objective}</WrittenText>
+              <WrittenText>{control.objective}</WrittenText>
             </VStack>
             <VStack gap={1}>
               <Heading level={3} accessibilityLevel={2}>Scope</Heading>
-              <WrittenText type="body">{control.scope}</WrittenText>
+              <WrittenText>{control.scope}</WrittenText>
             </VStack>
+            {control.applicabilityRationale && (
+              <VStack gap={1}>
+                <Heading level={3} accessibilityLevel={2}>Applicability rationale</Heading>
+                <WrittenText>{control.applicabilityRationale}</WrittenText>
+              </VStack>
+            )}
           </VStack>
           <Divider />
           <VStack gap={2}>
-            <HStack gap={2} wrap="wrap" vAlign="center" justify="between">
-              <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
-              {canRequest && (
-                <Button label="Request evidence" variant="secondary" onClick={() => onRequestEvidence(control)} />
-              )}
-            </HStack>
+            <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
             <List aria-label="Control sections" hasDividers edge="flush">
               {CONTROL_TABS.map((tab) => (
                 <ListItem

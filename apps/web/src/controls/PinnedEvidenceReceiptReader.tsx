@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -21,6 +21,8 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
+
+const NARROW_QUERY = "(width < 40rem)";
 
 export type ControlRevisionContext = {
   isHistoric: boolean;
@@ -99,16 +101,18 @@ export default function PinnedEvidenceReceiptReader({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const narrow = useMediaQuery(NARROW_QUERY);
   const link = state.kind === "closed" ? undefined : state.link;
   const revisionContext = link
     ? describeControlRevisionContext(link.controlRevision, viewedControlRevision, latestControlRevision)
     : undefined;
   const failure = state.kind === "error" ? errorMessage(state.errorKind) : undefined;
+  const subtitle = state.kind === "ready" ? state.receipt.evidence.title : link?.checkTitle;
 
   return (
     <InfoDrawer
       title="Pinned evidence receipt"
-      subtitle={link?.checkTitle}
+      subtitle={subtitle}
       isOpen={state.kind !== "closed"}
       onClose={onClose}
     >
@@ -135,13 +139,8 @@ export default function PinnedEvidenceReceiptReader({
 
       {state.kind === "ready" && link && revisionContext && (
         <VStack gap={4}>
-          <VStack gap={1.5}>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Text as="p" weight="semibold">
-                {state.receipt.evidence.title}
-              </Text>
-              <CheckResultBadge result={link.result} />
-            </HStack>
+          <VStack gap={2} hAlign="start">
+            <CheckResultBadge result={link.result} />
             <WrittenText as="p" color="secondary">
               {state.receipt.evidence.description}
             </WrittenText>
@@ -152,7 +151,7 @@ export default function PinnedEvidenceReceiptReader({
             )}
           </VStack>
 
-          <MetadataList orientation="horizontal" columns="multi">
+          <MetadataList label={narrow ? { position: "top" } : undefined}>
             <MetadataListItem label="Checked">
               <DateText value={link.checkedAt} withTime />
             </MetadataListItem>
@@ -186,7 +185,7 @@ export default function PinnedEvidenceReceiptReader({
 
           <Divider />
 
-          <VStack gap={1} as="section" aria-labelledby="receipt-rule-heading">
+          <VStack gap={2} as="section" aria-labelledby="receipt-rule-heading">
             <Heading id="receipt-rule-heading" level={3} accessibilityLevel={2}>
               Rule
             </Heading>
@@ -236,7 +235,7 @@ export default function PinnedEvidenceReceiptReader({
             <Heading id="receipt-details-heading" level={3} accessibilityLevel={2}>
               Details
             </Heading>
-            <MetadataList>
+            <MetadataList label={narrow ? { position: "top" } : undefined}>
               <MetadataListItem label="Check">
                 <Identifier value={state.receipt.evidence.id} label="check" />
               </MetadataListItem>

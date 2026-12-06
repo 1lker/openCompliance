@@ -108,26 +108,33 @@ function ControlFactsStrip({ control, narrow }: { control: Control; narrow: bool
   );
 }
 
-function ControlDefinitionDetails({ control, narrow }: { control: Control; narrow: boolean }) {
+function ControlDefinitionDetails({ control }: { control: Control }) {
   const sectionLevel = useControlSectionLevel();
   return (
     <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
       <Panel layout="rows">
-        <VStack gap={1}>
-          <Text type="label" color="secondary">Objective</Text>
-          <WrittenText as="p">{control.objective}</WrittenText>
-        </VStack>
-        <VStack gap={1}>
-          <Text type="label" color="secondary">Scope</Text>
-          <WrittenText as="p">{control.scope}</WrittenText>
-        </VStack>
-        {control.applicabilityRationale && (
-          <VStack gap={1}>
-            <Text type="label" color="secondary">Applicability rationale</Text>
-            <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
+        <VStack gap={4}>
+          <VStack gap={1} maxWidth={960}>
+            <Text type="label" color="secondary">Objective</Text>
+            <WrittenText as="p">{control.objective}</WrittenText>
           </VStack>
-        )}
-        <MetadataList orientation={narrow ? "vertical" : "horizontal"} aria-label="Definition metadata">
+          <VStack gap={1} maxWidth={960}>
+            <Text type="label" color="secondary">Scope</Text>
+            <WrittenText as="p">{control.scope}</WrittenText>
+          </VStack>
+          {control.applicabilityRationale && (
+            <VStack gap={1} maxWidth={960}>
+              <Text type="label" color="secondary">Applicability rationale</Text>
+              <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
+            </VStack>
+          )}
+        </VStack>
+        <MetadataList
+          columns="multi"
+          orientation="vertical"
+          label={{ position: "top" }}
+          aria-label="Definition metadata"
+        >
           {control.externalCode && (
             <MetadataListItem label="External code">
               <Text as="span" className="oc-machine-text">{control.externalCode}</Text>
@@ -259,7 +266,7 @@ export default function ControlDetailSection({
         )}
         {tab === "details" && (
           <VStack gap={5}>
-            <ControlDefinitionDetails control={control} narrow={narrow} />
+            <ControlDefinitionDetails control={control} />
             {control.automatedRule && (
               <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
             )}
