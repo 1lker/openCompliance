@@ -294,3 +294,227 @@ test("names New statement in the empty list and blocks restricted roles from sta
   }
   expect(apiReads).toBe(operatorReads);
 });
+
+test("keeps paging and export verification working when opening a peek-cached statement whose refresh fails", async ({ page }) => {
+  await mockSession(page);
+  const largeHeader: Header = { ...statement48, entryCount: 31 };
+  const page1Entries: Entry[] = Array.from({ length: 30 }, (_, index) => ({
+    ...entries48[0]!,
+    controlId: String(31 - index),
+    controlTitle: `Pinned control ${31 - index}`,
+  }));
+  const page2Entries: Entry[] = [{ ...entries48[1]!, controlId: "1", controlTitle: "Final pinned control 1" }];
+  const allEntries: Entry[] = [...page1Entries, ...page2Entries];
+  const { createdBy: _author, ...exportedStatement } = largeHeader;
+  const expectedName = `applicability-statement-${largeHeader.id}.json`;
+  const attachment = { "content-type": "application/json", "content-disposition": `attachment; filename=${expectedName}` };
+  const tamperedPayload = `${JSON.stringify({
+    formatVersion: 1,
+    statement: exportedStatement,
+    entries: [{ ...page1Entries[0]!, controlScope: "Tampered scope outside the statement." }, ...allEntries.slice(1)],
+  }, null, 2)}\n`;
+
+  let page1Mode: "ok" | "fail" | "hold" = "ok";
+  let holdActive = false;
+  let holdStarted!: () => void;
+  const heldRequestEntered = new Promise<void>((resolve) => { holdStarted = resolve; });
+  let releaseHold!: () => void;
+  const heldPage1 = new Promise<void>((resolve) => { releaseHold = resolve; });
+  let finishHold!: () => void;
+  const heldRequestDone = new Promise<void>((resolve) => { finishHold = resolve; });
+  let downloads = 0;
+  page.on("download", () => { downloads += 1; });
+
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [largeHeader], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "2") {
+      return route.fulfill({ json: { access: operator, statement: largeHeader, entries: page2Entries, nextBefore: null } });
+    }
+    if (page1Mode === "fail") {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (page1Mode === "hold") {
+      page1Mode = "fail";
+      holdActive = true;
+      holdStarted();
+      try {
+        await heldPage1;
+        await route.fulfill({ status: 503, json: { error: "unavailable" } });
+      } catch {
+        // Request was aborted when export verification rejected the scope.
+      } finally {
+        finishHold();
+      }
+      return;
+    }
+    return route.fulfill({ json: { access: operator, statement: largeHeader, entries: page1Entries, nextBefore: "2" } });
+  });
+  await page.route("**/api/program/applicability-statements/48/export", (route) =>
+    route.fulfill({ status: 200, headers: attachment, body: tamperedPayload }));
+
+  await page.goto("/applicability-statements?peek=statement%3A48");
+  const peek = page.getByRole("dialog", { name: largeHeader.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Pinned control 31");
+
+  page1Mode = "fail";
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  await expect(page).toHaveURL("/applicability-statements?statement=48");
+
+  const main = page.getByRole("main");
+  const alert = main.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(alert).not.toContainText("Could not load older statement controls.");
+  await expect(alert).toContainText(/refresh/i);
+
+  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  await expect(controlsTable).toContainText("Pinned control 31");
+  await expect(main).toContainText("Showing 1–30 of 31 controls");
+
+  await page.getByRole("button", { name: "Go to next page" }).click();
+  await expect(controlsTable).toContainText("Final pinned control 1");
+  await expect(main).toContainText("Showing 31–31 of 31 controls");
+  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Export statement", exact: true }).click();
+  await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(controlsTable).toHaveCount(0);
+  expect(downloads).toBe(0);
+
+  page1Mode = "ok";
+  await page.goto("/applicability-statements?peek=statement%3A48");
+  await expect(peek).toContainText("Pinned control 31");
+
+  page1Mode = "hold";
+  try {
+    await peek.getByRole("link", { name: "Open full record" }).click();
+    await heldRequestEntered;
+    await expect(page).toHaveURL("/applicability-statements?statement=48");
+    await expect(controlsTable).toContainText("Pinned control 31");
+    await page.getByRole("button", { name: "Export statement", exact: true }).click();
+    await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    expect(downloads).toBe(0);
+  } finally {
+    releaseHold();
+    if (holdActive) await heldRequestDone;
+  }
+});
+
+test("keeps the displayed controls range accurate while another page loads and after page 2 fails", async ({ page }) => {
+  await mockSession(page);
+  const largeHeader: Header = { ...statement48, entryCount: 31 };
+  const page1Entries: Entry[] = Array.from({ length: 30 }, (_, index) => ({
+    ...entries48[0]!,
+    controlId: String(31 - index),
+    controlTitle: `Pinned control ${31 - index}`,
+  }));
+  const page2Entries: Entry[] = [{ ...entries48[1]!, controlId: "1", controlTitle: "Final pinned control 1" }];
+
+  let page1Mode: "ok" | "hold-then-ok" = "ok";
+  let page1HoldActive = false;
+  let page1HoldStarted!: () => void;
+  const page1HoldEntered = new Promise<void>((resolve) => { page1HoldStarted = resolve; });
+  let releasePage1!: () => void;
+  const page1Held = new Promise<void>((resolve) => { releasePage1 = resolve; });
+  let finishPage1!: () => void;
+  const page1Done = new Promise<void>((resolve) => { finishPage1 = resolve; });
+
+  let page2Mode: "hold-then-fail" | "fail" | "ok" = "hold-then-fail";
+  let page2HoldActive = false;
+  let page2HoldStarted!: () => void;
+  const page2HoldEntered = new Promise<void>((resolve) => { page2HoldStarted = resolve; });
+  let releasePage2!: () => void;
+  const page2Held = new Promise<void>((resolve) => { releasePage2 = resolve; });
+  let finishPage2!: () => void;
+  const page2Done = new Promise<void>((resolve) => { finishPage2 = resolve; });
+
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [largeHeader], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "2") {
+      if (page2Mode === "hold-then-fail") {
+        page2Mode = "fail";
+        page2HoldActive = true;
+        page2HoldStarted();
+        try {
+          await page2Held;
+          await route.fulfill({ status: 503, json: { error: "unavailable" } });
+        } catch {
+          // Request ended before fulfillment.
+        } finally {
+          finishPage2();
+        }
+        return;
+      }
+      if (page2Mode === "fail") {
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      }
+      return route.fulfill({ json: { access: operator, statement: largeHeader, entries: page2Entries, nextBefore: null } });
+    }
+    if (page1Mode === "hold-then-ok") {
+      page1Mode = "ok";
+      page1HoldActive = true;
+      page1HoldStarted();
+      try {
+        await page1Held;
+        await route.fulfill({ json: { access: operator, statement: largeHeader, entries: page1Entries, nextBefore: "2" } });
+      } catch {
+        // Request ended before fulfillment.
+      } finally {
+        finishPage1();
+      }
+      return;
+    }
+    return route.fulfill({ json: { access: operator, statement: largeHeader, entries: page1Entries, nextBefore: "2" } });
+  });
+
+  await page.goto("/applicability-statements?statement=48");
+  const main = page.getByRole("main");
+  const controlsTable = page.getByRole("table", { name: "Statement controls" });
+  await expect(controlsTable).toContainText("Pinned control 31");
+  await expect(main).toContainText("Showing 1–30 of 31 controls");
+
+  try {
+    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page2HoldEntered;
+    await expect(controlsTable).toContainText("Pinned control 31");
+    await expect(main).toContainText("Showing 1–30 of 31 controls");
+    await expect(main).not.toContainText("Showing 31–60 of 31 controls");
+  } finally {
+    releasePage2();
+    if (page2HoldActive) await page2Done;
+  }
+
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(controlsTable).toContainText("Pinned control 31");
+  await expect(main).toContainText("Showing 1–30 of 31 controls");
+  await expect(main).not.toContainText("Showing 31–60 of 31 controls");
+
+  page2Mode = "ok";
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(controlsTable).toContainText("Final pinned control 1");
+  await expect(main).toContainText("Showing 31–31 of 31 controls");
+  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  page1Mode = "hold-then-ok";
+  try {
+    await page.getByRole("button", { name: "Go to previous page" }).click();
+    await page1HoldEntered;
+    await expect(controlsTable).toContainText("Pinned control 31");
+    await expect(main).toContainText("Showing 1–30 of 31 controls");
+    await expect(main).not.toContainText("Showing 1–1 of 31 controls");
+  } finally {
+    releasePage1();
+    if (page1HoldActive) await page1Done;
+  }
+
+  await expect(controlsTable).toContainText("Pinned control 31");
+  await expect(main).toContainText("Showing 1–30 of 31 controls");
+});
