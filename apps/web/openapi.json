@@ -13383,7 +13383,7 @@
             }
           }
         },
-        "x-required-capability": "contribution:own_controls | reviewer"
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
     "/api/documents": {

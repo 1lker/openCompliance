@@ -2497,7 +2497,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/custom-rules/{ruleId}",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(READ_TESTS),
                 open_compliance_views::custom_rule_view::read,
             ),
         )
