@@ -279,7 +279,8 @@ fn json_and_text_logs_emit_structured_fields_and_span_request_id() {
     assert_eq!(json_lines[1]["status"], 503);
     assert_eq!(json_lines[1]["detail"], "line one\n\"quoted\" café");
 
-    let text_lines: Vec<&str> = text_sink.text().lines().collect();
+    let text_output = text_sink.text();
+    let text_lines: Vec<&str> = text_output.lines().collect();
     assert_eq!(text_lines.len(), 2);
     assert!(text_lines[0].contains("INFO"));
     assert!(text_lines[0].contains("Server started"));
