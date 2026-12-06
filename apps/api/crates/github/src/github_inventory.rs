@@ -743,10 +743,7 @@ mod tests {
         assert_eq!(
             settings_run_health(
                 None,
-                &[
-                    CoverageReason::MissingPermission,
-                    CoverageReason::RateLimit,
-                ],
+                &[CoverageReason::MissingPermission, CoverageReason::RateLimit],
                 true,
             ),
             HealthChange {
