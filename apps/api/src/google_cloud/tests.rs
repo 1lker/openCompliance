@@ -9,32 +9,58 @@ use serde_json::{Value, json};
 use super::{
     Parameters, Scope,
     collect::{self, AncestorPolicies, Project},
-    routes::verify_with,
+    routes::{verified_health, verify_with, verify_with_parameters},
     rules::{self, RULES},
     source::{Fetch, Request, SourceError, TokenScope, list_all},
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
+        health::{HealthChange, HealthState},
+    },
 };
 
 const PROJECT: &str = "northwind-prod-421";
+const ZONE: &str = "australia-southeast1-a";
+const LOCATION: &str = "australia-southeast1";
 const RM: &str = "https://cloudresourcemanager.googleapis.com/v3";
 const IAM: &str = "https://iam.googleapis.com/v1";
 const STORAGE: &str = "https://storage.googleapis.com/storage/v1";
 const COMPUTE: &str = "https://compute.googleapis.com/compute/v1";
 const SQL: &str = "https://sqladmin.googleapis.com/v1";
+const BACKUP_DR: &str = "https://backupdr.googleapis.com/v1";
+const OS_CONFIG: &str = "https://osconfig.googleapis.com/v1";
+const SERVICE_USAGE: &str = "https://serviceusage.googleapis.com/v1";
+const WEB_SECURITY_SCANNER: &str = "https://websecurityscanner.googleapis.com/v1";
+const SECURITY_CENTER: &str = "https://securitycenter.googleapis.com/v2";
+const LOGGING: &str = "https://logging.googleapis.com/v2";
+const CLOUD_FUNCTIONS: &str = "https://cloudfunctions.googleapis.com/v2";
+const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
+const CONTAINER: &str = "https://container.googleapis.com/v1";
+const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
 const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
 
 #[derive(Default)]
 struct Recorded {
     responses: HashMap<String, Result<Value, SourceError>>,
+    post_by_resource: HashMap<(String, String), Result<Value, SourceError>>,
     requests: Mutex<Vec<Request>>,
 }
 
 impl Recorded {
     fn set(&mut self, url: impl Into<String>, response: Result<Value, SourceError>) {
         self.responses.insert(url.into(), response);
+    }
+
+    fn set_post_resource(
+        &mut self,
+        url: impl Into<String>,
+        resource: impl Into<String>,
+        response: Result<Value, SourceError>,
+    ) {
+        self.post_by_resource
+            .insert((url.into(), resource.into()), response);
     }
 
     fn sent(&self) -> Vec<Request> {
@@ -44,11 +70,24 @@ impl Recorded {
 
 impl Fetch for Recorded {
     async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
-        let response = self
-            .responses
-            .get(request.url())
-            .cloned()
-            .unwrap_or(Err(SourceError::NotFound));
+        let response = match &request {
+            Request::Read { url, body, .. } => body["resourceNames"]
+                .as_array()
+                .and_then(|names| names.first())
+                .and_then(Value::as_str)
+                .and_then(|resource| {
+                    self.post_by_resource
+                        .get(&(url.clone(), resource.to_owned()))
+                })
+                .or_else(|| self.responses.get(url))
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound)),
+            Request::Get { url, .. } => self
+                .responses
+                .get(url)
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound)),
+        };
         self.requests.lock().unwrap().push(request);
         response
     }
@@ -78,9 +117,42 @@ fn now() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap()
 }
 
-/// A project where every test passes.
-fn compliant() -> Recorded {
+fn full_parameters() -> Parameters {
+    Parameters {
+        approved_backup_admin_principals: Some(vec![
+            "group:backup-admins@northwind.example".to_owned(),
+        ]),
+        app_control_policy_assignment_ids: Some(vec!["e8-app-control".to_owned()]),
+        supported_os_releases: Some(vec!["debian:12".to_owned(), "windows:2022".to_owned()]),
+        unsupported_os_releases: Some(vec!["debian:10".to_owned(), "windows:2012-r2".to_owned()]),
+        min_backup_retention_days: Some(30),
+        max_backup_age_hours: Some(24),
+        restore_test_interval_days: Some(90),
+        require_backup_vault_cmek: Some(true),
+        allowed_backup_vault_locations: Some(vec![LOCATION.to_owned()]),
+        app_control_log_window_hours: Some(24),
+        backup_buckets: Some(vec!["northwind-invoices".to_owned()]),
+        supported_online_service_runtimes: Some(vec![
+            "python312".to_owned(),
+            "nodejs22".to_owned(),
+            "gke:1.33".to_owned(),
+        ]),
+        unsupported_online_service_runtimes: Some(vec![
+            "python38".to_owned(),
+            "nodejs16".to_owned(),
+            "gke:1.29".to_owned(),
+        ]),
+        ..Parameters::default()
+    }
+}
+
+/// A project where every test passes at `reference`.
+fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     let mut source = Recorded::default();
+    let recent_2h = (reference - Duration::hours(2)).to_rfc3339();
+    let recent_6h = (reference - Duration::hours(6)).to_rfc3339();
+    let past_lock = (reference - Duration::days(60)).to_rfc3339();
+    let restore_end = (reference - Duration::days(10)).to_rfc3339();
     source.set(
         url("project"),
         Ok(json!({ "projectId": PROJECT, "displayName": "Northwind production" })),
@@ -89,21 +161,33 @@ fn compliant() -> Recorded {
         url("policy"),
         Ok(json!({ "bindings": [
             { "role": "roles/iam.securityReviewer", "members": ["serviceAccount:oc-reader@northwind-ops.iam.gserviceaccount.com"] },
-            { "role": "roles/storage.admin", "members": ["user:priya.shah@northwind.example"] }
+            { "role": "roles/storage.admin", "members": ["user:priya.shah@northwind.example"] },
+            { "role": "roles/backupdr.admin", "members": [
+                "group:backup-admins@northwind.example",
+                "serviceAccount:service-123456789@gcp-sa-backupdr.iam.gserviceaccount.com"
+            ] }
         ] })),
     );
     source.set(
         url("accounts"),
         Ok(json!({ "accounts": [{ "email": ACCOUNT }] })),
     );
-    let fresh = (now() - Duration::days(10)).to_rfc3339();
+    let fresh = (reference - Duration::days(10)).to_rfc3339();
     source.set(
         url("keys"),
         Ok(json!({ "keys": [{ "name": format!("projects/{PROJECT}/serviceAccounts/{ACCOUNT}/keys/k1"), "validAfterTime": fresh }] })),
     );
     source.set(
         url("buckets"),
-        Ok(json!({ "items": [{ "name": "northwind-invoices", "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } } }] })),
+        Ok(json!({ "items": [{
+            "name": "northwind-invoices",
+            "iamConfiguration": { "uniformBucketLevelAccess": { "enabled": true } },
+            "retentionPolicy": {
+                "retentionPeriod": "2592000",
+                "effectiveTime": past_lock,
+                "isLocked": true
+            }
+        }] })),
     );
     source.set(
         bucket_policy("northwind-invoices"),
@@ -130,7 +214,254 @@ fn compliant() -> Recorded {
             "authorizedNetworks": [{ "value": "203.0.113.10/32" }] } } }] }),
         ),
     );
+    let vault_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupVaults/prod-vault");
+    let plan_name = format!("projects/{PROJECT}/locations/{LOCATION}/backupPlans/daily-prod-plan");
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupVaults"),
+        Ok(json!({ "backupVaults": [{
+            "name": vault_name,
+            "state": "ACTIVE",
+            "accessRestriction": "WITHIN_PROJECT",
+            "backupMinimumEnforcedRetentionDuration": "2592000s",
+            "effectiveTime": past_lock,
+            "encryptionConfig": {
+                "kmsKeyName": format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/kr/cryptoKeys/backup-key")
+            }
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlans"),
+        Ok(json!({ "backupPlans": [{
+            "name": plan_name,
+            "state": "ACTIVE",
+            "backupRules": [{ "ruleId": "daily-rule", "backupRetentionDays": 35 }]
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/-/backupPlanAssociations"),
+        Ok(json!({ "backupPlanAssociations": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/backupPlanAssociations/assoc-1"),
+            "state": "ACTIVE",
+            "resource": format!("projects/{PROJECT}/zones/{ZONE}/instances/web-1"),
+            "backupPlan": plan_name,
+            "rulesConfigInfo": [{
+                "ruleId": "daily-rule",
+                "lastBackupState": "SUCCEEDED",
+                "lastSuccessfulBackupConsistencyTime": recent_6h
+            }]
+        }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [{ "name": format!("projects/{PROJECT}/locations/{LOCATION}") }] })),
+    );
+    source.set(
+        format!("{BACKUP_DR}/projects/{PROJECT}/locations/{LOCATION}/operations"),
+        Ok(json!({ "operations": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/operations/op-restore-1"),
+            "done": true,
+            "metadata": {
+                "verb": "restore",
+                "target": vault_name,
+                "createTime": restore_end,
+                "endTime": restore_end
+            }
+        }] })),
+    );
+    source.set(
+        format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+        Ok(json!({ "items": {
+            format!("zones/{ZONE}"): {
+                "instances": [
+                    {
+                        "id": "1001",
+                        "name": "web-1",
+                        "status": "RUNNING",
+                        "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
+                        "networkInterfaces": [{ "accessConfigs": [{ "natIP": "203.0.113.10" }] }]
+                    },
+                    {
+                        "id": "1002",
+                        "name": "win-app-1",
+                        "status": "RUNNING",
+                        "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
+                        "networkInterfaces": [{}]
+                    }
+                ]
+            }
+        } })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports"),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_2h,
+                "vulnerabilities": []
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_2h,
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"),
+        Ok(json!({ "inventories": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                "osInfo": { "shortName": "debian", "longName": "Debian GNU/Linux 12", "version": "12" },
+                "updateTime": recent_2h,
+                "items": {}
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                "osInfo": { "shortName": "windows", "longName": "Microsoft Windows Server 2022", "version": "2022" },
+                "updateTime": recent_2h,
+                "items": {}
+            }
+        ] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments"),
+        Ok(json!({ "osPolicyAssignments": [{
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control"),
+            "osPolicies": [{ "id": "wdac-enforce", "mode": "ENFORCEMENT" }]
+        }] })),
+    );
+    source.set(
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"),
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/osPolicyAssignments/e8-app-control/report"),
+                "instance": "1001",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/osPolicyAssignments/e8-app-control/report"),
+                "instance": "1002",
+                "osPolicyAssignment": format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1"),
+                "osPolicyCompliances": [{ "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }]
+            }
+        ] })),
+    );
+    source.set(
+        format!("{SERVICE_USAGE}/projects/{PROJECT}/services?filter=state:ENABLED"),
+        Ok(json!({ "services": [
+            {
+                "name": format!("projects/{PROJECT}/services/containerscanning.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/cloudfunctions.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/appengine.googleapis.com"),
+                "state": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT}/services/container.googleapis.com"),
+                "state": "ENABLED"
+            }
+        ] })),
+    );
+    let scan_config = format!("projects/{PROJECT}/scanConfigs/daily-web");
+    source.set(
+        format!("{WEB_SECURITY_SCANNER}/projects/{PROJECT}/scanConfigs"),
+        Ok(json!({ "scanConfigs": [{
+            "name": scan_config,
+            "startingUrls": ["https://app.northwind.example"],
+            "schedule": { "intervalDurationDays": 1 }
+        }] })),
+    );
+    source.set(
+        format!("{WEB_SECURITY_SCANNER}/{scan_config}/scanRuns"),
+        Ok(json!({ "scanRuns": [{
+            "name": format!("{scan_config}/scanRuns/run-1"),
+            "executionState": "FINISHED",
+            "resultState": "SUCCESS",
+            "endTime": recent_6h
+        }] })),
+    );
+    source.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [] })),
+    );
+    source.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [{
+            "name": "central-siem",
+            "destination": "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
+            "disabled": false
+        }] })),
+    );
+    source.set_post_resource(
+        format!("{LOGGING}/entries:list"),
+        format!("projects/{PROJECT}"),
+        Ok(json!({ "entries": [
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_2h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
+            },
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_2h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
+            }
+        ] })),
+    );
+    source.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"),
+            "state": "ACTIVE",
+            "buildConfig": { "runtime": "python312" }
+        }] })),
+    );
+    source.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services"),
+        Ok(json!({ "services": [{
+            "id": "default",
+            "name": format!("apps/{PROJECT}/services/default")
+        }] })),
+    );
+    source.set(
+        format!("{APP_ENGINE}/apps/{PROJECT}/services/default/versions"),
+        Ok(json!({ "versions": [{
+            "id": "v2",
+            "runtime": "nodejs22",
+            "servingStatus": "SERVING"
+        }] })),
+    );
+    source.set(
+        format!("{CONTAINER}/projects/{PROJECT}/locations/-/clusters"),
+        Ok(json!({ "clusters": [{
+            "name": "prod-gke",
+            "currentMasterVersion": "1.33.2-gke.1100",
+            "releaseChannel": { "channel": "REGULAR" }
+        }] })),
+    );
     source
+}
+
+/// A project where every test passes at the unit-test reference time.
+fn compliant() -> Recorded {
+    compliant_at(now())
+}
+
+/// A project where every test passes at the current wall-clock time, for DB runs.
+fn compliant_now() -> Recorded {
+    compliant_at(Utc::now())
 }
 
 fn project() -> Project {
@@ -187,19 +518,51 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{COMPUTE}/projects/{id}/global/networks"),
         format!("{COMPUTE}/projects/{id}/global/firewalls"),
         format!("{SQL}/projects/{id}/instances"),
+        format!("{BACKUP_DR}/projects/{id}/locations/-/backupVaults"),
+        format!("{BACKUP_DR}/projects/{id}/locations/-/backupPlans"),
+        format!("{BACKUP_DR}/projects/{id}/locations/-/backupPlanAssociations"),
+        format!("{BACKUP_DR}/projects/{id}/locations"),
+        format!("{COMPUTE}/projects/{id}/aggregated/instances"),
+        format!("{SERVICE_USAGE}/projects/{id}/services?filter=state:ENABLED"),
+        format!("{WEB_SECURITY_SCANNER}/projects/{id}/scanConfigs"),
+        format!(
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
+        ),
+        format!("{LOGGING}/projects/{id}/sinks"),
+        format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
+        format!("{APP_ENGINE}/apps/{id}/services"),
+        format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
     ] {
         source.set(url, Err(SourceError::PermissionDenied));
     }
+    source.set_post_resource(
+        format!("{LOGGING}/entries:list"),
+        format!("projects/{id}"),
+        Err(SourceError::PermissionDenied),
+    );
 }
 
 async fn read_project(source: &Recorded, project: &Project) -> Vec<CheckResult> {
-    let snapshot =
-        collect::snapshot(source, project.clone(), &mut AncestorPolicies::default()).await;
+    let snapshot = collect::snapshot(
+        source,
+        project.clone(),
+        &mut AncestorPolicies::default(),
+        &Parameters::default(),
+        now(),
+    )
+    .await;
     rules::results(&snapshot, &Parameters::default(), now(), now())
 }
 
 async fn run(source: &Recorded, parameters: &Parameters) -> Vec<CheckResult> {
-    let snapshot = collect::snapshot(source, project(), &mut AncestorPolicies::default()).await;
+    let snapshot = collect::snapshot(
+        source,
+        project(),
+        &mut AncestorPolicies::default(),
+        parameters,
+        now(),
+    )
+    .await;
     rules::results(&snapshot, parameters, now(), now())
 }
 
@@ -235,7 +598,7 @@ fn insufficient(results: &[CheckResult], rule: RuleIdentity, reason: CoverageRea
 
 #[tokio::test]
 async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
-    let results = run(&compliant(), &Parameters::default()).await;
+    let results = run(&compliant(), &full_parameters()).await;
     assert_eq!(results.len(), RULES.len());
     for rule in RULES {
         assert!(passed(&results, *rule), "{} did not pass", rule.id);
@@ -245,6 +608,27 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
             .unwrap();
         assert_eq!(result.collection().target.id, PROJECT);
         assert_eq!(result.collection().target.name, "Northwind production");
+    }
+    // Under default parameters, org-specific Essential Eight parameters remain unset so
+    // their rules read insufficient evidence rather than inventing defaults.
+    let defaults = run(&compliant(), &Parameters::default()).await;
+    for rule in [
+        rules::BACKUPDR_VAULT_IAM_CONTROLS,
+        rules::OSCONFIG_APP_CONTROL_POLICIES,
+        rules::VM_OS_VERSION_AND_EOL,
+        rules::BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+        rules::BACKUPDR_RESTORE_OPERATIONS,
+        rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+        rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+        rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    ] {
+        assert_eq!(
+            outcome_of(&defaults, rule).0,
+            Outcome::InsufficientEvidence,
+            "{} must read insufficient_evidence with unset default parameters",
+            rule.id
+        );
     }
 }
 
@@ -781,7 +1165,14 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     assert_eq!(listed.projects.len(), 2);
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        collect::snapshot(&source, project, &mut ancestors).await;
+        collect::snapshot(
+            &source,
+            project,
+            &mut ancestors,
+            &Parameters::default(),
+            now(),
+        )
+        .await;
     }
     let reads = |resource: &str| {
         source
@@ -814,7 +1205,14 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(&source, project, &mut ancestors).await;
+        let snapshot = collect::snapshot(
+            &source,
+            project,
+            &mut ancestors,
+            &Parameters::default(),
+            now(),
+        )
+        .await;
         let results = rules::results(&snapshot, &Parameters::default(), now(), now());
         assert!(insufficient(
             &results,
@@ -930,6 +1328,267 @@ async fn in_organization_scope_verify_checks_the_policy_permissions_on_each_fold
             .iter()
             .any(|request| request.url().contains("/folders/")
                 || request.url().contains("/organizations/"))
+    );
+}
+
+fn parse_gcp_setup_script_grants(
+    script: &str,
+) -> (
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+) {
+    let mut predefined_roles = std::collections::BTreeSet::new();
+    let mut custom_permissions = std::collections::BTreeSet::new();
+    for line in script.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let code = trimmed.split(" #").next().unwrap_or(trimmed);
+        for token in code.split(|ch: char| {
+            ch.is_whitespace() || matches!(ch, '"' | '\'' | '(' | ')' | ',' | '=' | ';')
+        }) {
+            if token.starts_with("roles/") {
+                if token != "roles/iam.serviceAccountTokenCreator" {
+                    predefined_roles.insert(token.to_owned());
+                }
+                continue;
+            }
+            let parts: Vec<&str> = token.split('.').collect();
+            if parts.len() == 3
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
+                && !matches!(
+                    parts[2],
+                    "com" | "sh" | "json" | "org" | "net" | "example" | "name"
+                )
+            {
+                custom_permissions.insert(token.to_owned());
+            }
+        }
+    }
+    (predefined_roles, custom_permissions)
+}
+
+fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'static str]> {
+    Some(match role {
+        "roles/iam.securityReviewer" => &[
+            "resourcemanager.projects.getIamPolicy",
+            "resourcemanager.folders.getIamPolicy",
+            "resourcemanager.organizations.getIamPolicy",
+            "resourcemanager.projects.list",
+            "resourcemanager.folders.list",
+            "iam.serviceAccounts.list",
+            "iam.serviceAccountKeys.list",
+            "storage.buckets.list",
+            "storage.buckets.getIamPolicy",
+            "compute.networks.list",
+            "compute.firewalls.list",
+            "cloudsql.instances.list",
+        ],
+        "roles/osconfig.viewer" => &[
+            "osconfig.vulnerabilityReports.list",
+            "osconfig.inventories.list",
+            "osconfig.osPolicyAssignments.list",
+            "osconfig.osPolicyAssignmentReports.list",
+        ],
+        "roles/securitycenter.findingsViewer" => &["securitycenter.findings.list"],
+        "roles/serviceusage.serviceUsageViewer" => &["serviceusage.services.list"],
+        "roles/cloudfunctions.viewer" => &["cloudfunctions.functions.list"],
+        "roles/appengine.appViewer" => &["appengine.services.list", "appengine.versions.list"],
+        "roles/container.clusterViewer" => &["container.clusters.list"],
+        _ => return None,
+    })
+}
+
+struct DefaultRoleIamFetch {
+    inner: Recorded,
+    granted: std::collections::BTreeSet<String>,
+}
+
+impl Fetch for DefaultRoleIamFetch {
+    async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+        if let Request::Read { url, body, .. } = &request
+            && url.ends_with(":testIamPermissions")
+        {
+            let permitted: Vec<String> = body["permissions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|perm| self.granted.contains(*perm))
+                .map(str::to_owned)
+                .collect();
+            self.inner.requests.lock().unwrap().push(request);
+            return Ok(json!({ "permissions": permitted }));
+        }
+        self.inner.fetch(request).await
+    }
+}
+
+#[tokio::test]
+async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_entries() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root");
+    let script = std::fs::read_to_string(repo_root.join("deploy/gcp/setup-read-only.sh"))
+        .expect("read deploy/gcp/setup-read-only.sh");
+    let (predefined_roles, custom_permissions) = parse_gcp_setup_script_grants(&script);
+    assert!(
+        !predefined_roles.is_empty(),
+        "setup script must grant predefined read-only roles"
+    );
+    assert!(
+        !custom_permissions.contains("logging.logEntries.list"),
+        "default setup script must keep opt-in logging.logEntries.list out"
+    );
+
+    let mut granted = custom_permissions;
+    for role in &predefined_roles {
+        let perms = documented_non_data_gcp_role_permissions(role).unwrap_or_else(|| {
+            panic!("unexpected or data-access role in setup-read-only.sh: {role}")
+        });
+        granted.extend(perms.iter().map(|perm| (*perm).to_owned()));
+    }
+
+    // Project scope verification with default unset opt-in settings.
+    let project_scope = Scope::Projects(vec![PROJECT.into()]);
+    let fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: granted.clone(),
+    };
+    let (projects, complete) = verify_with(&fetch, &project_scope).await;
+    assert!(complete);
+    let value = serde_json::to_value(&projects).unwrap();
+    assert_eq!(value[0]["reachable"], true);
+    assert_eq!(
+        value[0]["missingPermissions"],
+        json!([]),
+        "default setup-read-only.sh roles must satisfy Verify in project scope"
+    );
+    assert_eq!(
+        verified_health(&projects, complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "default setup-read-only.sh roles must verify as Healthy in project scope"
+    );
+    let probed_log_entries = fetch.inner.sent().into_iter().any(|request| {
+        matches!(
+            request,
+            Request::Read { url, body, .. }
+                if url.ends_with(":testIamPermissions")
+                    && body["permissions"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|p| p.as_str() == Some("logging.logEntries.list"))
+        )
+    });
+    assert!(
+        !probed_log_entries,
+        "Verify must not probe opt-in logging.logEntries.list when window setting is unset"
+    );
+
+    // Organization scope verification with default unset opt-in settings.
+    let org_scope = Scope::Organization("1234".into());
+    let mut org_inner = compliant();
+    organization(&mut org_inner);
+    let org_fetch = DefaultRoleIamFetch {
+        inner: org_inner,
+        granted: granted.clone(),
+    };
+    let (org_projects, org_complete) = verify_with(&org_fetch, &org_scope).await;
+    assert!(org_complete);
+    let org_value = serde_json::to_value(&org_projects).unwrap();
+    assert_eq!(org_value[0]["reachable"], true);
+    assert_eq!(
+        org_value[0]["missingPermissions"],
+        json!([]),
+        "default setup-read-only.sh roles must satisfy Verify in organization scope"
+    );
+    assert_eq!(
+        verified_health(&org_projects, org_complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "default setup-read-only.sh roles must verify as Healthy in organization scope"
+    );
+
+    // When opt-in app_control_log_window_hours IS configured but logging.logEntries.list is not
+    // granted on the default role, Verify probes and reports the opt-in permission as missing,
+    // yet connector health remains Verified (never Degraded).
+    let opt_in_params = Parameters {
+        app_control_log_window_hours: Some(24),
+        ..Parameters::default()
+    };
+    let opt_in_fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: granted.clone(),
+    };
+    let (opt_in_projects, opt_in_complete) =
+        verify_with_parameters(&opt_in_fetch, &project_scope, &opt_in_params).await;
+    assert!(opt_in_complete);
+    let opt_in_value = serde_json::to_value(&opt_in_projects).unwrap();
+    assert_eq!(opt_in_value[0]["reachable"], true);
+    assert_eq!(
+        opt_in_value[0]["missingPermissions"],
+        json!(["logging.logEntries.list"]),
+        "Verify must probe and report missing opt-in logging.logEntries.list when configured"
+    );
+    assert_eq!(
+        verified_health(&opt_in_projects, opt_in_complete),
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+        "missing opt-in logging.logEntries.list must never degrade Verify health"
+    );
+
+    // During a run with opt-in window configured and logging.logEntries.list denied, ONLY
+    // google-cloud.cloud-logging-app-control-events becomes insufficient_evidence while every
+    // other test still passes.
+    let mut log_entries_denied = compliant();
+    log_entries_denied.set_post_resource(
+        format!("{LOGGING}/entries:list"),
+        format!("projects/{PROJECT}"),
+        Err(SourceError::PermissionDenied),
+    );
+    let denied_results = run(&log_entries_denied, &full_parameters()).await;
+    assert!(insufficient(
+        &denied_results,
+        rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
+        CoverageReason::MissingPermission
+    ));
+    for rule in RULES {
+        if rule.id != rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id {
+            assert!(
+                passed(&denied_results, *rule),
+                "{} must still pass when only opt-in logging.logEntries.list is denied",
+                rule.id
+            );
+        }
+    }
+
+    // Removing a required permission degrades Verify health.
+    let mut missing_required = granted;
+    assert!(missing_required.remove("backupdr.backupVaults.list"));
+    let missing_required_fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: missing_required,
+    };
+    let (degraded_projects, degraded_complete) =
+        verify_with(&missing_required_fetch, &project_scope).await;
+    assert_eq!(
+        verified_health(&degraded_projects, degraded_complete),
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
     );
 }
 
@@ -1136,7 +1795,7 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{PROJECT, RM, Recorded, compliant, organization, unreadable};
+    use super::{PROJECT, RM, Recorded, compliant_now, full_parameters, organization, unreadable};
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},
@@ -1209,7 +1868,7 @@ mod routes {
             workspace: workspace.clone(),
             scope: Scope::Projects(vec![PROJECT.into()]),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: Parameters::default(),
+            parameters: full_parameters(),
         });
         let with = || Some(Extension(config.clone()));
         let schedule_body = |interval_hours: i32| {
@@ -1367,7 +2026,7 @@ mod routes {
                 // A scheduled run records one check per test for the project.
                 let id = schedule::claim_due(&pool, &config).await.unwrap().unwrap();
                 assert_eq!(schedule::claim_due(&pool, &config).await.unwrap(), None);
-                let summary = run::collect_and_record(&pool, &config, &compliant(), None)
+                let summary = run::collect_and_record(&pool, &config, &compliant_now(), None)
                     .await
                     .unwrap();
                 assert!(summary.complete());
@@ -1425,9 +2084,9 @@ mod routes {
                     workspace: workspace.clone(),
                     scope: Scope::Projects(vec![PROJECT.into(), "northwind-retired-9".into()]),
                     credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                    parameters: Parameters::default(),
+                    parameters: full_parameters(),
                 };
-                run::collect_and_record(&pool, &wider, &compliant(), None)
+                run::collect_and_record(&pool, &wider, &compliant_now(), None)
                     .await
                     .unwrap();
                 let view = serde_json::to_value(
@@ -1487,7 +2146,7 @@ mod routes {
             workspace: workspace.clone(),
             scope: Scope::Organization("1234".into()),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: Parameters::default(),
+            parameters: full_parameters(),
         });
         let results = || async {
             let view = serde_json::to_value(
@@ -1514,7 +2173,7 @@ mod routes {
                 .map(|test| test["result"].as_str().unwrap().to_owned())
                 .collect::<Vec<_>>()
         };
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         let complete = run::collect_and_record(&pool, &config, &readable, None)
             .await
@@ -1579,7 +2238,7 @@ mod routes {
             workspace: workspace.to_owned(),
             scope: Scope::Organization("1234".into()),
             credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-            parameters: Parameters::default(),
+            parameters: full_parameters(),
         })
     }
 
@@ -1642,7 +2301,7 @@ mod routes {
         let workspace = access::random_token().unwrap();
         let operator = session(&pool, &workspace, "priya", Role::Operator).await;
         let config = organization_config(&workspace);
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         assert!(
             run::collect_and_record(&pool, &config, &readable, None)
@@ -1699,7 +2358,7 @@ mod routes {
                 .collect()
         };
 
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         let summary = run::collect_and_record(&pool, &config, &readable, None)
             .await
@@ -1812,7 +2471,7 @@ mod routes {
             .unwrap();
         };
         expire().await;
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         run::collect_and_record(&pool, &config, &readable, Some(id))
             .await
@@ -1996,7 +2655,7 @@ mod routes {
                 .await
                 .unwrap()
         );
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         assert!(matches!(
             run::collect_and_record(&pool, &config, &readable, Some(slow)).await,
@@ -2147,14 +2806,14 @@ mod routes {
                 workspace: workspace.clone(),
                 scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
                 credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                parameters: Parameters::default(),
+                parameters: full_parameters(),
             })
         };
 
         // The first project reads whole; Google returns nothing for the second, so every test
         // of it is insufficient evidence.
         let both = reading(&[PROJECT, "northwind-retired-9"]);
-        run::collect_and_record(&pool, &both, &compliant(), None)
+        run::collect_and_record(&pool, &both, &compliant_now(), None)
             .await
             .unwrap();
         let seen = google_cloud_coverage(&state, &both, &operator).await;
@@ -2196,11 +2855,11 @@ mod routes {
                 workspace: workspace.clone(),
                 scope: Scope::Projects(projects.iter().map(|id| (*id).into()).collect()),
                 credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
-                parameters: Parameters::default(),
+                parameters: full_parameters(),
             })
         };
         let first = reading(&[PROJECT]);
-        run::collect_and_record(&pool, &first, &compliant(), None)
+        run::collect_and_record(&pool, &first, &compliant_now(), None)
             .await
             .unwrap();
         let seen = google_cloud_coverage(&state, &first, &operator).await;
@@ -2244,7 +2903,7 @@ mod routes {
         };
 
         // A walk that listed every project, and a run that read the project whole.
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         let summary = run::collect_and_record(&pool, &config, &readable, None)
             .await
@@ -2258,7 +2917,7 @@ mod routes {
         // The next walk could not list a folder, so the organization's projects are not all
         // known, though the project it did find read whole: nothing counts until a walk lists
         // every project.
-        let mut folder_refused = compliant();
+        let mut folder_refused = compliant_now();
         organization(&mut folder_refused);
         folder_refused.set(
             format!("{RM}/folders?parent=folders/77"),
@@ -2288,7 +2947,7 @@ mod routes {
     /// every project, and found `NEW_PROJECT` in the organization's root, which the service
     /// account cannot read.
     fn incomplete_walk_that_finds_an_unreadable_project() -> Recorded {
-        let mut walk = compliant();
+        let mut walk = compliant_now();
         organization(&mut walk);
         walk.set(
             format!("{RM}/folders?parent=folders/77"),
@@ -2336,7 +2995,7 @@ mod routes {
         let config = organization_config(&workspace);
 
         // A walk that listed every project, and a run that read the project whole.
-        let mut readable = compliant();
+        let mut readable = compliant_now();
         organization(&mut readable);
         let summary = run::collect_and_record(&pool, &config, &readable, None)
             .await
