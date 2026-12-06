@@ -504,5 +504,5 @@ test("an audit team whose access has no end shows no year 9999 in the list or on
   await page.goto("/?view=engagements&engagement=eng-1");
   await expect(page.getByRole("heading", { name: "Audit team", exact: true })).toBeVisible();
   await expect(page.locator(".engagements-detail-sheet").locator('time[datetime="2026-01-01"]').first()).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("9999");
+  await expect(page.locator("body")).not.toContainText("9999");
 });
