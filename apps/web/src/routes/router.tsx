@@ -273,6 +273,23 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const dataSubjectRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["data-subject-requests"],
+    validateSearch: searchParams(
+      "q",
+      "queueState",
+      "requestType",
+      "verificationStatus",
+      "outcome",
+      "before",
+      "peek",
+      "request",
+      "tab",
+      "new",
+    ),
+    ...screenOptions("data-subject-requests", () => import("./screens/DataSubjectRequestsScreen")),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -316,6 +333,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      dataSubjectRequestsRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

@@ -39,6 +39,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "notifications"
     || requestedView === "tests"
     || requestedView === "connector-coverage"
+    || requestedView === "data-subject-requests"
     ? requestedView
     : "overview";
 }
@@ -52,7 +53,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "github";
+    || view === "connector-coverage" || view === "github" || view === "data-subject-requests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -102,6 +103,7 @@ export function isRoleRestricted(
   if (view === "google-cloud") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
     ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling")
