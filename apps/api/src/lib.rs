@@ -299,6 +299,12 @@ mod platform_migration {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::incidents`, with the incident register tests that drive the router.
+mod incidents {
+    pub(crate) use open_compliance_audit::incidents::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_audit::vendors`, with the vendor tests that use the control register's test
 /// helpers and the GitHub test harness.
 mod vendors {
@@ -745,13 +751,32 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         platform_migration::routes::list,
         platform_migration::routes::preview,
         platform_migration::routes::run,
-        platform_migration::routes::detail
+        platform_migration::routes::detail,
+        incidents::routes::list,
+        incidents::routes::create,
+        incidents::routes::get_settings,
+        incidents::routes::update_settings,
+        incidents::routes::list_follow_up_items,
+        incidents::routes::detail,
+        incidents::routes::update,
+        incidents::routes::change_state,
+        incidents::routes::change_owner,
+        incidents::routes::change_severity,
+        incidents::routes::list_timeline,
+        incidents::routes::append_timeline,
+        incidents::routes::upsert_breach,
+        incidents::routes::close,
+        incidents::routes::complete_follow_up,
+        incidents::routes::pin_engagement,
+        incidents::routes::unpin_engagement,
+        incidents::routes::activity
     ),
     components(schemas(
         Health,
         ApiError,
         my_work::WorkState,
         vendors::VendorView,
+        incidents::ExerciseFilter,
         audit_engagement::handoff::Handoff
     )),
     info(title = "Open Compliance API")
@@ -3025,6 +3050,107 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/migrations/{id}",
             route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/incidents",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::list,
+            )
+            .post(Members(MANAGE_PROGRAM), incidents::routes::create)
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/settings",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::get_settings,
+            ),
+        )
+        .route(
+            "/incidents/settings",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::update_settings)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/follow-ups",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::list_follow_up_items,
+            ),
+        )
+        .route(
+            "/incidents/{id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::detail,
+            ),
+        )
+        .route(
+            "/incidents/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::update)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/state",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_state)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/owner",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_owner)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/severity",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::change_severity)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/timeline",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::list_timeline,
+            )
+            .post(Members(MANAGE_PROGRAM), incidents::routes::append_timeline)
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/breach",
+            route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::upsert_breach)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/close",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::close)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/follow-ups/{follow_up_id}/complete",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::complete_follow_up,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/engagements",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::routes::pin_engagement)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/engagements/{engagement_id}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                incidents::routes::unpin_engagement,
+            ),
+        )
+        .route(
+            "/incidents/{id}/activity",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                incidents::routes::activity,
+            ),
         )
 }
 

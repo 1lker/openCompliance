@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 33] {
+fn writers() -> [Writer; 34] {
     [
         Writer {
             name: "record a remediation fix",
@@ -292,6 +292,22 @@ fn writers() -> [Writer; 33] {
                 })
             },
             event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "record an incident",
+            method: Method::POST,
+            path: "/api/incidents",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "incident-lock-1",
+                    "title": "Policy lock incident",
+                    "description": "Checks the sign-in policy lock on incident creation.",
+                    "kind": "security", "severity": "low",
+                    "detectedAt": "2026-12-01T10:00:00Z",
+                    "ownerMemberId": member,
+                })
+            },
+            event: Some("incident_created"),
         },
     ]
 }
