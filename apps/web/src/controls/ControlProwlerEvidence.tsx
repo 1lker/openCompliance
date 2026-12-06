@@ -24,7 +24,7 @@ import {
 } from "./useControlProwlerEvidence";
 import "./prowler-evidence.css";
 import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -59,6 +59,7 @@ export default function ControlProwlerEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlProwlerEvidence({
     access,
     control,
@@ -210,7 +211,7 @@ export default function ControlProwlerEvidence({
           capability="Prowler report import"
           consequence="Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
           access={access}
-          headingLevel={sectionLevel + 1}
+          headingLevel={subsectionLevel}
         />
       )}
 

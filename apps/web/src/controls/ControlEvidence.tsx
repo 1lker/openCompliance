@@ -18,7 +18,7 @@ import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 const receiptPanelId = "control-pinned-receipt";
 
@@ -48,6 +48,7 @@ export default function ControlEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
@@ -111,7 +112,7 @@ export default function ControlEvidence({
       </HStack>
       {vm.stage !== "closed" && (
         <VStack as="section" aria-labelledby="link-evidence-step" gap={3}>
-          <Heading id="link-evidence-step" level={sectionLevel + 1} tabIndex={-1} ref={actionHeading}>
+          <Heading id="link-evidence-step" level={subsectionLevel} tabIndex={-1} ref={actionHeading}>
             {vm.stage === "choose" ? "Choose a check"
               : vm.stage === "confirm" ? "Confirm linked evidence"
               : vm.stage === "stale-control" ? "Control revision changed"

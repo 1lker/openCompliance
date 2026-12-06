@@ -11,3 +11,8 @@ export const ControlSectionLevel = SectionLevel.Provider;
 export function useControlSectionLevel(): 2 | 3 {
   return useContext(SectionLevel);
 }
+
+/** The heading level of a part inside one of a control's sections. */
+export function useControlSubsectionLevel(): 3 | 4 {
+  return useContext(SectionLevel) === 2 ? 3 : 4;
+}

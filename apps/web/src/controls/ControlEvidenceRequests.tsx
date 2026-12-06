@@ -23,7 +23,7 @@ import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
 import { useActionToast } from "../ui/feedback";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
@@ -47,6 +47,7 @@ type RequestProps = {
 
 export default function ControlEvidenceRequests({ access, control, requestId, needsReload, onAccessError, onStaleControl, onReloadControl }: RequestProps) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -426,7 +427,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       {linked ? (
         <VStack as="section" aria-labelledby="linked-evidence-request-heading" gap={3}>
           <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-            <Heading id="linked-evidence-request-heading" level={requestId ? 4 : sectionLevel + 1} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
+            <Heading id="linked-evidence-request-heading" level={requestId ? 4 : subsectionLevel} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
             <Button label={requestId ? "Back to evidence request" : "Back to evidence requests"} variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
           </HStack>

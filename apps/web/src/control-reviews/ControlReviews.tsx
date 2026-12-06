@@ -33,7 +33,7 @@ import {
   listControlReviews, recordControlReview, setControlReviewInterval,
   type ControlReview, type ControlReviewSchedule, type ReviewRequest,
 } from "./transport";
-import { useControlSectionLevel } from "../controls/outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const STATE: Record<NonNullable<ControlReviewSchedule["state"]>, TimeState> = {
   due_soon: "due_soon",
@@ -171,6 +171,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = controlReviewKeys.control(access, control.id);
@@ -334,7 +335,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
               )} />
           )}
           {recorded.length === 0 ? (
-            <EmptyState isCompact headingLevel={sectionLevel + 1} title="No reviews recorded yet"
+            <EmptyState isCompact headingLevel={subsectionLevel} title="No reviews recorded yet"
               description="Record one when the owner has checked the control." />
           ) : (
             <List aria-label="Recorded reviews" hasDividers edge="flush">
