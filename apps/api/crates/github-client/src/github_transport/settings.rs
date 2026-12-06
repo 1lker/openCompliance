@@ -383,6 +383,9 @@ mod tests {
 
     const ENDPOINT: &str =
         "https://api.github.com/repos/northwind/payments-api/secret-scanning/alerts";
+    /// How long a test waits for a listing of a few local pages. A listing that loops fails the
+    /// test at this bound instead of hanging it, as the API crate's GitHub tests guard their reads.
+    const GUARD: std::time::Duration = std::time::Duration::from_secs(5);
 
     fn linked(link: &str, paging: Paging) -> Result<Option<Next>, SourceError> {
         let mut headers = header::HeaderMap::new();
@@ -534,12 +537,18 @@ mod tests {
             .route("/alerts", get(listing))
             .with_state(pages.clone());
         let server = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
-        let read = GitHubTransport::with_api(api)
-            .unwrap()
-            .read_alert_pages("token", &["alerts"], &[("state", "open")], paging)
-            .await;
+        let read = tokio::time::timeout(
+            GUARD,
+            GitHubTransport::with_api(api).unwrap().read_alert_pages(
+                "token",
+                &["alerts"],
+                &[("state", "open")],
+                paging,
+            ),
+        )
+        .await;
         server.abort();
-        read
+        read.expect("the listing ends instead of following its links forever")
     }
 
     fn chain(links: &[(&str, &str)]) -> Pages {
