@@ -1669,3 +1669,127 @@ async fn the_custom_catalog_counts_each_subjects_latest_result() {
     assert_eq!(shipped.status, StatusCode::OK, "{}", shipped.text);
     assert!(shipped.body.get("custom").is_none(), "{}", shipped.text);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_reviewer_receipt_and_the_signed_handoff_keep_a_pushed_result_self_reported() {
+    let fixture = pushed_and_connector_checks().await;
+    let Pushed {
+        app,
+        workspace,
+        cookie,
+        reviewer,
+        pushed,
+        ..
+    } = &fixture;
+    let digest = revision(app, cookie, pushed).await;
+    let id = engagement(&fixture, &[pushed.as_str()]).await;
+    let source = "Self-reported through the API token Backup script";
+
+    let receipt = get(
+        app,
+        reviewer,
+        &format!("/api/audit-engagements/{id}/checks/{pushed}/revisions/{digest}"),
+    )
+    .await;
+    assert_eq!(receipt.status, StatusCode::OK, "{}", receipt.text);
+    assert_self_reported(&receipt.body["evidence"]);
+    assert_eq!(
+        receipt.body["evidence"]["observations"][0]["source"],
+        source
+    );
+
+    let exported = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/audit-engagements/{id}/export"))
+                .header(header::ORIGIN, "http://127.0.0.1:3000")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, reviewer.as_str())
+                .body(Body::from(
+                    json!({ "workspaceId": workspace, "memberId": "auditor" }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(exported.status(), StatusCode::OK);
+    let bytes = to_bytes(exported.into_body(), 1024 * 1024).await.unwrap();
+    let handoff = crate::handoff_package::test_support::unpack(&bytes);
+    let check = find_by(&handoff["checks"], "checkId", pushed);
+    assert_self_reported(&check["evidence"]);
+    assert_eq!(check["evidence"]["observations"][0]["source"], source);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rule_record_pages_its_results_and_refuses_a_cursor_the_viewer_cannot_see() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // One result an hour, newest last, so the record lists them in reverse.
+    let mut pushed = Vec::new();
+    for n in 0..=PAGE_SIZE {
+        let hours_ago = i64::try_from(PAGE_SIZE - n + 1).unwrap();
+        let answer = push_value(
+            &app,
+            &value,
+            RULE_A,
+            &format!("run-{n:03}"),
+            &result(&format!("db-{n:03}"), "passed", complete(), hours_ago),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+        pushed.push(answer.body["resultId"].as_str().unwrap().to_owned());
+    }
+    pushed.reverse();
+    let listed = |page: &Answer| {
+        page.body["results"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{}", page.text))
+            .iter()
+            .map(|row| row["checkId"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let record = format!("{RULES}/{RULE_A}");
+    let first = get(&app, &cookie, &record).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    assert_eq!(listed(&first), pushed[..PAGE_SIZE]);
+    assert_eq!(first.body["nextAfter"], pushed[PAGE_SIZE - 1]);
+    let next = get(
+        &app,
+        &cookie,
+        &format!("{record}?after={}", pushed[PAGE_SIZE - 1]),
+    )
+    .await;
+    assert_eq!(next.status, StatusCode::OK, "{}", next.text);
+    assert_eq!(listed(&next), pushed[PAGE_SIZE..]);
+    assert_eq!(next.body["nextAfter"], Value::Null);
+    for cursor in ["no-such-result", "%00"] {
+        let refused = get(&app, &cookie, &format!("{record}?after={cursor}")).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::BAD_REQUEST,
+            "{cursor}: {}",
+            refused.text
+        );
+    }
+    // A reviewer pages only through the results selected for them.
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    select_for_reviewer(&pool, &workspace, "reviewer", &pushed[0]).await;
+    let shared = get(&app, &reviewer, &record).await;
+    assert_eq!(listed(&shared), [pushed[0].clone()]);
+    let unselected = get(&app, &reviewer, &format!("{record}?after={}", pushed[1])).await;
+    assert_eq!(
+        unselected.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        unselected.text
+    );
+}
