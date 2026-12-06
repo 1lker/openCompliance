@@ -1,6 +1,7 @@
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { TITLE_MAX } from "../vendors/catalog";
 import { EVIDENCE_PARAM, isEvidenceType, NOT_SET, parseEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import { isReviewState, type ReviewState } from "./reviewFilter";
 import type { ControlApplicability, ControlListFilters, ControlSort } from "./transport";
@@ -73,9 +74,15 @@ function parsePeek(params: URLSearchParams): ControlsPeek | undefined {
   return isProgramRecordId(id) ? { kind: "valid", id } : { kind: "invalid" };
 }
 
+/** Caps search text at the API's `TITLE_MAX` character bound so pastes cannot trigger a 400 refresh error. */
+export function capSearchQuery(value: string): string {
+  const chars = [...value];
+  return chars.length <= TITLE_MAX ? value : chars.slice(0, TITLE_MAX).join("");
+}
+
 export function parseControlsRegisterRoute(search: string): ControlsRegisterRoute {
   const params = new URLSearchParams(search);
-  const q = params.get("q") ?? "";
+  const q = capSearchQuery(params.get("q") ?? "");
   const rawOwner = params.get("owner");
   const rawReview = params.get("review");
   // An owner the server cannot name is never sent; when paired with a review filter in a malformed link, ignore both.

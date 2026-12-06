@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
+import { TITLE_MAX } from "../src/vendors/catalog";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 
@@ -333,4 +334,21 @@ test("loads a directly linked peek outside the current page and rejects malforme
   await page.goto("/controls?peek=control%3Anot-a-number");
   await expect(page.getByRole("dialog", { name: "Control unavailable" })).toBeVisible();
   expect(revisionReads).toEqual(["/api/controls/99/revisions"]);
+});
+
+test("caps Search controls input and query parameter at TITLE_MAX characters", async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const search = page.getByRole("searchbox", { name: "Search controls" });
+  await expect(search).toBeVisible();
+
+  const overlong = "a".repeat(TITLE_MAX + 20);
+  const expected = "a".repeat(TITLE_MAX);
+  await search.fill(overlong);
+
+  await expect(search).toHaveValue(expected);
+  await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
 });

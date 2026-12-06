@@ -18,7 +18,6 @@ import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { TITLE_MAX } from "../vendors/catalog";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import { applicabilityLabel, ControlEvidenceState, NextReview } from "./ControlFields";
@@ -27,6 +26,7 @@ import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
 import { evidenceTypeFilterOptions, evidenceTypeLabel } from "./evidenceType";
 import {
   APPLICABILITY_OPTIONS,
+  capSearchQuery,
   controlsCountText,
   controlsRegisterFrom,
   controlsRegisterHref,
@@ -351,11 +351,10 @@ export default function ControlRegister({
               enterKeyHint="search"
               startIcon="search"
               placeholder="Search controls"
-              maxLength={TITLE_MAX}
               hasClear
               width={narrow ? "100%" : undefined}
               value={route.q}
-              onChange={(value) => updateFilters({ q: value })}
+              onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
             />
             <Selector
               label="Owner"
