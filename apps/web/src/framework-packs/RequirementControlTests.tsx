@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -78,11 +79,11 @@ export default function RequirementControlTests({
     <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading"
       description="They check controls mapped here. They do not count as automated tests of this requirement.">
       {failure && (tests ? (
-        <Banner status="warning" role="status" title="Could not refresh the tests of mapped controls."
+        <Banner status="warning" role="status" title={<Heading level={4}>Could not refresh the tests of mapped controls.</Heading>}
           description={<>Showing results loaded <CheckTimestamp value={new Date(query.dataUpdatedAt).toISOString()} />.</>}
           endContent={retry} />
       ) : (
-        <Banner status="error" role="alert" title="Could not load the tests of mapped controls." endContent={retry} />
+        <Banner status="error" role="alert" title={<Heading level={4}>Could not load the tests of mapped controls.</Heading>} endContent={retry} />
       ))}
       {tests && (
         <VStack gap={3} as="ul">

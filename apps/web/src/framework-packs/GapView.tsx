@@ -24,7 +24,7 @@ import RequirementControlTests from "./RequirementControlTests";
 import RequirementLevels from "./RequirementLevels";
 import { OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
-import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { isScopeFailure, useFrameworkResource, useIsBelowWide, useIsNarrow } from "./useFrameworkPacks";
 import { packKeys, readinessQuery } from "./queries";
 import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -265,6 +265,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [additions, readAgain]);
   const toast = useActionToast();
   const narrow = useIsNarrow();
+  const belowWide = useIsBelowWide();
   const compactActions = useIsCompactActions();
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const filter = parseGapFilter(searchParams.get("state"));
@@ -375,29 +376,48 @@ export default function GapView({ access, pack, requirement, missing, period, se
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
         : undefined;
 
+  const headerPrimary = (
+    <Button label="Map control" variant="primary" width={compactActions ? "100%" : undefined}
+      onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+  );
+  const headerSecondary = view.counts.noControl > 0 ? (
+    <Button label="Add starter controls" variant="secondary" width={compactActions ? "100%" : undefined}
+      onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+  ) : undefined;
+
   return (
     <VStack gap={4} className="framework-packs" data-has-detail={selected && !missingList ? "true" : undefined}>
       <Breadcrumbs label="Framework navigation">
         <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
         <BreadcrumbItem isCurrent>{view.pack.name}</BreadcrumbItem>
       </Breadcrumbs>
-      <VStack gap={2}>
-        <PageHeader
-          title={view.pack.name}
-          mark={{ kind: "framework", id: view.pack.framework }}
-          primaryAction={(
-            <Button label="Map control" variant="primary" width={compactActions ? "100%" : undefined}
-              onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+      <VStack gap={compactActions ? 2 : 3}>
+        <VStack gap={1}>
+          <PageHeader
+            title={view.pack.name}
+            mark={{ kind: "framework", id: view.pack.framework }}
+            primaryAction={belowWide ? undefined : headerPrimary}
+            secondaryActions={belowWide ? undefined : headerSecondary}
+          />
+          {compactActions ? (
+            <VStack gap={1}>
+              <OriginLabel pack={view.pack} />
+              <PackLicence pack={view.pack} />
+            </VStack>
+          ) : (
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              <OriginLabel pack={view.pack} />
+              <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
+              <PackLicence pack={view.pack} />
+            </HStack>
           )}
-          secondaryActions={view.counts.noControl > 0 ? (
-            <Button label="Add starter controls" variant="secondary" width={compactActions ? "100%" : undefined}
-              onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
-          ) : undefined}
-        />
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <PackLicence pack={view.pack} />
-          <OriginLabel pack={view.pack} />
-        </HStack>
+        </VStack>
+        {belowWide && (
+          <HStack gap={2} vAlign="center" wrap="wrap" className="oc-page-header-actions">
+            <span className="oc-page-header-primary">{headerPrimary}</span>
+            {headerSecondary}
+          </HStack>
+        )}
       </VStack>
       <Panel>
         <MetadataList orientation="horizontal" aria-label="Framework summary">
@@ -412,7 +432,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       </Panel>
       {(staleRequirements || staleReadiness) && (
         <Banner status="warning"
-          title={`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}
+          title={<Heading level={2}>{`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}</Heading>}
           description={<>Showing {staleWhen}.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => {
             if (staleRequirements) void gaps.load();
@@ -517,7 +537,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
               {
                 key: "requirementIdentifier", header: "Action",
                 renderCell: (citation) => citation.requirementIdentifier
-                  ? <Button label="Map" size="sm" variant="secondary" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
+                  ? <Button label="Map" size="sm" variant="ghost" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
                     onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
                   : <Text type="supporting">No matching requirement</Text>,
               },

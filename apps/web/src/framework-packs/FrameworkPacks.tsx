@@ -6,7 +6,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -48,17 +48,18 @@ type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
 
 /**
- * Named column widths for the Frameworks register (DESIGN.md 4.3). Proportional shares keep rows at
- * content height without pixel minWidth overrides or horizontal overflow.
+ * Named column widths for the Frameworks register (DESIGN.md 4.3). Setting `minWidth: 0` on
+ * proportional columns prevents Astryx's default per-column minimum from overflowing the table,
+ * while `actions` keeps fixed room for the row menu or ghost Activate button at every width.
  */
 const COLUMN_WIDTHS = {
-  title: proportional(3),
-  edition: proportional(1.5),
-  number: proportional(1.2),
-  status: proportional(1.6),
-  readiness: proportional(1.2),
-  coverage: proportional(2),
-  actions: proportional(1.4),
+  title: proportional(2.9, { minWidth: 0 }),
+  edition: proportional(1.45, { minWidth: 0 }),
+  number: proportional(1.25, { minWidth: 0 }),
+  status: proportional(1.5, { minWidth: 0 }),
+  readiness: proportional(1.3, { minWidth: 0 }),
+  coverage: proportional(1.9, { minWidth: 0 }),
+  actions: pixel(108),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
