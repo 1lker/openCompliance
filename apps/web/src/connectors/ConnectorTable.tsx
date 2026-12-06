@@ -14,7 +14,7 @@ import { connectionState } from "./connectionState";
 import { Mark } from "../ui/marks/Mark";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
-  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider, type SecretProblem,
+  type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
 import type { ConnectorRow, OwnRead } from "./useConnectorRows";
 
@@ -37,12 +37,6 @@ const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; 
   degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
   failing: { state: "failing", detail: "Failing: access refused or unreachable" },
   disconnected: { state: "not_configured", detail: "Disconnected" },
-};
-
-const secretProblemTexts: Record<SecretProblem, string> = {
-  unreadable: "The secret file cannot be read.",
-  refused: "The secret reference is not a regular file inside the secret directory.",
-  invalid_key: "The secret file holds no valid private key.",
 };
 
 export function HealthText({ health }: { health: ConnectorHealth }) {
@@ -119,7 +113,7 @@ function statusDetail(row: ConnectorRow): ReactNode {
   if (row.kind === "not_enabled") return NOT_ENABLED;
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
-  if (connector.secretProblem) return secretProblemTexts[connector.secretProblem];
+  if (connector.secretProblem) return connectionState(connector).detail;
   if (connector.disconnected) return <DisconnectedBy connector={connector} />;
   if (connector.collectedResource?.selected === false) {
     return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;

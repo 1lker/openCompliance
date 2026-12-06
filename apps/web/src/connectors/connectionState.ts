@@ -1,5 +1,5 @@
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import type { Connector, HealthReason } from "./transport";
+import type { Connector, HealthReason, SecretProblem } from "./transport";
 
 /** A connection's state as one status and the one supporting phrase that says which state it is. */
 export type ConnectionState = { state: ConnectionHealthState; detail: string };
@@ -18,6 +18,13 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   unconfirmed_roster: { failing: "Roster not confirmed", degraded: "Roster not confirmed" },
 };
 
+/** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
+export const secretProblemTexts: Record<SecretProblem, string> = {
+  unreadable: "The secret file cannot be read.",
+  refused: "The secret reference is not a regular file inside the secret directory.",
+  invalid_key: "The secret file holds no valid private key.",
+};
+
 /**
  * The four states of a connection, in the same words wherever the inventory reports it (Connectors, and the
  * GitHub and Google Workspace pages):
@@ -26,7 +33,8 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
  * - connected and verified: the latest validation or run reached the source;
  * - needs attention: the latest attempt was refused, unreachable or partial, with the provider's reason category.
  */
-export function connectionState({ health, healthReason, lastRunCoverage }: Connector): ConnectionState {
+export function connectionState({ health, healthReason, lastRunCoverage, secretProblem }: Connector): ConnectionState {
+  if (secretProblem && health !== "disconnected") return { state: "failing", detail: secretProblemTexts[secretProblem] };
   switch (health) {
     case "disconnected":
       return { state: "not_configured", detail: "Disconnected" };

@@ -2,6 +2,76 @@
 
 An Open Compliance installation owns its provider registrations, credentials, and data scopes. Start with the connector's supported operations and request access to the fewest resources and read scopes needed by the selected checks.
 
+## First result from a clean install
+
+Each path below starts from a fresh clone and ends with a verified connection and a first result in the browser. It names every file you create or change: `.env` beside `compose.yaml`, which Compose reads for every command, and one secret file per connector, kept outside the checkout. Nothing else is edited. Run every command from the checkout with the same `-p` project name and the same `-f` files.
+
+### Before either connector
+
+1. Both connectors refuse to start without shared sign-in. Set up [shared sign-in with OIDC](../README.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](../README.md#run-shared-deployments-over-https). Put those settings in `.env`.
+2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
+3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
+4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.
+
+### First GitHub check
+
+1. Open **GitHub connection** and choose **Create GitHub App**. Follow [Create the GitHub App in one step](#create-the-github-app-in-one-step): GitHub returns to the screen, which shows the App ID and the private key once.
+2. Save the key on the host outside the checkout, for example `/secure/open-compliance/github-app.pem`, owned by UID 10001 (the app container's user) with mode `0400`.
+3. Install the App on the repositories in scope and note the installation ID from the installation's address ([Install the App and set the connection](#install-the-app-and-set-the-connection), step 1).
+4. Add to `.env`:
+
+   ```sh
+   OPEN_COMPLIANCE_GITHUB_WORKSPACE=default
+   OPEN_COMPLIANCE_GITHUB_APP_ID=<App ID>
+   OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID=<installation ID>
+   OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/secure/open-compliance/github-app.pem
+   ```
+
+   `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` is the host path here: `compose.github.yaml` mounts the file read-only as a Compose secret and points the app at its container path.
+5. Check the settings, then recreate the app with the overlay. The check reports `github: configured`.
+
+   ```sh
+   docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+     -f compose.github.yaml run --rm --no-deps app check-deployment
+   docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+     -f compose.github.yaml up -d
+   ```
+
+6. **GitHub connection** now reads **Connected · Not checked yet**. Choose **Verify repositories**, then select each repository in scope with its scope entry ([Select repositories](#select-repositories)).
+7. On **Connectors**, choose **Validate** for GitHub. Every selected repository is listed as reachable, and GitHub reads **Connected · Verified**.
+8. On **GitHub connection**, choose **Run tests**. Each repository row shows its results, and **Open check** opens the first recorded check. The same checks are listed under **Tests**.
+
+### First Google Workspace run
+
+1. Create the Google Cloud project, the OAuth audience with the four read-only scopes and the **Web application** client, as [Google Workspace setup](#google-workspace-setup) steps 1 to 3 say.
+2. Save only the client secret value on the host outside the checkout, for example `/secure/open-compliance/google-client-secret`, readable by UID 10001.
+3. For scheduled collection, set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` as the README's handoff signing section says. Without it each collection needs an operator to approve access in Google.
+4. Add to `.env`:
+
+   ```sh
+   OPEN_COMPLIANCE_GOOGLE_WORKSPACE=default
+   OPEN_COMPLIANCE_GOOGLE_CUSTOMER=<customer ID>
+   OPEN_COMPLIANCE_GOOGLE_CLIENT_ID=<client ID>
+   OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE=/secure/open-compliance/google-client-secret
+   ```
+
+5. Check the settings, then recreate the app with `compose.google-workspace.yaml` added the same way as the GitHub overlay. The check reports `googleWorkspace: configured`. Add both overlays when you use both connectors.
+6. **Google Workspace** now reads **Connected · Not checked yet**. Choose **Start collection**, approve the read-only scopes in Google as a super admin, and confirm the collection when Google returns you to the screen.
+7. The screen reads **Connected · Verified** with the time of the last complete run, shows the run with its coverage and outcome, and lists the administrator roster to confirm ([Administrator roster](#administrator-roster)). **Open check** opens the run's check, which is also listed under **Tests**.
+
+### Connection states
+
+GitHub, Google Workspace and **Connectors** name a connection's state with the same words. The status comes first; the phrase after it says which state it is.
+
+| State | Shown as | When |
+| --- | --- | --- |
+| Disabled | **Not connected** | The server has no settings for the connector in this workspace, or an operator disconnected it on **Connectors** |
+| Configured | **Connected · Not checked yet** | The settings are present and no validation or run has reached the provider yet |
+| Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
+| Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
+
+The next attempt after you remove the GitHub App installation, or Open Compliance's access in the Google account, reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission, and Google refuses the stored grant. Earlier runs, checks and their exports stay readable. A run that read only part of the provider, for example one permission short, reads **Needs attention · A permission is missing**, and the result names that permission or scope ([GitHub](#repository-and-organization-settings-tests), [Google Workspace](#tests-over-every-user-and-the-enforcement-policy)).
+
 ## GitHub App setup
 
 Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation [from its manifest](#create-the-github-app-in-one-step) or [by hand](#create-the-github-app-by-hand), with read-only permissions only, and install it on the repositories in scope. Configure the app with the workspace, numeric App ID, numeric installation ID, and one server-side private key source, then [select the repositories it collects](#select-repositories) in the app.
@@ -36,7 +106,7 @@ No permission is write, and no other permission is requested. A test whose permi
 ### Install the App and set the connection
 
 1. Open the App's page on GitHub (`https://github.com/apps/<app>`), choose **Install**, pick the organization and **Only select repositories**, and select the repositories in scope. The installation's address ends with its numeric ID (`.../settings/installations/<id>`).
-2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service.
+2. Set `OPEN_COMPLIANCE_GITHUB_WORKSPACE`, `OPEN_COMPLIANCE_GITHUB_APP_ID`, `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` and `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` as in the table below, and recreate the application service. With Docker Compose, add `compose.github.yaml`: it mounts the key file named by `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` on the host read-only as a Compose secret, as in [First GitHub check](#first-github-check).
 3. When an upgrade adds a test that needs a permission your App does not have, update your own App, then its installation. Upgrading Open Compliance does not change the App on GitHub:
    1. In the App's settings on GitHub (**Settings**, **Developer settings**, **GitHub Apps**, **Edit** beside the App), open **Permissions & events**, set each new permission in the table above to **Read-only**, and choose **Save changes**.
    2. GitHub then asks every account the App is installed on to approve the new permissions, and emails its owners. An organization owner accepts the request on the installation's page (the organization's **Settings**, **GitHub Apps**, **Configure** beside the App). The new permissions apply only once accepted.

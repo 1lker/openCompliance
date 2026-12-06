@@ -277,6 +277,8 @@ See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-y
 
 The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](docs/connector-setup.md#select-repositories).
 
+To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](docs/connector-setup.md#first-result-from-a-clean-install). `compose.github.yaml` mounts the GitHub App's private key and `compose.google-workspace.yaml` the Google OAuth client secret, each read-only as a Compose secret.
+
 ## Built with
 
 The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.
