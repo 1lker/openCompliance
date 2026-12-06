@@ -626,6 +626,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             call(&app, &selected_path(selection), &reviewer, None).await;
         let receipt = selected_receipt.as_object_mut().unwrap();
         receipt.remove("access");
+        // The engagement reads that the revision has no exception; the handoff leaves it out.
+        assert_eq!(receipt.remove("exception"), Some(Value::Null));
+        assert_eq!(receipt.remove("coveredBy"), Some(Value::Null));
         receipt.insert("checkId".into(), selection["checkId"].clone());
         assert!(
             handoff["checks"]

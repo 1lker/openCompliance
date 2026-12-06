@@ -325,7 +325,10 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
         json!({"id":"owner","displayName":"Priya Shah","active":false})
     );
     assert_eq!(archived["ownerActive"], false);
-    assert_eq!(archived.as_object().unwrap().len(), 12);
+    // An internal approver decided it, with an independent approver.
+    assert_eq!(archived["decidedAs"], "operator");
+    assert_eq!(archived["singleOperator"], false);
+    assert_eq!(archived.as_object().unwrap().len(), 14);
     assert!(
         DateTime::parse_from_rfc3339(archived["expiresAt"].as_str().unwrap()).unwrap()
             <= DateTime::parse_from_rfc3339(closed["asOf"].as_str().unwrap()).unwrap()

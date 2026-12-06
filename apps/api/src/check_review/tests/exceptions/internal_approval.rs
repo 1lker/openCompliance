@@ -930,7 +930,9 @@ async fn retries_and_settled_exceptions_answer_before_independence_and_no_confli
     assert_eq!(approved["exception"]["decision"]["singleOperator"], true);
 
     // An independent rejection names its exception in the activity log, with the proposer and the
-    // rule that allowed it.
+    // rule that allowed it. The approver now owns the control of this repository's change checks,
+    // so another member decides.
+    let independent = login(&app, &pool, &workspace, "independent", Role::Operator, None).await;
     let third = failed_check(&pool, &workspace, 23, false).await;
     let third_digest = digest(&app, &operator, &third).await;
     let rejected = propose(
@@ -946,10 +948,10 @@ async fn retries_and_settled_exceptions_answer_before_independence_and_no_confli
     let (status, refused) = call(
         &app,
         &format!("/api/checks/{third}/exceptions/{rejected}/decision"),
-        &approver,
+        &independent,
         Some(decision_body(
             &workspace,
-            "approver",
+            "independent",
             "no",
             &third_digest,
             "rejected",
@@ -959,7 +961,7 @@ async fn retries_and_settled_exceptions_answer_before_independence_and_no_confli
     .await;
     assert_eq!(status, StatusCode::OK, "{refused}");
     let event = kind_event(&app, &operator, "check_exception_rejected", &rejected).await;
-    assert_eq!(event["memberId"], "approver");
+    assert_eq!(event["memberId"], "independent");
     assert_eq!(event["checkId"], json!(third));
     assert_eq!(event["exceptionDecision"]["proposedBy"]["id"], "operator");
     assert_eq!(event["exceptionDecision"]["decidedAs"], "operator");
@@ -1058,7 +1060,7 @@ async fn owners_of_controls_the_check_is_evidence_for_without_a_pin_and_of_the_c
             // A retired item provides nothing: its owner is asked, as an independent approver.
             assert_eq!(
                 asked_decisions(&app, session).await,
-                [id.clone()],
+                std::slice::from_ref(&id),
                 "{member}"
             );
             continue;
@@ -1083,7 +1085,10 @@ async fn owners_of_controls_the_check_is_evidence_for_without_a_pin_and_of_the_c
         );
         assert!(asked_decisions(&app, session).await.is_empty(), "{member}");
     }
-    assert_eq!(asked_decisions(&app, &approver).await, [id.clone()]);
+    assert_eq!(
+        asked_decisions(&app, &approver).await,
+        std::slice::from_ref(&id)
+    );
     let (status, decided) = call(
         &app,
         &decision,
@@ -1201,7 +1206,10 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
             json!({"error":"approver_owns_control"})
         )
     );
-    assert_eq!(asked_decisions(&app, &controller).await, [id.clone()]);
+    assert_eq!(
+        asked_decisions(&app, &controller).await,
+        std::slice::from_ref(&id)
+    );
     assert!(asked_decisions(&app, &successor).await.is_empty());
 
     // The proposer approves alone, with the mark; the next failing run is covered.
@@ -1209,7 +1217,16 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
     alone["singleOperator"] = json!(true);
     let (status, approved) = call(&app, &decision, &operator, Some(alone)).await;
     assert_eq!(status, StatusCode::OK, "{approved}");
-    let covered = run(6).await;
+    // Coverage starts when the exception is approved: the run arrives after.
+    let covered = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C05tenant",
+        Utc::now(),
+        &[true, false],
+        None,
+    )
+    .await;
     let covered_digest = digest(&app, &operator, &covered).await;
     let (status, read) = call(
         &app,
