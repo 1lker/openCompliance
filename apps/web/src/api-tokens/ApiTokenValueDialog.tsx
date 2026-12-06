@@ -31,7 +31,7 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
 
   return (
     <Dialog isOpen onOpenChange={() => undefined} purpose="required" width="min(40rem, 100%)">
-      <DialogHeader title={`API token ${token.name}`} />
+      <DialogHeader title="New API token" subtitle={<bdi>{token.name}</bdi>} />
       <VStack gap={4} padding={4}>
         <Banner status="warning" title="This API token is shown only once"
           description="It cannot be shown again. If it is lost, revoke it and create a new one." />

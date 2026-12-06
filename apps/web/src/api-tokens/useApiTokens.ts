@@ -29,9 +29,14 @@ function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
 export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const [register, setRegister] = useState<ApiTokenRegister>();
   const [status, setStatus] = useState<ApiTokensStatus>("loading");
-  const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
+  const [pageState, setPageState] = useState<"idle" | "loading" | "error">("idle");
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
+  // Each full load starts a new generation. An answer from an older generation is dropped, so a refresh that answers
+  // late never replaces pages loaded after it, and a page asked for before a refresh never lands on the new list.
+  const generation = useRef(0);
+  const refreshing = useRef(false);
+  const paging = useRef(false);
   const busyRef = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
 
@@ -45,24 +50,40 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
     return true;
   }, [onAccessChange]);
 
+  /** The whole list again (`after` null), or the page after `after`, which waits while the list reloads. */
   const load = useCallback(async (after: string | null = null) => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
-    if (after) setPaging("loading"); else setStatus("loading");
+    if (after && (refreshing.current || paging.current)) return;
+    const run = after ? generation.current : ++generation.current;
+    const isCurrent = () => !signal.aborted && run === generation.current;
+    if (after) {
+      paging.current = true;
+      setPageState("loading");
+    } else {
+      refreshing.current = true;
+      paging.current = false;
+      setStatus("loading");
+      setPageState("idle");
+    }
     try {
       const page = await listApiTokens(access, after, bounded(signal));
-      if (signal.aborted) return;
+      if (!isCurrent()) return;
       setRegister((current) => after && current ? { ...page, tokens: merge(current.tokens, page.tokens) } : page);
       setStatus("ready");
-      setPaging("idle");
+      setPageState("idle");
     } catch (failure) {
-      if (signal.aborted || rejectScope(failure)) return;
+      if (!isCurrent() || rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 404) {
         setRegister(undefined);
         setStatus("unavailable");
         return;
       }
-      if (after) setPaging("error"); else setStatus("error");
+      if (after) setPageState("error"); else setStatus("error");
+    } finally {
+      if (run === generation.current) {
+        if (after) paging.current = false; else refreshing.current = false;
+      }
     }
   }, [access, rejectScope]);
 
@@ -108,7 +129,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
   return {
     register,
     status,
-    paging,
+    paging: pageState,
     busy,
     retry: () => void load(),
     loadMore: () => void load(register?.nextAfter ?? null),

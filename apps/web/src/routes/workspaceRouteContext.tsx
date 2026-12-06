@@ -26,6 +26,8 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
 export type ShellActions = {
   memberAddRequest: number;
   apiTokenCreateRequest: number;
+  /** The API tokens screen says whether its create action can open: the header button waits for it. */
+  onApiTokenCreateReady: (ready: boolean) => void;
   controlCreateRequest: number;
   /**
    * An engagement create press the screen has not handled yet. It waits for the screen, so a press

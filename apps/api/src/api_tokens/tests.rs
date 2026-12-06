@@ -720,11 +720,12 @@ async fn a_token_revoked_after_admission_is_refused_by_its_route_with_bearer_and
         scope: Scope::ReadStatus,
         write: false,
     };
-    let refusal = ADMISSION
+    let Err(refusal) = ADMISSION
         .scope(admission, guard(&state(&pool, false), &headers))
         .await
-        .err()
-        .expect("the revoked token was let through");
+    else {
+        panic!("the revoked token was let through");
+    };
     let response = refusal.into_response();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert!(

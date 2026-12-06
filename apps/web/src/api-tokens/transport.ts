@@ -1,5 +1,5 @@
 import { isRecord, type WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
+import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 
@@ -38,10 +38,6 @@ function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-function isDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
-}
-
 function isPerson(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
 }
@@ -63,7 +59,8 @@ function isApiTokenRow(value: unknown): value is ApiTokenRow {
 }
 
 function isExpiryChoice(value: unknown): value is ExpiryChoice {
-  return isRecord(value) && isDate(value.defaultExpiresOn) && isDate(value.earliestExpiresOn) && isDate(value.latestExpiresOn)
+  return isRecord(value) && isControlDate(value.defaultExpiresOn) && isControlDate(value.earliestExpiresOn)
+    && isControlDate(value.latestExpiresOn)
     && value.earliestExpiresOn <= value.defaultExpiresOn && value.defaultExpiresOn <= value.latestExpiresOn;
 }
 

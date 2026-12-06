@@ -19,8 +19,9 @@ function nameProblem(name: string): FieldProblem<Field> | null {
     : null;
 }
 
-function expiryProblem(expiresOn: string | undefined, expiry: ExpiryChoice): FieldProblem<Field> | null {
-  return !expiresOn || expiresOn < expiry.earliestExpiresOn || expiresOn > expiry.latestExpiresOn
+/** `rejected`: the field holds typed text it refused, so the date behind it is not the one shown. */
+function expiryProblem(expiresOn: string | undefined, rejected: boolean, expiry: ExpiryChoice): FieldProblem<Field> | null {
+  return rejected || !expiresOn || expiresOn < expiry.earliestExpiresOn || expiresOn > expiry.latestExpiresOn
     ? {
       field: "expiresOn",
       message: `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`,
@@ -40,6 +41,8 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<ApiTokenScope[]>(["read_status"]);
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
+  // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
+  const [dateRejected, setDateRejected] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -55,7 +58,7 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
     if (busy) return;
     const next = nameProblem(name)
       ?? (scopes.length ? null : { field: "scopes" as const, message: "Choose at least one scope." })
-      ?? expiryProblem(expiresOn, expiry);
+      ?? expiryProblem(expiresOn, dateRejected, expiry);
     setProblem(next);
     if (next || !expiresOn) {
       setFocusInvalid((count) => count + 1);
@@ -68,9 +71,9 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
   return (
     <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created"
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.length !== 1 || expiresOn !== expiry.defaultExpiresOn}
+      isDirty={Boolean(name.trim()) || scopes.length !== 1 || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
-      <TextInput label="Name" value={name} isDisabled={busy} width="100%"
+      <TextInput label="Name" value={name} isDisabled={busy} width="100%" hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); if (problem?.field === "name") setProblem(null); }}
         onBlur={() => { if (name.trim()) setProblem((current) => current ?? nameProblem(name)); }}
@@ -88,6 +91,10 @@ export default function CreateApiTokenDrawer({ expiry, busy, error, onClose, onS
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
         description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
         onChange={(value) => { setExpiresOn(value); setFieldError(null); if (problem?.field === "expiresOn") setProblem(null); }}
+        onEntryErrorChange={(entry) => {
+          setDateRejected(entry !== null);
+          if (entry === null && problem?.field === "expiresOn") setProblem(null);
+        }}
         status={fieldStatus(shown, "expiresOn")} />
     </FormDrawer>
   );

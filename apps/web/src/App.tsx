@@ -94,6 +94,7 @@ function WorkspaceApp({
   const refusedConnector = useRefusedForRole(view, access);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
+  const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
   const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
   const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
@@ -123,6 +124,7 @@ function WorkspaceApp({
   const shellActions = {
     memberAddRequest,
     apiTokenCreateRequest,
+    onApiTokenCreateReady: setApiTokenCreateReady,
     controlCreateRequest,
     engagementCreateRequested,
     onEngagementCreateHandled,
@@ -237,7 +239,7 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary"
+          <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
             onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"

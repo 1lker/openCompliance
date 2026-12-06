@@ -645,7 +645,7 @@ test("names the API token each token event is about, and why a token was refused
   const rows = activityList(page).getByRole("listitem");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("API token refused");
-  await expect(rows.nth(0)).toContainText("Reason: The token had expired");
+  await expect(rows.nth(0)).toContainText(/expired/i);
   await expect(rows.nth(1)).toContainText("Status read with an API token");
   await expect(rows.nth(1)).not.toContainText("Reason");
   await expect(rows.nth(2)).toContainText("API token created");

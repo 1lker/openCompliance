@@ -5,9 +5,10 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function ApiTokensScreen() {
   const { access, sessionKey, verifyingNavigation, overview, onAccessChange } = useWorkspaceRoute();
-  const { apiTokenCreateRequest } = useShellActions();
+  const { apiTokenCreateRequest, onApiTokenCreateReady } = useShellActions();
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   return verifyingNavigation
     ? <WorkspacePending view="api-tokens" />
-    : <ApiTokensView key={sessionKey} access={access} createRequest={apiTokenCreateRequest} onAccessChange={onAccessChange} />;
+    : <ApiTokensView key={sessionKey} access={access} createRequest={apiTokenCreateRequest}
+      onCreateReady={onApiTokenCreateReady} onAccessChange={onAccessChange} />;
 }
