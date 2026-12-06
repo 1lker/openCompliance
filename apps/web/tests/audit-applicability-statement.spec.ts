@@ -256,13 +256,14 @@ test("shows pinned-statement read activity by title and preserves older activity
     ],
   } }));
   await page.goto("/?view=activity");
-  const list = page.getByRole("list", { name: "Activity events" });
-  const viewed = list.getByRole("listitem").filter({ hasText: "Pinned statement viewed" });
+  const table = page.getByRole("table", { name: "Activity events" });
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
+  const viewed = rows.filter({ hasText: "Pinned statement viewed" });
   await expect(viewed).toContainText(`Audit engagement: ${engagement.title}`);
   await expect(viewed).toContainText(`Statement: ${statement.title}`);
   await expect(viewed).not.toContainText(engagement.id);
-  const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
+  const exported = rows.filter({ hasText: "Statement exported" });
   await expect(exported).toContainText(`Statement: ${statement.title}`);
   await expect(exported).not.toContainText("Audit engagement");
-  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement");
+  await expect(rows.filter({ hasText: "Signed in" })).not.toContainText("Statement");
 });

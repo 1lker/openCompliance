@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
@@ -421,3 +421,344 @@ for (const presets of [["auditor_admin"], "administrator"]) {
     await expect(page.getByRole("table", { name: "Workspace members" }).getByText(omar.displayName!)).toBeVisible();
   });
 }
+
+test("members page forward and back with Pagination instead of Load more", async ({ page }) => {
+  await mockSession(page);
+  const reads: string[] = [];
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      signInMethod: "accessCode",
+      members: after === "owner" ? [tester] : [omar, owner],
+      nextAfter: after === "owner" ? null : "owner",
+    } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads).toEqual(["", "?after=owner"]);
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+});
+
+test("a failed members page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {
+  await mockSession(page);
+  const reads: string[] = [];
+  let page2Failures = 1;
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    if (after === "owner") {
+      if (page2Failures > 0) {
+        page2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "failed" } });
+      }
+      return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [tester], nextAfter: null } });
+    }
+    return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(failure).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await retry.click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(reads).toEqual(["", "?after=owner", "?after=owner"]);
+});
+
+test("returning to the previous page after a failed members page clears the error banner", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "owner") return route.fulfill({ status: 500, json: { error: "failed" } });
+    return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const main = page.getByRole("main");
+  const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const retry = main.getByRole("button", { name: "Retry", exact: true });
+  await expect(failure).toBeVisible();
+  await expect(retry).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+});
+
+test("an empty later members page keeps Pagination so the previous page stays in reach", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      signInMethod: "accessCode",
+      members: after === "owner" ? [] : [omar, owner],
+      nextAfter: after === "owner" ? null : "owner",
+    } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+});
+
+const outOfScopeMemberReplies: ReadonlyArray<{
+  kind: string;
+  reply: { status?: number; contentType?: string; body?: string; json?: unknown };
+}> = [
+  {
+    kind: "mismatched workspace access",
+    reply: {
+      json: {
+        access: { ...operator, workspaceId: "other-workspace" },
+        signInMethod: "accessCode",
+        members: [owner, tester],
+        nextAfter: null,
+      },
+    },
+  },
+  {
+    kind: "an unreadable non-JSON body",
+    reply: { status: 200, contentType: "text/html", body: "<html><body>proxy error</body></html>" },
+  },
+];
+
+for (const { kind, reply } of outOfScopeMemberReplies) {
+  test(`a member directory reply with ${kind} settles in the unavailable state without looping session checks`, async ({ page }) => {
+    let sessionReads = 0;
+    let memberReads = 0;
+    let replyValid = false;
+    await page.route("**/api/session", (route) => {
+      sessionReads += 1;
+      return route.fulfill({ json: operator });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route(membersPath, (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      memberReads += 1;
+      if (replyValid) {
+        return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [owner, tester], nextAfter: null } });
+      }
+      return route.fulfill(reply);
+    });
+
+    await page.goto("/members");
+    const unavailable = page.getByRole("heading", { name: "Members unavailable", exact: true });
+    const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
+    await expect(unavailable).toBeVisible();
+    await expect(recheck).toBeVisible();
+    await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+
+    await page.waitForTimeout(300);
+    expect(sessionReads).toBe(1);
+    expect(memberReads).toBe(1);
+    await expect(unavailable).toBeVisible();
+
+    replyValid = true;
+    await recheck.click();
+    await expect(page.getByRole("table", { name: "Workspace members" }).getByText("Tess Tester")).toBeVisible();
+    expect(sessionReads).toBe(2);
+    expect(memberReads).toBe(2);
+  });
+}
+
+test("adding a member whose ID sorts after page 1's cursor does not duplicate them across page 1 and page 2", async ({ page }) => {
+  await mockSession(page);
+  let allMembers: Row[] = [omar, owner, tester];
+  await page.route(membersPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Add = route.request().postDataJSON();
+      const created: Row = {
+        ...tester,
+        memberId: body.newMemberId,
+        displayName: body.displayName,
+        contactEmail: body.contactEmail ?? null,
+        role: body.role,
+        presets: body.presets ?? [],
+        codeExpiresAt: "2026-12-03T10:15:00Z",
+      };
+      allMembers = [...allMembers, created].sort((left, right) => (left.memberId < right.memberId ? -1 : 1));
+      return route.fulfill({
+        json: { access: operator, member: created, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } },
+      });
+    }
+    const after = new URL(route.request().url()).searchParams.get("after");
+    const pageRows = after === null
+      ? allMembers.slice(0, 2)
+      : allMembers.filter((row) => row.memberId > after).slice(0, 2);
+    const hasMore = after === null
+      ? allMembers.length > 2
+      : allMembers.some((row) => row.memberId > (pageRows.at(-1)?.memberId ?? after));
+    return route.fulfill({
+      json: {
+        access: operator,
+        signInMethod: "accessCode",
+        members: pageRows,
+        nextAfter: hasMore ? (pageRows.at(-1)?.memberId ?? null) : null,
+      },
+    });
+  });
+
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+
+  // Visit page 2 and return so page 2 is already in the cache before the add.
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Zoe Zimmerman");
+  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("zoe");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Zoe Zimmerman" });
+  await expect(codeDialog).toBeVisible();
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+
+  // "zoe" sorts after page 1's nextAfter ("owner"), so page 1 must not show Zoe.
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
+
+  // Page 2 shows both Tess and Zoe once.
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toBeVisible();
+
+  // Returning to page 1 still shows only page 1's rows without duplicating Zoe.
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
+});
+
+test("a failed sign-in code reissue reports its failure in a toast while a page-load error banner is active", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "owner") return route.fulfill({ status: 500, json: { error: "failed" } });
+    return route.fulfill({
+      json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" },
+    });
+  });
+
+  let outcome: "409" | "500" | "200" = "409";
+  const reissueRequestIds: string[] = [];
+  await page.route(/\/api\/members\/omar\/access-code$/, (route) => {
+    const body = route.request().postDataJSON() as { requestId: string };
+    reissueRequestIds.push(body.requestId);
+    if (outcome === "409") return route.fulfill({ status: 409, json: { error: "sign_in_method_unavailable" } });
+    if (outcome === "500") return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    return route.fulfill({
+      json: { access: operator, member: omar, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } },
+    });
+  });
+
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const main = page.getByRole("main");
+  const pageError = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
+  await expect(pageError).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  // 409 refusal while vm.status === "error" surfaces an error toast without stacking a second banner.
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  const toastRegion = notifications(page);
+  await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await expect(toastRegion).toContainText(/sign-in code/i);
+  await expect(toastRegion.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(pageError).toBeVisible();
+
+  await dismissToasts(page);
+
+  // 500 failure while vm.status === "error" surfaces an error toast with Retry that recovers with the same requestId.
+  outcome = "500";
+  await openMenu(page, "Omar Haddad");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await expect(toastRegion).toContainText(/sign-in code|try again/i);
+  const retryButton = toastRegion.getByRole("button", { name: "Retry" });
+  await expect(retryButton).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveCount(1);
+  await expect(pageError).toBeVisible();
+
+  outcome = "200";
+  await retryButton.click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Omar Haddad" });
+  await expect(codeDialog).toBeVisible();
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  expect(reissueRequestIds).toHaveLength(3);
+  expect(reissueRequestIds[2]).toBe(reissueRequestIds[1]);
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+});
