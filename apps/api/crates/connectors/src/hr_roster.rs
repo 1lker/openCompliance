@@ -4,10 +4,17 @@
 //! A roster read in part is never a roster: [`Roster::complete`] is false whenever a listing
 //! stopped early or a field could not be read, and a test that reads such a roster records
 //! insufficient evidence instead of deciding on the people it happened to see.
+//!
+//! Each HR connector records the roster of every run with [`record`], and a test of another
+//! connector reads it with [`latest`], so it never reads an HR system directly and any later HR
+//! connector serves it.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
+
+use crate::connector_contract::Provider;
 
 /// Where a person stands in the HR system, as each system's own status maps to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -141,6 +148,60 @@ impl Roster {
         let first = matches.next()?;
         matches.next().is_none().then_some(first)
     }
+}
+
+/// A roster an HR connector recorded, and the connector that read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    pub provider: Provider,
+    pub roster: Roster,
+}
+
+/// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
+/// transaction. It replaces an earlier one, also when it was read in part, since the HR system's
+/// people are then not known; it never replaces a roster read later.
+pub async fn record(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    roster: &Roster,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, provider) DO UPDATE
+         SET as_of = EXCLUDED.as_of, complete = EXCLUDED.complete, roster = EXCLUDED.roster
+         WHERE hr_rosters.as_of <= EXCLUDED.as_of",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(roster.as_of)
+    .bind(roster.complete)
+    .bind(Json(roster))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// The roster the people tests of `workspace` read: the one an HR connector read last. `None`
+/// before any HR connector recorded one.
+pub async fn latest(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Recorded>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (String, Json<Roster>)>(
+        "SELECT provider, roster FROM hr_rosters WHERE workspace_id = $1
+         ORDER BY as_of DESC, provider LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?;
+    row.map(|(provider, Json(roster))| {
+        Provider::parse(&provider)
+            .map(|provider| Recorded { provider, roster })
+            .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))
+    })
+    .transpose()
 }
 
 #[cfg(test)]

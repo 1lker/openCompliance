@@ -3334,6 +3334,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
  "open-compliance-github",

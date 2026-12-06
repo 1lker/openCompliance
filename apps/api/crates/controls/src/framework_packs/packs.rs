@@ -105,6 +105,11 @@ pub(crate) struct PackSummary {
     name: String,
     source_note: String,
     licence_note: String,
+    /// `true` for a shipped pack whose identifiers this project assigned, because its source does
+    /// not number its requirements; left out when the identifiers are the source's own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    assigned_identifiers: bool,
     requirement_count: i64,
     /// Requirements with at least one mapped control, out of `requirementCount`.
     mapped_requirement_count: i64,
@@ -142,7 +147,7 @@ async fn add_readiness(
                 framework: pack.framework.clone(),
                 edition: pack.edition.clone(),
             };
-            let judged = readiness::compute(connection, member, id, &path, window).await?;
+            let judged = readiness::compute(connection, member, id, &path, window, None).await?;
             pack.readiness = Some(judged.report.figure().clone());
         }
     }
@@ -163,6 +168,8 @@ impl From<SummaryRow> for PackSummary {
             }),
             _ => None,
         };
+        let assigned_identifiers =
+            row.origin == Origin::Shipped && catalogue::assigns_identifiers(&row.framework);
         Self {
             id: Some(row.id),
             origin: row.origin,
@@ -172,6 +179,7 @@ impl From<SummaryRow> for PackSummary {
             name: row.name,
             source_note: row.source_note,
             licence_note: row.licence_note,
+            assigned_identifiers,
             requirement_count: row.requirement_count,
             mapped_requirement_count: row.mapped_requirement_count,
             active: activation
@@ -197,6 +205,7 @@ fn unrecorded(pack: &ValidPack) -> PackSummary {
         name: pack.file.name.clone(),
         source_note: pack.file.source_note.clone(),
         licence_note: pack.file.licence_note.clone(),
+        assigned_identifiers: catalogue::assigns_identifiers(&pack.file.framework),
         requirement_count: pack.requirement_count(),
         mapped_requirement_count: 0,
         active: false,

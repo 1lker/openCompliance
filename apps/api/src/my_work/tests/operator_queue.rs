@@ -770,7 +770,7 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
     assert_eq!(orphaned["primaryAction"], "assign_owner");
     assert_eq!(
         body["groups"]["noDate"]["items"][0]["primaryAction"],
-        "open_check"
+        "assign_owner"
     );
     // Two sources ask Priya for evidence requests and remediation tasks; each kind is named once.
     let asked: Vec<&str> = body["asked"]

@@ -3,7 +3,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../external-findings/helpers";
 import { RemediationApiError } from "../remediation/transport";
 import {
-  assignTask, loadCheckTasks, loadDueDates, type DueDateDefaults, type RemediationTask, type Severity,
+  assignTask, loadCheckTasks, loadDueDates, verifyTaskFix, type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
 import { useActionToast } from "../ui/feedback";
 
@@ -98,5 +98,32 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     }
   }, [access, authFailure, checkId, toast]);
 
-  return { state, reload: load, assign, dueDates };
+  const [verifying, setVerifying] = useState(false);
+  const verifyRequest = useRef<AbortController | null>(null);
+  // A verification still in flight when the check or the session changes answers nothing here.
+  useEffect(() => () => verifyRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Verifies a fixed task's fix. A task that no longer waits for verification, or is gone, is read again. */
+  const verify = useCallback(async (taskId: string) => {
+    verifyRequest.current?.abort();
+    const controller = new AbortController();
+    verifyRequest.current = controller;
+    setVerifying(true);
+    try {
+      const task = await verifyTaskFix(access, taskId, controller.signal);
+      if (controller.signal.aborted) return;
+      setState((current) => ({
+        phase: "ready",
+        tasks: current.phase === "loading" ? [task] : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item)),
+      }));
+      toast.done("Fix verified. The task is closed.");
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return;
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
+      else toast.failed("Could not verify the fix. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setVerifying(false);
+    }
+  }, [access, authFailure, load, toast]);
+
+  return { state, reload: load, assign, dueDates, verify, verifying };
 }

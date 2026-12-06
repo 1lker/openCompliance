@@ -51,7 +51,8 @@ function countsChanged(left: ControlEvidenceReadiness["counts"], right: ControlE
     || left.currentCheckOutcomes?.passed !== right.currentCheckOutcomes?.passed
     || left.currentCheckOutcomes?.failed !== right.currentCheckOutcomes?.failed
     || left.currentCheckOutcomes?.insufficientEvidence !== right.currentCheckOutcomes?.insufficientEvidence
-    || left.currentCheckOutcomes?.notApplicable !== right.currentCheckOutcomes?.notApplicable;
+    || left.currentCheckOutcomes?.notApplicable !== right.currentCheckOutcomes?.notApplicable
+    || left.currentCheckOutcomes?.notReported !== right.currentCheckOutcomes?.notReported;
 }
 
 function hasConsistentMergedSnapshot(

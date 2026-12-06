@@ -1634,6 +1634,49 @@ async fn a_rippling_test_counts_only_from_a_run_made_with_both_parameters_set() 
     }
 }
 
+/// The Rippling end-date test reads the workers, which no device parameter decides: a run that
+/// read them in full counts for it whatever the device parameters, while the device test still
+/// waits for a run made with both set.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_rippling_end_date_test_counts_whatever_the_device_parameters() {
+    use crate::rippling::rules::{Parameters, Platform};
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let devices = crate::rippling::rules::RULE.id;
+    let end_dates = crate::rippling::leavers::END_DATE_RULE.id;
+    let set = Parameters {
+        platforms: Some(vec![Platform::Macos]),
+        max_days_since_mdm_sync: Some(7),
+    };
+    run_rippling(&pool, &workspace, Parameters::default()).await;
+    for deployment in [Parameters::default(), set.clone()] {
+        let view = rippling_coverage(&pool, &operator, &workspace, deployment.clone()).await;
+        assert_eq!(
+            test_of(&view, "rippling", end_dates)["covers"],
+            true,
+            "{deployment:?}"
+        );
+        assert_eq!(
+            test_of(&view, "rippling", devices)["covers"],
+            false,
+            "{deployment:?}"
+        );
+    }
+    run_rippling(&pool, &workspace, set.clone()).await;
+    let view = rippling_coverage(&pool, &operator, &workspace, set).await;
+    assert_eq!(test_of(&view, "rippling", end_dates)["covers"], true);
+    assert_eq!(test_of(&view, "rippling", devices)["covers"], true);
+}
+
 /// The test catalog's entry for the Okta test as the list and the rule's own route serve it
 /// for `deployment`.
 async fn okta_catalog_entries(deployment: &axum::Router, operator: &str) -> [Value; 2] {

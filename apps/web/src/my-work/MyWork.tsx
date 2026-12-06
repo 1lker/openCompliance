@@ -14,6 +14,7 @@ import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -68,6 +69,7 @@ const actionLabels: Record<WorkAction, string> = {
   review_policy: "Review policy",
   assign_owner: "Assign owner",
   open_connection: "Open connection",
+  verify_fix: "Verify fix",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -107,6 +109,7 @@ function recordItemLabel(item: WorkItem): string | undefined {
 }
 
 function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
+  if (item.primaryAction === "verify_fix") return actionLabels.verify_fix;
   if (opensTaskInPlace(item, access)) return "Open task";
   return isGroupedRow(item)
     ? (groupedActionLabels[item.kind] ?? actionLabels[item.primaryAction])
@@ -170,12 +173,15 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
 }
 
 /**
- * A remediation task whose check, control, vendor or finding the member cannot open is done in a drawer over the queue: it shows
- * the check and takes the fix, so the row never leads to a view that would refuse them. A task with no check and no parent
- * is an external finding's.
+ * The member's own task on a check, or a recorded fix on a check's task that waits for their verification, is done in a
+ * drawer over the queue: it shows the check and links to it, takes the assignee's fix and program management's
+ * verification. A task without an owner opens its check, where it is reassigned. Any other task opens its record, unless
+ * the member cannot open it; a task with no check and no parent is an external finding's.
  */
 function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess) {
-  return item.kind === "remediation_task" && !isGroupedRow(item) && lacksViewCapability(access, taskRecordView(item));
+  if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
+  if (item.checkId && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
+  return lacksViewCapability(access, taskRecordView(item));
 }
 
 function opensInPlace(item: WorkItem, access: WorkspaceAccess) {
@@ -191,14 +197,15 @@ function ItemTitle({ item, access, onOpen, asLink }: {
   asLink: boolean;
 }) {
   const title = rowTitle(item);
+  const label = asLink ? (
+    <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
+      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+  ) : (
+    <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
+  );
   return (
     <VStack gap={0.5} className="my-work-item">
-      {asLink ? (
-        <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
-          onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
-      ) : (
-        <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
-      )}
+      {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
       {item.detail && !isGroupedRow(item) && (
         <Text type="supporting" color="secondary" maxLines={2}>
