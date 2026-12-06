@@ -38,10 +38,11 @@ function GlyphTile({ icon, size }: { icon: OcIconName; size: MarkSize }) {
 function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
   switch (mark.form) {
     case "file":
+      // HTML img width/height attributes require non-negative integers; manifest.ts keeps each file's exact dimensions.
       return (
         <span className={`oc-mark-slot oc-mark-square oc-mark-${size}`}>
           {mark.assets.map(({ asset, url }) => (
-            <img key={asset.file} src={url} alt="" width={asset.width} height={asset.height} className="oc-mark-image" data-appearance={asset.theme} />
+            <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} />
           ))}
         </span>
       );

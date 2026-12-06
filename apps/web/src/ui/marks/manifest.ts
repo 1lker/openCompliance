@@ -28,7 +28,8 @@ export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail";
 /**
  * A connector shows the owner's logo (`file`, listed in `markAssets`) or our own tile (`tile`) where the owner
  * offers no file, and always has the tile's glyph (`tile`) so withdrawing a file is one word. `researchDecision`
- * is `use-official-mark` where the owner's own file ships and `name-only` where the tile is shown.
+ * is `use-official-mark` or `use-monochrome-mark` where the owner's own file ships, and `name-only` where the
+ * tile is shown.
  */
 export type ConnectorMark = Provenance & {
   decision: "file" | "tile";
@@ -75,7 +76,10 @@ const euLogo = {
   checkedOn: "2026-12-06",
 } as const;
 
-/** The tile of a framework no pack on this release covers; its owner's pages have not been read for a logo. */
+/**
+ * The tile of a framework no pack on this release covers. Each entry keeps the owner pages and `checkedOn` date
+ * from the 2026-12-04 audit and was not re-read for a logo file on 2026-12-06.
+ */
 const noPackYet = "No pack ships for this framework yet, so the text tile is shown until one does.";
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
@@ -102,37 +106,37 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     decision: "monogram",
     text: "NIST CSF",
     owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_checked",
-    guidelinesUrl: "not_checked",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "nist-sp-800-53": {
     decision: "monogram",
     text: "NIST 800-53",
     owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_checked",
-    guidelinesUrl: "not_checked",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "cis-controls": {
     decision: "monogram",
     text: "CIS Controls",
     owner: "Center for Internet Security, Inc. (CIS)",
-    sourceUrl: "not_checked",
+    sourceUrl: "not_found (logo files are not offered publicly)",
     guidelinesUrl: "https://www.cisecurity.org/cis-logos-and-trademark-use-policy",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "csa-ccm": {
     decision: "monogram",
     text: "CSA CCM",
     owner: "Cloud Security Alliance (CSA)",
-    sourceUrl: "not_checked",
-    guidelinesUrl: "not_checked",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "pci-dss": {
     decision: "monogram",
@@ -141,16 +145,16 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     sourceUrl: "https://www.pcisecuritystandards.org/brand-style-guide/",
     guidelinesUrl: "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "hipaa-security-rule": {
     decision: "monogram",
     text: "HIPAA",
     owner: "U.S. Department of Health and Human Services (HHS)",
-    sourceUrl: "not_checked",
+    sourceUrl: "not_found",
     guidelinesUrl: "https://www.hhs.gov/web/policies-and-standards/web-policies/logo-seal-and-symbol-policies/index.html",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "uk-gdpr": {
     decision: "file",
@@ -174,10 +178,10 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     decision: "monogram",
     text: "TISAX",
     owner: "ENX Association",
-    sourceUrl: "not_checked",
+    sourceUrl: "not_found",
     guidelinesUrl: "https://www.enx.com/tisaxgtcen.pdf",
     rule: noPackYet,
-    checkedOn: "2026-12-06",
+    checkedOn: "2026-12-04",
   },
   "tr-kvkk": {
     decision: "file",
