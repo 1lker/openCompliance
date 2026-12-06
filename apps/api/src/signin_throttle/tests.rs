@@ -1012,3 +1012,249 @@ async fn throttled_sign_in_records_member_events_only_for_real_private_workspace
 
     drop(example_turn);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn simultaneous_member_and_source_throttle_records_source_event_for_unknown_targets_and_single_event_for_real_member()
+ {
+    let pool = test_pool().await;
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let mut example_turn = PgConnection::connect(&url).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(access::WORKSPACE)
+        .execute(&mut example_turn)
+        .await
+        .unwrap();
+
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(access::WORKSPACE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role)
+         VALUES ($1, $2, 'operator') ON CONFLICT DO NOTHING",
+    )
+    .bind(access::WORKSPACE)
+    .bind(crate::members::example_roster::OPERATOR)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let suffix = &access::random_token().unwrap()[..16];
+    let workspace = format!("throttle-simul-{suffix}");
+    let _valid_code =
+        crate::members::codes::issue_code(&pool, &workspace, "real_bob", Role::Operator, None)
+            .await
+            .unwrap();
+
+    // Source limit is a multiple of the member limit (matching the shipped 100 / 10 defaults),
+    // with distinct window durations so the source fallback's window_seconds is observable.
+    let (app, _) = throttled_app(
+        pool.clone(),
+        Settings {
+            source_max_attempts: 4,
+            source_window_seconds: 180,
+            member_max_attempts: 2,
+            member_window_seconds: 90,
+            trusted_proxies: Vec::new(),
+        },
+    );
+
+    #[derive(sqlx::FromRow)]
+    struct ThrottleRow {
+        workspace_id: String,
+        member_id: String,
+        sign_in_throttle_scope: String,
+        sign_in_throttle_attempts: i32,
+        sign_in_throttle_window_seconds: i32,
+    }
+
+    // Burst across non-existent member IDs from one IP: attempt 2 trips member only (0 rows),
+    // attempt 4 simultaneously trips member + source and must fall through to a source-scoped
+    // event attributed to SYSTEM_MEMBER_ID.
+    let fake_burst_ip = unique_test_ip();
+    for member in [format!("guess_1_{suffix}"), format!("guess_2_{suffix}")] {
+        for _ in 0..2 {
+            let (status, retry_after, _, body) = post_session(
+                &app,
+                fake_burst_ip,
+                None,
+                json!({
+                    "code": access::random_token().unwrap(),
+                    "workspaceId": "default",
+                    "memberId": member
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            assert!(retry_after.is_none());
+            assert_eq!(body, json!({ "error": "sign_in_required" }));
+        }
+    }
+    let (status, retry_after, _, body) = post_session(
+        &app,
+        fake_burst_ip,
+        None,
+        json!({
+            "code": access::random_token().unwrap(),
+            "workspaceId": "default",
+            "memberId": format!("guess_3_{suffix}")
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=180).contains(&seconds)));
+
+    let fake_rows: Vec<ThrottleRow> = sqlx::query_as(
+        "SELECT workspace_id, member_id, sign_in_throttle_scope,
+                sign_in_throttle_attempts, sign_in_throttle_window_seconds
+         FROM access_events
+         WHERE kind = $1 AND sign_in_throttle_source = $2",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(fake_burst_ip.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        fake_rows.len(),
+        1,
+        "simultaneous member+source trip on non-existent member must record one source-scoped row"
+    );
+    assert_ne!(fake_rows[0].workspace_id, access::DEMO_WORKSPACE);
+    assert_ne!(fake_rows[0].workspace_id, access::WORKSPACE);
+    assert_eq!(fake_rows[0].member_id, SYSTEM_MEMBER_ID);
+    assert_eq!(fake_rows[0].sign_in_throttle_scope, "source");
+    assert_eq!(fake_rows[0].sign_in_throttle_attempts, 4);
+    assert_eq!(fake_rows[0].sign_in_throttle_window_seconds, 180);
+
+    // Same simultaneous trip ending on a real member of the example workspace: member insert
+    // affects 0 rows because 'example' is excluded, so it must record one source-scoped row.
+    let example_burst_ip = unique_test_ip();
+    for (ws, member) in [
+        ("default".to_owned(), format!("guess_ex_{suffix}")),
+        (
+            access::WORKSPACE.to_owned(),
+            crate::members::example_roster::OPERATOR.to_owned(),
+        ),
+    ] {
+        for _ in 0..2 {
+            let (status, retry_after, _, body) = post_session(
+                &app,
+                example_burst_ip,
+                None,
+                json!({
+                    "code": access::random_token().unwrap(),
+                    "workspaceId": ws,
+                    "memberId": member
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            assert!(retry_after.is_none());
+            assert_eq!(body, json!({ "error": "sign_in_required" }));
+        }
+    }
+    let (status, retry_after, _, body) = post_session(
+        &app,
+        example_burst_ip,
+        None,
+        json!({
+            "code": access::random_token().unwrap(),
+            "workspaceId": "default",
+            "memberId": format!("guess_ex_after_{suffix}")
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=180).contains(&seconds)));
+
+    let example_rows: Vec<ThrottleRow> = sqlx::query_as(
+        "SELECT workspace_id, member_id, sign_in_throttle_scope,
+                sign_in_throttle_attempts, sign_in_throttle_window_seconds
+         FROM access_events
+         WHERE kind = $1 AND sign_in_throttle_source = $2",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(example_burst_ip.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        example_rows.len(),
+        1,
+        "simultaneous member+source trip in example workspace must record one source-scoped row"
+    );
+    assert_ne!(example_rows[0].workspace_id, access::DEMO_WORKSPACE);
+    assert_ne!(example_rows[0].workspace_id, access::WORKSPACE);
+    assert_eq!(example_rows[0].member_id, SYSTEM_MEMBER_ID);
+    assert_eq!(example_rows[0].sign_in_throttle_scope, "source");
+    assert_eq!(example_rows[0].sign_in_throttle_attempts, 4);
+    assert_eq!(example_rows[0].sign_in_throttle_window_seconds, 180);
+
+    // Simultaneous trip ending on a real private workspace member still records exactly ONE
+    // member-scoped event (and still enforces the source lockout on subsequent attempts).
+    let real_burst_ip = unique_test_ip();
+    for (ws, member) in [
+        ("default".to_owned(), format!("guess_real_{suffix}")),
+        (workspace.clone(), "real_bob".to_owned()),
+    ] {
+        for _ in 0..2 {
+            let (status, retry_after, _, body) = post_session(
+                &app,
+                real_burst_ip,
+                None,
+                json!({
+                    "code": access::random_token().unwrap(),
+                    "workspaceId": ws,
+                    "memberId": member
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            assert!(retry_after.is_none());
+            assert_eq!(body, json!({ "error": "sign_in_required" }));
+        }
+    }
+    let (status, retry_after, _, body) = post_session(
+        &app,
+        real_burst_ip,
+        None,
+        json!({
+            "code": access::random_token().unwrap(),
+            "workspaceId": "default",
+            "memberId": format!("guess_real_after_{suffix}")
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body, json!({ "error": "rate_limited" }));
+    assert!(retry_after.is_some_and(|seconds| (1..=180).contains(&seconds)));
+
+    let real_rows: Vec<ThrottleRow> = sqlx::query_as(
+        "SELECT workspace_id, member_id, sign_in_throttle_scope,
+                sign_in_throttle_attempts, sign_in_throttle_window_seconds
+         FROM access_events
+         WHERE kind = $1 AND sign_in_throttle_source = $2",
+    )
+    .bind(THROTTLED_EVENT_KIND)
+    .bind(real_burst_ip.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        real_rows.len(),
+        1,
+        "simultaneous member+source trip for a real private member must record exactly one event"
+    );
+    assert_eq!(real_rows[0].workspace_id, workspace);
+    assert_eq!(real_rows[0].member_id, "real_bob");
+    assert_eq!(real_rows[0].sign_in_throttle_scope, "member");
+    assert_eq!(real_rows[0].sign_in_throttle_attempts, 2);
+    assert_eq!(real_rows[0].sign_in_throttle_window_seconds, 90);
+
+    drop(example_turn);
+}

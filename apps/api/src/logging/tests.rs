@@ -531,6 +531,21 @@ fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
     let single_quoted = format!(
         "{{'client_secret': '{single_quoted_secret}', 'access_token':'{single_quoted_token}'}}"
     );
+    let quoted_head = "fixture-quoted-head-ian86";
+    let quoted_tail = "fixture-quoted-tail-ian86-99";
+    let quoted_password = format!("{quoted_head}\"{quoted_tail}");
+    let backslash_quoted_head = "fixture-bsq-head-ian86";
+    let backslash_quoted_tail = "fixture-bsq-tail-ian86-88";
+    let backslash_quoted_secret = format!("{backslash_quoted_head}\\\"{backslash_quoted_tail}");
+    let trailing_backslash_body = "fixture-trailing-slash-ian86";
+    let trailing_backslash_secret = format!("{trailing_backslash_body}\\");
+    let escaped_secret_json = serde_json::to_string(&json!({
+        "client_secret": backslash_quoted_secret,
+        "password": quoted_password,
+        "webhook_secret": trailing_backslash_secret,
+        "workspace_label": "escaped-secret-app"
+    }))
+    .unwrap();
 
     let json_sink = LogSink::default();
     let text_sink = LogSink::default();
@@ -544,6 +559,10 @@ fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
         tracing::warn!(detail = ?compact_json, "Debug JSON payload");
         tracing::warn!("Spaced JSON payload: {spaced_json}");
         tracing::warn!("Single-quoted payload: {single_quoted}");
+        tracing::warn!(
+            detail = ?escaped_secret_json,
+            "Debug JSON payload with embedded quotes"
+        );
     });
 
     let json_text = json_sink.text();
@@ -556,6 +575,11 @@ fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
         ("metrics_token", fixtures.metrics_token.as_str()),
         ("single_quoted_secret", single_quoted_secret),
         ("single_quoted_token", single_quoted_token),
+        ("quoted_password_head", quoted_head),
+        ("quoted_password_tail", quoted_tail),
+        ("backslash_quoted_head", backslash_quoted_head),
+        ("backslash_quoted_tail", backslash_quoted_tail),
+        ("trailing_backslash_body", trailing_backslash_body),
     ];
 
     assert_no_secrets_leaked("json logs", &json_text, &secrets);
@@ -565,7 +589,7 @@ fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).expect("redacted JSON remains valid"))
         .collect();
-    assert_eq!(parsed.len(), 4);
+    assert_eq!(parsed.len(), 5);
 
     let detail = parsed[0]["detail"].as_str().unwrap();
     let detail_json: Value = serde_json::from_str(detail).unwrap();
@@ -583,8 +607,19 @@ fn redacting_logger_scrubs_json_quoted_secrets_in_json_and_text_logs() {
     assert_eq!(detail_json["client_id"], "open-compliance-app");
     assert_eq!(detail_json["secret_count"], 0);
 
+    let debug_detail = parsed[4]["detail"].as_str().unwrap();
+    let unquoted_debug: String =
+        serde_json::from_str(debug_detail).expect("redacted debug JSON stays a valid string");
+    let debug_json: Value =
+        serde_json::from_str(&unquoted_debug).expect("redacted debug payload stays valid JSON");
+    for key in ["client_secret", "password", "webhook_secret"] {
+        assert_eq!(debug_json[key], "[REDACTED]", "debug key={key}");
+    }
+    assert_eq!(debug_json["workspace_label"], "escaped-secret-app");
+
     assert!(text_output.contains("[REDACTED]"));
     assert!(text_output.contains("open-compliance-app"));
+    assert!(text_output.contains("escaped-secret-app"));
 }
 
 #[test]
