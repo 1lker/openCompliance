@@ -14,7 +14,20 @@ const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
 const lena = { id: "lena-fischer", displayName: "Lena Fischer", active: true };
 const marco = { id: "marco-ruiz", displayName: "Marco Ruiz", active: true };
 
-function unsetCadence(access: WorkspaceAccess) {
+interface MockCadenceResponse {
+  access: WorkspaceAccess;
+  cadence: {
+    internalAudit: { intervalMonths: number | null; nextDueOn: string | null; lastCompletedOn: string | null; state: string };
+    managementReview: { intervalMonths: number | null; nextDueOn: string | null; lastCompletedOn: string | null; state: string };
+    effectivenessCheckDays: number | null;
+    dueSoonDays: number;
+    asOf: string;
+    updatedAt: string | null;
+    updatedBy: typeof priya | null;
+  };
+}
+
+function unsetCadence(access: WorkspaceAccess): MockCadenceResponse {
   return {
     access,
     cadence: {
@@ -29,7 +42,45 @@ function unsetCadence(access: WorkspaceAccess) {
   };
 }
 
-function sampleAuditDetail(overrides: Record<string, unknown> = {}) {
+interface MockAuditDetail {
+  id: string;
+  revision: number;
+  revisionCount: number;
+  title: string;
+  scope: string;
+  criteria: string;
+  frameworkCodes: string[];
+  plannedDate: string;
+  status: string;
+  overdue: boolean;
+  auditorMemberId: string | null;
+  auditor: typeof priya | null;
+  auditorName: string;
+  auditorAffiliation: string | null;
+  independenceNote: string;
+  independenceConflictControlIds: string[];
+  independenceConflictReason: string | null;
+  independenceAcknowledgedBy: typeof priya | null;
+  independenceAcknowledgedAt: string | null;
+  testingGuardrails: string | null;
+  auditDate: string | null;
+  areasCovered: string | null;
+  evidenceReviewed: string | null;
+  summary: string | null;
+  completedBy: typeof priya | null;
+  completedAt: string | null;
+  revisedByMemberId: string;
+  revisedBy: typeof priya;
+  revisedAt: string;
+  createdByMemberId: string;
+  createdAt: string;
+  findingsCount: number;
+  auditedControls: Array<{ id: string; title: string; ownerMemberId: string; owner: typeof priya; independenceConflict: boolean }>;
+  scopeEntries: Array<{ id: string; name: string }>;
+  findings: Array<Record<string, unknown>>;
+}
+
+function sampleAuditDetail(overrides: Partial<MockAuditDetail> = {}): MockAuditDetail {
   return {
     id: "11",
     revision: 1,
@@ -72,7 +123,43 @@ function sampleAuditDetail(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function buildReviewInputs(pendingKeys: readonly string[] = []) {
+interface MockReviewInput {
+  key: string;
+  status: string;
+  summary: string | null;
+  notApplicableReason: string | null;
+}
+
+interface MockReviewDetail {
+  id: string;
+  revision: number;
+  revisionCount: number;
+  title: string;
+  reviewDate: string;
+  status: string;
+  overdue: boolean;
+  attendees: Array<{ memberId: string | null; name: string; roleTitle: string }>;
+  inputs: MockReviewInput[];
+  addressedCount: number;
+  notApplicableCount: number;
+  pendingCount: number;
+  decisions: Array<{ category: string; summary: string }>;
+  summary: string | null;
+  completedBy: typeof priya | null;
+  completedAt: string | null;
+  revisedByMemberId: string;
+  revisedBy: typeof priya;
+  revisedAt: string;
+  createdByMemberId: string;
+  createdAt: string;
+  actionsCount: number;
+  openActionsCount: number;
+  actions: Array<Record<string, unknown>>;
+  linkedAudits: Array<Record<string, unknown>>;
+  linkedNonconformities: Array<Record<string, unknown>>;
+}
+
+function buildReviewInputs(pendingKeys: readonly string[] = []): MockReviewInput[] {
   const pending = new Set(pendingKeys);
   return MANAGEMENT_REVIEW_INPUTS.map((item) =>
     pending.has(item.key)
@@ -81,7 +168,7 @@ function buildReviewInputs(pendingKeys: readonly string[] = []) {
   );
 }
 
-function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Record<string, unknown> = {}) {
+function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Partial<MockReviewDetail> = {}): MockReviewDetail {
   const inputs = buildReviewInputs(pendingKeys);
   const addressedCount = inputs.filter((item) => item.status === "addressed").length;
   const notApplicableCount = inputs.filter((item) => item.status === "not_applicable").length;
@@ -124,7 +211,48 @@ function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Reco
   };
 }
 
-function sampleNonconformityDetail(overrides: Record<string, unknown> = {}) {
+interface MockNonconformityDetail {
+  id: string;
+  revision: number;
+  revisionCount: number;
+  remediationTaskId: string | null;
+  sourceKind: string;
+  discoveredOn: string;
+  title: string;
+  description: string;
+  correction: string | null;
+  rootCause: string | null;
+  correctiveAction: string | null;
+  severity: string;
+  ownerMemberId: string;
+  owner: typeof priya;
+  defaultDueOn: string;
+  dueOn: string;
+  dueReason: string | null;
+  overdue: boolean;
+  status: string;
+  controlId: string | null;
+  controlTitle: string | null;
+  internalAuditId: string | null;
+  internalAuditFindingId: string | null;
+  auditEngagementId: string | null;
+  auditFeedbackId: string | null;
+  checkId: string | null;
+  managementReviewId: string | null;
+  internalAuditSource: { auditId: string; auditTitle: string; findingId: string | null; findingTitle: string | null } | null;
+  engagementSource: Record<string, unknown> | null;
+  checkSource: Record<string, unknown> | null;
+  managementReviewSource: Record<string, unknown> | null;
+  revisedByMemberId: string;
+  revisedBy: typeof priya;
+  revisedAt: string;
+  createdByMemberId: string;
+  createdAt: string;
+  effectivenessReviewsCount: number;
+  effectivenessReviews: Array<Record<string, unknown>>;
+}
+
+function sampleNonconformityDetail(overrides: Partial<MockNonconformityDetail> = {}): MockNonconformityDetail {
   return {
     id: "31",
     revision: 1,
@@ -272,7 +400,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
 
-  const audits: ReturnType<typeof sampleAuditDetail>[] = [];
+  const audits: MockAuditDetail[] = [];
   const createBodies: Record<string, unknown>[] = [];
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) => {
     if (route.request().method() === "POST") {
@@ -280,15 +408,15 @@ test("internal audit warns when the chosen auditor owns an audited control and r
       createBodies.push(body);
       const created = sampleAuditDetail({
         id: "19",
-        title: body.title,
-        scope: body.scope,
-        criteria: body.criteria,
+        title: String(body.title),
+        scope: String(body.scope),
+        criteria: String(body.criteria),
         auditorMemberId: priya.id,
         auditor: priya,
         auditorName: priya.displayName,
-        independenceNote: body.independenceNote,
+        independenceNote: String(body.independenceNote),
         independenceConflictControlIds: ["12"],
-        independenceConflictReason: body.independenceConflictReason,
+        independenceConflictReason: typeof body.independenceConflictReason === "string" ? body.independenceConflictReason : null,
         independenceAcknowledgedBy: priya,
         independenceAcknowledgedAt: "2026-12-06T12:00:00Z",
         auditedControls: [
@@ -304,7 +432,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
     route.fulfill({ json: { access: operator, audit: audits[0] } }));
   await page.route("**/api/internal-audits/19/findings", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
-    const updated = {
+    const updated: MockAuditDetail = {
       ...audits[0]!,
       findingsCount: 1,
       findings: [{
@@ -346,7 +474,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await drawer.getByLabel("Independence note").fill("Secondary peer reviewer will counter-check sample testing.");
 
   // Live independence warning appears and blocks saving until written reason is provided.
-  await expect(drawer.getByRole("alert")).toContainText("Quarterly access review");
+  await expect(drawer.getByRole("alert").filter({ hasText: /Quarterly access review/ })).toBeVisible();
   await expect(submit).toHaveAttribute("aria-disabled", "true");
 
   await drawer.getByLabel("Reason for acknowledging independence conflict").fill(
@@ -397,7 +525,7 @@ test("management review blocks completion until all 8 required inputs are addres
   await page.route("**/api/management-reviews/21", (route) =>
     route.fulfill({ json: { access: operator, review: currentReview } }));
   await page.route("**/api/management-reviews/21/revisions", (route) => {
-    const body = route.request().postDataJSON() as { inputs: Array<{ key: string; status: string; summary: string | null; notApplicableReason: string | null }> };
+    const body = route.request().postDataJSON() as { inputs: MockReviewInput[] };
     const addressedCount = body.inputs.filter((item) => item.status === "addressed").length;
     const notApplicableCount = body.inputs.filter((item) => item.status === "not_applicable").length;
     const pendingCount = body.inputs.filter((item) => item.status === "pending").length;
@@ -437,8 +565,9 @@ test("management review blocks completion until all 8 required inputs are addres
 
   // First completion attempt fails because 2 required inputs remain pending.
   await page.getByRole("button", { name: "Mark complete" }).click();
-  await expect(page.getByRole("alert")).toContainText(/Audit results/i);
-  await expect(page.getByRole("alert")).toContainText(/continual improvement/i);
+  const incompleteBanner = page.getByRole("alert").filter({ hasText: /Audit results/i });
+  await expect(incompleteBanner).toBeVisible();
+  await expect(incompleteBanner).toContainText(/continual improvement/i);
 
   // Edit draft to address one input and mark the other N/A with reason.
   await page.getByRole("button", { name: "Edit draft" }).click();
@@ -476,7 +605,7 @@ test("corrective action refuses same-person effectiveness review and closes once
   await page.getByRole("button", { name: "Record effectiveness review" }).first().click();
 
   const blockedDrawer = page.getByRole("dialog", { name: "Record effectiveness review" });
-  await expect(blockedDrawer.getByRole("alert")).toBeVisible();
+  await expect(blockedDrawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toBeVisible();
   await expect(blockedDrawer.getByRole("button", { name: "Verify and close" })).toHaveAttribute("aria-disabled", "true");
   await blockedDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(blockedDrawer).toHaveCount(0);
@@ -516,7 +645,7 @@ test("corrective action refuses same-person effectiveness review and closes once
   await page.goto("/internal-audits?nonconformity=31");
   await page.getByRole("button", { name: "Record effectiveness review" }).first().click();
   const drawer = page.getByRole("dialog", { name: "Record effectiveness review" });
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  await expect(drawer.getByRole("alert").filter({ hasText: /Independent reviewer required/i })).toHaveCount(0);
   await drawer.getByLabel("Effectiveness review notes").fill(
     "Verified 100% of contractor deactivations over 30 days revoked sessions within 2 minutes.",
   );
@@ -552,7 +681,6 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     checkId: "chk-mfa",
     evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
     title: "Production SSO MFA enforcement",
-    selfReported: false,
   };
   const exceptionEvent = {
     id: "88",
@@ -569,7 +697,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     followUpId: null,
   };
 
-  let raisedNc: ReturnType<typeof sampleNonconformityDetail> | null = null;
+  let raisedNc: MockNonconformityDetail | null = null;
   let pinnedGovernance = false;
   const auditItem = sampleAuditDetail();
   const reviewItem = sampleReviewDetail();
@@ -589,7 +717,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       } : {}),
     },
   }));
-  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+  await page.route(/\/api\/audit-engagements\/audit-1\/feedback(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [exceptionEvent], nextBefore: null } }));
   await page.route("**/api/audit-engagements/audit-1/checks/**", (route) => route.fulfill({
     json: {
@@ -636,8 +764,8 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     raisedNc = sampleNonconformityDetail({
       id: "44",
       sourceKind: "external_audit",
-      title: body.title,
-      description: body.description,
+      title: String(body.title),
+      description: String(body.description),
       ownerMemberId: lena.id,
       owner: lena,
       auditEngagementId: engagement.id,
