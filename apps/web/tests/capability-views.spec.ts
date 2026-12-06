@@ -106,6 +106,16 @@ test("a member's served capabilities decide which views they see", () => {
   }
   expect(meets(manager, CREATE_CONTROL_REQUIRES)).toBe(true);
   expect(meets(manager, READ_VENDOR_CATALOG_REQUIRES)).toBe(true);
+  // Test settings are their own capability: managing the workspace does not change them.
+  expect(meets(manager, sectionRequirements.changeTestSettings.requires)).toBe(false);
+  expect(meets(controlOwner, sectionRequirements.changeTestSettings.requires)).toBe(false);
+  expect(meets(member([{ capability: "test_settings", reach: "workspace" }]), sectionRequirements.changeTestSettings.requires)).toBe(true);
+  // Whoever may change a test's settings may open the tests.
+  expect(lacksViewCapability(member([{ capability: "test_settings", reach: "workspace" }]), "tests")).toBe(false);
+  expect(lacksViewCapability(member([
+    { capability: "workspace_administration", reach: "workspace" }, { capability: "test_settings", reach: "workspace" },
+  ]), "tests")).toBe(false);
+  expect(lacksViewCapability(member([{ capability: "workspace_administration", reach: "workspace" }]), "tests")).toBe(true);
   expect(changesControl(manager, { ownerMemberId: "priya" })).toBe(true);
 });
 
@@ -197,7 +207,7 @@ test("every section a view shows hides by the capability its route requires in t
 
 const administrator: WorkspaceAccess = {
   workspaceId: "northwind", memberId: "ada", role: "operator", presets: ["administrator"],
-  capabilities: [{ capability: "workspace_administration", reach: "workspace" }],
+  capabilities: [{ capability: "workspace_administration", reach: "workspace" }, { capability: "test_settings", reach: "workspace" }],
 };
 const complianceManager: WorkspaceAccess = {
   workspaceId: "northwind", memberId: "mia", role: "operator", presets: ["compliance_manager"],
@@ -205,6 +215,7 @@ const complianceManager: WorkspaceAccess = {
     { capability: "program_management", reach: "workspace" },
     { capability: "contribution", reach: "workspace" },
     { capability: "approval", reach: "workspace" },
+    { capability: "test_settings", reach: "workspace" },
   ],
 };
 const emptyGroup = { total: 0, items: [], nextCursor: null };
