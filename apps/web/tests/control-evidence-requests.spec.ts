@@ -421,8 +421,10 @@ test("names the requester, submitter and reviewer instead of showing member IDs"
   await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [named], nextBefore: null } }));
   const panel = await openRequests(page);
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
-  await expect(row.getByText(priya.displayName, { exact: true })).toHaveCount(2);
-  await expect(row.getByText(daniel.displayName, { exact: true })).toHaveCount(2);
+  await expect(row.getByText(daniel.displayName).filter({ hasText: /Assignee/ })).toHaveCount(1);
+  await expect(row.getByText(priya.displayName).filter({ hasText: /Requested/ })).toHaveCount(1);
+  await expect(row.getByText(daniel.displayName).filter({ hasText: /Submitted/ })).toHaveCount(1);
+  await expect(row.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);
   for (const member of [requester.memberId, assignee.memberId]) {
     await expect(row.locator("code").filter({ hasText: member })).toHaveCount(0);
   }
@@ -643,4 +645,292 @@ test("closing the submission of evidence asks first once its classification was 
       await page.getByRole("option", { name: "Confidential", exact: true }).click();
     },
     (form) => expect(form.getByRole("combobox", { name: /^Classification/ })).toContainText("Confidential"));
+});
+
+test("the focused evidence request page opens under a breadcrumb with header actions, a facts strip, inline people, Reassign in More menu, and History at level 2", async ({ page }) => {
+  const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
+  const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };
+  const initial: EvidenceRequest = {
+    ...open,
+    assignee: daniel,
+    requestedBy: priya,
+    reassignments: [{
+      from: priya,
+      to: daniel,
+      reason: "Handed over for the quarter.",
+      reassignedAt: "2026-12-03T09:00:00Z",
+      reassignedBy: priya,
+    }],
+  };
+  await mockWorkspace(page, () => assignee);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: memberPage(assignee, [[requester.memberId, priya.displayName], [assignee.memberId, daniel.displayName]]),
+  }));
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: assignee, revisions: [control], nextBefore: null } }));
+  await page.route(parentPath, (route) =>
+    route.fulfill({ json: { access: assignee, request: initial } }));
+  const writes: Array<Record<string, unknown>> = [];
+  await page.route(`${parentPath}/reassign`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    return route.fulfill({
+      status: 200,
+      json: {
+        access: assignee,
+        request: {
+          ...initial,
+          assigneeMemberId: requester.memberId,
+          assignee: priya,
+          reassignments: [
+            ...(initial.reassignments ?? []),
+            {
+              from: daniel,
+              to: priya,
+              reason: String(body.reason),
+              reassignedAt: "2026-12-04T10:00:00Z",
+              reassignedBy: daniel,
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  const title = page.getByRole("heading", { level: 1, name: "Evidence request", exact: true });
+  await expect(title).toBeFocused();
+
+  const crumbs = page.getByRole("navigation", { name: "Evidence request navigation" });
+  await expect(crumbs.getByRole("link", { name: "Controls", exact: true })).toHaveAttribute("href", "/controls");
+  await expect(crumbs.getByRole("link", { name: control.title, exact: true })).toHaveAttribute("href", `/controls?control=${control.id}`);
+
+  const header = page.locator("header").filter({ has: title });
+  await expect(header).toContainText(open.prompt);
+  await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reassign", exact: true })).toHaveCount(0);
+
+  const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  const facts = region.locator("dl").first();
+  await expect(facts.getByRole("term")).toHaveText(["Status", "Control", "Assignee", "Requested"]);
+  await expect(facts.getByText(priya.displayName)).toContainText("2 Dec 2026, 01:23 UTC");
+  await expect(facts.getByText(daniel.displayName, { exact: true })).toBeVisible();
+
+  const history = region.getByRole("region", { name: "History", exact: true });
+  await expect(history.getByRole("heading", { level: 2, name: "History", exact: true })).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+
+  await header.getByRole("button", { name: "More evidence request actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence request" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Moving back to the requester.");
+  await dialog.getByRole("button", { name: "Reassign request", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(notifications(page).getByText("Evidence request reassigned.", { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ assigneeMemberId: requester.memberId, reason: "Moving back to the requester." });
+  await expect(header.getByRole("button", { name: "Submit evidence", exact: true })).toHaveCount(0);
+  await expect(facts.getByText(priya.displayName, { exact: true })).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(title).toBeFocused();
+});
+
+test("the focused evidence request page retries a load failure and renders reviewed submission and follow-up links at level 2", async ({ page }) => {
+  const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
+  const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };
+  const reviewed: EvidenceRequest = {
+    ...followedUp,
+    assignee: daniel,
+    requestedBy: priya,
+    submission: { ...followedUp.submission!, submittedBy: daniel },
+    review: { ...followedUp.review!, reviewedBy: priya },
+  };
+  await mockWorkspace(page, () => requester);
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: requester, revisions: [control], nextBefore: null } }));
+  let reads = 0;
+  await page.route(parentPath, (route) => ++reads === 1
+    ? route.fulfill({ status: 503, json: { error: "access_unavailable" } })
+    : route.fulfill({ json: { access: requester, request: reviewed } }));
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  const failure = page.getByRole("alert");
+  await expect(failure.getByRole("heading", { level: 2 })).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+
+  const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+  const submission = region.getByRole("region", { name: "Submission", exact: true });
+  await expect(submission.getByRole("heading", { level: 2, name: "Submission", exact: true })).toBeVisible();
+  await expect(submission.getByText(daniel.displayName)).toContainText(/Submitted/);
+  const review = region.getByRole("region", { name: "Internal review", exact: true });
+  await expect(review.getByRole("heading", { level: 2, name: "Internal review", exact: true })).toBeVisible();
+  await expect(review.getByText(priya.displayName).filter({ hasText: /Reviewed/ })).toHaveCount(1);
+  const related = region.getByRole("region", { name: "Related requests", exact: true });
+  await expect(related.getByRole("link", { name: "Open follow-up request", exact: true }))
+    .toHaveAttribute("href", `/controls?control=${control.id}&request=${child.id}`);
+  expect(reads).toBe(2);
+});
+
+test("focused evidence request keeps the submission drawer and entered input when submit returns 400 validation errors", async ({ page }) => {
+  const periodic: EvidenceRequest = {
+    ...open,
+    period: { start: "2026-12-01", end: "2026-12-31", reassignedFromMemberId: null },
+  };
+  await mockWorkspace(page, () => assignee);
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: assignee, revisions: [control], nextBefore: null } }));
+  await page.route(parentPath, (route) =>
+    route.fulfill({ json: { access: assignee, request: periodic } }));
+  const writes: components["schemas"]["SubmitEvidenceRequest"][] = [];
+  await page.route(submitPath, (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 400, json: { error: "evidence_date_outside_period" } });
+    if (writes.length === 2) return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: assignee,
+        request: submitted({
+          ...originalEvidence,
+          id: "39",
+          title: "Historical review memo",
+          documentReference: "review_memo_21",
+          documentDigest: `sha256:${"c".repeat(64)}`,
+          evidenceOn: "2026-12-04",
+          submittedByMemberId: assignee.memberId,
+        }, periodic),
+      },
+    });
+  });
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+
+  const form = await chooseNewSubmission(region);
+  await form.getByLabel("Evidence date").fill("2026-11-30");
+  const submitButton = form.getByRole("button", { name: "Submit evidence", exact: true });
+  await submitButton.click();
+
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "The evidence date must fall within the period the evidence covers." })).toBeVisible();
+  await expect(form.getByLabel("Evidence title")).toHaveValue("Historical review memo");
+  await expect(form.getByLabel("Custodian document reference")).toHaveValue("review_memo_21");
+  await expect(form.getByLabel("SHA-256 checksum")).toHaveValue("C".repeat(64));
+  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+
+  await form.getByLabel("Evidence date").fill("2026-12-04");
+  await submitButton.click();
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not submit evidence. Try again." })).toBeVisible();
+  await expect(form.getByLabel("Evidence title")).toHaveValue("Historical review memo");
+  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+
+  await submitButton.click();
+  await expect(form).toHaveCount(0);
+  await expect(notifications(page).getByText("Evidence submitted.", { exact: true })).toBeVisible();
+  await expect(region.getByRole("region", { name: "Submission", exact: true })).toContainText("Historical review memo");
+  expect(writes).toHaveLength(3);
+  expect(writes[0]?.requestId).not.toBe(writes[1]?.requestId);
+  expect(writes[2]).toEqual(writes[1]);
+});
+
+test("focused evidence request keeps the review drawer and entered follow-up input when review returns 400 invalid_due_date", async ({ page }) => {
+  await mockWorkspace(page, () => requester);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: memberPage(requester, [[requester.memberId, "Reza Requesting"]]),
+  }));
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: requester, revisions: [control], nextBefore: null } }));
+  let current = submittedRequest;
+  await page.route(parentPath, (route) =>
+    route.fulfill({ json: { access: requester, request: current } }));
+  await page.route(childPath, (route) =>
+    route.fulfill({ json: { access: requester, request: child } }));
+  const reviews: components["schemas"]["ReviewEvidenceRequest"][] = [];
+  await page.route(reviewPath, (route) => {
+    reviews.push(route.request().postDataJSON());
+    if (reviews.length === 1) return route.fulfill({ status: 400, json: { error: "invalid_due_date" } });
+    current = followedUp;
+    return route.fulfill({ status: 201, json: { access: requester, request: current } });
+  });
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  const region = page.getByRole("region", { name: "Evidence request", exact: true });
+  await expect(region.getByRole("heading", { level: 1, name: "Evidence request", exact: true })).toBeVisible();
+
+  const review = await fillFollowUp(page, region, "2026-12-01");
+  const recordButton = review.getByRole("button", { name: "Record review", exact: true });
+  await recordButton.click();
+
+  await expect(review).toBeVisible();
+  await expect(review.getByRole("alert").filter({ hasText: "Choose today or a later UTC date." })).toBeVisible();
+  await expect(review.getByLabel("Review reason")).toHaveValue(followUpReason);
+  await expect(review.getByLabel("Evidence requested")).toHaveValue(child.prompt);
+  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+
+  await review.getByLabel("Due date (UTC)").fill(child.dueOn);
+  await recordButton.click();
+
+  await expect(review).toHaveCount(0);
+  await expect(notifications(page).getByText("Follow-up request sent.", { exact: true })).toBeVisible();
+  await expect(region.getByRole("region", { name: "Internal review", exact: true })).toContainText("Follow-up requested");
+  expect(reviews).toHaveLength(2);
+  expect(reviews[0]?.requestId).not.toBe(reviews[1]?.requestId);
+});
+
+test("focused evidence request keeps the reassign dialog on 404 when the request still reads, and withdraws once the request is gone", async ({ page }) => {
+  const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
+  const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };
+  const initial: EvidenceRequest = { ...open, assignee: daniel, requestedBy: priya };
+  await mockWorkspace(page, () => assignee);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: memberPage(assignee, [[requester.memberId, priya.displayName], [assignee.memberId, daniel.displayName]]),
+  }));
+  await page.route("**/api/controls/17/revisions", (route) =>
+    route.fulfill({ json: { access: assignee, revisions: [control], nextBefore: null } }));
+  let readable = true;
+  let reads = 0;
+  await page.route(parentPath, (route) => {
+    reads += 1;
+    return readable
+      ? route.fulfill({ json: { access: assignee, request: initial } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route(`${parentPath}/reassign`, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  const title = page.getByRole("heading", { level: 1, name: "Evidence request", exact: true });
+  await expect(title).toBeVisible();
+  const readsOnOpen = reads;
+
+  const header = page.locator("header").filter({ has: title });
+  await header.getByRole("button", { name: "More evidence request actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign evidence request" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("combobox", { name: /^New assignee\b/ }).click();
+  await page.getByRole("option", { name: /^Priya Shah/ }).click();
+  await dialog.getByLabel("Reason").fill("Handing over before leave.");
+  const confirm = dialog.getByRole("button", { name: "Reassign request", exact: true });
+  await confirm.click();
+
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: "The new assignee is unavailable." })).toBeVisible();
+  await expect(dialog.getByLabel("Reason")).toHaveValue("Handing over before leave.");
+  await expect(page.getByText("Evidence request unavailable.")).toHaveCount(0);
+  expect(reads).toBe(readsOnOpen + 1);
+
+  readable = false;
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable." })).toBeVisible();
+  expect(reads).toBe(readsOnOpen + 2);
 });

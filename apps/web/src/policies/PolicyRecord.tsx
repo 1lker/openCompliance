@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -12,6 +11,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { DateText } from "../ui/DateText";
+import { PageHeader } from "../ui/PageHeader";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { PolicyDate } from "./dates";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyComparison from "./PolicyComparison";
@@ -24,6 +26,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import { policyExportPath, type PolicyDetail } from "./transport";
+import { useNarrowViewport } from "./useNarrowViewport";
 import type { usePolicyLibrary, PolicyAction } from "./usePolicyLibrary";
 
 type ViewModel = ReturnType<typeof usePolicyLibrary>;
@@ -45,6 +48,7 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
 }) {
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
+  const narrow = useNarrowViewport();
   const [tab, setTab] = useState<Section>("revision");
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -76,37 +80,55 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
   }
   if (approved) items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
 
+  const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
+  const facts = (
+    <>
+      <MetadataListItem label="Status">
+        <PolicyStatus state={policy.currentState} />
+      </MetadataListItem>
+      <MetadataListItem label="Owner">
+        <MemberPerson person={policy.owner} />
+      </MetadataListItem>
+      <MetadataListItem label={sameAsInForce ? "Effective from" : "In force"}>
+        {policy.inForceRevision === null ? "Nothing in force yet"
+          : sameAsInForce ? <PolicyDate value={policy.effectiveFrom} missing="" />
+          : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>}
+      </MetadataListItem>
+      <MetadataListItem label="Next review">
+        <PolicyNextReview policy={policy} />
+        {policy.reviewIntervalMonths !== null && (
+          <Text as="span" type="supporting" color="secondary"> · every {policy.reviewIntervalMonths} months</Text>
+        )}
+      </MetadataListItem>
+      <MetadataListItem label="Latest revision">
+        <Text as="span" hasTabularNumbers>
+          Revision {currentRevision.revision} by <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
+          <DateText value={currentRevision.createdAt} withTime />
+        </Text>
+      </MetadataListItem>
+    </>
+  );
+
   return (
-    <VStack gap={4}>
-      <HStack gap={3} wrap="wrap" justify="between" vAlign="center" className="policy-record-header">
-        <HStack gap={3} wrap="wrap" vAlign="center">
-          <Heading level={2} ref={heading} tabIndex={-1} className="policy-record-title">{policy.title}</Heading>
-          <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
-        </HStack>
-        <HStack gap={2} vAlign="center">
-          <Button label={main.label} variant="primary" isDisabled={disabled || (main.action === "revise" && retired)} onClick={(event) => run(main.action, event)} />
-          {items.length > 0 && <MoreMenu label="More policy actions" items={items} />}
-        </HStack>
-      </HStack>
-      <div className="policy-strip">
-        <MetadataList orientation="horizontal" columns="multi">
-          <MetadataListItem label="Owner"><MemberPerson person={policy.owner} /></MetadataListItem>
-          <MetadataListItem label="In force">
-            {policy.inForceRevision === null ? "Nothing in force yet"
-              : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>}
-          </MetadataListItem>
-          <MetadataListItem label="Next review">
-            <PolicyNextReview policy={policy} />
-            {policy.reviewIntervalMonths !== null && <Text as="span" type="supporting" color="secondary"> · every {policy.reviewIntervalMonths} months</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Latest revision">
-            <Text as="span" hasTabularNumbers>
-              Revision {currentRevision.revision} by <bdi>{personInSentence(currentRevision.createdBy ?? currentRevision.createdByMemberId)}</bdi>,{" "}
-              <DateText value={currentRevision.createdAt} withTime />
-            </Text>
-          </MetadataListItem>
-        </MetadataList>
-      </div>
+    <VStack gap={4} className="oc-whole-times">
+      <PageHeader
+        title={policy.title}
+        headingRef={heading}
+        primaryAction={(
+          <Button label={main.label} variant="primary" isDisabled={disabled || (main.action === "revise" && retired)}
+            onClick={(event) => run(main.action, event)} />
+        )}
+        secondaryActions={items.length > 0 ? <MoreMenu label="More policy actions" size="lg" alignment="end" items={items} /> : undefined}
+      />
+      <section aria-label="Policy facts">
+        <Panel layout="padded">
+          {narrow ? (
+            <MetadataList label={{ position: "top" }}>{facts}</MetadataList>
+          ) : (
+            <MetadataList orientation="horizontal" columns="multi">{facts}</MetadataList>
+          )}
+        </Panel>
+      </section>
       {error && !action && <Banner status="error" role="alert" title={error} />}
       {notice && !error && !vm.refusal && !action && notice}
       {vm.refusal && !action && (
@@ -124,7 +146,7 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
         </TabList>
         {tab === "revision" && (
           <VStack as="section" aria-label="Current revision" gap={4}>
-            <PolicyRevisionView revision={currentRevision} />
+            <PolicyRevisionView revision={currentRevision} headingLevel={2} showStatus={false} />
             {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
               <PolicyComparison access={access} policyId={policy.id} from={inForceRevision.revision} to={currentRevision.revision}
                 onScopeError={vm.rejectScope} />
@@ -135,13 +157,14 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
           <PolicyControls access={access} policy={policy} canWrite={!disabled} onAccessChange={onAccessChange} />
         )}
         {tab === "acknowledgements" && (
-          <VStack as="section" aria-label="Acknowledgements" gap={3}>
+          <Region title="Acknowledgements" headingId="policy-acknowledgements-heading">
             {lastPublishedRevision ? (
               <PolicyAcknowledgements key={lastPublishedRevision.revision} access={access} revision={lastPublishedRevision} onScopeError={vm.rejectScope} />
             ) : (
-              <Text as="p" color="secondary">Acknowledgements open once a revision is approved with an effective date.</Text>
+              <EmptyState title="No acknowledgements yet" headingLevel={3} isCompact
+                description="Acknowledgements open once a revision is approved with an effective date." />
             )}
-          </VStack>
+          </Region>
         )}
         {tab === "history" && (
           <PolicyHistory access={access} policyId={policy.id} latestPublishedRevision={lastPublishedRevision?.revision}

@@ -707,3 +707,18 @@ test("vendor reviews and the review form's document field name the API token for
   await expect(reportField).toContainText("version 2");
   await expect(reportField).not.toContainText(/API token/);
 });
+
+test("a missing vendor links back to the vendors list with an href carrying the active list and search", async ({ page }) => {
+  await routeSession(page, operator);
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [payroll]) }));
+  await page.route("**/api/vendors/999", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/vendors?list=subprocessors&q=ledger&vendor=999");
+  await expect(page.getByRole("heading", { name: "Vendor not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to vendors" })).toHaveCount(0);
+  const back = page.getByRole("link", { name: "Back to vendors", exact: true });
+  await expect(back).toHaveAttribute("href", "/vendors?list=subprocessors&q=ledger");
+  await back.click();
+  await expect(page).toHaveURL("/vendors?list=subprocessors&q=ledger");
+  await expect(page.getByRole("searchbox", { name: "Search vendors" })).toHaveValue("ledger");
+});
