@@ -327,6 +327,12 @@ mod connector_coverage {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_views::setup_checklist`, with the checklist tests that drive the router.
+mod setup_checklist {
+    pub(crate) use open_compliance_views::setup_checklist::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_connectors::checks`, with the check tests that drive the router.
 mod checks {
     pub(crate) use open_compliance_connectors::checks::*;
@@ -517,6 +523,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         control_register::evidence_requests::register::change_due_date,
         control_register::readiness::list,
         needs_attention::list,
+        setup_checklist::read,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
@@ -568,6 +575,7 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         remediation_tasks::list,
         remediation_tasks::assign,
         remediation_tasks::fix,
+        remediation_tasks::verify,
         remediation_tasks::read,
         remediation_tasks::upload,
         remediation_tasks::due_dates,
@@ -1674,6 +1682,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
+            "/remediations/{id}/verify",
+            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::verify)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/remediations/{id}/close",
             route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::close)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
@@ -1681,14 +1694,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/review",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 check_review::read,
             ),
         )
         .route(
             "/checks/{id}/exceptions",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 check_review::exceptions::read,
             )
             .post(Members(MANAGE_PROGRAM), check_review::exceptions::propose)
@@ -1697,7 +1710,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/earlier",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 check_review::exceptions::earlier,
             ),
         )
@@ -1717,14 +1730,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/exceptions/{exception_id}/covered-runs",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 check_review::exceptions::coverage::list,
             ),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",
             route_guard::get(
-                Members(OWN_CONTROLS.or(&[Role::Reviewer])),
+                Members(ASSIGNED_WORK.or(&[Role::Reviewer])),
                 check_review::read_revision,
             ),
         )
@@ -2439,6 +2452,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), needs_attention::list),
         )
         .route(
+            "/workspace/setup-checklist",
+            route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
+        )
+        .route(
             "/workspace/readiness/exceptions",
             route_guard::get(
                 Members(MANAGE_PROGRAM),
@@ -2624,14 +2641,14 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/check-summaries",
             route_guard::get(
-                MembersOrPublicDemo(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
                 list_check_summaries,
             ),
         )
         .route(
             "/checks/{id}",
             route_guard::get(
-                MembersOrPublicDemo(OWN_CONTROLS.or(&[Role::Reviewer, Role::Tester])),
+                MembersOrPublicDemo(ASSIGNED_WORK.or(&[Role::Reviewer, Role::Tester])),
                 check_detail,
             ),
         )

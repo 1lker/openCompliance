@@ -303,32 +303,34 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
 
   return (
     <VStack gap={4} className="framework-packs" data-has-detail={selected && !missingList ? "true" : undefined}>
-      <HStack as="header" gap={3} wrap="wrap" hAlign="between" vAlign="center" className="framework-strip">
-        <VStack gap={2}>
-          <HStack gap={3} wrap="wrap" vAlign="center">
-            <Mark kind="framework" id={view.pack.framework} size="lg"><Heading level={2}>{view.pack.name}</Heading></Mark>
-            <OriginLabel pack={view.pack} />
-          </HStack>
-          <PackLicence pack={view.pack} />
-          <MetadataList orientation="horizontal" aria-label="Framework summary">
-            <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
-            {view.pack.activation && (
-              <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} /></Text></MetadataListItem>
+      <VStack as="header" gap={3} className="framework-strip">
+        <div className="framework-strip-header">
+          <VStack gap={1} className="framework-strip-summary">
+            <HStack gap={3} wrap="wrap" vAlign="center">
+              <Mark kind="framework" id={view.pack.framework} size="lg"><Heading level={2}>{view.pack.name}</Heading></Mark>
+              <OriginLabel pack={view.pack} />
+            </HStack>
+            <PackLicence pack={view.pack} />
+          </VStack>
+          <HStack gap={2} wrap="wrap" className="framework-strip-actions">
+            {view.counts.noControl > 0 && (
+              <Button label="Add starter controls" variant="secondary" className="framework-strip-action"
+                onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
             )}
-            <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
-            <MetadataListItem label="No control"><Text className="framework-count">{view.counts.noControl}</Text></MetadataListItem>
-            <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
-          </MetadataList>
-        </VStack>
-        <HStack gap={2} wrap="wrap">
-          {view.counts.noControl > 0 && (
-            <Button label="Add starter controls" variant="secondary" className="framework-strip-action"
-              onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
+            <Button label="Map control" variant="primary" className="framework-strip-action"
+              onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+          </HStack>
+        </div>
+        <MetadataList orientation="horizontal" aria-label="Framework summary">
+          <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
+          {view.pack.activation && (
+            <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} /></Text></MetadataListItem>
           )}
-          <Button label="Map control" variant="primary" className="framework-strip-action"
-            onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
-        </HStack>
-      </HStack>
+          <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
+          <MetadataListItem label="No control"><Text className="framework-count">{view.counts.noControl}</Text></MetadataListItem>
+          <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
+        </MetadataList>
+      </VStack>
       {(staleRequirements || staleReadiness) && (
         <Banner status="warning"
           title={`Could not refresh ${[staleRequirements && "requirements", staleReadiness && "readiness"].filter(Boolean).join(" and ")}.`}
