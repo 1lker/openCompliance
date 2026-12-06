@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,7 +19,7 @@ import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
 import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 export default function ControlManualEvidence({
   access,
@@ -36,6 +37,7 @@ export default function ControlManualEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -127,7 +129,14 @@ export default function ControlManualEvidence({
             </li>
           ))}
         </Panel>
-      ) : vm.page && <Text as="p" color="secondary">No manual evidence has been recorded.</Text>}
+      ) : vm.page && (
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No manual evidence has been recorded."
+          description="Record a custodian document reference and SHA-256 checksum for this control."
+        />
+      )}
       {vm.page?.nextBefore && (
         <HStack>
           <Button label="Load older manual evidence" variant="secondary" isDisabled={vm.listBusy}

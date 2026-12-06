@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -331,13 +332,22 @@ export default function ControlProwlerEvidence({
               })}
             </Panel>
           ) : (
-            <Text as="p" color="secondary">
-              {vm.revisionFilter === "all"
-                ? "No Prowler scanner results have been attached to this control yet."
-                : vm.revisionFilter === "current"
-                  ? `No Prowler scanner results have been attached to current revision ${vm.effectiveCurrentRevision} yet.`
-                  : `No Prowler scanner results recorded for control revision ${vm.revisionFilter}.`}
-            </Text>
+            <EmptyState
+              isCompact
+              headingLevel={subsectionLevel}
+              title={
+                vm.revisionFilter === "all"
+                  ? "No Prowler scanner results have been attached to this control yet."
+                  : vm.revisionFilter === "current"
+                    ? `No Prowler scanner results have been attached to current revision ${vm.effectiveCurrentRevision} yet.`
+                    : `No Prowler scanner results recorded for control revision ${vm.revisionFilter}.`
+              }
+              description={
+                vm.attachAvailability?.kind === "allowed"
+                  ? "Attach a Prowler JSON-OCSF report file to keep scanner findings with this revision."
+                  : undefined
+              }
+            />
           )}
 
           {vm.listState.pagingStatus === "error" && (

@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -23,7 +24,7 @@ import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 export default function ControlEvidence({
   access,
@@ -41,6 +42,7 @@ export default function ControlEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
 
@@ -250,7 +252,14 @@ export default function ControlEvidence({
             );
           })}
         </Panel>
-      ) : vm.page && <Text as="p" color="secondary">No evidence has been linked.</Text>}
+      ) : vm.page && (
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No evidence has been linked."
+          description="Link a retained check snapshot to pin its result to this control revision."
+        />
+      )}
       {vm.page?.nextBefore && (
         <HStack>
           <Button

@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -17,7 +18,7 @@ import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
 import { evidenceTypeLabel, INTERVAL_LABELS } from "./evidenceType";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control, ControlFieldChange, ControlRevision } from "./transport";
 import { useControlHistory } from "./useControlHistory";
 
@@ -258,8 +259,9 @@ function RevisionEntry({
           Revision {revision.revision}
           {revision.revision === 1 ? " · Created" : ""}
         </Text>
-        <HStack gap={2} wrap="wrap" vAlign="center">
+        <HStack gap={1.5} wrap="wrap" vAlign="center">
           <MemberPerson person={revision.revisedBy} inline />
+          <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
           <Text type="supporting" color="secondary">
             <DateText value={revision.revisedAt} withTime />
           </Text>
@@ -303,6 +305,7 @@ export default function ControlHistory({
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const stacked = useMediaQuery(STACKED_QUERY);
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
 
@@ -330,7 +333,12 @@ export default function ControlHistory({
       {state.kind === "ready" && (
         <>
           {!state.revisions.length ? (
-            <Text as="p" color="secondary">No revisions recorded.</Text>
+            <EmptyState
+              isCompact
+              headingLevel={subsectionLevel}
+              title="No revisions recorded."
+              description="Saved revisions appear here after this control is created or updated."
+            />
           ) : (
             <Panel as="ul" layout="rows" aria-label="Control revisions">
               {state.revisions.map((revision) => (
