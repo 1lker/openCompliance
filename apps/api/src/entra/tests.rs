@@ -18,9 +18,12 @@ use crate::{
     connector_contract::Provider,
     entra::{
         Config, Credentials,
-        collect::{Held, Holding, PrincipalKind, Read, Registration, Scope, Snapshot, User},
+        collect::{
+            BackupProtectionPolicy, BackupRestoreSession, BackupServiceStatus, BackupWorkload,
+            Device, Held, Holding, PrincipalKind, Read, Registration, Scope, Snapshot, User,
+        },
         routes::{Connection, RunStarted, ScheduleRequest, configure_schedule, read, run_now},
-        run, schedule,
+        rules as entra_rules, run, schedule,
     },
     route_guard_app::serving,
 };
@@ -183,6 +186,44 @@ fn compliant() -> Snapshot {
         )]),
         security_defaults: observed(true),
         policies: observed(Vec::new()),
+        devices: observed(vec![Device {
+            id: "d1".into(),
+            display_name: Some("win11-workstation".into()),
+            operating_system: Some("Windows".into()),
+            operating_system_version: Some("10.0.26300.10075".into()),
+            trust_type: Some("AzureAd".into()),
+            is_managed: Some(true),
+            is_compliant: Some(true),
+            account_enabled: Some(true),
+            approximate_last_sign_in_at: Some(Utc::now() - chrono::Duration::days(1)),
+            last_sign_in_unparseable: false,
+        }]),
+        devices_unfinished: Vec::new(),
+        backup_service: observed(Some(BackupServiceStatus {
+            status: "enabled".into(),
+            consumer: Some("firstparty".into()),
+        })),
+        backup_policies: observed(vec![BackupProtectionPolicy {
+            id: "pol-exch".into(),
+            display_name: Some("Exchange Daily".into()),
+            workload: Some(BackupWorkload::Exchange),
+            status: Some("active".into()),
+            retention_days: Some(365),
+            retention_unparseable: false,
+        }]),
+        backup_restore_sessions: observed(vec![BackupRestoreSession {
+            id: "rs-exch".into(),
+            workload: Some(BackupWorkload::Exchange),
+            status: Some("completed".into()),
+            restore_job_type: Some("standard".into()),
+            completed_at: Some(Utc::now() - chrono::Duration::days(5)),
+            completed_at_unparseable: false,
+            total_artifacts: Some(3),
+            completed_artifacts: Some(3),
+            in_progress_artifacts: None,
+            failed_artifacts: Some(0),
+            artifact_count_corrupt: false,
+        }]),
     }
 }
 
@@ -683,6 +724,16 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
                 .to_ascii_lowercase()
                 .contains(&format!("authorization: bearer {}", microsoft::BEARER)))
     );
+    let backup_restore_requests: Vec<&String> = requests
+        .iter()
+        .filter(|request| request.starts_with("GET /v1.0/solutions/backupRestore"))
+        .collect();
+    assert!(!backup_restore_requests.is_empty());
+    assert!(backup_restore_requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("prefer: include-unknown-enum-members")
+    }));
 
     // Nothing secret is in a log line, a response or a stored record.
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -990,4 +1041,150 @@ async fn connectors_shows_the_configured_tenants_runs_and_its_next_run_after_a_r
     .await;
     assert_eq!(status, StatusCode::OK, "{change}");
     assert_eq!(change["connector"]["nextRunAt"], listed["nextRunAt"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_offline() {
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+    let (pool, state) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let settings = settings_for(&workspace);
+
+    // Store operator settings for all four Entra Essential Eight rules in the workspace.
+    async fn apply(
+        tx: &mut sqlx::PgConnection,
+        workspace: &str,
+        rule_idx: usize,
+        param_idx: usize,
+        value: SettingValue,
+    ) {
+        let rule = entra_rules::PARAMETERS[rule_idx];
+        let param = &rule.parameters[param_idx];
+        test_settings::change(
+            tx,
+            workspace,
+            rule.rule_id,
+            param,
+            Change::Operator { value },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+
+    let mut tx = pool.begin().await.unwrap();
+    apply(
+        &mut tx,
+        &workspace,
+        0,
+        0,
+        SettingValue::Names {
+            names: vec![PRIYA.to_ascii_uppercase()],
+        },
+    )
+    .await;
+    apply(&mut tx, &workspace, 1, 0, SettingValue::Days { days: 30 }).await;
+    apply(
+        &mut tx,
+        &workspace,
+        1,
+        1,
+        SettingValue::Names {
+            names: vec!["Windows:10.0.26300".into()],
+        },
+    )
+    .await;
+    apply(
+        &mut tx,
+        &workspace,
+        2,
+        0,
+        SettingValue::Names {
+            names: vec!["Exchange".into()],
+        },
+    )
+    .await;
+    apply(&mut tx, &workspace, 2, 1, SettingValue::Days { days: 180 }).await;
+    apply(
+        &mut tx,
+        &workspace,
+        3,
+        0,
+        SettingValue::Names {
+            names: vec!["exchange".into()],
+        },
+    )
+    .await;
+    apply(&mut tx, &workspace, 3, 1, SettingValue::Days { days: 90 }).await;
+    let resolved = entra_rules::EssentialEightSettings::resolve(&mut tx, &workspace)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let claim = requested(&pool, &settings).await;
+    let run_results = run::results_of(&compliant(), &settings, &resolved);
+    let summary = run::record_run_all(&pool, &settings, &claim, &run_results, None)
+        .await
+        .unwrap();
+    assert!(summary.complete());
+
+    let records: Vec<(String, String)> = sqlx::query_as(
+        "SELECT rule_id, check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = $2 ORDER BY rule_id",
+    )
+    .bind(&workspace)
+    .bind(Provider::Entra.as_str())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(records.len(), 5, "{records:?}");
+
+    for rule in entra_rules::ESSENTIAL_EIGHT_RULES {
+        let (_, check_id) = records
+            .iter()
+            .find(|(rule_id, _)| rule_id == rule.id)
+            .unwrap_or_else(|| panic!("missing recorded check for {}", rule.id));
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": workspace })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|(status, _)| status)
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK, "{}", rule.id);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let verified = crate::connector_contract::portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(verified.check_id, *check_id);
+        assert_eq!(
+            verified.outcome,
+            crate::connector_contract::Outcome::Passed,
+            "{}",
+            rule.id
+        );
+    }
 }

@@ -1486,6 +1486,116 @@ mod tests {
     }
 
     #[test]
+    fn the_essential_eight_azure_entra_and_google_workspace_tests_map_directly_without_excluded_codes()
+     {
+        let expected: &[(&str, &[&str])] = &[
+            (
+                "azure-defender-vulnerability-sla",
+                &[
+                    "ISM-1690", "ISM-1693", "ISM-1876", "ISM-1694", "ISM-1695", "ISM-1696",
+                    "ISM-1877", "ISM-1902",
+                ],
+            ),
+            (
+                "azure-backup-vault-rbac-controls",
+                &[
+                    "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",
+                ],
+            ),
+            (
+                "azure-machine-config-windows-hardening",
+                &[
+                    "ISM-1490", "ISM-1656", "ISM-1621", "ISM-1622", "ISM-1654", "ISM-1655",
+                ],
+            ),
+            (
+                "azure-defender-vulnerability-scanning-coverage",
+                &["ISM-1698", "ISM-1700", "ISM-1701", "ISM-1702"],
+            ),
+            (
+                "azure-monitor-dcr-windows-event-logging",
+                &["ISM-1660", "ISM-1623", "ISM-1889"],
+            ),
+            ("azure-vm-os-version-and-eol", &["ISM-1407", "ISM-1501"]),
+            ("azure-backup-coverage-and-jobs", &["ISM-1511"]),
+            ("azure-backup-restore-jobs", &["ISM-1515"]),
+            ("azure-backup-vault-immutability-lock", &["ISM-1708"]),
+            ("azure-backup-vault-security-and-resilience", &["ISM-1811"]),
+            ("azure-unsupported-online-service-runtimes", &["ISM-1905"]),
+            (
+                "microsoft-entra-id-backup-role-assignment-controls",
+                &[
+                    "ISM-1705", "ISM-1706", "ISM-1707", "ISM-1812", "ISM-1813", "ISM-1814",
+                ],
+            ),
+            (
+                "microsoft-entra-id-device-os-version-inventory",
+                &["ISM-1407", "ISM-1501"],
+            ),
+            ("microsoft-entra-id-m365-backup-policies", &["ISM-1511"]),
+            (
+                "microsoft-entra-id-m365-backup-restore-sessions",
+                &["ISM-1515"],
+            ),
+            (
+                "google-workspace.chrome-browser-policies",
+                &["ISM-1412", "ISM-1485", "ISM-1486", "ISM-1585"],
+            ),
+            (
+                "google-workspace.chromeos-mobile-os-eol",
+                &["ISM-1407", "ISM-1501"],
+            ),
+            (
+                "google-workspace.chrome-browser-version-extensions",
+                &["ISM-1704"],
+            ),
+        ];
+        for &(rule, ism_codes) in expected {
+            let pairs: Vec<(&str, &str)> = ism_codes
+                .iter()
+                .map(|code| ("au-essential-eight", *code))
+                .collect();
+            assert_eq!(direct_codes(rule), codes(&pairs), "{rule}");
+        }
+
+        // Excluded manual/non-automatable ISM controls and E8-CC cross-cutting controls must not
+        // be directly mapped by any shipped test.
+        let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
+        let mut forbidden: BTreeSet<&str> =
+            ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
+                .into_iter()
+                .collect();
+        for requirement in &pack.file.requirements {
+            if requirement.parent.as_deref() == Some("E8-CC") {
+                forbidden.insert(requirement.identifier.as_str());
+            }
+        }
+        let mut e8_covered = BTreeSet::new();
+        for rule in SHIPPED {
+            for supported in mappings().of(rule.rule.id) {
+                if supported.framework == "au-essential-eight" {
+                    assert!(
+                        !forbidden.contains(supported.identifier),
+                        "{} maps excluded Essential Eight code {}",
+                        rule.rule.id,
+                        supported.identifier
+                    );
+                    e8_covered.insert(supported.identifier);
+                }
+            }
+        }
+        assert_eq!(e8_covered.len(), 41, "{e8_covered:?}");
+
+        // Keep requirements.json strictly ordered by rule identifier so each connector's entries
+        // remain within its own block for clean merges.
+        let file = deserialize(SHIPPED_FILE).unwrap();
+        let written_rules: Vec<&str> = file.rules.iter().map(|entry| entry.rule.as_str()).collect();
+        let mut sorted_rules = written_rules.clone();
+        sorted_rules.sort_unstable();
+        assert_eq!(written_rules, sorted_rules);
+    }
+
+    #[test]
     fn aws_and_google_cloud_essential_eight_tests_have_direct_mappings_and_raise_tested_coverage() {
         const E8: &str = "au-essential-eight";
         let expected: &[(&str, &[&str])] = &[
@@ -1576,6 +1686,7 @@ mod tests {
             ),
         ];
 
+        let mut aws_gcp_e8 = BTreeSet::new();
         for (rule, ism_codes) in expected {
             assert!(
                 find(SHIPPED, rule).is_some(),
@@ -1589,7 +1700,9 @@ mod tests {
                 .collect();
             let want: Vec<String> = ism_codes.iter().map(|code| (*code).to_owned()).collect();
             assert_eq!(actual, want, "{rule}");
+            aws_gcp_e8.extend(actual);
         }
+        assert_eq!(aws_gcp_e8.len(), 31, "{aws_gcp_e8:?}");
 
         // GCP OS Config inventory does not expose Windows Optional Features like PowerShell 2.0.
         assert!(
@@ -1597,14 +1710,15 @@ mod tests {
                 .contains(&(E8.to_owned(), "ISM-1621".to_owned()))
         );
 
-        // Total tested Essential Eight requirements rises from 2 (ISM-1173, ISM-1679) to 33.
+        // Total tested Essential Eight requirements across AWS, Google Cloud, Azure, Entra ID,
+        // Google Workspace, and existing MFA checks reaches 41.
         let tested_e8: BTreeSet<String> = SHIPPED
             .iter()
             .flat_map(|rule| mappings().of(rule.rule.id))
             .filter(|supported| supported.framework == E8)
             .map(|supported| supported.identifier.to_owned())
             .collect();
-        assert_eq!(tested_e8.len(), 33, "{tested_e8:?}");
+        assert_eq!(tested_e8.len(), 41, "{tested_e8:?}");
 
         // Manual-only and out-of-scope controls (ISM-1810, ISM-1582, ISM-1676, ISM-1890,
         // ISM-1703, and E8-CC) remain unmapped.
