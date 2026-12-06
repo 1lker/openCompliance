@@ -23,6 +23,8 @@ use crate::connector_contract::{
 
 mod ec2;
 mod iam;
+mod policy;
+mod public;
 
 use iam::Authorizations;
 
@@ -131,12 +133,21 @@ pub(crate) enum RegionVerdict {
         read: bool,
         gaps: Vec<Gap>,
     },
+    /// What the reads of a Region found: a failure, something the test cannot judge, and the
+    /// reads that left gaps, any of which can stand next to the others. `read` says whether any
+    /// read of the Region answered.
+    Findings {
+        failure: Option<String>,
+        unproven: Option<String>,
+        read: bool,
+        gaps: Vec<Gap>,
+    },
 }
 
 fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
     let read_any = verdicts.iter().any(|(_, verdict)| match verdict {
         RegionVerdict::Unread(..) => false,
-        RegionVerdict::Gaps { read, .. } => *read,
+        RegionVerdict::Gaps { read, .. } | RegionVerdict::Findings { read, .. } => *read,
         _ => true,
     });
     let mut coverage = Coverage::complete();
@@ -175,6 +186,30 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
                 unread.push(region.clone());
                 failure
                     .into_iter()
+                    .chain(gaps.into_iter().map(|gap| gap.detail))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            }
+            RegionVerdict::Findings {
+                failure,
+                unproven,
+                gaps,
+                ..
+            } => {
+                if failure.is_some() {
+                    outcome = Outcome::Failed;
+                } else if unproven.is_some() && outcome == Outcome::Passed {
+                    outcome = Outcome::InsufficientEvidence;
+                }
+                for gap in &gaps {
+                    coverage = coverage.and(read_any, gap.reason);
+                }
+                if !gaps.is_empty() {
+                    unread.push(region.clone());
+                }
+                failure
+                    .into_iter()
+                    .chain(unproven)
                     .chain(gaps.into_iter().map(|gap| gap.detail))
                     .collect::<Vec<_>>()
                     .join(" ")
@@ -864,6 +899,7 @@ pub(crate) async fn run_all<S: Source>(
     let volumes = test_by(deadline, ec2::volumes_encrypted(source, regions)).await;
     let snapshots = test_by(deadline, ec2::public_snapshots(source, regions)).await;
     let images = test_by(deadline, ec2::public_images(source, regions)).await;
+    let queues = test_by(deadline, public::queues(source, regions)).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -902,6 +938,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::VOLUMES_ENCRYPTED, volumes),
         (rules::PUBLIC_SNAPSHOTS, snapshots),
         (rules::PUBLIC_IMAGES, images),
+        (rules::QUEUE_POLICY, queues),
     ]
 }
 

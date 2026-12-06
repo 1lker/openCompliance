@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 13,
+  "version": 14,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -388,7 +388,8 @@
         "google-cloud.bucket-uniform-access@1",
         "azure-storage-no-public-blob-access@1",
         "aws-s3-account-public-access-block@1",
-        "aws-iam-no-full-admin-custom-policies@1"
+        "aws-iam-no-full-admin-custom-policies@1",
+        "aws-sqs-queue-policy-not-public@1"
       ],
       "mappings": [
         {
@@ -1105,7 +1106,8 @@
         "aws-s3-account-public-access-block@1",
         "aws-access-analyzer-enabled@1",
         "aws-ec2-ebs-snapshots-not-public@1",
-        "aws-ec2-no-public-amis@1"
+        "aws-ec2-no-public-amis@1",
+        "aws-sqs-queue-policy-not-public@1"
       ],
       "mappings": [
         {
@@ -1250,7 +1252,8 @@
         "azure-nsg-no-ssh-from-internet@1",
         "azure-sql-public-network@1",
         "aws-ec2-no-admin-ports-open@1",
-        "aws-ec2-no-high-risk-ports-open@1"
+        "aws-ec2-no-high-risk-ports-open@1",
+        "aws-sqs-queue-policy-not-public@1"
       ],
       "mappings": [
         {

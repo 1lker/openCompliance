@@ -265,6 +265,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_VOLUMES_ENCRYPTED,
     aws::CATALOG_PUBLIC_SNAPSHOTS,
     aws::CATALOG_PUBLIC_IMAGES,
+    aws::CATALOG_QUEUE_POLICY,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
 ];

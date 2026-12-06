@@ -270,6 +270,40 @@ pub(crate) enum StandardStatus {
     NotReady,
 }
 
+/// A kind of resource whose resource policy a test reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum PolicyResource {
+    Queue,
+}
+
+impl PolicyResource {
+    /// The call that lists the resources of one Region.
+    pub(crate) fn list_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS ListQueues",
+        }
+    }
+
+    /// The call that returns one resource's policy.
+    pub(crate) fn policy_call(self) -> &'static str {
+        match self {
+            Self::Queue => "SQS GetQueueAttributes",
+        }
+    }
+}
+
+/// What reading one resource's policy gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PolicyRead {
+    /// The resource has no policy.
+    NoPolicy,
+    Policy(String),
+    /// A call that returned no usable answer.
+    Failed(&'static str, CallError),
+    /// A call that answered with something the test cannot read: the call, and what it was.
+    Unreadable(&'static str, String),
+}
+
 /// Every read the shipped AWS tests make. Methods named per Region take that Region.
 pub(crate) trait Source: Sync {
     fn public_access_block(
@@ -369,6 +403,21 @@ pub(crate) trait Source: Sync {
         &self,
         region: &str,
     ) -> impl Future<Output = Result<BlockPublicAccess, CallError>> + Send;
+    /// One page of the resources of `kind` in a Region, each by the identifier that reads its
+    /// policy.
+    fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// The resource policy of one listed resource.
+    fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> impl Future<Output = PolicyRead> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

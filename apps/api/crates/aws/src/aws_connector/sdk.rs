@@ -21,11 +21,16 @@ use super::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
         CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
+        SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
+
+mod resources;
+
+/// The name probes ask for: no resource of the account is expected to carry it.
+const PROBE_NAME: &str = "open-compliance-permission-probe";
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -192,7 +197,6 @@ impl Session {
 
     /// Probes one permission with a harmless read. `None` means granted.
     pub(crate) async fn probe(&self, action: &str, region: &str) -> Option<CallError> {
-        const PROBE_NAME: &str = "open-compliance-permission-probe";
         let Some(probe) = Probe::of(action) else {
             return Some(CallError::Unavailable);
         };
@@ -300,6 +304,7 @@ impl Session {
                     .await,
             ),
             Probe::ImageBlockPublicAccess => self.image_block_public_access(region).await.map(drop),
+            Probe::Resource(probe) => resources::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -338,6 +343,8 @@ enum Probe {
     SnapshotBlockPublicAccess,
     Images,
     ImageBlockPublicAccess,
+    /// A read of the resource policy and sharing tests.
+    Resource(resources::ResourceProbe),
 }
 
 impl Probe {
@@ -371,7 +378,7 @@ impl Probe {
             "ec2:GetSnapshotBlockPublicAccessState" => Self::SnapshotBlockPublicAccess,
             "ec2:DescribeImages" => Self::Images,
             "ec2:GetImageBlockPublicAccessState" => Self::ImageBlockPublicAccess,
-            _ => return None,
+            _ => return resources::ResourceProbe::of(action).map(Self::Resource),
         })
     }
 }
@@ -1250,6 +1257,24 @@ impl Source for Session {
             .await
             .map_err(|error| classify(&error))?;
         Ok(block_state(output.image_block_public_access_state()))
+    }
+
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::listed(&self.regional(region), kind, token).await
+    }
+
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        resources::policy(&self.regional(region), kind, resource).await
     }
 }
 

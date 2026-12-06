@@ -234,8 +234,21 @@ pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
     "No AMI of the account is public, and AMI block public access is on in every selected Region.",
 );
 
+pub(crate) const QUEUE_POLICY: RuleIdentity = identity(
+    "aws-sqs-queue-policy-not-public",
+    "aws-sqs-queue-policy-not-public@1",
+    "aws-sqs-queue-policy-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "sqs:ListQueues",
+        "sqs:GetQueueAttributes",
+    ],
+    "No public SQS queue policies",
+    "No SQS queue policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 18] = [
+pub const ALL: [RuleIdentity; 19] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -254,6 +267,7 @@ pub const ALL: [RuleIdentity; 18] = [
     VOLUMES_ENCRYPTED,
     PUBLIC_SNAPSHOTS,
     PUBLIC_IMAGES,
+    QUEUE_POLICY,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -510,5 +524,35 @@ pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
         passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
         fails_when: "An AMI of the account is public, or AMI block public access is off.",
         insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
+    }],
+);
+
+/// What a resource policy test checks: the policies it reads, then what makes a statement of
+/// one open to everyone, as S3 defines a policy that is not public.
+/// https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html#access-control-block-public-access-policy-status
+macro_rules! policy_checks {
+    ($reads:literal) => {
+        concat!(
+            $reads,
+            " An Allow statement whose principal is * or AWS * is open to everyone unless one of its conditions limits it, with fixed values, to an organization, account, principal, source ARN, VPC, VPC endpoint, user ID or a source IP range no broader than /8 (IPv4) or /32 (IPv6). Deny statements are not counted."
+        )
+    };
+}
+
+/// When a resource policy test cannot settle a Region.
+const POLICY_INSUFFICIENT: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable, a negated, IfExists or set operator, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.";
+
+pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
+    QUEUE_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the queue's access policy, or limit it with a condition such as aws:SourceArn or aws:SourceAccount.",
+    &[RuleVersion {
+        version: "aws-sqs-queue-policy-not-public@1",
+        checks: policy_checks!(
+            "The access policy of every SQS queue in each selected Region (Security Hub CSPM SQS.3)."
+        ),
+        passes_when: "No queue policy has such a statement, or a queue has no policy.",
+        fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
     }],
 );

@@ -1,0 +1,224 @@
+//! The resource policy tests on hand-written provider responses.
+
+use super::{
+    ACCOUNT, CallError, CoverageReason, CoverageState, EU, Fake, Outcome, Page, PolicyRead,
+    PolicyResource, US, evaluated, healthy, outcome, page, region_fact, rules, settled,
+};
+
+fn queue(region: &str, name: &str) -> String {
+    format!("https://sqs.{region}.amazonaws.com/{ACCOUNT}/{name}")
+}
+
+/// A policy with one statement that allows everyone every action, followed by `condition`.
+fn open_to_everyone(sid: &str, condition: &str) -> String {
+    format!(
+        r#"{{"Version":"2012-10-17","Statement":[{{"Sid":"{sid}","Effect":"Allow","Principal":"*","Action":"*","Resource":"*"{condition}}}]}}"#
+    )
+}
+
+fn listed(fake: &mut Fake, kind: PolicyResource, region: &str, resources: &[String]) {
+    fake.resources
+        .insert((kind, region.to_owned(), None), page(resources.to_vec()));
+}
+
+fn read(fake: &mut Fake, kind: PolicyResource, region: &str, resource: &str, read: PolicyRead) {
+    fake.policies
+        .insert((kind, region.to_owned(), resource.to_owned()), read);
+}
+
+/// Each Region of the healthy account: a queue without a policy, and one that only an SNS
+/// topic of the account may send to.
+pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
+    let orders = queue(region, "orders");
+    let events = queue(region, "events");
+    listed(
+        fake,
+        PolicyResource::Queue,
+        region,
+        &[orders.clone(), events.clone()],
+    );
+    read(
+        fake,
+        PolicyResource::Queue,
+        region,
+        &orders,
+        PolicyRead::NoPolicy,
+    );
+    read(
+        fake,
+        PolicyResource::Queue,
+        region,
+        &events,
+        PolicyRead::Policy(open_to_everyone(
+            "FromAlerts",
+            &format!(
+                r#","Condition":{{"ArnEquals":{{"aws:SourceArn":"arn:aws:sns:{region}:{ACCOUNT}:alerts"}}}}"#
+            ),
+        )),
+    );
+}
+
+/// The healthy account, with a queue in us-east-1 that everyone may use.
+pub(super) fn failing_account(fake: &mut Fake) {
+    let intake = queue(US, "public-intake");
+    listed(
+        fake,
+        PolicyResource::Queue,
+        US,
+        &[queue(US, "orders"), intake.clone()],
+    );
+    read(
+        fake,
+        PolicyResource::Queue,
+        US,
+        &intake,
+        PolicyRead::Policy(open_to_everyone("PublicSend", "")),
+    );
+}
+
+/// The healthy account, with every resource listing of the Region denied.
+pub(super) fn denied_region(fake: &mut Fake, region: &str) {
+    fake.resources.insert(
+        (PolicyResource::Queue, region.to_owned(), None),
+        Err(CallError::Denied),
+    );
+}
+
+/// A queue policy that allows everyone fails and names the queue and the statement, read from
+/// the second page of the listing; the evidence holds no queue URL or account ID.
+#[tokio::test]
+async fn a_queue_policy_open_to_everyone_fails_and_names_the_queue_and_statement() {
+    let mut fake = super::failing();
+    let intake = queue(US, "public-intake");
+    fake.resources.insert(
+        (PolicyResource::Queue, US.to_owned(), None),
+        Ok(Page {
+            items: vec![queue(US, "orders")],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.resources.insert(
+        (
+            PolicyResource::Queue,
+            US.to_owned(),
+            Some("page-2".to_owned()),
+        ),
+        page(vec![intake]),
+    );
+    assert_eq!(
+        settled(&fake, rules::QUEUE_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::QUEUE_POLICY).await;
+    let us = region_fact(&evaluation, US);
+    assert!(us.contains("queue public-intake"), "{us}");
+    assert!(us.contains("statement 1 (PublicSend)"), "{us}");
+    for fact in &evaluation.facts {
+        assert!(!fact.detail.contains(ACCOUNT), "{}", fact.detail);
+        assert!(!fact.detail.contains("https://"), "{}", fact.detail);
+    }
+    assert!(region_fact(&evaluation, EU).contains("Read 2 queues"));
+}
+
+/// A statement that allows everyone under a condition the test cannot judge leaves the test
+/// unproven and names the condition key, never a pass.
+#[tokio::test]
+async fn a_queue_condition_the_test_cannot_judge_is_insufficient_and_names_the_key() {
+    let mut fake = healthy();
+    let events = queue(EU, "events");
+    read(
+        &mut fake,
+        PolicyResource::Queue,
+        EU,
+        &events,
+        PolicyRead::Policy(open_to_everyone(
+            "FromAnyTopic",
+            r#","Condition":{"ArnLike":{"aws:SourceArn":"arn:aws:sns:*"}}"#,
+        )),
+    );
+    assert_eq!(
+        settled(&fake, rules::QUEUE_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        )
+    );
+    let eu = region_fact(&evaluated(&fake, rules::QUEUE_POLICY).await, EU).to_owned();
+    assert!(eu.contains("queue events"), "{eu}");
+    assert!(eu.contains("aws:SourceArn"), "{eu}");
+}
+
+/// A policy read that failed is a gap that names the call and the queue, reported next to a
+/// public queue of the same Region; a policy that cannot be parsed is a gap too.
+#[tokio::test]
+async fn a_failed_or_unparsable_queue_policy_read_is_a_gap_next_to_a_failure() {
+    let mut fake = super::failing();
+    let orders = queue(US, "orders");
+    read(
+        &mut fake,
+        PolicyResource::Queue,
+        US,
+        &orders,
+        PolicyRead::Failed("SQS GetQueueAttributes", CallError::Denied),
+    );
+    assert_eq!(
+        settled(&fake, rules::QUEUE_POLICY).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::QUEUE_POLICY).await;
+    assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    let us = region_fact(&evaluation, US);
+    assert!(us.contains("queue public-intake"), "{us}");
+    assert!(
+        us.contains("SQS GetQueueAttributes for queue orders was denied"),
+        "{us}"
+    );
+
+    let mut fake = healthy();
+    read(
+        &mut fake,
+        PolicyResource::Queue,
+        EU,
+        &queue(EU, "orders"),
+        PolicyRead::Policy("{\"Statement\":".to_owned()),
+    );
+    assert_eq!(
+        settled(&fake, rules::QUEUE_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    assert!(
+        region_fact(&evaluated(&fake, rules::QUEUE_POLICY).await, EU)
+            .contains("returned a policy for queue orders that cannot be read")
+    );
+}
+
+/// A denied listing leaves the Region unread and names the call.
+#[tokio::test]
+async fn a_denied_queue_listing_names_the_call_and_the_region() {
+    let mut fake = healthy();
+    denied_region(&mut fake, EU);
+    assert_eq!(
+        settled(&fake, rules::QUEUE_POLICY).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::MissingPermission]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::QUEUE_POLICY).await;
+    assert_eq!(evaluation.unread, vec![EU.to_owned()]);
+    assert!(region_fact(&evaluation, EU).contains("SQS ListQueues was denied"));
+    assert_eq!(
+        outcome(&healthy(), rules::QUEUE_POLICY).await,
+        Outcome::Passed
+    );
+}

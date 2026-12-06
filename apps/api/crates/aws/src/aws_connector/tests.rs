@@ -17,10 +17,12 @@ use super::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, Authorization, BlockPublicAccess,
         CallError, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule, Source,
-        StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
+        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
+        SecurityGroupRule, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
+
+mod resources;
 use crate::connector_contract::{
     CoverageReason, CoverageState, Outcome, RuleIdentity, schedule::LEASE_SECONDS,
 };
@@ -66,6 +68,10 @@ struct Fake {
     snapshot_state: HashMap<String, Answer<BlockPublicAccess>>,
     images: HashMap<(String, Option<String>), Answer<Page<String>>>,
     image_state: HashMap<String, Answer<BlockPublicAccess>>,
+    /// The resources of each kind a resource policy test lists, by Region and page token.
+    resources: HashMap<(PolicyResource, String, Option<String>), Answer<Page<String>>>,
+    /// What reading a listed resource's policy gives, by kind, Region and resource.
+    policies: HashMap<(PolicyResource, String, String), PolicyRead>,
 }
 
 fn regions() -> Vec<String> {
@@ -252,6 +258,8 @@ fn healthy() -> Fake {
         snapshot_state: HashMap::new(),
         images: HashMap::new(),
         image_state: HashMap::new(),
+        resources: HashMap::new(),
+        policies: HashMap::new(),
     };
     for region in regions() {
         fake.trails
@@ -296,6 +304,7 @@ fn healthy() -> Fake {
         fake.images.insert((region.clone(), None), page(Vec::new()));
         fake.image_state
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
+        resources::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -398,6 +407,28 @@ impl Source for Fake {
     }
     async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
         get(&self.image_state, &region.to_owned())
+    }
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.resources, &(kind, region.to_owned(), token))
+    }
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        self.policies
+            .get(&(kind, region.to_owned(), resource.to_owned()))
+            .cloned()
+            .unwrap_or(PolicyRead::Failed(
+                kind.policy_call(),
+                CallError::Unavailable,
+            ))
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -1918,6 +1949,7 @@ fn failing() -> Fake {
         (EU.to_owned(), None),
         page(vec!["ami-0123456789abcdef0".to_owned()]),
     );
+    resources::failing_account(&mut fake);
     fake
 }
 
@@ -1937,7 +1969,9 @@ fn denied() -> Fake {
             .insert(region.clone(), Err(CallError::Denied));
         fake.images
             .insert((region.clone(), None), Err(CallError::Denied));
-        fake.image_state.insert(region, Err(CallError::Denied));
+        fake.image_state
+            .insert(region.clone(), Err(CallError::Denied));
+        resources::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -1978,6 +2012,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::VOLUMES_ENCRYPTED,
         rules::PUBLIC_SNAPSHOTS,
         rules::PUBLIC_IMAGES,
+        rules::QUEUE_POLICY,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -2100,6 +2135,22 @@ impl Source for Hanging {
     }
     async fn image_block_public_access(&self, region: &str) -> Answer<BlockPublicAccess> {
         self.0.image_block_public_access(region).await
+    }
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.policy_resources(kind, region, token).await
+    }
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        self.0.resource_policy(kind, region, resource).await
     }
 }
 
