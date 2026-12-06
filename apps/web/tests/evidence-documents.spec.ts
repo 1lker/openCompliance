@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { expectNotSetUp } from "./support/notSetUp";
 import { person } from "./support/people";
-import { expectOneToastOnly } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const names: Record<string, string> = { "priya-shah": "Priya Shah", "alex-kim": "Alex Kim" };
@@ -22,7 +22,17 @@ async function sessions(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/workspace/members*", (route) =>
-    route.fulfill({ json: { access, memberIds: ["priya-shah", "alex-kim"], nextAfter: null } }));
+    route.fulfill({
+      json: {
+        access,
+        memberIds: ["priya-shah", "alex-kim"],
+        members: [
+          { memberId: "priya-shah", displayName: "Priya Shah", role: "operator" },
+          { memberId: "alex-kim", displayName: "Alex Kim", role: "operator" },
+        ],
+        nextAfter: null,
+      },
+    }));
 }
 
 /** Stateful document API that checks each declared hash against the uploaded bytes. */
@@ -117,9 +127,10 @@ test("a version a token uploaded names the token, and a member's upload does not
     json: { access: operator, limits, document, versions: [byMember, byScript], nextBefore: null },
   }));
   await page.goto("/?view=evidence&section=documents&document=7");
-  const versions = page.getByRole("table", { name: "Versions" });
-  await expect(versions.getByRole("row").filter({ hasText: byScript.fileName })).toContainText("Backup script");
-  const member = versions.getByRole("row").filter({ hasText: byMember.fileName });
+  const peek = page.getByRole("dialog", { name: "Access register" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem").filter({ hasText: byScript.fileName })).toContainText("Backup script");
+  const member = versions.getByRole("listitem").filter({ hasText: byMember.fileName });
   await expect(member).toContainText("Priya Shah");
   await expect(member).not.toContainText(/API token/);
 });
@@ -142,12 +153,18 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
   await drawer.getByRole("button", { name: "Upload" }).click();
   await expect(drawer).toBeHidden();
-  await expectOneToastOnly(page);
+  const region = notifications(page);
+  await expect(region.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  let message = "";
+  await expect.poll(async () => (message = (await region.innerText()).trim())).not.toBe("");
+  await dismissToasts(page);
+  // Checking <main> after dismissing the toast avoids counting the modal peek's toast outlet while still catching repeated text.
+  await expect(page.getByRole("main").getByText(message, { exact: true })).toHaveCount(0);
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");
 
-  const detail = page.getByRole("region", { name: "Access review Q1" });
+  const detail = page.getByRole("dialog", { name: "Access review Q1" });
   await expect(detail.getByRole("heading", { name: "Access review Q1" })).toBeVisible();
   const second = Buffer.from("%PDF-1.7 Northwind access review, second quarter");
   await detail.getByRole("button", { name: "Upload new version" }).click();
@@ -157,13 +174,16 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(versionDrawer).toBeHidden();
   expect(api.uploads[1]!.path).toBe("/api/documents/1/versions");
 
-  const rows = detail.getByRole("table", { name: "Versions" }).getByRole("row");
-  await expect(rows).toHaveCount(3);
-  await expect(detail.getByRole("link", { name: "Download version 1" }))
+  const versions = detail.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(2);
+  await expect(versions.getByRole("link", { name: "Download version 1" }))
     .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  await expect(versions.locator("code")).toHaveCount(0);
   expect(api.versions.get("1")!.at(-1)!.digest).toBe(sha256(first));
-  await expect(detail.getByText(sha256(first))).toHaveCount(0);
-  await expect(detail.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(2);
+  const details = detail.getByRole("region", { name: "Details" });
+  await expect(details.getByText(sha256(first))).toHaveCount(0);
+  await expect(details.getByRole("button", { name: "Copy version 1 fingerprint" })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Copy version 2 fingerprint" })).toBeVisible();
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
 });
@@ -228,12 +248,14 @@ test("keeps existing documents readable and offers no new version or download wh
   await page.route(/\/api\/documents\/1(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, limits: null, document: reviewedDocument, versions: [version(5)], nextBefore: null } }));
   await page.goto("/?view=evidence&section=documents&document=1");
-  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
-  const detail = page.getByRole("region", { name: "Access review" });
+  const detail = page.getByRole("dialog", { name: "Access review" });
   await expect(detail.getByRole("heading", { name: "Access review" })).toBeVisible();
-  await expect(detail.getByRole("table", { name: "Versions" })).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Versions" })).toBeVisible();
   await expect(detail.getByRole("button", { name: "Upload new version" })).toHaveCount(0);
   await expect(detail.getByRole("link", { name: /^Download version/ })).toHaveCount(0);
+  await detail.getByRole("button", { name: "Close" }).click();
+  await expect(detail).toHaveCount(0);
+  await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 });
 
@@ -333,6 +355,11 @@ test("retrying a failed upload sends the same request ID, and a new upload gets 
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).toBe(requestIds[0]);
 
+  const peek = page.getByRole("dialog", { name: "Vendor review" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toHaveCount(0);
+
   await page.getByRole("button", { name: "Upload document" }).click();
   await drawer.locator("input[type=file]").setInputFiles({
     name: "Vendor review.pdf",
@@ -391,16 +418,81 @@ test("shows older versions of a document on request, so version 1 stays download
   await sessions(page, operator);
   const { detailRequests } = await pagedVersions(page);
   await page.goto("/?view=evidence&section=documents&document=1");
-  const versions = page.getByRole("table", { name: "Versions" });
-  await expect(versions.getByRole("row")).toHaveCount(4);
-  await expect(page.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(peek.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Show more" }).click();
-  await expect(versions.getByRole("row")).toHaveCount(6);
-  await expect(page.getByRole("link", { name: "Download version 1" }))
+  await peek.getByRole("button", { name: "Show more" }).click();
+  await expect(versions.getByRole("listitem")).toHaveCount(5);
+  await expect(peek.getByRole("link", { name: "Download version 1" }))
     .toHaveAttribute("href", "/api/documents/1/versions/1/download");
-  await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Show more" })).toHaveCount(0);
   expect(detailRequests).toEqual([null, "3"]);
+});
+
+test("a failed Show more inside the document peek keeps loaded versions visible, warns inside the peek and recovers on Retry", async ({ page }) => {
+  await sessions(page, operator);
+  const { detail, detailRequests } = await pagedVersions(page);
+  await page.goto("/evidence?section=documents&document=1");
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(peek.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
+
+  detail.isFailing = true;
+  await peek.getByRole("button", { name: "Show more" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3"]);
+
+  const warning = peek.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(warning).toBeVisible();
+  await expect(warning.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(versions).toContainText("Access review r5.pdf");
+  await expect(page.locator("main").locator("button", { hasText: "Retry" })).toHaveCount(0);
+
+  // Retrying while the server is still failing keeps the loaded versions and warning visible.
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3", "3"]);
+  await expect(warning).toBeVisible();
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = false;
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(versions.getByRole("listitem")).toHaveCount(5);
+  await expect(peek.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  await expect(peek.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  expect(detailRequests).toEqual([null, "3", "3", "3"]);
+});
+
+test("a failed Show more still warns and recovers inside the peek when the document list failed to load", async ({ page }) => {
+  await sessions(page, operator);
+  const { detail, detailRequests } = await pagedVersions(page);
+  await page.route(documentsPath, (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.goto("/evidence?section=documents&document=1");
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = true;
+  await peek.getByRole("button", { name: "Show more" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3"]);
+
+  const warning = peek.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(warning).toBeVisible();
+  await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = false;
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(versions.getByRole("listitem")).toHaveCount(5);
+  await expect(peek.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  expect(detailRequests).toEqual([null, "3", "3"]);
 });
 
 test("retries a document that failed to load", async ({ page }) => {
@@ -414,7 +506,7 @@ test("retries a document that failed to load", async ({ page }) => {
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Access review", level: 2 })).toBeVisible();
   await expect(page).toHaveTitle(/^Access review · /);
-  await expect(page.getByRole("table", { name: "Versions" }).getByRole("row")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "Versions" }).getByRole("listitem")).toHaveCount(3);
 });
 
 test("uploads from the header while the document list is loading or after it failed", async ({ page }) => {
@@ -492,4 +584,157 @@ test("a list that finds storage not set up while the upload form asks to discard
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Open Setup check" }).click();
   await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
+});
+
+test("opening a document title marks the row selected, opens the peek with facts and fingerprints in Details, and closes cleanly", async ({ page }) => {
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    (window as unknown as { __copied: string[] }).__copied = copied;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copied.push(text);
+        },
+      },
+    });
+  });
+  await sessions(page, operator);
+  const secondDocument: EvidenceDocument = {
+    id: "2",
+    title: "Backup procedure",
+    classification: "internal",
+    ownerMemberId: "alex-kim",
+    owner: person("alex-kim", "Alex Kim"),
+    createdByMemberId: operator.memberId,
+    createdBy: person(operator.memberId, "Priya Shah"),
+    createdAt: "2026-12-01T09:00:00Z",
+    versionCount: 1,
+    currentVersion: { ...version(1), fileName: "backup-procedure.pdf" },
+  };
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { access: operator, limits, documents: [reviewedDocument, secondDocument], total: 2, nextBefore: null } }));
+  await page.route(/\/api\/documents\/1(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, limits, document: reviewedDocument, versions: [version(5), version(4)], nextBefore: null } }));
+
+  await page.goto("/evidence?section=documents");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Evidence" }) });
+  await expect(header.locator(".oc-page-header-description-area")).toContainText(/\S/);
+
+  const table = page.getByRole("table", { name: "Documents" });
+  const firstRow = table.getByRole("row").filter({ hasText: "Access review" });
+  const classificationCell = firstRow.getByRole("cell", { name: "Confidential" });
+  await expect(classificationCell).toBeVisible();
+  await expect(classificationCell.locator("svg")).toHaveCount(0);
+
+  await firstRow.getByRole("link", { name: "Access review", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && url.searchParams.get("document") === "1");
+  await expect(page.locator('table[aria-label="Documents"] a[aria-current="true"]')).toHaveText("Access review");
+  await expect(page.locator('table[aria-label="Documents"] tr[data-selected="selected"]')).toContainText("Access review");
+
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("button", { name: "Close" })).toBeVisible();
+
+  const facts = peek.locator("dl").first();
+  await expect(facts.getByRole("term")).toHaveText(["Owner", "Classification", "Versions", "Last uploaded"]);
+  await expect(facts).toContainText("Priya Shah");
+  await expect(facts).toContainText("Confidential");
+  await expect(facts).toContainText("5 versions");
+  await expect(facts.locator("dd").nth(1).locator("svg")).toHaveCount(0);
+
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(2);
+  await expect(versions.locator("code")).toHaveCount(0);
+  await expect(versions.getByRole("button")).toHaveCount(0);
+
+  const details = peek.getByRole("region", { name: "Details" });
+  const copyLatest = details.getByRole("button", { name: "Copy version 5 fingerprint" });
+  await expect(copyLatest).toBeVisible();
+  await copyLatest.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied))
+    .toEqual([version(5).digest]);
+
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+  await expect(table.getByRole("link", { name: "Access review", exact: true })).not.toHaveAttribute("aria-current", "true");
+  await expect(page.locator('table[aria-label="Documents"] tr[data-selected="selected"]')).toHaveCount(0);
+
+  await firstRow.getByRole("link", { name: "Access review", exact: true }).click();
+  await expect(peek).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+});
+
+test("opening Upload new version from the peek hides the peek until the upload drawer closes", async ({ page }) => {
+  await sessions(page, operator);
+  await pagedVersions(page);
+
+  await page.goto("/evidence?section=documents&document=1");
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Upload new version" }).click();
+
+  const upload = page.getByRole("dialog", { name: "Upload new version" });
+  await expect(upload).toBeVisible();
+  await expect(peek).toHaveCount(0);
+
+  await upload.getByRole("button", { name: "Cancel" }).click();
+  await expect(upload).toHaveCount(0);
+  await expect(peek).toBeVisible();
+});
+
+test("a missing document shows Document unavailable with a link back and hides Upload document", async ({ page }) => {
+  await sessions(page, operator);
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { access: operator, limits, documents: [reviewedDocument], total: 1, nextBefore: null } }));
+  await page.route(/\/api\/documents\/999(?:\?|$)/, (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/evidence?section=documents&document=999");
+  await expect(page.getByRole("heading", { name: "Document unavailable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back to documents" })).toHaveCount(0);
+
+  const back = page.getByRole("link", { name: "Back to documents", exact: true });
+  await expect(back).toHaveAttribute("href", "/evidence?section=documents");
+  await back.click();
+
+  await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+  await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload document" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
+});
+
+test("choosing a different owner in the upload drawer uses the person picker and prompts before discarding", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+
+  await page.goto("/evidence?section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await expect(drawer.getByRole("button", { name: "Clear selection" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Clear selection" }).click();
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: /Alex Kim/ }).click();
+
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(discard).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Backup verification.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind backup verification"),
+  });
+  await drawer.getByRole("button", { name: "Upload document" }).click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
+  expect(api.uploads[0]!.params.get("ownerMemberId")).toBe("alex-kim");
 });
