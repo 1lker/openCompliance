@@ -46,6 +46,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
   notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
 };
 

@@ -32,6 +32,11 @@ export function ControlFields({ control }: { control: Control }) {
       )}
       <MetadataListItem label="Next review"><NextReview control={control} /></MetadataListItem>
       <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
+      {control.externalCode && (
+        <MetadataListItem label="External code">
+          <Text as="span" className="oc-machine-text">{control.externalCode}</Text>
+        </MetadataListItem>
+      )}
     </MetadataList>
   );
 }
