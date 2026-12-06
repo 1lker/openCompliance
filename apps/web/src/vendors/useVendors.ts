@@ -55,7 +55,10 @@ export function useVendors(route: VendorRoute, onAccessChange: (error?: ApiError
       setDetail({ status: "ready", data });
     }, (failure: unknown) => {
       if (controller.signal.aborted) return;
-      setDetail(settle(failure, previous, onAccessChange));
+      // A link whose vendor ID the server refuses as malformed names no vendor: it reads as not found, not as a failure to retry.
+      setDetail(failure instanceof VendorApiError && failure.status === 400
+        ? { status: "missing", data: null }
+        : settle(failure, previous, onAccessChange));
     });
     return () => controller.abort();
   }, [vendorId, generation, onAccessChange]);
