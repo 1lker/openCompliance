@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { trimProgramText } from "../program-scope/transport";
 import { ASSURANCE_TYPES, isPointInTime } from "./assurance";
+import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
 import { isAuthError } from "./helpers";
 import { setAuditType } from "./teamTransport";
 import type { AuditEngagement } from "./types";
@@ -81,6 +82,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
                   status={submitted && typeError ? { type: "error", message: typeError } : undefined} />
                 {needsReason && (
                   <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+                    description={REASON_DESCRIPTION}
                     status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
                 )}
               </FormLayout>

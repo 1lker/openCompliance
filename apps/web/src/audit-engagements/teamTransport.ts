@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { isAuditEngagement, isEngagementReviewer, isMember, isRecord, sameAccess } from "./helpers";
-import { fetchJson } from "./transport";
+import { fetchJson, parseErrorResponse } from "./transport";
 import type { AuditEngagement, EngagementReviewer, InvitedPerson, InvitedReviewer } from "./types";
 
 type EngagementCommand = "release" | "complete" | "reopen" | "access";
@@ -75,14 +75,25 @@ export async function removeReviewer(
   return payload;
 }
 
-/** Adds published policies and pinned document versions to the engagement; it answers the engagement as it now stands. */
+/**
+ * Adds published policies and pinned document versions to the engagement; it answers the engagement as it now
+ * stands. `added` is false when the engagement already held every item (200), so nothing changed.
+ */
 export async function addEngagementEvidence(
   access: WorkspaceAccess,
   engagementId: string,
   input: { policyIds: string[]; documentVersionSelections: { controlId: string; pinId: string }[] },
   signal: AbortSignal,
-): Promise<AuditEngagement> {
-  return decodeEngagement(await post(access, engagementPath(engagementId, "evidence"), input, signal), access, engagementId);
+): Promise<{ engagement: AuditEngagement; added: boolean }> {
+  const response = await fetch(engagementPath(engagementId, "evidence"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) throw await parseErrorResponse(response);
+  return { engagement: decodeEngagement(await response.json(), access, engagementId), added: response.status === 201 };
 }
 
 /**

@@ -1,30 +1,63 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { useEffect, useRef, useState } from "react";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { listPolicies } from "../policies/transport";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import DocumentVersionPicker, { type SelectedDocumentPin } from "./DocumentVersionPicker";
-import { isAuthError } from "./helpers";
+import { AsOfDateContext } from "./assurance";
+import DocumentVersionPicker, { type HeldDocumentVersion, type SelectedDocumentPin } from "./DocumentVersionPicker";
+import { isAuthError, isNotFoundError } from "./helpers";
+import { assuranceChoiceKeys } from "./queries";
 import { addEngagementEvidence } from "./teamTransport";
 import { EngagementApiError, MAX_ENGAGEMENT_SELECTIONS, type AuditEngagement } from "./types";
-import { useAssuranceChoices } from "./useAssuranceChoices";
 
 function failureMessage(error: unknown): string {
   if (!(error instanceof EngagementApiError)) return "The evidence could not be added. Try again.";
   switch (error.code) {
     case "selection_unavailable":
-      return "A chosen policy has no revision in force, or a chosen document is dated outside this engagement's dates. Remove it and try again.";
+      return "A chosen policy or document is no longer available, or is not in force or dated on this engagement's dates. Remove it and try again.";
     case "audit_selection_limit":
       return `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`;
     case "engagement_completed":
     case "engagement_revoked":
       return "This engagement is closed, so nothing can be added to it.";
     default:
-      return error.status === 404
-        ? "A chosen document is no longer pinned to its control. Choose it again."
-        : "The evidence could not be added. Try again.";
+      return "The evidence could not be added. Try again.";
   }
+}
+
+/**
+ * Published policies the drawer offers, read through the query the create form uses. The selector offers every
+ * policy, so each older page is read as soon as the newer one arrives.
+ */
+function usePublishedPolicies(access: WorkspaceAccess, onAuthFailure: (error?: ApiError) => void) {
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onAccessError = useCallback((failure: unknown) => {
+    if (isAuthError(failure)) onAuthFailureRef.current(failure);
+  }, []);
+  const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const records = usePagedRecordsQuery(assuranceChoiceKeys.policies(access), read, onAccessError);
+  const cursor = records.page?.nextBefore ?? null;
+  const status = records.status;
+  const load = useRef(records.load);
+  load.current = records.load;
+  useEffect(() => {
+    if (cursor !== null && status === "ready") load.current(cursor);
+  }, [cursor, status]);
+  const failed = status === "error" || status === "unavailable";
+  return {
+    status: failed ? "error" as const : records.page && cursor === null && status === "ready" ? "ready" as const : "loading" as const,
+    items: (records.page?.items ?? []).filter((policy) => policy.latestPublishedRevision !== null),
+    /** Reads the page that failed again: the first, or the next older one. */
+    retry: () => load.current(cursor),
+  };
 }
 
 /**
@@ -32,17 +65,22 @@ function failureMessage(error: unknown): string {
  * is pinned as a selection made at creation is: a policy at the revisions in force on the engagement's dates, a
  * document at its pinned version and digest. The audit team reads them as soon as they are added.
  */
-export default function AddEvidenceDrawer({ access, engagement, heldPolicyIds, heldCount, onAdded, onClose, onAuthFailure }: {
+export default function AddEvidenceDrawer({
+  access, engagement, heldPolicyIds, heldDocuments, heldCount, onAdded, onClose, onEngagementMissing, onAuthFailure,
+}: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   heldPolicyIds: readonly string[];
+  heldDocuments: readonly HeldDocumentVersion[];
+  /** Records the engagement holds against the shared limit: each policy once, whatever its revisions. */
   heldCount: number;
-  onAdded: () => void;
+  /** `added` is false when the engagement already held every chosen item. */
+  onAdded: (added: boolean) => void;
   onClose: () => void;
+  onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const period = { from: engagement.periodFrom, until: engagement.periodUntil };
-  const { policies } = useAssuranceChoices(access, onAuthFailure, period);
+  const policies = usePublishedPolicies(access, onAuthFailure);
   const [policyIds, setPolicyIds] = useState<string[]>([]);
   const [documents, setDocuments] = useState<SelectedDocumentPin[]>([]);
   const [busy, setBusy] = useState(false);
@@ -50,7 +88,7 @@ export default function AddEvidenceDrawer({ access, engagement, heldPolicyIds, h
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
   const chosen = policyIds.length + documents.length;
-  const atLimit = heldCount + chosen >= MAX_ENGAGEMENT_SELECTIONS;
+  const fits = (count: number) => heldCount + count <= MAX_ENGAGEMENT_SELECTIONS;
   const options = policies.items
     .filter((policy) => !heldPolicyIds.includes(policy.id))
     .map((policy) => ({ value: policy.id, label: policy.title }));
@@ -62,15 +100,19 @@ export default function AddEvidenceDrawer({ access, engagement, heldPolicyIds, h
     setBusy(true);
     setError("");
     try {
-      await addEngagementEvidence(access, engagement.id, {
+      const { added } = await addEngagementEvidence(access, engagement.id, {
         policyIds,
         documentVersionSelections: documents.map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id })),
       }, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
-      if (!controller.signal.aborted) onAdded();
+      if (!controller.signal.aborted) onAdded(added);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAuthFailure(failure);
+        return;
+      }
+      if (isNotFoundError(failure)) {
+        onEngagementMissing();
         return;
       }
       setError(failureMessage(failure));
@@ -85,34 +127,41 @@ export default function AddEvidenceDrawer({ access, engagement, heldPolicyIds, h
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Add evidence" isSubmitting={busy}
       isDirty={chosen > 0} error={error || undefined}
       disabledReason={chosen === 0 ? "Choose a policy or a document." : undefined}>
-      {policies.status === "error" && (
-        <Banner status="error" role="alert" title="Policies could not be loaded" description="Close this panel and try again." />
-      )}
-      <MultiSelector
-        label="Policies"
-        description="Published policies with a revision in force on this engagement's dates."
-        placeholder={options.length > 0 ? "Choose policies" : "No other published policies"}
-        options={options}
-        value={policyIds}
-        onChange={(next) => setPolicyIds(atLimit && next.length > policyIds.length ? policyIds : next)}
-        isOptional
-        isDisabled={busy || policies.status !== "ready"}
-        width="100%"
-      />
-      {policies.loadMore && (
-        <Button label="Load more policies" variant="secondary" size="sm" isDisabled={busy} onClick={policies.loadMore} />
-      )}
-      <DocumentVersionPicker
-        access={access}
-        periodFrom={engagement.periodFrom}
-        periodUntil={engagement.periodUntil}
-        selected={documents}
-        atLimit={atLimit}
-        disabled={busy}
-        onSelect={(item) => setDocuments((prev) => prev.some(({ pin }) => pin.id === item.pin.id) ? prev : [...prev, item])}
-        onRemove={(item) => setDocuments((prev) => prev.filter((entry) => entry !== item))}
-        onAuthFailure={onAuthFailure}
-      />
+      <VStack as="section" gap={3} aria-labelledby="add-evidence-policies-heading">
+        <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
+        <Text as="p" color="secondary">Published policies with a revision in force on this engagement's dates.</Text>
+        {policies.status === "error" && (
+          <Banner status="error" role="alert" title="Policies could not be loaded"
+            endContent={<Button label="Retry" onClick={policies.retry} />} />
+        )}
+        <MultiSelector
+          label="Policies"
+          isLabelHidden
+          placeholder={policies.status !== "ready" || options.length > 0 ? "Choose policies" : "No other published policies"}
+          options={options}
+          value={policyIds}
+          onChange={(next) => setPolicyIds(next.length > policyIds.length && !fits(next.length + documents.length) ? policyIds : next)}
+          isLoading={policies.status === "loading"}
+          isDisabled={busy || policies.status !== "ready"}
+          width="100%"
+        />
+      </VStack>
+      <Divider />
+      <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
+        <DocumentVersionPicker
+          access={access}
+          periodFrom={engagement.periodFrom}
+          periodUntil={engagement.periodUntil}
+          selected={documents}
+          held={heldDocuments}
+          atLimit={!fits(chosen + 1)}
+          disabled={busy}
+          inDrawer
+          onSelect={(item) => setDocuments((prev) => prev.some(({ pin }) => pin.id === item.pin.id) ? prev : [...prev, item])}
+          onRemove={(item) => setDocuments((prev) => prev.filter((entry) => entry !== item))}
+          onAuthFailure={onAuthFailure}
+        />
+      </AsOfDateContext.Provider>
     </FormDrawer>
   );
 }

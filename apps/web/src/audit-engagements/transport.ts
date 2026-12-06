@@ -216,6 +216,10 @@ export async function getAuditEngagement(
   if (policies !== undefined && (!Array.isArray(policies) || !policies.every(isSelectedPolicy))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const vendorIds = payload.vendorIds;
+  if (vendorIds !== undefined && (!Array.isArray(vendorIds) || !vendorIds.every(isProgramRecordId))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)
     || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
@@ -246,6 +250,7 @@ export async function getAuditEngagement(
     ...(githubWindowSample && { githubWindowSample }),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(policies?.length ? { policies } : {}),
+    ...(vendorIds?.length ? { vendorIds } : {}),
     ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
   };
 }

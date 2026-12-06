@@ -16,6 +16,9 @@ import type { AuditEngagement } from "./types";
 
 export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
 
+/** The help under the reason of every engagement command that asks for one. */
+export const REASON_DESCRIPTION = "Recorded in the activity log with your name.";
+
 function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
   isOpen: boolean;
   title: string;
@@ -43,7 +46,7 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
   const reasonError = reason.trim() === "" ? "Enter the reason." : "";
   const endError = !withEndDate ? ""
     : !isValidIsoDate(endsOn) ? "Choose the new last day of access."
-      : currentEnd && endsOn <= currentEnd ? `Choose a day after ${formatDate(currentEnd)}.` : "";
+      : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd ? `Choose a day after ${formatDate(currentEnd)}.` : "";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +71,7 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
                 status={submitted && endError ? { type: "error", message: endError } : undefined} />
             )}
             <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
-              description="Recorded in the activity log with your name."
+              description={REASON_DESCRIPTION}
               status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
           </FormLayout>
           <HStack gap={2} wrap="wrap" justify="end">

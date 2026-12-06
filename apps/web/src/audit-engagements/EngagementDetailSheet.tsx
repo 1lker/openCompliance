@@ -16,6 +16,8 @@ import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DateText } from "../ui/DateText";
+import { isOpenEnded } from "../ui/format";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
@@ -147,6 +149,7 @@ export function EngagementDetailSheet({
   const [addingEvidence, setAddingEvidence] = useState(false);
   const [settingType, setSettingType] = useState(false);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
+  const narrow = useIsNarrow();
   const [exporting, setExporting] = useState(false);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
@@ -233,7 +236,8 @@ export function EngagementDetailSheet({
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
       ? [{ label: "Set audit type", onClick: () => setSettingType(true) }] : []),
-    ...(operator && !locked && engagement.accessEndsOn ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
+    ...(operator && !locked && engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
+      ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
     ...((operator || leadReviewer) && !locked ? [{ label: "Complete engagement", onClick: () => setDialog("complete" as const) }] : []),
     ...(operator && completed && !revoked ? [{ label: "Reopen", onClick: () => setDialog("reopen" as const) }] : []),
     ...(operator && !revoked ? [
@@ -252,6 +256,14 @@ export function EngagementDetailSheet({
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
   const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
+  const evidenceShown = (!pinnedStatement && !detail.githubWindowSample) || selections.length > 0
+    || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0;
+  const canAddEvidence = operator && !locked;
+  const heldPolicyIds = [...new Set((detail.policies ?? []).map((policy) => policy.policyId))];
+  const addEvidence = canAddEvidence && (
+    <Button ref={addEvidenceButton} label="Add evidence" variant="secondary" width={narrow ? "100%" : undefined}
+      onClick={() => setAddingEvidence(true)} />
+  );
 
   return (
     <VStack
@@ -275,16 +287,6 @@ export function EngagementDetailSheet({
                 className="engagements-touch-action"
                 isLoading={team.busy && !dialog}
                 onClick={() => { team.clearError(); setDialog("release"); }}
-              />
-            )}
-            {operator && !locked && (
-              <Button
-                ref={addEvidenceButton}
-                label="Add evidence"
-                variant="secondary"
-                size="sm"
-                className="engagements-touch-action"
-                onClick={() => setAddingEvidence(true)}
               />
             )}
             {operator && !locked && (
@@ -454,10 +456,14 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
-        <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
-          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
-        </Heading>
+      {(evidenceShown || canAddEvidence) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+          <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
+            Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
+          </Heading>
+          {!narrow && addEvidence}
+        </HStack>
+        {narrow && addEvidence}
         {selections.length > 0 && detail.reviewSummary && (
           <MetadataList label={{ position: "top" }} orientation="horizontal" aria-label="Review of checks and reports">
             <MetadataListItem label="Accepted"><Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text></MetadataListItem>
@@ -490,7 +496,7 @@ export function EngagementDetailSheet({
           </div>
         )}
 
-        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
+        {evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
           engagementId={engagementId}
           selection={activeSelection}
           checkEvidence={checkEvidence}
@@ -641,6 +647,7 @@ export function EngagementDetailSheet({
           onSaved={() => {
             setSettingType(false);
             refreshDetail();
+            onRevoked();
             toast.done("Audit type set");
           }}
           onCancel={() => setSettingType(false)}
@@ -652,15 +659,20 @@ export function EngagementDetailSheet({
         <AddEvidenceDrawer
           access={access}
           engagement={engagement}
-          heldPolicyIds={(detail.policies ?? []).map((policy) => policy.policyId)}
+          heldPolicyIds={heldPolicyIds}
+          heldDocuments={documentVersions}
           heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
-            + (detail.policies?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (detail.vendorIds?.length ?? 0)
+            + heldPolicyIds.length + (engagement.scopeEntries?.length ?? 0) + (detail.vendorIds?.length ?? 0)
             + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
-          onAdded={() => {
+          onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();
-            toast.done("Evidence added to the engagement");
+            toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
             window.requestAnimationFrame(() => addEvidenceButton.current?.focus());
+          }}
+          onEngagementMissing={() => {
+            setAddingEvidence(false);
+            refreshDetail();
           }}
           onClose={() => {
             setAddingEvidence(false);

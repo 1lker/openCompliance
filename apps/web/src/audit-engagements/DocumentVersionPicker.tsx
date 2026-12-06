@@ -11,6 +11,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { isAuthError } from "./helpers";
@@ -27,20 +28,30 @@ function appendPage<T extends { id: string }>(current: T[] | undefined, page: T[
 
 export type SelectedDocumentPin = { pin: DocumentPin; controlTitle: string };
 
+/** A document version the engagement already holds; any pin of the same version names it. */
+export type HeldDocumentVersion = { documentId: string; version: number };
+
 export function documentRecord({ pin }: SelectedDocumentPin): PeriodRecord {
   return { kind: "document_version", controlId: pin.controlId, pinId: pin.id };
 }
 
 /** Choose document versions pinned to controls; the engagement freezes each version and its digest. */
 export default function DocumentVersionPicker({
-  access, periodFrom, periodUntil, selected, atLimit, disabled, onSelect, onRemove, onAuthFailure,
+  access, periodFrom, periodUntil, selected, held = [], atLimit, disabled, inDrawer = false, onSelect, onRemove, onAuthFailure,
 }: {
   access: WorkspaceAccess;
   periodFrom: string;
   periodUntil: string;
   selected: readonly SelectedDocumentPin[];
+  /** Versions the engagement already holds: offered as added, never to select again. */
+  held?: readonly HeldDocumentVersion[];
   atLimit: boolean;
   disabled: boolean;
+  /**
+   * A section of a drawer (DESIGN.md 4.1 and 4.2): no frame, a drawer section heading, and `Browse documents` at the
+   * end of the heading row, full width under it below 640 px.
+   */
+  inDrawer?: boolean;
   onSelect: (item: SelectedDocumentPin) => void;
   onRemove: (item: SelectedDocumentPin) => void;
   onAuthFailure: (failure?: ApiError) => void;
@@ -54,6 +65,7 @@ export default function DocumentVersionPicker({
   const [loadingPins, setLoadingPins] = useState(false);
   const [error, setError] = useState("");
   const [browsing, setBrowsing] = useState(false);
+  const narrow = useIsNarrow();
   const controlsRead = useRef<AbortController | null>(null);
   const reading = useRef<AbortController | null>(null);
 
@@ -123,20 +135,28 @@ export default function DocumentVersionPicker({
   const answerOf = (pin: DocumentPin) => preview.periodValid
     ? preview.answerFor({ kind: "document_version", controlId: pin.controlId, pinId: pin.id }) : undefined;
   const isSelected = (pin: DocumentPin) => selected.some((item) => item.pin.documentId === pin.documentId && item.pin.version === pin.version);
-  const canSelect = (pin: DocumentPin) => !disabled && !atLimit && !isSelected(pin) && answerOf(pin)?.status === "in_period";
+  const isHeld = (pin: DocumentPin) => held.some((item) => item.documentId === pin.documentId && item.version === pin.version);
+  const canSelect = (pin: DocumentPin) => !disabled && !atLimit && !isSelected(pin) && !isHeld(pin)
+    && answerOf(pin)?.status === "in_period";
+  const browse = !browsing && (
+    <Button label="Browse documents" variant="secondary" className="engagements-touch-action"
+      width={inDrawer && narrow ? "100%" : undefined} isDisabled={disabled} onClick={() => setBrowsing(true)} />
+  );
+  const heading = (
+    <Heading level={3} accessibilityLevel={inDrawer ? 2 : undefined} id="engagement-document-picker-heading">Documents</Heading>
+  );
 
   return (
-    <VStack as="section" aria-labelledby="engagement-document-picker-heading" gap={3} className="engagements-subpanel">
-      <Heading level={3} id="engagement-document-picker-heading">Documents</Heading>
+    <VStack as="section" aria-labelledby="engagement-document-picker-heading" gap={3}
+      className={inDrawer ? undefined : "engagements-subpanel"}>
+      {inDrawer && !narrow ? (
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">{heading}{browse}</HStack>
+      ) : heading}
       <Text as="p" color="secondary">Select a document version pinned to a control. Its evidence date must fall in the period.</Text>
+      {inDrawer && narrow && browse}
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
       {error && <Banner status="error" role="alert" title={error} />}
-      {!browsing && (
-        <HStack>
-          <Button label="Browse documents" variant="secondary" className="engagements-touch-action"
-            isDisabled={disabled} onClick={() => setBrowsing(true)} />
-        </HStack>
-      )}
+      {!inDrawer && browse && <HStack>{browse}</HStack>}
       {browsing && !controls && !error && <Spinner label="Loading controls" />}
       {controls && (
         <Selector
@@ -165,9 +185,10 @@ export default function DocumentVersionPicker({
             <Text type="supporting">Version {pin.version} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} /></Text>
             {preview.periodValid && <PeriodAnswerText answer={answerOf(pin)} failed={preview.failed} />}
           </VStack>
-          <Button label={isSelected(pin) ? "Selected" : "Select"} variant="secondary" className="engagements-touch-action"
-            isDisabled={!canSelect(pin)}
-            tooltip={preview.periodValid && !disabled && !isSelected(pin) ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
+          <Button label={isHeld(pin) ? "Already added" : isSelected(pin) ? "Selected" : "Select"} variant="secondary"
+            className="engagements-touch-action" isDisabled={!canSelect(pin)}
+            tooltip={preview.periodValid && !disabled && !isSelected(pin) && !isHeld(pin)
+              ? reviewBlockedReason(answerOf(pin), preview.failed) : undefined}
             onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
         </HStack>
       ))}
