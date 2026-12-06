@@ -444,7 +444,7 @@ test("a failed Show more inside the document peek keeps loaded versions visible,
   await peek.getByRole("button", { name: "Show more" }).click();
   await expect.poll(() => detailRequests).toEqual([null, "3"]);
 
-  const warning = peek.getByRole("status").filter({ has: peek.getByRole("button", { name: "Retry" }) });
+  const warning = peek.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
   await expect(warning).toBeVisible();
   await expect(warning.getByRole("heading", { level: 3 })).toBeVisible();
   await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
@@ -481,7 +481,7 @@ test("a failed Show more still warns and recovers inside the peek when the docum
   await peek.getByRole("button", { name: "Show more" }).click();
   await expect.poll(() => detailRequests).toEqual([null, "3"]);
 
-  const warning = peek.getByRole("status").filter({ has: peek.getByRole("button", { name: "Retry" }) });
+  const warning = peek.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
   await expect(warning).toBeVisible();
   await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
   await expect(versions.getByRole("listitem")).toHaveCount(3);
