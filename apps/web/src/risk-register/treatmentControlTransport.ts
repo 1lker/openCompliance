@@ -5,20 +5,13 @@ import { ControlScopeError, requestControlResponse, type Control } from "../cont
 import type { paths } from "../generated/schema";
 import { isPersonOf, personOf } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import type { PersonRecord } from "../ui/Person";
 import type { Risk } from "./transport";
 
 type Route = paths["/api/program/risks/{id}/treatment-controls"];
 type UnlinkRoute = paths["/api/program/risks/{id}/treatment-controls/{link_id}/unlink"];
 type LinkRequest = Route["post"]["requestBody"]["content"]["application/json"];
 type UnlinkRequest = UnlinkRoute["post"]["requestBody"]["content"]["application/json"];
-type SchemaLink = Route["get"]["responses"][200]["content"]["application/json"]["links"][number];
-
-export type TreatmentLink = Omit<SchemaLink, "unlinkedAt" | "unlinkedByMemberId" | "unlinkedBy"> & {
-  unlinkedAt: string | null;
-  unlinkedByMemberId: string | null;
-  unlinkedBy?: PersonRecord | null;
-};
+export type TreatmentLink = Route["get"]["responses"][200]["content"]["application/json"]["links"][number];
 
 function decodeTreatmentLink(payload: unknown): TreatmentLink {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ControlScopeError();

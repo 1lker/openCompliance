@@ -31,7 +31,7 @@ export type Risk = OptionalPeople<Omit<ListedRisk, "exceptions" | "acceptance" |
   /** The newest acceptance at or before this revision; null when none was proposed. */
   acceptance: RiskAcceptance | null;
   /** The risk owner's acceptance of the residual risk for this revision; null until accepted. */
-  ownerAcceptance?: RiskOwnerAcceptance | null;
+  ownerAcceptance: RiskOwnerAcceptance | null;
 };
 /** A proposal to accept the risk's current revision, as the proposal form collects it. */
 export type AcceptanceProposal = { reasonCode: RiskAcceptanceReason; reason: string; reviewOn: string };

@@ -220,6 +220,7 @@ struct ProgramRisk {
     #[sqlx(json(nullable))]
     acceptance: Option<acceptances::RiskAcceptance>,
     /// The risk owner's acceptance of this revision's residual risk; null until accepted by the owner.
+    #[schema(required = true)]
     #[sqlx(json(nullable))]
     owner_acceptance: Option<acceptances::RiskOwnerAcceptance>,
 }

@@ -83,8 +83,11 @@ struct TreatmentControlLink {
     #[sqlx(json)]
     linked_by: PersonRef,
     /// Set once the link is ended; the link is kept as history.
+    #[schema(required = true)]
     unlinked_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
     unlinked_by_member_id: Option<String>,
+    #[schema(required = true)]
     #[sqlx(json(nullable))]
     unlinked_by: Option<PersonRef>,
 }

@@ -5439,7 +5439,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
-            reasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -6143,7 +6143,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
-            reasonCode?: null | components["schemas"]["RiskAcceptanceReason"];
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -10091,7 +10091,7 @@ export interface components {
             likelihood: null | components["schemas"]["RiskLevel"];
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
-            ownerAcceptance?: null | components["schemas"]["RiskOwnerAcceptance"];
+            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
@@ -12493,9 +12493,9 @@ export interface components {
              * Format: date-time
              * @description Set once the link is ended; the link is kept as history.
              */
-            unlinkedAt?: string | null;
-            unlinkedBy?: null | components["schemas"]["PersonRef"];
-            unlinkedByMemberId?: string | null;
+            unlinkedAt: string | null;
+            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
             access: components["schemas"]["Member"];

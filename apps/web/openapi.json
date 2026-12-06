@@ -32503,6 +32503,7 @@
           "proposedByMemberId",
           "proposedBy",
           "proposedAt",
+          "reasonCode",
           "reason",
           "expiresAt",
           "state",
@@ -34751,6 +34752,7 @@
           "exceptionId",
           "checkId",
           "owner",
+          "reasonCode",
           "reason",
           "expiresAt",
           "state",
@@ -47962,7 +47964,8 @@
           "createdBy",
           "revisedBy",
           "exceptions",
-          "acceptance"
+          "acceptance",
+          "ownerAcceptance"
         ],
         "properties": {
           "acceptance": {
@@ -55842,7 +55845,10 @@
           "controlTitle",
           "linkedAt",
           "linkedByMemberId",
-          "linkedBy"
+          "linkedBy",
+          "unlinkedAt",
+          "unlinkedByMemberId",
+          "unlinkedBy"
         ],
         "properties": {
           "controlId": {

@@ -33,6 +33,7 @@ pub struct CoveringException {
     owner: PersonRef,
     /// Structured reason code matching risk acceptance; null for proposals recorded before reason
     /// codes were added.
+    #[schema(required = true)]
     reason_code: Option<RiskAcceptanceReason>,
     reason: String,
     expires_at: DateTime<Utc>,
