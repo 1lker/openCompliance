@@ -203,11 +203,14 @@ test("puts Retry in one titled load-failure banner and keeps Refresh in the sect
   const panel = coveragePanel(page);
   const alerts = panel.getByRole("alert");
   await expect(alerts).toHaveCount(1);
-  const banner = alerts.first();
+  const banner = panel.locator(".astryx-banner").filter({ has: page.getByRole("alert") });
+  await expect(banner).toHaveCount(1);
   const retry = banner.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(panel.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
-  await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
+  const header = panel.locator(".oc-region-header");
+  await expect(header.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeVisible();
   await expect(banner.getByRole("heading", { level: 3 })).toBeVisible();
 
   await retry.click();
