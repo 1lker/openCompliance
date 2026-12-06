@@ -56,7 +56,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       <FrameworkCounts frameworks={coverage.frameworks} isNarrow={isNarrow} />
       <ConnectorList connectors={coverage.connectors} opened={selected?.provider} isNarrow={isNarrow} />
       {selected && (
-        <ConnectorPeek key={selected.provider} connector={selected} hasFrameworks={coverage.frameworks.length > 0}
+        <ConnectorPeek key={selected.provider} access={access} connector={selected} hasFrameworks={coverage.frameworks.length > 0}
           onClose={() => onNavigateSearch(LIST_SEARCH, { replace: true })} />
       )}
     </VStack>

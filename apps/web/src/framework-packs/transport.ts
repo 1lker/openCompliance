@@ -1,4 +1,5 @@
 import type { WorkspaceAccess } from "../api";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 
@@ -9,6 +10,7 @@ export type RequirementState = components["schemas"]["RequirementState"];
 export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type ImportPack = components["schemas"]["ImportPack"];
+export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
@@ -70,6 +72,26 @@ export async function readGaps(access: WorkspaceAccess, pack: PackKey, signal: A
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
+}
+
+function isTestControl(value: unknown) {
+  return isRecord(value) && typeof value.controlId === "string" && typeof value.title === "string"
+    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision) && value.controlRevision > 0;
+}
+
+function isControlTest(value: unknown): value is RequirementControlTest {
+  return isRecord(value) && typeof value.ruleId === "string" && typeof value.title === "string"
+    && typeof value.provider === "string" && Object.hasOwn(providerDisplay, value.provider)
+    && Array.isArray(value.controls) && value.controls.length > 0 && value.controls.every(isTestControl);
+}
+
+/** The tests of the controls mapped to a requirement that do not count as its automated tests. */
+export async function readControlTests(access: WorkspaceAccess, pack: PackKey, identifier: string, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(
+    packPath(pack, `requirements/${encodeURIComponent(identifier)}/control-tests`), access, { signal });
+  const tests = payload.tests;
+  if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new Error("Invalid control tests");
+  return tests;
 }
 
 function isCount(value: unknown): value is number {
