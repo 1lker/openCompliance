@@ -6,22 +6,71 @@
 #   deploy/gcp/setup-read-only.sh --organization 123456789012 --host-project my-ops-project \
 #       --operator you@example.com --workspace my-workspace
 #
-# It enables the APIs the tests read, creates the service account in the host project
-# (the first listed project unless --host-project names another), grants it Security
-# Reviewer on each project or on the organization, lets the operator impersonate it
+# It enables the base read APIs, creates the service account in the host project
+# (the first listed project unless --host-project names another), grants Google's
+# non-data predefined viewer roles plus a narrow custom role for the remaining metadata
+# list permissions on each project or on the organization, lets the operator impersonate it
 # (Service Account Token Creator on that one account), and prints the settings to add.
-# It grants no write role and creates no key. Run it as someone who may change IAM on the
-# projects or the organization; it changes nothing else. With --organization it enables the
-# Storage and Cloud SQL Admin APIs only in the host project.
+# It grants no write role, no data-access role (log contents remain opt-in), and creates no key.
+# Run it as someone who may change IAM and custom roles on the projects or the organization;
+# it changes nothing else. With --organization it enables the base APIs only in the host project.
 set -euo pipefail
 
 NAME="open-compliance-reader"
-READ_ROLE="roles/iam.securityReviewer"
+CUSTOM_ROLE_ID="openComplianceReadOnly"
+CUSTOM_ROLE_TITLE="Open Compliance Read-Only Metadata"
+CUSTOM_ROLE_DESCRIPTION="Least-privilege read-only metadata list permissions for Open Compliance Google Cloud tests. No data or log-content access."
+
+# Predefined viewer roles that grant configuration/posture metadata without data access.
+PREDEFINED_ROLES=(
+  roles/iam.securityReviewer
+  roles/osconfig.viewer
+  roles/securitycenter.findingsViewer
+  roles/serviceusage.serviceUsageViewer
+  roles/cloudfunctions.viewer
+  roles/appengine.appViewer
+  roles/container.clusterViewer
+)
+
+# Exact remaining metadata list permissions where no non-data predefined viewer role fits:
+# - Backup and DR: roles/backupdr.viewer grants backup object listing and is flagged as a
+#   restricted backup role by backupdr-vault-iam-controls.
+# - Web Security Scanner: no read-only predefined viewer role exists (runner can start/stop scans).
+# - Compute Engine instances: roles/compute.viewer includes VM screenshots and guest attributes.
+# - Cloud Logging sinks: roles/logging.viewer grants opt-in log-content reading and
+#   roles/logging.configWriter grants write access.
+CUSTOM_PERMISSIONS=(
+  backupdr.backupVaults.list
+  backupdr.backupPlans.list
+  backupdr.backupPlanAssociations.list
+  backupdr.locations.list
+  backupdr.operations.list
+  cloudsecurityscanner.scans.list
+  cloudsecurityscanner.scanruns.list
+  compute.instances.list
+  logging.sinks.list
+)
+
 TOKEN_ROLE="roles/iam.serviceAccountTokenCreator"
-# APIs the connector calls. Compute Engine is left out on purpose: enabling it creates the
-# default network in a project that has none.
-APIS=(iamcredentials.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com
-  storage.googleapis.com sqladmin.googleapis.com)
+# Base APIs the connector calls. Workload and paid APIs (Compute Engine, App Engine,
+# Cloud Functions, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner)
+# are left as they are: enabling Compute Engine creates the default network in a project that
+# has none, and enabling paid services can incur charges.
+APIS=(
+  iamcredentials.googleapis.com
+  iam.googleapis.com
+  cloudresourcemanager.googleapis.com
+  serviceusage.googleapis.com
+  storage.googleapis.com
+  sqladmin.googleapis.com
+  logging.googleapis.com
+)
+PROJECT_APIS=(
+  serviceusage.googleapis.com
+  storage.googleapis.com
+  sqladmin.googleapis.com
+  logging.googleapis.com
+)
 
 projects=""
 organization=""
@@ -30,7 +79,7 @@ operator=""
 workspace=""
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -42,6 +91,7 @@ while [ $# -gt 0 ]; do
     --operator) operator="${2:-}"; shift 2 ;;
     --workspace) workspace="${2:-}"; shift 2 ;;
     --service-account-name) NAME="${2:-}"; shift 2 ;;
+    --custom-role-id) CUSTOM_ROLE_ID="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
     *) echo "Unknown option: $1" >&2; usage ;;
   esac
@@ -69,13 +119,34 @@ case "$operator" in
   *) member="user:$operator" ;;
 esac
 account="$NAME@$host.iam.gserviceaccount.com"
+custom_permissions_csv="$(IFS=,; echo "${CUSTOM_PERMISSIONS[*]}")"
 
-echo "Enabling the APIs the connector calls in $host"
+ensure_custom_role() {
+  local scope_flag="$1"
+  local scope_id="$2"
+  if gcloud iam roles describe "$CUSTOM_ROLE_ID" "$scope_flag" "$scope_id" >/dev/null 2>&1; then
+    echo "Updating custom role $CUSTOM_ROLE_ID on $scope_id"
+    gcloud iam roles update "$CUSTOM_ROLE_ID" "$scope_flag" "$scope_id" \
+      --title "$CUSTOM_ROLE_TITLE" \
+      --description "$CUSTOM_ROLE_DESCRIPTION" \
+      --permissions "$custom_permissions_csv" \
+      --stage GA --quiet >/dev/null
+  else
+    echo "Creating custom role $CUSTOM_ROLE_ID on $scope_id"
+    gcloud iam roles create "$CUSTOM_ROLE_ID" "$scope_flag" "$scope_id" \
+      --title "$CUSTOM_ROLE_TITLE" \
+      --description "$CUSTOM_ROLE_DESCRIPTION" \
+      --permissions "$custom_permissions_csv" \
+      --stage GA --quiet >/dev/null
+  fi
+}
+
+echo "Enabling base APIs the connector calls in $host"
 gcloud services enable "${APIS[@]}" --project "$host"
 for project in $project_words; do
   [ "$project" = "$host" ] && continue
-  echo "Enabling the APIs the tests read in $project"
-  gcloud services enable storage.googleapis.com sqladmin.googleapis.com --project "$project"
+  echo "Enabling base APIs the tests read in $project"
+  gcloud services enable "${PROJECT_APIS[@]}" --project "$project"
 done
 
 if gcloud iam service-accounts describe "$account" --project "$host" >/dev/null 2>&1; then
@@ -88,14 +159,22 @@ else
 fi
 
 if [ -n "$organization" ]; then
-  echo "Granting $READ_ROLE on organization $organization"
-  gcloud organizations add-iam-policy-binding "$organization" \
-    --member "serviceAccount:$account" --role "$READ_ROLE" --condition None >/dev/null
+  ensure_custom_role --organization "$organization"
+  custom_role="organizations/$organization/roles/$CUSTOM_ROLE_ID"
+  for role in "${PREDEFINED_ROLES[@]}" "$custom_role"; do
+    echo "Granting $role on organization $organization"
+    gcloud organizations add-iam-policy-binding "$organization" \
+      --member "serviceAccount:$account" --role "$role" --condition None >/dev/null
+  done
 else
   for project in $project_words; do
-    echo "Granting $READ_ROLE on project $project"
-    gcloud projects add-iam-policy-binding "$project" \
-      --member "serviceAccount:$account" --role "$READ_ROLE" --condition None >/dev/null
+    ensure_custom_role --project "$project"
+    custom_role="projects/$project/roles/$CUSTOM_ROLE_ID"
+    for role in "${PREDEFINED_ROLES[@]}" "$custom_role"; do
+      echo "Granting $role on project $project"
+      gcloud projects add-iam-policy-binding "$project" \
+        --member "serviceAccount:$account" --role "$role" --condition None >/dev/null
+    done
   done
 fi
 
@@ -106,7 +185,7 @@ gcloud iam service-accounts add-iam-policy-binding "$account" --project "$host" 
 for project in ${project_words:-$host}; do
   if ! gcloud services list --enabled --project "$project" \
       --filter "config.name=compute.googleapis.com" --format "value(config.name)" | grep -q compute; then
-    echo "Note: the Compute Engine API is off in $project, so the network and firewall tests"
+    echo "Note: the Compute Engine API is off in $project, so the network, firewall and VM tests"
     echo "      will show insufficient evidence there. Enabling it creates the default network."
   fi
 done
@@ -129,4 +208,8 @@ the service account:
 
 gcloud auth application-default login
 gcloud auth application-default set-quota-project $host
+
+Log-content inspection for google-cloud.cloud-logging-app-control-events stays opt-in and
+was not granted by this script. See docs/connector-setup.md if you configure
+OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS.
 SETTINGS
