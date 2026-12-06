@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, InternalAuditsIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -27,6 +27,7 @@ export const views = {
   rippling: { label: "Rippling", href: workspaceHref("rippling") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
   findings: { label: "External findings", href: workspaceHref("findings") },
+  "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
@@ -72,6 +73,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
+  "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
   members: "People who can sign in to this workspace, and their roles.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   connectors: "The sources evidence is collected from, and their health.",
@@ -106,6 +108,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "rippling",
     "engagements",
     "findings",
+    "internal-audits",
     "controls",
     "program-scope",
     "risk-register",
@@ -123,7 +126,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "internal-audits", "vendors", "tests"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies"],
 };
@@ -160,7 +163,7 @@ export const workflowNavGroups = [
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
+    items: ["engagements", "findings", "internal-audits", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
   },
 ] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
 
@@ -180,6 +183,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
+  "internal-audits": InternalAuditsIcon,
   members: MembersIcon,
   "api-tokens": ApiTokensIcon,
   activity: "clock",

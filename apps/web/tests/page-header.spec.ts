@@ -57,6 +57,10 @@ const operatorViews: ViewCase[] = [
   { name: "Audit engagements", path: viewPaths.engagements, primary: "Create engagement", described: true },
   { name: "External findings", path: viewPaths.findings, primary: "New finding", described: true },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", described: true, mock: signedInAsTester },
+  {
+    name: "Internal audits", path: viewPaths["internal-audits"], primary: "Plan internal audit",
+    actions: ["Plan internal audit", "More internal audit actions"], described: true,
+  },
   { name: "Members", path: viewPaths.members, primary: "Add member", described: true },
   { name: "API tokens", path: viewPaths["api-tokens"], primary: "Create API token", described: true },
   {

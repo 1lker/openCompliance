@@ -17,6 +17,7 @@ export type WorkspaceView =
   | "evidence"
   | "engagements"
   | "findings"
+  | "internal-audits"
   | "controls"
   | "program-scope"
   | "risk-register"
