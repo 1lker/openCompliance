@@ -124,6 +124,22 @@ struct ActivityEvent {
     /// Current `owner/name` of the GitHub repository a repository decision is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     github_repository_name: Option<String>,
+    /// For a check exception decision that names its exception (`auditItemId`): who proposed the
+    /// exception and the rule that allowed the decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    exception_decision: Option<ActivityExceptionDecision>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActivityExceptionDecision {
+    /// The member who proposed the exception, by display name.
+    proposed_by: PersonRef,
+    /// The role the decider held when deciding.
+    decided_as: Role,
+    /// The proposer or owner approved it without an independent approver.
+    single_operator: bool,
 }
 
 impl ActivityEvent {
@@ -222,7 +238,8 @@ pub async fn list(
                 (SELECT repo.full_name FROM github_repositories repo
                  WHERE (repo.workspace_id, repo.repository_id) = (a.workspace_id, a.github_repository_id)
                  ORDER BY repo.observed_at DESC NULLS LAST, repo.installation_id DESC
-                 LIMIT 1) AS github_repository_name
+                 LIMIT 1) AS github_repository_name,
+                {exception_decision}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -263,6 +280,15 @@ pub async fn list(
          LEFT JOIN google_admin_accounts google_account
            ON (google_account.workspace_id, google_account.user_id)
             = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN check_exception_decisions exception_decision
+           ON a.kind IN ('check_exception_approved', 'check_exception_rejected')
+          AND (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id::text)
+            = (a.workspace_id, a.check_id, a.audit_item_id)
+         LEFT JOIN check_exception_proposals exception_proposal
+           ON (exception_proposal.workspace_id, exception_proposal.check_id, exception_proposal.id)
+            = (exception_decision.workspace_id, exception_decision.check_id,
+               exception_decision.exception_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -270,6 +296,12 @@ pub async fn list(
         previous_member = format_args!(
             "{} AS previous_member",
             person_json("$1", "a.previous_member_id")
+        ),
+        exception_decision = format_args!(
+            "CASE WHEN exception_proposal.id IS NOT NULL THEN jsonb_build_object(
+                  'proposedBy', {}, 'decidedAs', exception_decision.decided_as,
+                  'singleOperator', exception_decision.single_operator) END AS exception_decision",
+            person_json("$1", "exception_proposal.proposed_by_member_id")
         ),
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')

@@ -68,6 +68,11 @@ struct ExceptionDecision {
     decided_by_member_id: String,
     decided_by: PersonRef,
     decided_at: DateTime<Utc>,
+    /// The role the decider held when deciding: `operator` for an internal approver, `reviewer`
+    /// for a decision an external reviewer recorded before exceptions were approved internally.
+    decided_as: Role,
+    /// The proposer or owner approved it without an independent approver.
+    single_operator: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -104,7 +109,7 @@ struct VerifiedRetest {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct CheckException {
+pub struct CheckException {
     id: String,
     /// The check the exception was recorded on: this check, or for a connector check another
     /// run of the same rule and target.
@@ -189,7 +194,7 @@ macro_rules! exception_select_from {
        CASE WHEN d.decision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedBy',",
     person_sql!("d.workspace_id", "d.decided_by_member_id"),
-    ",'decidedAt',d.decided_at
+    ",'decidedAt',d.decided_at,'decidedAs',d.decided_as,'singleOperator',d.single_operator
        ) END AS decision,
        CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
@@ -275,6 +280,10 @@ pub struct DecideException {
     evidence_revision_digest: String,
     decision: ExceptionDecisionKind,
     reason: String,
+    /// Approve as the exception's proposer or owner, or as the owner of a control the check is
+    /// evidence for, without an independent approver. The decision keeps this mark.
+    #[serde(default)]
+    single_operator: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -673,10 +682,10 @@ pub async fn propose(
     params(("id" = String, Path, description = "Workspace check ID"), ("exception_id" = String, Path, description = "Exception ID")),
     request_body = DecideException,
     responses(
-        (status = 200, description = "Recorded independent decision for the exact proposal", body = ExceptionResponse),
-        (status = 400, description = "Invalid decision", body = ReviewErrorBody),
+        (status = 200, description = "Recorded decision for the exact proposal, by an internal approver", body = ExceptionResponse),
+        (status = 400, description = "Invalid decision, or a single-operator mark on a rejection or from an independent approver", body = ReviewErrorBody),
         (status = 401, description = "Sign-in required", body = ReviewErrorBody),
-        (status = 403, description = "Origin, actor or independent reviewer role refused", body = ReviewErrorBody),
+        (status = 403, description = "Origin or actor refused, a member without approval, or an approver who is not independent and did not mark the approval as single-operator: approver_is_proposer, approver_is_exception_owner or approver_owns_control", body = ReviewErrorBody),
         (status = 404, description = "Check or exception unavailable in scope", body = ReviewErrorBody),
         (status = 409, description = "Stale, expired, already decided or conflicting request", body = ReviewErrorBody),
         (status = 500, description = "Decision could not be recorded", body = ReviewErrorBody)
@@ -712,10 +721,16 @@ pub async fn decide(
         .await
         .map_err(database_error)?
         .ok_or_else(not_found)?;
-    if member.member_id == target.owner_member_id
-        || member.member_id == target.proposed_by_member_id
-    {
-        return Err(api_error(StatusCode::FORBIDDEN, "independent_reviewer_required").into());
+    if input.single_operator && input.decision != ExceptionDecisionKind::Approved {
+        return Err(invalid("invalid_request"));
+    }
+    match (
+        not_independent(&mut tx, &member, &id, &target).await?,
+        input.single_operator,
+    ) {
+        (Some(refusal), false) => return Err(api_error(StatusCode::FORBIDDEN, refusal).into()),
+        (None, true) => return Err(invalid("invalid_request")),
+        _ => {}
     }
     let digest = input.evidence_revision_digest;
     let reason = text(input.reason, 2000, "invalid_reason")?;
@@ -733,7 +748,9 @@ pub async fn decide(
         let matches = saved.id == exception_id
             && saved.evidence_revision_digest == digest
             && saved.decision.as_ref().is_some_and(|decision| {
-                decision.decision == input.decision && decision.reason == reason
+                decision.decision == input.decision
+                    && decision.reason == reason
+                    && decision.single_operator == input.single_operator
             });
         if !matches {
             return Err(conflict("request_id_reused"));
@@ -772,11 +789,13 @@ pub async fn decide(
         .await?;
     }
     let result=sqlx::query(
-        "INSERT INTO check_exception_decisions (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id)
-         SELECT $1,$2,$3,$4,$5,$6,$7 FROM check_exception_proposals
+        "INSERT INTO check_exception_decisions (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id,
+             decided_as,single_operator)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9 FROM check_exception_proposals
          WHERE workspace_id=$1 AND check_id=$2 AND id=$3 AND expires_at>statement_timestamp()"
     ).bind(&member.workspace_id).bind(&id).bind(number).bind(input.decision).bind(reason)
-      .bind(&member.member_id).bind(&input.request_id).execute(&mut *tx).await.map_err(database_error)?;
+      .bind(&member.member_id).bind(&input.request_id).bind(member.role).bind(input.single_operator)
+      .execute(&mut *tx).await.map_err(database_error)?;
     if result.rows_affected() == 0 {
         return Err(conflict("exception_expired"));
     }
@@ -789,13 +808,18 @@ pub async fn decide(
         ExceptionDecisionKind::Approved => "check_exception_approved",
         ExceptionDecisionKind::Rejected => "check_exception_rejected",
     };
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        kind,
-        Some(&id),
+    // The event names the exception, so the activity log reads its proposer and the rule that
+    // allowed the decision from the decision it records.
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,check_id,audit_item_id)
+         VALUES ($1,$2,$3,$4,$5)",
     )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(&id)
+    .bind(number.to_string())
+    .execute(&mut *tx)
     .await
     .map_err(database_error)?;
     let saved = by_revision(&mut tx, &member, &id, &digest)
@@ -804,6 +828,41 @@ pub async fn decide(
     Ok(Json(
         respond(tx, member, id, digest, true, Some(saved)).await?,
     ))
+}
+
+/// Why the member is not an independent approver of `exception`, if they are not: they proposed
+/// it, they own it, or they own a control the check's subject is evidence for. Each answer names
+/// its reason, so the approver is told why they were refused.
+async fn not_independent(
+    connection: &mut PgConnection,
+    member: &Member,
+    check: &str,
+    exception: &CheckException,
+) -> Result<Option<&'static str>, ReviewFailure> {
+    if member.member_id == exception.proposed_by_member_id {
+        return Ok(Some("approver_is_proposer"));
+    }
+    if member.member_id == exception.owner_member_id {
+        return Ok(Some("approver_is_exception_owner"));
+    }
+    let owns_control = sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM ({}) current
+             JOIN control_evidence_links link
+               ON (link.workspace_id,link.control_id)=($1,current.id)
+             WHERE current.definition->>'ownerMemberId'=$3
+               AND (link.check_id=$2
+                    OR check_exception_subject($1,link.check_id)=check_exception_subject($1,$2))
+         )",
+        crate::control_register::current_control_definitions()
+    ))
+    .bind(&member.workspace_id)
+    .bind(check)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_error)?;
+    Ok(owns_control.then_some("approver_owns_control"))
 }
 
 fn validate(
@@ -1038,6 +1097,25 @@ async fn risk_available(
     .await
     .map_err(database_error)?;
     Ok(found.is_some())
+}
+
+/// The exception recorded on the exact check revision `digest`, with its proposer and, once
+/// decided, its decision, approver and single-operator mark: what a signed handoff carries for a
+/// selected check revision.
+pub async fn on_revision(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check: &str,
+    digest: &str,
+) -> Result<Option<CheckException>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
+    ))
+    .bind(workspace)
+    .bind(check)
+    .bind(digest)
+    .fetch_optional(connection)
+    .await
 }
 
 async fn by_revision(

@@ -46,6 +46,7 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     )
     .await;
     let ungranted = login(&app, &pool, &workspace, "ungranted", Role::Reviewer, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
     let route = format!("/api/checks/{check}/exceptions");
     let before = format!("{route}?evidenceRevisionDigest={digest}");
     let mut control = json!({"workspaceId":workspace,"memberId":"operator","requestId":"compensating-control",
@@ -161,9 +162,9 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     assert_eq!(review["exception"]["compensatingControl"], selected);
     let id = saved["exception"]["id"].as_str().unwrap();
     let decision = format!("{route}/{id}/decision");
-    let approval = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"approve-with-control",
+    let approval = json!({"workspaceId":workspace,"memberId":"approver","requestId":"approve-with-control",
         "evidenceRevisionDigest":digest,"decision":"approved","reason":"Temporary response accepted."});
-    let (status, approved) = call(&app, &decision, &reviewer, Some(approval)).await;
+    let (status, approved) = call(&app, &decision, &approver, Some(approval)).await;
     assert_eq!(status, StatusCode::OK, "{approved}");
     assert_eq!(approved["exception"]["compensatingControl"], selected);
     control["requestId"] = json!("later-control-revision");
@@ -177,7 +178,11 @@ async fn compensating_control_preserves_exact_revision_and_locks_control_before_
     let read_only = retained.as_object_mut().unwrap();
     assert!(read_only.remove("latestExpiresAt").is_some());
     assert!(read_only.remove("maximumMonths").is_some());
-    assert_eq!(retained, approved);
+    // The reviewer reads the approver's decision as it was recorded.
+    assert_eq!(
+        crate::people::without_status(&retained["exception"]),
+        crate::people::without_status(&approved["exception"])
+    );
     assert_eq!(super::digest(&app, &operator, &check).await, digest);
 
     let beta_id = beta_control["control"]["id"]

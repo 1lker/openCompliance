@@ -1623,11 +1623,8 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
-            route_guard::post(
-                Members(Admits::external(&[Role::Reviewer])),
-                check_review::exceptions::decide,
-            )
-            .layer(DefaultBodyLimit::max(32 * 1024)),
+            route_guard::post(Members(APPROVE), check_review::exceptions::decide)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",

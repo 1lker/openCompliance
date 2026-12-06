@@ -313,6 +313,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     let tomas = sign_in(&pool, &app, &workspace, "tomas-novak", Role::Tester).await;
     let sofia = sign_in(&pool, &app, &workspace, "sofia-rossi", Role::Participant).await;
     let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
     let _ = sign_in(&pool, &app, &workspace, "other-auditor", Role::Reviewer).await;
     let _ = sign_in(&pool, &app, &workspace, "other-tester", Role::Tester).await;
     let _ = sign_in(
@@ -376,7 +377,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "Branch protection",
         2,
         "priya-shah",
-        "30 days",
+        "20 days",
         "10 days",
     )
     .await;
@@ -385,7 +386,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         &workspace,
         "Signed releases",
         3,
-        "ines-ortega",
+        "marcus-lee",
         "30 days",
         "10 days",
     )
@@ -400,6 +401,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "-1 day",
     )
     .await;
+    // A reviewer's grant on a check does not ask them to decide its exception.
     for check in ["Change approval", "Signed releases", "Backup encryption"] {
         seed::grant_check(&pool, &workspace, "ines-ortega", check).await;
     }
@@ -434,19 +436,38 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         flat(&body),
-        [
-            entry("waiting", "exception_decision", "Change approval"),
-            entry("noDate", "engagement", "FY2026 SOC 2 Type II"),
-        ]
+        [entry("noDate", "engagement", "FY2026 SOC 2 Type II")]
     );
-    let waiting = &body["groups"]["waiting"]["items"][0];
-    assert_eq!(waiting["dueOn"], Value::Null);
-    assert_eq!(waiting["waitingSince"], json!(behind(today, 30)));
-    assert_eq!(waiting["primaryAction"], "decide_exception");
     assert_eq!(
         body["groups"]["noDate"]["items"][0]["primaryAction"],
         "review_audit"
     );
+    // An internal approver is asked to decide the pending exceptions they neither proposed nor
+    // own, and no others: not the lapsed one, nor their own.
+    let decisions = |body: &Value| {
+        flat(body)
+            .into_iter()
+            .filter(|(_, kind, _)| kind == "exception_decision")
+            .collect::<Vec<_>>()
+    };
+    let (status, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        decisions(&body),
+        [
+            entry("waiting", "exception_decision", "Change approval"),
+            entry("waiting", "exception_decision", "Branch protection"),
+        ]
+    );
+    let waiting = body["groups"]["waiting"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "exception_decision")
+        .unwrap();
+    assert_eq!(waiting["dueOn"], Value::Null);
+    assert_eq!(waiting["waitingSince"], json!(behind(today, 30)));
+    assert_eq!(waiting["primaryAction"], "decide_exception");
     let (_, body) = call(&app, MY_WORK, Some(&tomas), None).await;
     assert_eq!(
         flat(&body),
@@ -477,11 +498,11 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "acknowledge_policy"
     );
     let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
-    assert!(
-        flat(&body)
-            .iter()
-            .all(|(_, kind, _)| kind != "exception_decision" && kind != "engagement")
+    assert_eq!(
+        decisions(&body),
+        [entry("waiting", "exception_decision", "Signed releases")]
     );
+    assert!(flat(&body).iter().all(|(_, kind, _)| kind != "engagement"));
 }
 
 #[tokio::test]
@@ -862,7 +883,7 @@ async fn pending_decisions_wait_since_their_proposal_oldest_first_and_are_never_
     let pool = pool().await;
     let app = app(&pool, Some(7));
     let workspace = access::random_token().unwrap();
-    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
     let today = today(&pool).await;
 
     // Both proposals expire soon, one of them within the due soon window; neither is dated by it.
@@ -881,10 +902,9 @@ async fn pending_decisions_wait_since_their_proposal_oldest_first_and_are_never_
             expires_in,
         )
         .await;
-        seed::grant_check(&pool, &workspace, "ines-ortega", title).await;
     }
 
-    let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    let (status, body) = call(&app, MY_WORK, Some(&marcus), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         flat(&body),

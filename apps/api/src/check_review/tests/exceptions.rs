@@ -100,7 +100,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
         },
         Path::new("unused"),
     );
-    let mut operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let owner = login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
     let foreign = login(
         &app,
@@ -123,6 +123,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     )
     .await;
     let ungranted = login(&app, &pool, &workspace, "ungranted", Role::Reviewer, None).await;
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
     let route = format!("/api/checks/{check}/exceptions");
     let read = format!("{route}?evidenceRevisionDigest={check_digest}");
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -178,69 +179,55 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     assert_eq!(original["reason"], canonical["reason"]);
     let id = original["id"].as_str().unwrap();
     let decision_path = format!("{route}/{id}/decision");
-    let approval = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"decision",
+    let approval = json!({"workspaceId":workspace,"memberId":"approver","requestId":"decision",
         "evidenceRevisionDigest":check_digest,"decision":"approved","reason":"  Recorded temporary acceptance. "});
-    assert_eq!(
-        call(&app, &decision_path, &ungranted, Some(approval.clone())).await,
-        hidden
-    );
     let wrong_role = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
+    // The external reviewer reads the exception but never decides it, granted the check or not.
+    for auditor in [&ungranted, &reviewer] {
+        assert_eq!(
+            call(&app, &decision_path, auditor, Some(approval.clone())).await,
+            wrong_role
+        );
+    }
     assert_eq!(
         call(&app, &decision_path, &foreign, Some(approval.clone())).await,
-        wrong_role
+        hidden
     );
-    for member in ["operator", "owner"] {
-        crate::members::codes::revoke(&pool, &workspace, member)
-            .await
-            .unwrap();
-        let reissued = login(
-            &app,
-            &pool,
-            &workspace,
-            member,
-            Role::Reviewer,
-            Some(&check),
-        )
-        .await;
+    for (member, session, refusal) in [
+        ("operator", &operator, "approver_is_proposer"),
+        ("owner", &owner, "approver_is_exception_owner"),
+    ] {
         let mut same_person = approval.clone();
         same_person["memberId"] = json!(member);
         assert_eq!(
-            call(&app, &decision_path, &reissued, Some(same_person)).await,
-            (
-                StatusCode::FORBIDDEN,
-                json!({"error":"independent_reviewer_required"})
-            )
+            call(&app, &decision_path, session, Some(same_person)).await,
+            (StatusCode::FORBIDDEN, json!({ "error": refusal }))
         );
-        crate::members::codes::revoke(&pool, &workspace, member)
-            .await
-            .unwrap();
-        let restored = login(&app, &pool, &workspace, member, Role::Operator, None).await;
-        if member == "operator" {
-            operator = restored;
-        }
     }
     let mut normalized = approval.clone();
     normalized["reason"] = json!("Recorded temporary acceptance.");
     let (first, replay) = tokio::join!(
-        call(&app, &decision_path, &reviewer, Some(approval.clone())),
-        call(&app, &decision_path, &reviewer, Some(normalized))
+        call(&app, &decision_path, &approver, Some(approval.clone())),
+        call(&app, &decision_path, &approver, Some(normalized))
     );
     assert_eq!(first, replay);
     assert_eq!(first.0, StatusCode::OK, "{first:?}");
     assert_eq!(first.1["exception"]["state"], "approved");
     assert_eq!(
         first.1["exception"]["decision"]["decidedByMemberId"],
-        "reviewer"
+        "approver"
     );
+    assert_eq!(first.1["exception"]["decision"]["decidedAs"], "operator");
+    assert_eq!(first.1["exception"]["decision"]["singleOperator"], false);
     let mut changed = approval.clone();
     changed["decision"] = json!("rejected");
     assert_eq!(
-        call(&app, &decision_path, &reviewer, Some(changed.clone())).await,
+        call(&app, &decision_path, &approver, Some(changed.clone())).await,
         (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
     changed["requestId"] = json!("other-decision");
     assert_eq!(
-        call(&app, &decision_path, &reviewer, Some(changed)).await,
+        call(&app, &decision_path, &approver, Some(changed)).await,
         (
             StatusCode::CONFLICT,
             json!({"error":"exception_already_decided"})
@@ -270,7 +257,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
         call(&app, &route, &operator, Some(stale)).await,
         (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
     );
-    let (status, archive) = call(&app, &decision_path, &reviewer, Some(approval.clone())).await;
+    let (status, archive) = call(&app, &decision_path, &approver, Some(approval.clone())).await;
     assert_eq!(status, StatusCode::OK, "{archive}");
     assert_eq!(archive["eligible"], false);
     assert_eq!(archive["exception"]["state"], "expired");
@@ -284,11 +271,11 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     assert_eq!(status, StatusCode::OK, "{retained}");
     assert_eq!(retained["evidence"], pinned);
     assert_eq!(call(&app, &receipt, &foreign, None).await, hidden);
-    crate::members::codes::revoke(&pool, &workspace, "reviewer")
+    crate::members::codes::revoke(&pool, &workspace, "approver")
         .await
         .unwrap();
     assert_eq!(
-        call(&app, &decision_path, &reviewer, Some(approval)).await,
+        call(&app, &decision_path, &approver, Some(approval)).await,
         (
             StatusCode::UNAUTHORIZED,
             json!({"error":"sign_in_required"})
@@ -320,13 +307,14 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     let pending_id = pending["exception"]["id"].as_str().unwrap();
     sqlx::query("UPDATE check_exception_proposals SET proposed_at=statement_timestamp()-interval '1 day',expires_at=statement_timestamp() WHERE workspace_id=$1 AND check_id=$2")
         .bind(&workspace).bind(&pending_check).execute(&pool).await.unwrap();
-    let expired_decision = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"expired-decision",
+    let approver = login(&app, &pool, &workspace, "approver", Role::Operator, None).await;
+    let expired_decision = json!({"workspaceId":workspace,"memberId":"approver","requestId":"expired-decision",
         "evidenceRevisionDigest":pending_digest,"decision":"rejected","reason":"The proposal expired."});
     assert_eq!(
         call(
             &app,
             &format!("{pending_route}/{pending_id}/decision"),
-            &reviewer,
+            &approver,
             Some(expired_decision)
         )
         .await,

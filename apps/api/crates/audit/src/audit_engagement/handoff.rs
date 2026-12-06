@@ -22,7 +22,7 @@ use super::{
     selected_check, selected_report, selections, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, ApiFailure, AppState, access, api_error, check_review,
     check_review_store::Receipt,
     control_register::applicability_statements::export::ApplicabilityStatementExport,
     evidence_documents,
@@ -92,6 +92,11 @@ struct SelectedCheck {
     check_id: String,
     #[serde(flatten)]
     receipt: Receipt,
+    /// The exception recorded on this check revision: its proposer, reason and expiry, and once
+    /// decided its approver, the role they decided as, and whether they approved it without an
+    /// independent approver.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exception: Option<check_review::exceptions::CheckException>,
 }
 
 #[utoipa::path(
@@ -197,7 +202,19 @@ pub async fn export(
                 )
                 .await?;
                 receipt.evidence.sort_all_objects();
-                checks.push(SelectedCheck { check_id, receipt });
+                let exception = check_review::exceptions::on_revision(
+                    &mut tx,
+                    &member.workspace_id,
+                    &check_id,
+                    &evidence_revision_digest,
+                )
+                .await
+                .map_err(access::unavailable)?;
+                checks.push(SelectedCheck {
+                    check_id,
+                    receipt,
+                    exception,
+                });
             }
             AuditSelection::Report {
                 finding_id,

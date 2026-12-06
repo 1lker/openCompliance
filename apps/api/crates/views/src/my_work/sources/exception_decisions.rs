@@ -1,20 +1,16 @@
 use sqlx::PgConnection;
 
 use super::super::{Source, WorkAction, WorkKind};
-use crate::{
-    access::{Member, Role},
-    check_review::exceptions::EXCEPTION_STATE,
-    route_guard::Admits,
-};
+use crate::{access::Member, check_review::exceptions::EXCEPTION_STATE, route_guard::APPROVE};
 
-/// Exception proposals waiting for an independent decision from a reviewer who may open the
-/// check and is neither the proposer nor the owner. A proposal that can no longer be decided is
-/// not work (`$9`). The work has no deadline: it is dated by the day the proposal was made, and
-/// the reviewer sees how long it has waited.
+/// Exception proposals waiting for an independent decision from an internal member whose presets
+/// grant approval and who is neither the proposer nor the owner. A proposal that can no longer be
+/// decided is not work (`$9`). The work has no deadline: it is dated by the day the proposal was
+/// made, and the approver sees how long it has waited.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExceptionDecision,
     action: WorkAction::DecideException,
-    asks: Admits::external(&[Role::Reviewer]),
+    asks: APPROVE,
     grouped: false,
     items,
 };
@@ -41,11 +37,7 @@ fn candidates() -> String {
            ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
               (p.workspace_id,p.check_id,p.evidence_revision_digest)
          WHERE p.workspace_id=$1 AND ({EXCEPTION_STATE})='pending'
-           AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
-           AND EXISTS (
-               SELECT 1 FROM review_grants grant_row
-               WHERE (grant_row.workspace_id,grant_row.member_id,grant_row.check_id)=($1,$2,p.check_id)
-           )"
+           AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2"
     )
 }
 
