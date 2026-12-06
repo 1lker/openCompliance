@@ -201,8 +201,10 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const locked = write.busy || pick.checking;
   // The links and the legal entity are checked as the server checks them, so a value it would refuse never enables saving.
   const badLink = (key: LinkField) => fields[key].trim() !== "" && !isHttpsLink(fields[key].trim());
-  const linkMessage = (key: LinkField) => characterCount(fields[key].trim()) > TEXT_MAX
+  const linkTooLong = (key: LinkField) => characterCount(fields[key].trim()) > TEXT_MAX;
+  const linkMessage = (key: LinkField) => linkTooLong(key)
     ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter an https address, such as https://example.com.";
+  const firstBadLink = linkFields.find(([key]) => badLink(key))?.[0];
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
@@ -216,7 +218,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
             : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
               : legalEntityTooLong ? `Keep the legal entity to ${TITLE_MAX} characters or fewer.`
-                : linkFields.some(([key]) => badLink(key)) ? "Enter each link as an https address."
+                : firstBadLink ? (linkTooLong(firstBadLink) ? `Keep each link to ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter each link as an https address.")
                   : null;
   function submit() {
     const { dataShared, processingRole } = fields;

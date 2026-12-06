@@ -496,6 +496,29 @@ test("a link or a legal entity longer than the register keeps, or a link with a 
   expect(writes[0]).toMatchObject({ website: longest, legalEntity: "a".repeat(160) });
 });
 
+test("a link that is only too long is named as too long where the drawer says why it cannot save", async ({ page }) => {
+  await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  const prefix = "https://handtyped.example/";
+  const website = field(drawer, "Website");
+  const tooLong = drawer.getByRole("status").filter({ hasText: /2,000 characters/ });
+  const notHttps = drawer.getByRole("status").filter({ hasText: /https address/ });
+
+  // An https address that is only too long: the reason names the limit, not the kind of address.
+  await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await expect(tooLong).toBeVisible();
+  await expect(notHttps).toHaveCount(0);
+  // An address that is not https keeps its own reason.
+  await website.fill("http://handtyped.example");
+  await expect(notHttps).toBeVisible();
+  await expect(tooLong).toHaveCount(0);
+  await website.fill("");
+  await expect(drawer.getByRole("button", { name: "Add vendor", exact: true })).toBeEnabled();
+});
+
 test("the vendor record shows the legal entity and the links it was saved with", { tag: "@matrix" }, async ({ page }) => {
   const saved = registered({
     id: "40", name: "Paperlane", legalEntity: "Paperlane GmbH", website: "https://paperlane.example",
