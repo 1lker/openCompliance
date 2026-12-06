@@ -344,8 +344,11 @@ async function startIncidentDraft(page: Page) {
   await expect(page.getByRole("heading", { name: "Incident Response Policy", level: 2 })).toBeVisible();
 }
 
+/** As many as the shipped Incident Response Policy leaves to fill in. */
+const manyPlaceholders = Array.from({ length: 19 }, (_, index) => `[Placeholder ${index + 1}]`);
+
 test("a refusal keeps its way forward in reach, and closing the revision form returns to the record", { tag: "@matrix" }, async ({ page }) => {
-  await fixture(page);
+  await fixture(page, { listed: manyPlaceholders });
   await startIncidentDraft(page);
   await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   await expect(page.getByRole("list", { name: "Placeholders still in the draft" })).toBeVisible();
