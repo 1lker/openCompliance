@@ -48,7 +48,7 @@ const stageTitles: Record<StageKey, string> = {
  * What each step counts: the noun after "n of m" for one and for several, and what it reads while there is nothing to
  * count. A step with nothing to count is still to do, so it never reads as if nothing were required.
  */
-const stepWords: Record<StepKey, { one: string; several: string; none: string }> = {
+const stepWords: Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }> = {
   frameworks_active: { one: "framework active", several: "frameworks active", none: "No framework to activate" },
   scope_recorded: {
     one: "scope kind recorded: systems, entities, environments",
@@ -67,11 +67,17 @@ const stepWords: Record<StepKey, { one: string; several: string; none: string }>
     several: "applicable controls have a next review date",
     none: "No applicable control yet",
   },
-  policies_in_force: { one: "policy in force", several: "policies in force", none: "No policy to count until controls are mapped" },
+  policies_in_force: {
+    one: "policy in force",
+    several: "policies in force",
+    none: "No policy to count until controls are mapped",
+    noneMapped: "Mapped controls have no linked policy yet",
+  },
   evidence_collected: {
     one: "required evidence document collected",
     several: "required evidence documents collected",
     none: "No evidence document to count until controls are mapped",
+    noneMapped: "Mapped controls have no evidence item yet",
   },
   policies_acknowledged: {
     one: "policy acknowledgement recorded",
@@ -123,10 +129,26 @@ function controlsFirst(checklist: Checklist, count: SetupCount | undefined): Act
   return { label: "Map controls", view: "frameworks", href: count?.framework ? packHref(count.framework) : workspaceHref("frameworks") };
 }
 
+function sameFramework(a: SetupCount["framework"], b: SetupCount["framework"]) {
+  return Boolean(a && b && a.origin === b.origin && a.framework === b.framework && a.edition === b.edition);
+}
+
+/** Whether any requirement of this active framework already has a mapped control. */
+function hasMappedControls(checklist: Checklist, framework: SetupCount["framework"]) {
+  const mapped = findStep(checklist, "requirements_mapped");
+  const entry = mapped?.counts.find((count) => sameFramework(count.framework, framework));
+  return Boolean(entry && entry.done > 0);
+}
+
 /** The action of a step a framework judges, for the first active framework that has it open. */
 function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
   const open = firstOpen(step);
-  if (step.key === "requirements_mapped" || !open || open.total === 0) return controlsFirst(checklist, open);
+  if (step.key === "requirements_mapped" || !open) return controlsFirst(checklist, open);
+  if (open.total === 0) {
+    if (!hasMappedControls(checklist, open.framework)) return controlsFirst(checklist, open);
+    if (step.key === "policies_in_force") return { label: "Link a policy", view: "policies", href: workspaceHref("policies") };
+    return { label: "Add evidence items", view: "controls", href: workspaceHref("controls") };
+  }
   if (step.key === "policies_in_force") return { label: "Publish policies", view: "policies", href: workspaceHref("policies") };
   return { label: "Collect evidence", view: "frameworks", href: packHref(open.framework ?? undefined, undefined, "documents") };
 }
@@ -179,19 +201,22 @@ function frameworkName(framework: NonNullable<SetupCount["framework"]>, step: Se
   return shared ? `${framework.name} ${framework.edition}` : framework.name;
 }
 
-function countText(step: SetupStep, count: SetupCount, several: boolean) {
+function countText(step: SetupStep, count: SetupCount, several: boolean, checklist: Checklist) {
   const words = stepWords[step.key];
   const prefix = several && count.framework ? `${frameworkName(count.framework, step)}: ` : "";
-  if (count.total === 0) return `${prefix}${words.none}`;
+  if (count.total === 0) {
+    if (words.noneMapped && hasMappedControls(checklist, count.framework)) return `${prefix}${words.noneMapped}`;
+    return `${prefix}${words.none}`;
+  }
   return `${prefix}${count.done} of ${count.total} ${count.total === 1 ? words.one : words.several}`;
 }
 
 /** One fact per count of a step; a step a framework judges waits for one while none is active. */
-function stepFacts(step: SetupStep) {
+function stepFacts(step: SetupStep, checklist: Checklist) {
   if (step.state === "not_available") return [`${stepWords[step.key].several}: not available yet`];
   if (step.counts.length === 0) return ["Waits for an active framework"];
   const several = step.counts.length > 1;
-  return step.counts.map((count) => countText(step, count, several));
+  return step.counts.map((count) => countText(step, count, several, checklist));
 }
 
 function isOpen(step: SetupStep) {
@@ -208,7 +233,7 @@ function stageState(stage: SetupStage): SetupStageState {
 function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
   const open = stage.steps.find(isOpen);
   const action = open && actionOf(open, checklist);
-  const facts = stage.steps.flatMap(stepFacts);
+  const facts = stage.steps.flatMap((step) => stepFacts(step, checklist));
   const title = stageTitles[stage.key];
   const headingId = `setup-stage-${stage.key}`;
   const summary = (
