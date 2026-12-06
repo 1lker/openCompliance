@@ -3300,6 +3300,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/owner-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptResidualRiskAsOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -3326,6 +3342,22 @@ export interface paths {
         get: operations["listRiskTreatmentControls"];
         put?: never;
         post: operations["attachRiskTreatmentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-controls/{link_id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkRiskTreatmentControl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4152,6 +4184,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptResidualRisk: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept" and the caller must own it.
+             */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -5445,6 +5487,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -6227,6 +6270,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -10199,6 +10243,7 @@ export interface components {
             likelihood: null | components["schemas"]["RiskLevel"];
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
+            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
@@ -10234,6 +10279,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
             /** @description Decided or expired exception of this check that this proposal renews. */
             renewsExceptionId?: string | null;
             requestId: string;
@@ -11393,6 +11439,18 @@ export interface components {
         };
         /** @enum {string} */
         RiskLevel: "low" | "medium" | "high";
+        /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
+        RiskOwnerAcceptance: {
+            /** Format: date-time */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["PersonRef"];
+            acceptedByMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk revision the risk owner accepted.
+             */
+            riskRevision: number;
+        };
         RiskScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
@@ -12585,6 +12643,13 @@ export interface components {
             linkedByMemberId: string;
             /** Format: int32 */
             riskRevision: number;
+            /**
+             * Format: date-time
+             * @description Set once the link is ended; the link is kept as history.
+             */
+            unlinkedAt: string | null;
+            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
             access: components["schemas"]["Member"];
@@ -12616,6 +12681,11 @@ export interface components {
             scopes: components["schemas"]["TestScopeState"][];
         };
         UnlinkPolicyControl: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        UnlinkTreatmentControl: {
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -30510,6 +30580,96 @@ export interface operations {
             };
         };
     };
+    acceptResidualRiskAsOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptResidualRisk"];
+            };
+        };
+        responses: {
+            /** @description The original owner acceptance for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Residual risk accepted by the risk owner for the current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid risk ID, revision or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, external role refused, or the caller is not the risk owner (not_risk_owner); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description revision_changed, treatment_not_accept, already_accepted or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner acceptance could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramRiskRevisions: {
         parameters: {
             query?: {
@@ -30686,7 +30846,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 treatment controls across risk revisions, newest links first */
+            /** @description Up to 30 treatment controls across risk revisions, current and ended, newest links first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30822,6 +30982,89 @@ export interface operations {
                 };
             };
             /** @description The treatment control could not be linked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkRiskTreatmentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment control link ID */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkTreatmentControl"];
+            };
+        };
+        responses: {
+            /** @description The treatment-control link is ended and kept as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlResponse"];
+                };
+            };
+            /** @description Invalid risk, link or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or treatment-control link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link already ended, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The treatment control could not be unlinked */
             500: {
                 headers: {
                     [name: string]: unknown;

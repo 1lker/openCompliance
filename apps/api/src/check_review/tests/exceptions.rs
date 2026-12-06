@@ -154,7 +154,9 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     assert_eq!(call(&app, &read, &foreign, None).await, hidden);
     let expires = (Utc::now() + Duration::days(1)).to_rfc3339();
     let proposal = json!({"workspaceId":workspace,"memberId":"operator","requestId":"proposal",
-        "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner","reason":"  Document the temporary release exception. ","expiresAt":expires});
+        "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
+        "reason":"  Document the temporary release exception. ","expiresAt":expires});
     assert_eq!(
         call(&app, &route, &owner, Some(proposal.clone())).await,
         (StatusCode::FORBIDDEN, json!({"error":"session_changed"}))
@@ -420,7 +422,8 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
     let route = format!("/api/checks/{id}/exceptions");
     let read = format!("{route}?evidenceRevisionDigest={digest}");
     let input = json!({"workspaceId":workspace,"memberId":"example-operator","requestId":"example-exception",
-        "evidenceRevisionDigest":digest,"ownerMemberId":"example-operator","reason":"Exercise the labeled example only.",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"example-operator",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Exercise the labeled example only.",
         "expiresAt":(Utc::now()+Duration::days(1)).to_rfc3339()});
     let (_, disabled) = call(&default_app, &read, &operator, None).await;
     assert_eq!(disabled["eligible"], false);

@@ -129,7 +129,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek", "risk", "tab"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const applicabilityRoute = createRoute({

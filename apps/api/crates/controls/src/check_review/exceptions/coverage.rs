@@ -17,7 +17,7 @@ use crate::{
     AppState,
     access::{Member, Role},
     checks,
-    control_register::{PAGE_SIZE, positive_id},
+    control_register::{PAGE_SIZE, positive_id, program_risks::acceptances::RiskAcceptanceReason},
     people::{self, NamesPeople, PersonRef, person_json},
 };
 
@@ -31,6 +31,10 @@ pub struct CoveringException {
     check_id: String,
     #[sqlx(json)]
     owner: PersonRef,
+    /// Structured reason code matching risk acceptance; null for proposals recorded before reason
+    /// codes were added.
+    #[schema(required = true)]
+    reason_code: Option<RiskAcceptanceReason>,
     reason: String,
     expires_at: DateTime<Utc>,
     /// The exception's state now; coverage recorded earlier stays recorded.
@@ -64,7 +68,7 @@ impl NamesPeople for CoveringException {
 /// open the check it was decided on, or anyone when `$3` is NULL.
 fn covering_sql() -> String {
     format!(
-        "SELECT p.id::text AS exception_id, p.check_id, {owner} AS owner, p.reason, p.expires_at,
+        "SELECT p.id::text AS exception_id, p.check_id, {owner} AS owner, p.reason_code, p.reason, p.expires_at,
                 {EXCEPTION_STATE} AS state, coverage.recorded_at, d.decided_as, d.single_operator
          FROM check_exception_coverage coverage
          JOIN check_exception_proposals p

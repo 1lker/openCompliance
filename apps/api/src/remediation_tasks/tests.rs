@@ -237,9 +237,16 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
     assert_eq!(read["eligible"], true);
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let (status, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"propose",
-            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Hardware keys ship next month.",
-            "expiresAt":expires})))
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"propose",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Hardware keys ship next month.",
+            "expiresAt":expires}),
+            ),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
     let exception = proposed["exception"]["id"].as_str().unwrap().to_owned();
@@ -361,7 +368,8 @@ async fn exception_without_expiry_is_refused() {
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let base = json!({"workspaceId":w,"memberId":"operator","requestId":"no-expiry",
-        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Pending vendor fix."});
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Pending vendor fix."});
     let (status, _) = f.call(&route, &operator, Some(base.clone())).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let mut past = base.clone();
@@ -399,9 +407,16 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
     let route = format!("/api/checks/{failed}/exceptions");
     let expires = (Utc::now() + Duration::days(30)).to_rfc3339();
     let (_, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
-            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix scheduled.",
-            "expiresAt":expires})))
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix scheduled.",
+            "expiresAt":expires}),
+            ),
+        )
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let decide = |request: &str| {
@@ -447,7 +462,8 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
 
     // A renewal is a new proposal; the expired exception keeps its decision.
     let renewal = json!({"workspaceId":w,"memberId":"operator","requestId":"renew",
-        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix slipped.",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix slipped.",
         "expiresAt":expires,"renewsExceptionId":first});
     let (status, renewed) = f.call(&route, &operator, Some(renewal)).await;
     assert_eq!(status, StatusCode::CREATED, "{renewed}");
@@ -478,7 +494,8 @@ async fn expired_exception_on_a_failing_check_returns_to_attention_until_renewed
     assert_eq!(attention["groups"]["expiredExceptions"]["total"], 0);
     // The renewed exception cannot be renewed twice.
     let again = json!({"workspaceId":w,"memberId":"operator","requestId":"renew-again",
-        "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Again.",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+        "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Again.",
         "expiresAt":expires,"renewsExceptionId":first});
     let (status, _) = f.call(&route, &operator, Some(again)).await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -776,9 +793,16 @@ async fn expired_exception_leaves_attention_only_after_a_later_complete_pass() {
     let digest = f.digest(&failed, &operator).await;
     let route = format!("/api/checks/{failed}/exceptions");
     let (_, proposed) = f
-        .call(&route, &operator, Some(json!({"workspaceId":w,"memberId":"operator","requestId":"first",
-            "evidenceRevisionDigest":digest,"ownerMemberId":"owner","reason":"Vendor fix scheduled.",
-            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()})))
+        .call(
+            &route,
+            &operator,
+            Some(
+                json!({"workspaceId":w,"memberId":"operator","requestId":"first",
+            "evidenceRevisionDigest":digest,"ownerMemberId":"owner",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Vendor fix scheduled.",
+            "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339()}),
+            ),
+        )
         .await;
     let first = proposed["exception"]["id"].as_str().unwrap().to_owned();
     let (status, _) = f
@@ -1045,7 +1069,7 @@ async fn exception_names_a_risk_of_its_own_workspace_and_the_risk_lists_it() {
     let route = format!("/api/checks/{failed}/exceptions");
     let body = |request: &str, risk: i64| {
         json!({"workspaceId":w,"memberId":"operator","requestId":request,"evidenceRevisionDigest":digest,
-               "ownerMemberId":"owner","reason":"Accepted risk.",
+               "ownerMemberId":"owner","reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE","reason":"Accepted risk.",
                "expiresAt":(Utc::now() + Duration::days(30)).to_rfc3339(),"riskId":risk.to_string()})
     };
     let (status, _) = f
@@ -1201,6 +1225,7 @@ async fn remediation_routes_refuse_other_roles_and_workspaces() {
     let (status, _) = f
         .call(&format!("/api/checks/{failed}/exceptions"), &participant, Some(json!({"workspaceId":w,
             "memberId":"participant","requestId":"p","evidenceRevisionDigest":digest,"ownerMemberId":"operator",
+            "reasonCode":"RESIDUAL_RISK_WITHIN_APPETITE",
             "reason":"No.","expiresAt":(Utc::now() + Duration::days(1)).to_rfc3339()})))
         .await;
     assert!(
