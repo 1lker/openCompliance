@@ -1926,7 +1926,8 @@ pub async fn append_revision(
             .checked_add(1)
             .ok_or_else(|| conflict("revision_limit_reached"))?;
 
-        let (_, _, _) = compute_due_terms(severity, nc_row.1, Some(input.due_on), due_reason.clone())?;
+        let (_, _, _) =
+            compute_due_terms(severity, nc_row.1, Some(input.due_on), due_reason.clone())?;
 
         access::require_admitted_member(
             &mut tx,
@@ -2072,12 +2073,14 @@ pub async fn record_effectiveness_review(
         return Err(invalid());
     }
     let notes = text(&input.notes, TEXT_MAX)?;
-    let (evidence_doc_id, evidence_doc_ver) =
-        match (input.evidence_document_id.as_deref(), input.evidence_document_version) {
-            (None, None) => (None, None),
-            (Some(doc_id), Some(ver)) if ver >= 1 => (Some(positive_id(doc_id)?), Some(ver)),
-            _ => return Err(invalid()),
-        };
+    let (evidence_doc_id, evidence_doc_ver) = match (
+        input.evidence_document_id.as_deref(),
+        input.evidence_document_version,
+    ) {
+        (None, None) => (None, None),
+        (Some(doc_id), Some(ver)) if ver >= 1 => (Some(positive_id(doc_id)?), Some(ver)),
+        _ => return Err(invalid()),
+    };
     let digest = request_digest(&(
         input.reviewed_on,
         input.outcome,

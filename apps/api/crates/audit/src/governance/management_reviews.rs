@@ -458,7 +458,9 @@ struct NormalizedReviewInput {
     nonconformity_ids: Vec<i64>,
 }
 
-pub(crate) fn normalize_inputs(items: &[ReviewInputItem]) -> Result<Vec<ReviewInputItem>, ApiFailure> {
+pub(crate) fn normalize_inputs(
+    items: &[ReviewInputItem],
+) -> Result<Vec<ReviewInputItem>, ApiFailure> {
     let mut by_key: BTreeMap<&'static str, ReviewInputItem> = BTreeMap::new();
     for item in items {
         let key = item.key.trim();

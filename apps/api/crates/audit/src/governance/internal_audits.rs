@@ -1074,7 +1074,8 @@ pub async fn selected_for_engagement(
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
         let audit_id = positive_id(&item.id)?;
-        let findings = load_findings(connection, workspace_id, audit_id, Some(item.revision)).await?;
+        let findings =
+            load_findings(connection, workspace_id, audit_id, Some(item.revision)).await?;
         out.push(SelectedInternalAudit {
             id: item.id,
             revision: item.revision,

@@ -53,14 +53,8 @@ fn cadence_state_respects_operator_due_soon_window() {
 #[test]
 fn add_months_uses_checked_calendar_arithmetic() {
     let jan_31 = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
-    assert_eq!(
-        add_months(jan_31, 1),
-        NaiveDate::from_ymd_opt(2026, 2, 28)
-    );
-    assert_eq!(
-        add_months(jan_31, 12),
-        NaiveDate::from_ymd_opt(2027, 1, 31)
-    );
+    assert_eq!(add_months(jan_31, 1), NaiveDate::from_ymd_opt(2026, 2, 28));
+    assert_eq!(add_months(jan_31, 12), NaiveDate::from_ymd_opt(2027, 1, 31));
     assert_eq!(add_months(jan_31, -1), None);
     let max_year = NaiveDate::from_ymd_opt(9999, 12, 1).unwrap();
     assert_eq!(add_months(max_year, 12), None);
@@ -92,47 +86,55 @@ fn management_review_inputs_normalize_all_eight_clause_932_keys() {
 
 #[test]
 fn management_review_inputs_refuse_unknown_duplicate_or_unexplained_items() {
-    assert!(normalize_inputs(&[ReviewInputItem {
-        key: "unknown_clause".to_owned(),
-        status: ReviewInputStatus::Pending,
-        summary: None,
-        not_applicable_reason: None,
-    }])
-    .is_err());
+    assert!(
+        normalize_inputs(&[ReviewInputItem {
+            key: "unknown_clause".to_owned(),
+            status: ReviewInputStatus::Pending,
+            summary: None,
+            not_applicable_reason: None,
+        }])
+        .is_err()
+    );
 
-    assert!(normalize_inputs(&[
-        ReviewInputItem {
-            key: "prior_actions".to_owned(),
-            status: ReviewInputStatus::Pending,
-            summary: None,
-            not_applicable_reason: None,
-        },
-        ReviewInputItem {
-            key: "prior_actions".to_owned(),
-            status: ReviewInputStatus::Pending,
-            summary: None,
-            not_applicable_reason: None,
-        },
-    ])
-    .is_err());
+    assert!(
+        normalize_inputs(&[
+            ReviewInputItem {
+                key: "prior_actions".to_owned(),
+                status: ReviewInputStatus::Pending,
+                summary: None,
+                not_applicable_reason: None,
+            },
+            ReviewInputItem {
+                key: "prior_actions".to_owned(),
+                status: ReviewInputStatus::Pending,
+                summary: None,
+                not_applicable_reason: None,
+            },
+        ])
+        .is_err()
+    );
 
     // Addressed requires summary
-    assert!(normalize_inputs(&[ReviewInputItem {
-        key: "prior_actions".to_owned(),
-        status: ReviewInputStatus::Addressed,
-        summary: Some("   ".to_owned()),
-        not_applicable_reason: None,
-    }])
-    .is_err());
+    assert!(
+        normalize_inputs(&[ReviewInputItem {
+            key: "prior_actions".to_owned(),
+            status: ReviewInputStatus::Addressed,
+            summary: Some("   ".to_owned()),
+            not_applicable_reason: None,
+        }])
+        .is_err()
+    );
 
     // NotApplicable requires reason
-    assert!(normalize_inputs(&[ReviewInputItem {
-        key: "supplier_security".to_owned(),
-        status: ReviewInputStatus::NotApplicable,
-        summary: None,
-        not_applicable_reason: Some("".to_owned()),
-    }])
-    .is_err());
+    assert!(
+        normalize_inputs(&[ReviewInputItem {
+            key: "supplier_security".to_owned(),
+            status: ReviewInputStatus::NotApplicable,
+            summary: None,
+            not_applicable_reason: Some("".to_owned()),
+        }])
+        .is_err()
+    );
 }
 
 #[test]
@@ -195,7 +197,12 @@ fn nonconformity_severity_defaults_match_remediation_constants() {
 #[test]
 fn id_and_framework_code_lists_are_sorted_and_deduplicated() {
     let ids = normalize_id_list(
-        &["10".to_owned(), "2".to_owned(), "10".to_owned(), "5".to_owned()],
+        &[
+            "10".to_owned(),
+            "2".to_owned(),
+            "10".to_owned(),
+            "5".to_owned(),
+        ],
         10,
     )
     .ok()

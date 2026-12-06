@@ -105,7 +105,10 @@ pub(crate) fn request_digest<T: Serialize>(value: &T) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
-pub(crate) fn optional_text(value: Option<&str>, limit: usize) -> Result<Option<String>, ApiFailure> {
+pub(crate) fn optional_text(
+    value: Option<&str>,
+    limit: usize,
+) -> Result<Option<String>, ApiFailure> {
     match value.map(str::trim) {
         None | Some("") => Ok(None),
         Some(trimmed) => text(trimmed, limit).map(Some),
