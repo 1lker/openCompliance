@@ -38,6 +38,8 @@ pub struct RequirementPath {
 #[schema(as = RequirementControlTestControl)]
 pub(crate) struct TestControl {
     control_id: String,
+    /// The control's current revision, whose title is given.
+    control_revision: i32,
     title: String,
 }
 
@@ -50,8 +52,8 @@ pub(crate) struct ControlTest {
     rule_id: &'static str,
     title: &'static str,
     provider: Provider,
-    /// The mapped controls whose current revision names the test, or whose starter entry names
-    /// it, in mapping order.
+    /// The mapped controls whose current revision names the test, or that were adopted from a
+    /// starter entry naming it among its connector tests, in mapping order.
     controls: Vec<TestControl>,
 }
 
@@ -66,20 +68,23 @@ pub struct RequirementControlTests {
 #[derive(FromRow)]
 struct MappedControl {
     control_id: String,
+    control_revision: i32,
     title: String,
     rule_version: Option<String>,
     library_entries: Vec<String>,
 }
 
 impl MappedControl {
-    /// The catalog rules that check the control: the rule its current revision names and the
-    /// tests of the starter entries it was adopted from.
+    /// The catalog rules that check the control: the automated rule its current revision names
+    /// and the connector tests of the starter entries it was adopted from. An entry's automated
+    /// rule was copied into the control at adoption, so only the current revision decides it: a
+    /// later revision that drops or replaces it takes effect here.
     fn rules(&self, library: &Library) -> Vec<&'static CatalogRule> {
         let named = self.rule_version.iter().map(String::as_str).chain(
             self.library_entries
                 .iter()
                 .filter_map(|id| library.entry(id))
-                .flat_map(|entry| entry.named_rules()),
+                .flat_map(|entry| entry.connector_tests.iter().map(String::as_str)),
         );
         named.filter_map(rule_of).collect()
     }
@@ -107,6 +112,7 @@ fn tests_of(
                 .filter(|(_, rules)| rules.iter().any(|named| named.rule.id == rule.rule.id))
                 .map(|(control, _)| TestControl {
                     control_id: control.control_id.clone(),
+                    control_revision: control.control_revision,
                     title: control.title.clone(),
                 })
                 .collect();
@@ -150,6 +156,13 @@ pub async fn read(
 ) -> Result<Json<RequirementControlTests>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
+    // PostgreSQL text holds no NUL byte: such a path names nothing that exists.
+    if [&path.framework, &path.edition, &path.identifier]
+        .iter()
+        .any(|part| part.contains('\0'))
+    {
+        return Err(not_found());
+    }
     let library = library::shipped()?;
     let direct = direct::shipped()?;
     let pack = active_pack(
@@ -177,7 +190,8 @@ pub async fn read(
         return Err(not_found());
     }
     let controls: Vec<MappedControl> = sqlx::query_as(&format!(
-        "SELECT c.id::text AS control_id, snapshot.definition->>'title' AS title,
+        "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
+                snapshot.definition->>'title' AS title,
                 snapshot.definition->>'automatedRule' AS rule_version,
                 ARRAY(SELECT adopted.library_entry_id FROM control_adoption_entries adopted
                       WHERE (adopted.workspace_id, adopted.control_id) = (c.workspace_id, c.id)
