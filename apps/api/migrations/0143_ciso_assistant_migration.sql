@@ -158,6 +158,10 @@ CREATE TABLE migration_unresolved_items (
     reason_code text NOT NULL CHECK (length(reason_code) BETWEEN 1 AND 128),
     detail text NOT NULL CHECK (length(detail) BETWEEN 1 AND 2000),
     governing_date date CHECK (governing_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
+    framework_key text CHECK (
+        length(framework_key) BETWEEN 1 AND 128
+        AND btrim(framework_key) = framework_key
+    ),
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, import_id) REFERENCES migration_imports (workspace_id, id)
 );

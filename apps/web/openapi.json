@@ -42811,7 +42811,8 @@
           "category",
           "reasonCode",
           "detail",
-          "governingDate"
+          "governingDate",
+          "frameworkKey"
         ],
         "properties": {
           "category": {
@@ -42819,6 +42820,12 @@
           },
           "detail": {
             "type": "string"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "governingDate": {
             "type": [
@@ -43051,7 +43058,8 @@
           "existingTargetId",
           "governingDate",
           "contentDigest",
-          "detail"
+          "detail",
+          "frameworkKey"
         ],
         "properties": {
           "action": {
@@ -43070,6 +43078,12 @@
             ]
           },
           "existingTargetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkKey": {
             "type": [
               "string",
               "null"
@@ -43291,7 +43305,8 @@
           "targetId",
           "targetVersionOrRevision",
           "contentDigest",
-          "disposition"
+          "disposition",
+          "frameworkKey"
         ],
         "properties": {
           "contentDigest": {
@@ -43302,6 +43317,12 @@
           },
           "disposition": {
             "$ref": "#/components/schemas/MigrationLinkDisposition"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "string"
@@ -43359,7 +43380,8 @@
           "category",
           "reasonCode",
           "detail",
-          "governingDate"
+          "governingDate",
+          "frameworkKey"
         ],
         "properties": {
           "category": {
@@ -43367,6 +43389,12 @@
           },
           "detail": {
             "type": "string"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "governingDate": {
             "type": [

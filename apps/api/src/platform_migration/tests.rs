@@ -237,6 +237,39 @@ fn has_finding(items: &[Value], predicate: impl Fn(&Value) -> bool) -> bool {
     items.iter().any(predicate)
 }
 
+fn contains_raw_uuid(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() < 36 {
+        return false;
+    }
+    for window in bytes.windows(36) {
+        let hyphens_ok =
+            window[8] == b'-' && window[13] == b'-' && window[18] == b'-' && window[23] == b'-';
+        if !hyphens_ok {
+            continue;
+        }
+        let hex_ok = window
+            .iter()
+            .enumerate()
+            .all(|(i, &b)| matches!(i, 8 | 13 | 18 | 23) || b.is_ascii_hexdigit());
+        if hex_ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn assert_clean_title(title: &str) {
+    assert!(
+        !contains_raw_uuid(title),
+        "title must not contain a raw 36-char UUID: {title}"
+    );
+    assert!(
+        !title.contains("->") && !title.contains("<-") && !title.contains("<->"),
+        "title must not contain ASCII arrows: {title}"
+    );
+}
+
 /// Builds a compact CISO Assistant `backup-full` archive for targeted scenario tests (v2 updates, minimal runs).
 fn build_minimal_update_archive(include_v2_revision: bool) -> Vec<u8> {
     let valid_pdf = b"%PDF-1.7\n% Northwind synthetic Q3 2026 access review sign-off\n";
@@ -422,12 +455,17 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
         has_finding(preserved, |item| {
             item["targetEntityType"] == "framework_requirement_mapping"
                 && item["sourceCode"] == "CC6.1"
+                && item["frameworkKey"] == "aicpa-soc2-security"
         }) && has_finding(preserved, |item| {
             item["targetEntityType"] == "framework_requirement_mapping"
                 && item["sourceCode"] == "A.5.1"
+                && item["frameworkKey"] == "iso-iec-27001"
         }),
-        "expected preserved CC6.1 and A.5.1 mappings: {preserved:#?}"
+        "expected preserved CC6.1 and A.5.1 mappings with frameworkKey: {preserved:#?}"
     );
+    for item in preserved {
+        assert_clean_title(item["label"].as_str().unwrap());
+    }
     assert!(
         has_finding(preserved, |item| {
             item["targetEntityType"] == "program_policy_control_link"
@@ -458,9 +496,26 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
     assert!(
         has_finding(missing, |item| {
             item["reasonCode"] == "dangling_source_reference"
+                && item["sourceEntityType"] == "requirement_mapping"
+                && item["frameworkKey"] == "aicpa-soc2-security"
         }),
-        "expected dangling source ID finding in {missing:#?}"
+        "expected dangling-control requirement_mapping finding with frameworkKey in {missing:#?}"
     );
+    assert!(
+        has_finding(missing, |item| {
+            item["reasonCode"] == "requirement_is_section"
+                && item["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(missing, |item| {
+            item["reasonCode"] == "unmapped_requirement_code"
+                && item["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(missing, |item| {
+            item["reasonCode"] == "unmapped_framework" && item["frameworkKey"].is_null()
+        }),
+        "expected frameworkKey on matched requirement findings and null on unmapped framework: {missing:#?}"
+    );
+    for item in missing {
+        assert_clean_title(item["sourceLabel"].as_str().unwrap());
+    }
 
     // 3. Unsupported fields, files, policies, and entities.
     let unsupported = body["unsupportedItems"].as_array().unwrap();
@@ -535,10 +590,25 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
     assert!(
         has_finding(provenance, |item| {
             item["category"] == "no_inferred_pass"
+                && item["reasonCode"] == "source_assessment_status_not_imported"
+                && item["sourceLabel"] == "2026 SOC 2 Readiness Audit"
+                && item["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(provenance, |item| {
+            item["category"] == "no_inferred_pass"
+                && item["reasonCode"] == "source_assessment_status_not_imported"
+                && item["sourceLabel"] == "2026 ISO 27001 Readiness Audit"
+                && item["frameworkKey"] == "iso-iec-27001"
+        }),
+        "expected ComplianceAssessments with frameworkKey in provenanceOnlyItems: {provenance:#?}"
+    );
+    assert!(
+        has_finding(provenance, |item| {
+            item["category"] == "no_inferred_pass"
                 && item["reasonCode"] == "source_assessment_verdict_not_imported"
                 && item["sourceId"] == RA_CC61_ID
+                && item["frameworkKey"] == "aicpa-soc2-security"
         }),
-        "expected compliant RequirementAssessment in provenanceOnlyItems: {provenance:#?}"
+        "expected compliant RequirementAssessment with frameworkKey in provenanceOnlyItems: {provenance:#?}"
     );
     assert!(
         has_finding(provenance, |item| {
@@ -548,6 +618,11 @@ async fn preview_names_preserved_missing_unsupported_outside_period_and_mutates_
         }),
         "expected completed TaskNode in provenanceOnlyItems: {provenance:#?}"
     );
+    for bucket in [unsupported, outside, provenance] {
+        for item in bucket {
+            assert_clean_title(item["sourceLabel"].as_str().unwrap());
+        }
+    }
 
     // Preview mutates ZERO workspace tables and writes ZERO files to EvidenceStore.
     assert_eq!(object_count(store_root.path()), 0);
@@ -748,6 +823,21 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
         }),
         "report must link source policy: {links:#?}"
     );
+    assert!(
+        has_finding(links, |l| {
+            l["targetEntityType"] == "framework_requirement_mapping"
+                && l["sourceCode"] == "CC6.1"
+                && l["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(links, |l| {
+            l["targetEntityType"] == "framework_requirement_mapping"
+                && l["sourceCode"] == "A.5.1"
+                && l["frameworkKey"] == "iso-iec-27001"
+        }),
+        "report sourceLinks must preserve frameworkKey on requirement mappings: {links:#?}"
+    );
+    for link in links {
+        assert_clean_title(link["sourceLabel"].as_str().unwrap());
+    }
 
     let unresolved = report["unresolvedItems"].as_array().unwrap();
     assert!(!unresolved.is_empty());
@@ -755,7 +845,24 @@ async fn confirm_persists_records_report_source_links_and_enforces_no_inferred_p
         assert!(!item["sourceId"].as_str().unwrap().is_empty());
         assert!(!item["reasonCode"].as_str().unwrap().is_empty());
         assert!(!item["detail"].as_str().unwrap().is_empty());
+        assert_clean_title(item["sourceLabel"].as_str().unwrap());
     }
+    assert!(
+        has_finding(unresolved, |item| {
+            item["sourceEntityType"] == "requirement_mapping"
+                && item["reasonCode"] == "dangling_source_reference"
+                && item["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(unresolved, |item| {
+            item["sourceEntityType"] == "compliance_assessment"
+                && item["sourceLabel"] == "2026 SOC 2 Readiness Audit"
+                && item["frameworkKey"] == "aicpa-soc2-security"
+        }) && has_finding(unresolved, |item| {
+            item["sourceEntityType"] == "compliance_assessment"
+                && item["sourceLabel"] == "2026 ISO 27001 Readiness Audit"
+                && item["frameworkKey"] == "iso-iec-27001"
+        }),
+        "persisted unresolvedItems must retain frameworkKey on requirement mappings and assessments: {unresolved:#?}"
+    );
     for required_category in [
         "missing_link",
         "unsupported_field",
@@ -1431,8 +1538,9 @@ async fn uk_gdpr_archive_maps_to_uk_gdpr_pack_and_never_activates_eu_gdpr() {
         has_finding(preserved, |item| {
             item["targetEntityType"] == "framework_requirement_mapping"
                 && item["sourceCode"] == "ANNEX-1"
+                && item["frameworkKey"] == "uk-gdpr"
         }),
-        "expected ANNEX-1 to map cleanly under uk-gdpr in preview: {preview:#?}"
+        "expected ANNEX-1 to map cleanly under uk-gdpr with frameworkKey in preview: {preview:#?}"
     );
     let missing = preview["missingLinks"].as_array().unwrap();
     assert!(
@@ -1471,6 +1579,15 @@ async fn uk_gdpr_archive_maps_to_uk_gdpr_pack_and_never_activates_eu_gdpr() {
     assert_eq!(
         count_workspace_rows(&pool, "framework_requirement_mappings", &workspace).await,
         1
+    );
+    let links = created["sourceLinks"].as_array().unwrap();
+    assert!(
+        has_finding(links, |l| {
+            l["targetEntityType"] == "framework_requirement_mapping"
+                && l["sourceCode"] == "ANNEX-1"
+                && l["frameworkKey"] == "uk-gdpr"
+        }),
+        "persisted UK GDPR requirement mapping link must carry frameworkKey uk-gdpr: {links:#?}"
     );
 }
 
@@ -1822,16 +1939,18 @@ async fn zero_revision_evidence_orphan_doc_revision_and_rejected_core_policy_emi
     let expected_pol_link_id = format!("{empty_core_pol_pk}:{CTRL_ACCESS_ID}");
 
     assert!(
-        preview_all
-            .iter()
-            .any(|item| item["sourceId"] == placeholder_ev_pk),
-        "zero-revision/no-link core.evidence must emit an unresolved item: {preview_all:#?}"
+        preview_all.iter().any(|item| {
+            item["sourceId"] == placeholder_ev_pk
+                && item["reasonCode"] == "evidence_without_revision"
+        }),
+        "zero-revision/no-link core.evidence must emit evidence_without_revision: {preview_all:#?}"
     );
     assert!(
-        preview_all
-            .iter()
-            .any(|item| item["sourceId"] == expected_ev_link_id),
-        "skipped control pin on zero-revision evidence must emit an unresolved item: {preview_all:#?}"
+        preview_all.iter().any(|item| {
+            item["sourceId"] == expected_ev_link_id
+                && item["reasonCode"] == "evidence_not_imported_for_link"
+        }),
+        "skipped control pin on zero-revision evidence must emit evidence_not_imported_for_link: {preview_all:#?}"
     );
     assert!(
         preview_all.iter().any(|item| {

@@ -61,5 +61,5 @@ pub const SOURCE_ID_MAX: usize = 512;
 pub const DEFAULT_SOURCE_WORKSPACE_ID: &str = "default";
 
 /// Prefix for `request_id` values written by migrations, used by the partial unique dedup indexes
-/// in migration `0139_ciso_assistant_migration.sql`.
+/// for platform migrations.
 pub const MIGRATION_REQUEST_PREFIX: &str = "migration:";

@@ -8718,6 +8718,7 @@ export interface components {
         MigrationFindingItem: {
             category: components["schemas"]["MigrationFindingCategory"];
             detail: string;
+            frameworkKey: string | null;
             /** Format: date */
             governingDate: string | null;
             reasonCode: string;
@@ -8786,6 +8787,7 @@ export interface components {
             contentDigest: string | null;
             detail: string | null;
             existingTargetId: string | null;
+            frameworkKey: string | null;
             /** Format: date */
             governingDate: string | null;
             label: string;
@@ -8837,6 +8839,7 @@ export interface components {
         MigrationSourceLink: {
             contentDigest: string | null;
             disposition: components["schemas"]["MigrationLinkDisposition"];
+            frameworkKey: string | null;
             id: string;
             sourceCode: string | null;
             sourceEntityType: string;
@@ -8856,6 +8859,7 @@ export interface components {
         MigrationUnresolvedItem: {
             category: components["schemas"]["MigrationFindingCategory"];
             detail: string;
+            frameworkKey: string | null;
             /** Format: date */
             governingDate: string | null;
             id: string;

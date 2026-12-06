@@ -298,7 +298,7 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
         Some(("eu-gdpr", "2016-679"))
     );
     assert_eq!(
-        match_shipped_framework(Some("urn:intuitem:risk:framework:kvkk"), None, None),
+        match_shipped_framework(Some("urn:intuitem:risk:framework:tr-kvkk"), None, None),
         Some(("tr-kvkk", "6698-2024"))
     );
     assert_eq!(
@@ -311,7 +311,7 @@ fn matches_shipped_frameworks_and_leaves_unknown_or_legacy_unmapped() {
     );
     assert_eq!(
         match_shipped_framework(
-            Some("urn:intuitem:risk:framework:essential-eight"),
+            Some("urn:intuitem:risk:framework:au-essential-eight"),
             None,
             None,
         ),
@@ -458,6 +458,38 @@ fn uk_gdpr_and_all_twelve_shipped_packs_match_by_their_own_identifiers_without_s
                 match_shipped_framework(Some(&legacy_urn), None, None),
                 Some((framework, edition)),
                 "expected legacy-edition URN for {framework} to match"
+            );
+        }
+    }
+
+    // Dynamically verify every pack in `catalogue::all()` matches by its own identifiers.
+    for pack in crate::framework_packs::catalogue::all() {
+        let fw = pack.framework();
+        let ed = pack.edition();
+        let urn = format!("urn:intuitem:risk:framework:{fw}");
+        let fw_ed = format!("{fw}-{ed}");
+        assert_eq!(
+            match_shipped_framework(Some(&urn), None, None),
+            Some((fw, ed)),
+            "dynamic catalogue check failed for URN {urn}"
+        );
+        assert_eq!(
+            match_shipped_framework(None, Some(&fw_ed), None),
+            Some((fw, ed)),
+            "dynamic catalogue check failed for {fw_ed}"
+        );
+        assert_eq!(
+            match_shipped_framework(None, None, Some(pack.name())),
+            Some((fw, ed)),
+            "dynamic catalogue check failed for name {}",
+            pack.name()
+        );
+        if let Some(legacy_fw) = pack.legacy_framework() {
+            let legacy_ed = format!("{legacy_fw}-{ed}");
+            assert_eq!(
+                match_shipped_framework(None, Some(&legacy_ed), None),
+                Some((fw, ed)),
+                "dynamic catalogue check failed for legacy {legacy_ed}"
             );
         }
     }

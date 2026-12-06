@@ -13,7 +13,7 @@ use flate2::read::GzDecoder;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::evidence_store;
+use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
     DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
@@ -193,8 +193,8 @@ pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, 
 
     let mut objects = Vec::with_capacity(raw_objects.len());
     for raw in raw_objects {
-        let model = raw.model.trim().to_ascii_lowercase();
-        if model.is_empty() || model.contains('\0') {
+        let model = sanitize_single_line(&raw.model).to_ascii_lowercase();
+        if model.is_empty() {
             return Err(ArchiveError::Invalid(
                 "backup.json.gz contains an object with an empty model name",
             ));
@@ -205,7 +205,7 @@ pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, 
         objects.push(DjangoObject {
             model,
             pk,
-            fields: raw.fields,
+            fields: sanitize_object_fields(raw.fields),
         });
     }
 
@@ -385,8 +385,21 @@ fn parse_manifest_jsonl(bytes: &[u8]) -> Result<Vec<ManifestEntry>, ArchiveError
         if trimmed.is_empty() {
             continue;
         }
-        let entry: ManifestEntry = serde_json::from_str(trimmed)
+        let mut entry: ManifestEntry = serde_json::from_str(trimmed)
             .map_err(|_| ArchiveError::Invalid("backup-manifest.jsonl contains malformed JSON"))?;
+        entry.id = sanitize_single_line(&entry.id);
+        entry.evidence_id = sanitize_single_line(&entry.evidence_id);
+        entry.filename = sanitize_single_line(&entry.filename);
+        entry.attachment_hash = entry
+            .attachment_hash
+            .as_deref()
+            .map(sanitize_single_line)
+            .filter(|hash| !hash.is_empty());
+        entry.created_at = entry
+            .created_at
+            .as_deref()
+            .map(sanitize_single_line)
+            .filter(|ts| !ts.is_empty());
         entries.push(entry);
     }
     Ok(entries)
@@ -395,8 +408,8 @@ fn parse_manifest_jsonl(bytes: &[u8]) -> Result<Vec<ManifestEntry>, ArchiveError
 fn value_to_pk(value: &Value) -> Option<String> {
     match value {
         Value::String(s) => {
-            let trimmed = s.trim();
-            (!trimmed.is_empty() && !trimmed.contains('\0')).then(|| trimmed.to_owned())
+            let clean = sanitize_single_line(s);
+            (!clean.is_empty()).then_some(clean)
         }
         Value::Number(n) => Some(n.to_string()),
         _ => None,
@@ -425,13 +438,103 @@ fn derive_source_workspace(objects: &[DjangoObject]) -> (String, Option<String>)
                 .fields
                 .get("name")
                 .and_then(Value::as_str)
-                .map(str::trim)
+                .map(sanitize_single_line)
                 .filter(|name| !name.is_empty())
-                .map(|name| truncate_chars(name, 255));
-            (truncate_chars(&folder.pk, 255), name)
+                .map(|name| truncate_chars(&name, 255));
+            let workspace_id = sanitize_single_line(&folder.pk);
+            let workspace_id = if workspace_id.is_empty() {
+                DEFAULT_SOURCE_WORKSPACE_ID.to_owned()
+            } else {
+                truncate_chars(&workspace_id, 255)
+            };
+            (workspace_id, name)
         }
         None => (DEFAULT_SOURCE_WORKSPACE_ID.to_owned(), None),
     }
+}
+
+const MULTILINE_FIELDS: [&str; 6] = [
+    "description",
+    "content",
+    "observation",
+    "notes",
+    "comment",
+    "comments",
+];
+
+fn sanitize_object_fields(fields: Map<String, Value>) -> Map<String, Value> {
+    let mut clean = Map::with_capacity(fields.len());
+    for (key, value) in fields {
+        let clean_key = sanitize_single_line(&key);
+        if clean_key.is_empty() {
+            continue;
+        }
+        let preserve_newlines = MULTILINE_FIELDS.contains(&clean_key.as_str());
+        clean.insert(clean_key, sanitize_json_value(value, preserve_newlines));
+    }
+    clean
+}
+
+/// Recursively strips NUL and disallowed control characters from every string and object key in
+/// untrusted JSON values, optionally preserving newlines and tabs in long text.
+pub(crate) fn sanitize_json_value(value: Value, preserve_newlines: bool) -> Value {
+    match value {
+        Value::String(s) => Value::String(if preserve_newlines {
+            sanitize_multiline(&s)
+        } else {
+            sanitize_single_line(&s)
+        }),
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(|item| sanitize_json_value(item, preserve_newlines))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut clean = Map::with_capacity(map.len());
+            for (k, v) in map {
+                let clean_key = sanitize_single_line(&k);
+                if !clean_key.is_empty() {
+                    clean.insert(clean_key, sanitize_json_value(v, preserve_newlines));
+                }
+            }
+            Value::Object(clean)
+        }
+        other => other,
+    }
+}
+
+/// Removes NUL, disallowed control characters, and Unicode bidi controls from single-line text,
+/// converting line breaks and tabs to spaces and collapsing repeated whitespace.
+pub(crate) fn sanitize_single_line(raw: &str) -> String {
+    raw.chars()
+        .filter_map(|ch| {
+            if matches!(ch, '\n' | '\r' | '\t') {
+                Some(' ')
+            } else if ch.is_control() || unsafe_file_name_char(ch) {
+                None
+            } else {
+                Some(ch)
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Removes NUL, disallowed control characters, and Unicode bidi controls from long text while
+/// preserving normalized newlines (`\n`) and tabs (`\t`).
+pub(crate) fn sanitize_multiline(raw: &str) -> String {
+    raw.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|&ch| {
+            matches!(ch, '\n' | '\t') || (!ch.is_control() && !unsafe_file_name_char(ch))
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 pub(crate) fn truncate_chars(value: &str, max_chars: usize) -> String {

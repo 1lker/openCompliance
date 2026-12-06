@@ -3,7 +3,7 @@
 //! preserved records, missing links, unsupported fields/files/entities, outside-period evidence,
 //! and provenance-only (`no_inferred_pass`) items.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde_json::{Map, Value};
@@ -17,11 +17,14 @@ use crate::{
         self, Classification, ImportFileError, settings::DocumentLimits, unsafe_file_name_char,
     },
     evidence_store,
-    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue},
+    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, format::ValidPack},
 };
 
 use super::{
-    archive::{AttachmentPayload, DjangoObject, ManifestEntry, ParsedArchive, truncate_chars},
+    archive::{
+        AttachmentPayload, DjangoObject, ManifestEntry, ParsedArchive, sanitize_multiline,
+        sanitize_single_line, truncate_chars,
+    },
     constants::{EXTERNAL_CODE_MAX, SOURCE_ID_MAX, TEXT_MAX, TITLE_MAX},
     html::{PolicyTextOutcome, convert_policy_html},
     types::{
@@ -214,49 +217,86 @@ impl MigrationPlan {
 }
 
 /// Maps a CISO Assistant framework's URN, `ref_id`, or `name` to one of Open Compliance's shipped
-/// framework packs `(framework, edition)`. Returns `None` for unshipped frameworks (such as NIST
-/// CSF or legacy ISO 27001:2013).
+/// framework packs `(framework, edition)` by exact match against each pack's own identifiers in
+/// `catalogue::all()`. Never matches by substring.
 pub fn match_shipped_framework(
     urn: Option<&str>,
     ref_id: Option<&str>,
     name: Option<&str>,
 ) -> Option<(&'static str, &'static str)> {
-    let candidates: Vec<String> = [urn, ref_id, name]
-        .into_iter()
-        .flatten()
-        .map(normalize_token)
-        .filter(|token| !token.is_empty())
-        .collect();
-    for token in &candidates {
-        if token.contains("soc2") || token.contains("soc-2") || token.contains("aicpa-soc2") {
-            return Some(("aicpa-soc2-security", "2017"));
-        }
-        if token.contains("27001") && token.contains("2022") && !token.contains("2013") {
-            return Some(("iso-iec-27001", "2022"));
-        }
-        if token.contains("gdpr") || token.contains("2016-679") {
-            return Some(("eu-gdpr", "2016-679"));
-        }
-        if token.contains("kvkk") || token.contains("6698") {
-            return Some(("tr-kvkk", "6698-2024"));
-        }
-        if token.contains("big-rehberi") || token.contains("tr-big-rehberi") {
-            return Some(("tr-big-rehberi", "1.1-2026-03"));
-        }
-        if token.contains("essential-eight") || token.contains("essential8") {
-            return Some(("au-essential-eight", "2023-11-ism-2026.09.4"));
+    let candidates = framework_candidates(urn, ref_id, name);
+    if candidates.is_empty() {
+        return None;
+    }
+    for candidate in &candidates {
+        for pack in catalogue::all() {
+            if pack_identifiers(pack)
+                .iter()
+                .any(|identifier| identifier == candidate)
+            {
+                return Some((pack.framework(), pack.edition()));
+            }
         }
     }
     None
+}
+
+fn framework_candidates(
+    urn: Option<&str>,
+    ref_id: Option<&str>,
+    name: Option<&str>,
+) -> Vec<String> {
+    let mut candidates = Vec::new();
+    let mut push_unique = |raw: &str| {
+        let normalized = normalize_token(raw);
+        if !normalized.is_empty() && !candidates.contains(&normalized) {
+            candidates.push(normalized);
+        }
+    };
+    if let Some(urn) = urn {
+        if let Some((_, tail)) = urn.rsplit_once(':') {
+            push_unique(tail);
+        }
+        push_unique(urn);
+    }
+    if let Some(ref_id) = ref_id {
+        push_unique(ref_id);
+    }
+    if let Some(name) = name {
+        push_unique(name);
+    }
+    candidates
+}
+
+fn pack_identifiers(pack: &ValidPack) -> Vec<String> {
+    let mut ids = Vec::with_capacity(6);
+    let mut push = |raw: &str| {
+        let normalized = normalize_token(raw);
+        if !normalized.is_empty() && !ids.contains(&normalized) {
+            ids.push(normalized);
+        }
+    };
+    push(pack.framework());
+    push(&format!("{}-{}", pack.framework(), pack.edition()));
+    push(pack.name());
+    push(&format!("{}-{}", pack.name(), pack.edition()));
+    if let Some(legacy) = pack.legacy_framework() {
+        push(legacy);
+        push(&format!("{}-{}", legacy, pack.edition()));
+    }
+    ids
 }
 
 fn normalize_token(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut prev_dash = false;
     for ch in raw.trim().chars() {
-        let lower = ch.to_ascii_lowercase();
-        if lower.is_ascii_alphanumeric() {
-            out.push(lower);
+        if ch.is_alphanumeric() {
+            for lower in ch.to_lowercase() {
+                if lower.is_alphanumeric() {
+                    out.push(lower);
+                }
+            }
             prev_dash = false;
         } else if !prev_dash && !out.is_empty() {
             out.push('-');
@@ -307,6 +347,7 @@ struct WorkspaceSnapshot {
     existing_req_mappings: HashMap<(i64, i64), i64>,
     existing_policy_links: HashMap<(i64, i64), i64>,
     pack_lookups: HashMap<PackKey, PackRequirementLookup>,
+    pack_names: HashMap<PackKey, String>,
     active_custom_packs: Vec<(PackKey, String)>,
 }
 
@@ -479,6 +520,7 @@ async fn load_workspace_snapshot(
     }
 
     let mut pack_lookups: HashMap<PackKey, PackRequirementLookup> = HashMap::new();
+    let mut pack_names: HashMap<PackKey, String> = HashMap::new();
     let mut active_custom_packs = Vec::new();
 
     for pack in pack_rows {
@@ -490,6 +532,7 @@ async fn load_workspace_snapshot(
             framework: pack.framework.clone(),
             edition: pack.edition.clone(),
         };
+        pack_names.insert(key.clone(), pack.name.clone());
         if pack.origin == Origin::Custom && pack.active {
             active_custom_packs.push((key.clone(), pack.name.clone()));
         }
@@ -510,23 +553,19 @@ async fn load_workspace_snapshot(
         );
     }
 
-    // Seed any shipped packs not yet recorded in this workspace so dry-run preview accurately
-    // validates requirement identifiers and section flags.
-    for (framework, edition) in [
-        ("aicpa-soc2-security", "2017"),
-        ("iso-iec-27001", "2022"),
-        ("eu-gdpr", "2016-679"),
-        ("tr-kvkk", "6698-2024"),
-        ("tr-big-rehberi", "1.1-2026-03"),
-        ("au-essential-eight", "2023-11-ism-2026.09.4"),
-    ] {
+    // Seed every shipped pack dynamically from `catalogue::all()` so dry-run preview accurately
+    // validates requirement identifiers and section flags across all shipped packs.
+    for pack in catalogue::all() {
         let key = PackKey {
             origin: PackOriginKey::Shipped,
-            framework: framework.to_owned(),
-            edition: edition.to_owned(),
+            framework: pack.framework().to_owned(),
+            edition: pack.edition().to_owned(),
         };
+        pack_names
+            .entry(key.clone())
+            .or_insert_with(|| pack.name().to_owned());
         if !pack_lookups.contains_key(&key)
-            && let Some(reqs) = catalogue::shipped_requirements(framework, edition)
+            && let Some(reqs) = catalogue::shipped_requirements(pack.framework(), pack.edition())
         {
             let mut req_map = HashMap::new();
             for (identifier, is_section) in reqs {
@@ -553,6 +592,7 @@ async fn load_workspace_snapshot(
         existing_req_mappings,
         existing_policy_links,
         pack_lookups,
+        pack_names,
         active_custom_packs,
     })
 }
@@ -560,23 +600,24 @@ async fn load_workspace_snapshot(
 enum ResolvedRequirement {
     Mappable {
         pack: PackKey,
+        pack_name: String,
         identifier: String,
         db_requirement_id: Option<i64>,
     },
     Section {
-        pack_label: String,
+        pack: PackKey,
+        pack_name: String,
         identifier: String,
     },
     UnmappedCode {
-        pack_label: String,
+        pack: PackKey,
+        pack_name: String,
         code: String,
     },
     UnmappedFramework {
         framework_label: String,
     },
-    DanglingFramework {
-        framework_pk: String,
-    },
+    DanglingFramework,
 }
 
 /// Builds a complete dry-run migration plan from a parsed CISO Assistant archive.
@@ -601,7 +642,9 @@ pub(crate) async fn build_plan(
 
     let overflow = || access::unavailable(sqlx::Error::Protocol("migration count overflow".into()));
 
-    // 1. Index source objects by Django model.
+    // 1. Index source objects by Django model. Only the first object per `(model, pk)` is
+    //    imported; every later duplicate becomes a `duplicate_source_record` unresolved item.
+    let mut seen_objects: HashSet<(String, String)> = HashSet::new();
     let mut user_emails: BTreeMap<String, String> = BTreeMap::new();
     let mut folder_names: BTreeMap<String, String> = BTreeMap::new();
     let mut frameworks: BTreeMap<String, &DjangoObject> = BTreeMap::new();
@@ -617,8 +660,33 @@ pub(crate) async fn build_plan(
     let mut doc_containers: BTreeMap<String, &DjangoObject> = BTreeMap::new();
     let mut managed_docs: BTreeMap<String, &DjangoObject> = BTreeMap::new();
     let mut doc_revisions: Vec<&DjangoObject> = Vec::new();
+    let mut all_control_names: HashMap<String, String> = HashMap::new();
 
     for obj in &archive.objects {
+        if !seen_objects.insert((obj.model.clone(), obj.pk.clone())) {
+            let model_label = humanize_source_model(&obj.model);
+            let label = object_name(obj)
+                .unwrap_or_else(|| format!("Duplicate {}", model_label.to_lowercase()));
+            push_finding(
+                &mut unsupported_items,
+                &mut counts.unsupported_items,
+                MigrationFindingItem {
+                    source_entity_type: model_to_entity_type(&obj.model),
+                    source_id: clamp_source_id(&obj.pk),
+                    source_label: clamp_source_id(&label),
+                    category: MigrationFindingCategory::ValidationRejected,
+                    reason_code: "duplicate_source_record".to_owned(),
+                    detail: format!(
+                        "{model_label} ({}) ID {} appeared again in the archive.",
+                        obj.model, obj.pk
+                    ),
+                    governing_date: None,
+                    framework_key: None,
+                },
+            )
+            .map_err(|()| overflow())?;
+            continue;
+        }
         match obj.model.as_str() {
             "iam.user" | "core.user" => {
                 if let Some(email) = str_field(&obj.fields, "email") {
@@ -642,6 +710,9 @@ pub(crate) async fn build_plan(
                 if is_policy {
                     core_policies.push(obj);
                 } else {
+                    if let Some(name) = object_name(obj) {
+                        all_control_names.insert(obj.pk.clone(), name);
+                    }
                     applied_controls.push(obj);
                 }
             }
@@ -676,20 +747,23 @@ pub(crate) async fn build_plan(
                 doc_revisions.push(obj);
             }
             other if !KNOWN_MODELS.contains(&other) => {
-                let label = object_label(obj, other);
+                let model_label = humanize_source_model(other);
+                let label = object_name(obj)
+                    .unwrap_or_else(|| format!("Unnamed {}", model_label.to_lowercase()));
                 push_finding(
                     &mut unsupported_items,
                     &mut counts.unsupported_items,
                     MigrationFindingItem {
                         source_entity_type: other.to_owned(),
                         source_id: clamp_source_id(&obj.pk),
-                        source_label: label,
+                        source_label: clamp_source_id(&label),
                         category: MigrationFindingCategory::UnsupportedEntity,
                         reason_code: "unsupported_source_model".to_owned(),
                         detail: format!(
-                            "CISO Assistant model '{other}' has no target table in v1 migration."
+                            "{model_label} records have no target in Open Compliance."
                         ),
                         governing_date: None,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
@@ -706,7 +780,7 @@ pub(crate) async fn build_plan(
         let urn = str_field(&fw.fields, "urn");
         let ref_id = str_field(&fw.fields, "ref_id");
         let name = str_field(&fw.fields, "name");
-        let label = name.or(ref_id).or(urn).unwrap_or(fw_pk.as_str()).to_owned();
+        let label = name.or(ref_id).unwrap_or("Unnamed framework").to_owned();
 
         if let Some((framework, edition)) = match_shipped_framework(urn, ref_id, name) {
             matched_frameworks.insert(
@@ -732,10 +806,9 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&label),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "unmapped_framework".to_owned(),
-                    detail: format!(
-                        "Framework '{label}' does not match any shipped or active custom framework pack."
-                    ),
+                    detail: "Framework not matched to an active or shipped pack".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -746,17 +819,16 @@ pub(crate) async fn build_plan(
     for (req_pk, req) in &requirement_nodes {
         let fw_pk = str_field(&req.fields, "framework");
         let Some(fw_pk) = fw_pk else {
-            resolved_requirements.insert(
-                req_pk.clone(),
-                ResolvedRequirement::DanglingFramework {
-                    framework_pk: String::new(),
-                },
-            );
+            resolved_requirements.insert(req_pk.clone(), ResolvedRequirement::DanglingFramework);
             continue;
         };
         if let Some(pack_key) = matched_frameworks.get(fw_pk) {
             let raw_code = requirement_code_from_node(req);
-            let pack_label = format!("{}/{}", pack_key.framework, pack_key.edition);
+            let pack_name = snapshot
+                .pack_names
+                .get(pack_key)
+                .cloned()
+                .unwrap_or_else(|| pack_key.framework.clone());
             if let Some(lookup) = snapshot.pack_lookups.get(pack_key) {
                 if let Some((canonical, is_section, db_req_id)) =
                     resolve_code_in_pack(lookup, &raw_code)
@@ -765,7 +837,8 @@ pub(crate) async fn build_plan(
                         resolved_requirements.insert(
                             req_pk.clone(),
                             ResolvedRequirement::Section {
-                                pack_label,
+                                pack: pack_key.clone(),
+                                pack_name,
                                 identifier: canonical,
                             },
                         );
@@ -774,6 +847,7 @@ pub(crate) async fn build_plan(
                             req_pk.clone(),
                             ResolvedRequirement::Mappable {
                                 pack: pack_key.clone(),
+                                pack_name,
                                 identifier: canonical,
                                 db_requirement_id: db_req_id,
                             },
@@ -783,7 +857,8 @@ pub(crate) async fn build_plan(
                     resolved_requirements.insert(
                         req_pk.clone(),
                         ResolvedRequirement::UnmappedCode {
-                            pack_label,
+                            pack: pack_key.clone(),
+                            pack_name,
                             code: raw_code,
                         },
                     );
@@ -797,12 +872,7 @@ pub(crate) async fn build_plan(
                 },
             );
         } else {
-            resolved_requirements.insert(
-                req_pk.clone(),
-                ResolvedRequirement::DanglingFramework {
-                    framework_pk: fw_pk.to_owned(),
-                },
-            );
+            resolved_requirements.insert(req_pk.clone(), ResolvedRequirement::DanglingFramework);
         }
     }
 
@@ -821,11 +891,12 @@ pub(crate) async fn build_plan(
                 MigrationFindingItem {
                     source_entity_type: "control".to_owned(),
                     source_id: clamp_source_id(&ctrl.pk),
-                    source_label: clamp_source_id(&ctrl.pk),
+                    source_label: "Control with missing title".to_owned(),
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "empty_control_title".to_owned(),
-                    detail: "Control has an empty title and cannot be imported.".to_owned(),
+                    detail: "Control has no title and could not be imported".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -841,10 +912,9 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&truncate_chars(&clean_title, TITLE_MAX)),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "field_truncated".to_owned(),
-                    detail: format!(
-                        "Control title exceeded {TITLE_MAX} characters and was truncated."
-                    ),
+                    detail: format!("Title truncated to {TITLE_MAX} characters."),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -852,6 +922,7 @@ pub(crate) async fn build_plan(
         } else {
             clean_title
         };
+        all_control_names.insert(ctrl.pk.clone(), title.clone());
 
         let external_code = match str_field(&ctrl.fields, "ref_id") {
             Some(raw_code) if !raw_code.is_empty() => {
@@ -870,9 +941,10 @@ pub(crate) async fn build_plan(
                             category: MigrationFindingCategory::UnsupportedField,
                             reason_code: "invalid_external_code".to_owned(),
                             detail: format!(
-                                "Control ref_id exceeded {EXTERNAL_CODE_MAX} characters or contained disallowed control characters and was omitted."
+                                "Source ref_id omitted (must be 1–{EXTERNAL_CODE_MAX} characters without control characters)."
                             ),
                             governing_date: None,
+                            framework_key: None,
                         },
                     )
                     .map_err(|()| overflow())?;
@@ -899,9 +971,11 @@ pub(crate) async fn build_plan(
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "field_truncated".to_owned(),
                     detail: format!(
-                        "Control description exceeded {TEXT_MAX} characters and was truncated."
+                        "Description truncated to {} characters.",
+                        format_count(TEXT_MAX)
                     ),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -912,6 +986,9 @@ pub(crate) async fn build_plan(
 
         let scope = str_field(&ctrl.fields, "folder")
             .and_then(|folder_pk| folder_names.get(folder_pk))
+            .map(String::as_str)
+            .map(sanitize_single_line)
+            .filter(|name| !name.is_empty())
             .map(|name| truncate_chars(&format!("CISO Assistant domain: {name}"), TEXT_MAX))
             .unwrap_or_else(|| "Migrated from CISO Assistant".to_owned());
 
@@ -954,6 +1031,10 @@ pub(crate) async fn build_plan(
             ],
         );
         if !unsupported_fields.is_empty() {
+            let field_labels: Vec<String> = unsupported_fields
+                .into_iter()
+                .map(humanize_field_name)
+                .collect();
             push_finding(
                 &mut unsupported_items,
                 &mut counts.unsupported_items,
@@ -963,11 +1044,9 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&title),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "unsupported_field".to_owned(),
-                    detail: format!(
-                        "Unsupported CISO Assistant control fields not stored in Open Compliance: {}.",
-                        unsupported_fields.join(", ")
-                    ),
+                    detail: format!("Fields not stored: {}.", field_labels.join(", ")),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1001,10 +1080,11 @@ pub(crate) async fn build_plan(
             governing_date: None,
             content_digest: None,
             detail: Some(if excluded {
-                "Applicability: excluded (deprecated in CISO Assistant)".to_owned()
+                "Excluded (deprecated in source)".to_owned()
             } else {
-                "Applicability: applicable".to_owned()
+                "Applicable".to_owned()
             }),
+            framework_key: None,
         });
 
         let index = planned_controls.len();
@@ -1028,7 +1108,15 @@ pub(crate) async fn build_plan(
     }
 
     // Reconcile control <-> evidence edges from `core.evidence.applied_controls`.
+    let mut evidence_names_raw: HashMap<String, String> = HashMap::new();
     for (ev_pk, ev) in &evidences {
+        if let Some(name) = str_field(&ev.fields, "name")
+            .or_else(|| str_field(&ev.fields, "ref_id"))
+            .map(sanitize_single_line)
+            .filter(|name| !name.is_empty())
+        {
+            evidence_names_raw.insert(ev_pk.clone(), name);
+        }
         for ctrl_pk in string_list_field(&ev.fields, "applied_controls") {
             control_evidence_edges.insert((ctrl_pk, ev_pk.clone()));
         }
@@ -1040,25 +1128,41 @@ pub(crate) async fn build_plan(
         let has_ctrl = valid_control_map.contains_key(ctrl_pk);
         let has_ev = evidences.contains_key(ev_pk);
         if !has_ctrl || !has_ev {
+            let (source_label, detail) = if has_ctrl {
+                let ctrl_title = &planned_controls[valid_control_map[ctrl_pk]].title;
+                (
+                    format!("{ctrl_title} — missing evidence"),
+                    "Referenced evidence record is absent from the archive.",
+                )
+            } else if has_ev {
+                let ev_title = evidence_names_raw
+                    .get(ev_pk)
+                    .map(String::as_str)
+                    .unwrap_or("Unnamed evidence");
+                let detail = if all_control_names.contains_key(ctrl_pk) {
+                    "Referenced control could not be imported."
+                } else {
+                    "Referenced control is absent from the archive."
+                };
+                (format!("{ev_title} — missing control"), detail)
+            } else {
+                (
+                    "Control evidence link with missing records".to_owned(),
+                    "Both referenced control and evidence records are absent from the archive.",
+                )
+            };
             push_finding(
                 &mut missing_links,
                 &mut counts.missing_links,
                 MigrationFindingItem {
                     source_entity_type: "control_evidence_link".to_owned(),
                     source_id: clamp_source_id(&format!("{ctrl_pk}:{ev_pk}")),
-                    source_label: clamp_source_id(&format!("Control {ctrl_pk} -> Evidence {ev_pk}")),
+                    source_label: clamp_source_id(&source_label),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: if !has_ctrl {
-                        format!(
-                            "Evidence '{ev_pk}' references control '{ctrl_pk}' which is absent or skipped."
-                        )
-                    } else {
-                        format!(
-                            "Control '{ctrl_pk}' references evidence '{ev_pk}' which is absent from backup.json.gz."
-                        )
-                    },
+                    detail: detail.to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1101,10 +1205,10 @@ pub(crate) async fn build_plan(
     for (ev_pk, ev) in &evidences {
         let raw_name = str_field(&ev.fields, "name")
             .or_else(|| str_field(&ev.fields, "ref_id"))
-            .unwrap_or(ev_pk.as_str());
+            .unwrap_or("");
         let clean = sanitize_single_line(raw_name);
         let title = if clean.is_empty() {
-            truncate_chars(ev_pk, TITLE_MAX)
+            "Unnamed evidence".to_owned()
         } else if clean.chars().count() > TITLE_MAX {
             push_finding(
                 &mut unsupported_items,
@@ -1115,10 +1219,9 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&truncate_chars(&clean, TITLE_MAX)),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "field_truncated".to_owned(),
-                    detail: format!(
-                        "Evidence title exceeded {TITLE_MAX} characters and was truncated."
-                    ),
+                    detail: format!("Title truncated to {TITLE_MAX} characters."),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1148,6 +1251,10 @@ pub(crate) async fn build_plan(
             &["description", "expiry_date", "filtering_labels"],
         );
         if !unsupported_ev_fields.is_empty() {
+            let field_labels: Vec<String> = unsupported_ev_fields
+                .into_iter()
+                .map(humanize_field_name)
+                .collect();
             push_finding(
                 &mut unsupported_items,
                 &mut counts.unsupported_items,
@@ -1157,31 +1264,72 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&title),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "unsupported_field".to_owned(),
-                    detail: format!(
-                        "Unsupported CISO Assistant evidence fields not stored on Open Compliance documents: {}.",
-                        unsupported_ev_fields.join(", ")
-                    ),
+                    detail: format!("Fields not stored: {}.", field_labels.join(", ")),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
         }
 
-        if !evidence_has_revision.contains(ev_pk) && str_field(&ev.fields, "link").is_some() {
-            push_finding(
-                &mut unsupported_items,
-                &mut counts.unsupported_items,
-                MigrationFindingItem {
-                    source_entity_type: "evidence".to_owned(),
-                    source_id: clamp_source_id(ev_pk),
-                    source_label: clamp_source_id(&title),
-                    category: MigrationFindingCategory::UnsupportedField,
-                    reason_code: "unsupported_evidence_link".to_owned(),
-                    detail: "External URL evidence without a downloadable file attachment cannot be stored in Open Compliance's evidence store.".to_owned(),
-                    governing_date: None,
-                },
-            )
-            .map_err(|()| overflow())?;
+        if !evidence_has_revision.contains(ev_pk) {
+            if str_field(&ev.fields, "link").is_some() {
+                push_finding(
+                    &mut unsupported_items,
+                    &mut counts.unsupported_items,
+                    MigrationFindingItem {
+                        source_entity_type: "evidence".to_owned(),
+                        source_id: clamp_source_id(ev_pk),
+                        source_label: clamp_source_id(&title),
+                        category: MigrationFindingCategory::UnsupportedField,
+                        reason_code: "unsupported_evidence_link".to_owned(),
+                        detail: "External URL evidence links are not imported as stored files"
+                            .to_owned(),
+                        governing_date: str_field(&ev.fields, "created_at").and_then(parse_date_utc),
+                        framework_key: None,
+                    },
+                )
+                .map_err(|()| overflow())?;
+            } else {
+                push_finding(
+                    &mut missing_links,
+                    &mut counts.missing_links,
+                    MigrationFindingItem {
+                        source_entity_type: "evidence".to_owned(),
+                        source_id: clamp_source_id(ev_pk),
+                        source_label: clamp_source_id(&title),
+                        category: MigrationFindingCategory::MissingLink,
+                        reason_code: "evidence_without_revision".to_owned(),
+                        detail: "Evidence record has no file revision to import".to_owned(),
+                        governing_date: str_field(&ev.fields, "created_at").and_then(parse_date_utc),
+                        framework_key: None,
+                    },
+                )
+                .map_err(|()| overflow())?;
+            }
+
+            if let Some(ctrl_pks) = controls_by_evidence.get(ev_pk) {
+                for ctrl_pk in ctrl_pks {
+                    let ctrl = &planned_controls[valid_control_map[ctrl_pk]];
+                    push_finding(
+                        &mut missing_links,
+                        &mut counts.missing_links,
+                        MigrationFindingItem {
+                            source_entity_type: "control_evidence_link".to_owned(),
+                            source_id: clamp_source_id(&format!("{ctrl_pk}:{ev_pk}")),
+                            source_label: clamp_source_id(&format!("{} — {title}", ctrl.title)),
+                            category: MigrationFindingCategory::MissingLink,
+                            reason_code: "evidence_not_imported_for_link".to_owned(),
+                            detail:
+                                "Evidence could not be imported, so its control link was skipped"
+                                    .to_owned(),
+                            governing_date: None,
+                            framework_key: None,
+                        },
+                    )
+                    .map_err(|()| overflow())?;
+                }
+            }
         }
     }
 
@@ -1190,6 +1338,8 @@ pub(crate) async fn build_plan(
     let mut handled_manifest_ids: BTreeSet<String> = BTreeSet::new();
 
     for rev in sorted_revisions {
+        let rev_fallback_name = str_field(&rev.fields, "original_filename")
+            .unwrap_or("Evidence file without parent evidence");
         let Some(ev_pk) = str_field(&rev.fields, "evidence") else {
             push_finding(
                 &mut missing_links,
@@ -1197,11 +1347,12 @@ pub(crate) async fn build_plan(
                 MigrationFindingItem {
                     source_entity_type: "evidence_revision".to_owned(),
                     source_id: clamp_source_id(&rev.pk),
-                    source_label: clamp_source_id(&rev.pk),
+                    source_label: clamp_source_id(rev_fallback_name),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: "Evidence revision has no parent evidence reference.".to_owned(),
+                    detail: "Parent evidence record is absent from the archive.".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1214,11 +1365,12 @@ pub(crate) async fn build_plan(
                 MigrationFindingItem {
                     source_entity_type: "evidence_revision".to_owned(),
                     source_id: clamp_source_id(&rev.pk),
-                    source_label: clamp_source_id(&rev.pk),
+                    source_label: clamp_source_id(rev_fallback_name),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: format!("Evidence revision references missing evidence '{ev_pk}'."),
+                    detail: "Parent evidence record is absent from the archive.".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1239,7 +1391,7 @@ pub(crate) async fn build_plan(
         let ev_title = evidence_titles
             .get(ev_pk)
             .cloned()
-            .unwrap_or_else(|| ev_pk.to_owned());
+            .unwrap_or_else(|| "Unnamed evidence".to_owned());
 
         let declared_attachment = str_field(&rev.fields, "attachment");
         let declared_orig_name = str_field(&rev.fields, "original_filename");
@@ -1260,8 +1412,10 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&format!("{ev_title} (v{version_num})")),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "unsupported_evidence_link".to_owned(),
-                    detail: "External URL evidence revision has no binary file and cannot be stored in Open Compliance's evidence store.".to_owned(),
+                    detail: "External URL evidence links are not imported as stored files"
+                        .to_owned(),
                     governing_date: parse_governing_date(rev, manifest_entry, ev),
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1288,7 +1442,7 @@ pub(crate) async fn build_plan(
         let governing_date_opt = parse_governing_date(rev, manifest_entry, ev);
 
         let Some(attachment) = found_attachment else {
-            let missing_name = expected_name.unwrap_or("(unnamed attachment)");
+            let missing_name = expected_name.unwrap_or("unnamed attachment");
             push_finding(
                 &mut missing_links,
                 &mut counts.missing_links,
@@ -1299,9 +1453,10 @@ pub(crate) async fn build_plan(
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "missing_attachment_file".to_owned(),
                     detail: format!(
-                        "Attachment file '{missing_name}' for evidence '{ev_pk}' version {version_num} is missing from attachments/evidence-revisions/."
+                        "Version {version_num} file '{missing_name}' is not in the archive."
                     ),
                     governing_date: governing_date_opt,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1311,7 +1466,15 @@ pub(crate) async fn build_plan(
         let file_name = expected_name
             .unwrap_or(attachment.file_name.as_str())
             .to_owned();
-        let rev_label = clamp_source_id(&format!("{ev_title} ({file_name})"));
+        let display_file_name = sanitize_single_line(&file_name);
+        let rev_label = clamp_source_id(&format!(
+            "{ev_title} ({})",
+            if display_file_name.is_empty() {
+                "unnamed file"
+            } else {
+                &display_file_name
+            }
+        ));
 
         let bytes = match &attachment.payload {
             AttachmentPayload::Oversized { declared_size } => {
@@ -1324,11 +1487,9 @@ pub(crate) async fn build_plan(
                         source_label: rev_label,
                         category: MigrationFindingCategory::UnsupportedField,
                         reason_code: "file_too_large".to_owned(),
-                        detail: format!(
-                            "File '{file_name}' is {declared_size} bytes, exceeding Open Compliance's {} byte evidence store limit.",
-                            limits.max_bytes()
-                        ),
+                        detail: format_oversized_detail(*declared_size, limits.max_bytes() as u64),
                         governing_date: governing_date_opt,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
@@ -1350,10 +1511,12 @@ pub(crate) async fn build_plan(
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "attachment_size_mismatch".to_owned(),
                     detail: format!(
-                        "Manifest size ({expected_size} bytes) does not match archive file size ({} bytes).",
-                        bytes.len()
+                        "Manifest lists {}; file is {}.",
+                        format_bytes(expected_size),
+                        format_bytes(bytes.len() as u64)
                     ),
                     governing_date: governing_date_opt,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1377,10 +1540,9 @@ pub(crate) async fn build_plan(
                     source_label: rev_label,
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "attachment_digest_mismatch".to_owned(),
-                    detail: format!(
-                        "File '{file_name}' SHA-256 digest does not match the digest declared in the CISO Assistant export."
-                    ),
+                    detail: "Attachment file digest does not match the archive manifest".to_owned(),
                     governing_date: governing_date_opt,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1399,10 +1561,9 @@ pub(crate) async fn build_plan(
                         source_label: rev_label,
                         category: MigrationFindingCategory::ValidationRejected,
                         reason_code: "empty_file".to_owned(),
-                        detail: format!(
-                            "File '{file_name}' is 0 bytes and cannot be stored in Open Compliance's evidence store."
-                        ),
+                        detail: "File is empty (0 bytes)".to_owned(),
                         governing_date: governing_date_opt,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
@@ -1418,12 +1579,12 @@ pub(crate) async fn build_plan(
                         source_label: rev_label,
                         category: MigrationFindingCategory::UnsupportedField,
                         reason_code: "file_too_large".to_owned(),
-                        detail: format!(
-                            "File '{file_name}' is {} bytes, exceeding Open Compliance's {} byte evidence store limit.",
-                            bytes.len(),
-                            limits.max_bytes()
+                        detail: format_oversized_detail(
+                            bytes.len() as u64,
+                            limits.max_bytes() as u64,
                         ),
                         governing_date: governing_date_opt,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
@@ -1439,16 +1600,22 @@ pub(crate) async fn build_plan(
                         source_label: rev_label,
                         category: MigrationFindingCategory::ValidationRejected,
                         reason_code: "unsafe_file_name".to_owned(),
-                        detail: format!(
-                            "File name '{file_name}' contains control or bidirectional characters or exceeds 255 characters."
-                        ),
+                        detail:
+                            "File name contains disallowed characters or exceeds 255 characters."
+                                .to_owned(),
                         governing_date: governing_date_opt,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
                 continue;
             }
             Err(ImportFileError::UnsupportedType) => {
+                let detail = file_extension(&display_file_name)
+                    .map(|ext| format!(".{ext} files are not supported."))
+                    .unwrap_or_else(|| {
+                        "File type is outside the allowed evidence formats (PDF, PNG, JPEG, TXT, CSV)".to_owned()
+                    });
                 push_finding(
                     &mut unsupported_items,
                     &mut counts.unsupported_items,
@@ -1458,11 +1625,9 @@ pub(crate) async fn build_plan(
                         source_label: rev_label,
                         category: MigrationFindingCategory::UnsupportedField,
                         reason_code: "unsupported_file_type".to_owned(),
-                        detail: format!(
-                            "File '{file_name}' is outside Open Compliance's 5 verified evidence types ({}).",
-                            limits.content_types().join(", ")
-                        ),
+                        detail,
                         governing_date: governing_date_opt,
+                        framework_key: None,
                     },
                 )
                 .map_err(|()| overflow())?;
@@ -1480,9 +1645,9 @@ pub(crate) async fn build_plan(
                     source_label: rev_label,
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "missing_collection_date".to_owned(),
-                    detail: "Evidence revision lacks a valid collection timestamp (created_at)."
-                        .to_owned(),
+                    detail: "Evidence revision has no valid collection date".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1497,9 +1662,13 @@ pub(crate) async fn build_plan(
                 Some(MigrationObservationPeriod::Period {
                     period_from,
                     period_until,
-                }) => format!("[{period_from}, {period_until})"),
+                }) => format!(
+                    "{} – {}",
+                    format_human_date(period_from),
+                    format_human_date(period_until)
+                ),
                 Some(MigrationObservationPeriod::AsOf { as_of_on }) => {
-                    format!("on or before {as_of_on}")
+                    format!("on or before {}", format_human_date(as_of_on))
                 }
                 None => String::new(),
             };
@@ -1514,14 +1683,17 @@ pub(crate) async fn build_plan(
                     reason_code: "outside_observation_period".to_owned(),
                     detail: if options.include_outside_period_evidence {
                         format!(
-                            "Evidence dated {governing_date} falls outside the selected observation period ({period_desc}); included per operator option."
+                            "Dated {} (outside {period_desc}; included per option).",
+                            format_human_date(governing_date)
                         )
                     } else {
                         format!(
-                            "Evidence dated {governing_date} falls outside the selected observation period ({period_desc}) and will not be imported."
+                            "Dated {} (outside {period_desc}).",
+                            format_human_date(governing_date)
                         )
                     },
                     governing_date: Some(governing_date),
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1571,7 +1743,12 @@ pub(crate) async fn build_plan(
             existing_target_id: existing_doc_id.map(|id| id.to_string()),
             governing_date: Some(governing_date),
             content_digest: Some(format!("sha256:{}", verified.digest)),
-            detail: Some(format!("{}, {} bytes", verified.content_type, bytes.len())),
+            detail: Some(format!(
+                "{}, {}",
+                verified.content_type,
+                format_bytes(bytes.len() as u64)
+            )),
+            framework_key: None,
         });
 
         versions_by_evidence
@@ -1619,10 +1796,11 @@ pub(crate) async fn build_plan(
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "missing_attachment_file".to_owned(),
                     detail: format!(
-                        "Manifest entry '{}' references missing attachment '{}'.",
-                        entry.id, expected_path
+                        "Version {} file '{}' listed in manifest is not in the archive.",
+                        entry.version, entry.filename
                     ),
                     governing_date: entry.created_at.as_deref().and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1645,7 +1823,7 @@ pub(crate) async fn build_plan(
         let title = evidence_titles
             .get(&ev_pk)
             .cloned()
-            .unwrap_or_else(|| truncate_chars(&ev_pk, TITLE_MAX));
+            .unwrap_or_else(|| "Unnamed evidence".to_owned());
         let owner_member_id = evidence_owners
             .get(&ev_pk)
             .cloned()
@@ -1675,7 +1853,8 @@ pub(crate) async fn build_plan(
             content_digest: versions
                 .last()
                 .map(|v| format!("sha256:{}", v.content_digest)),
-            detail: Some(format!("{} version(s)", versions.len())),
+            detail: Some(plural(versions.len(), "version", "versions")),
+            framework_key: None,
         });
 
         // Plan control-document pins for every linked valid control.
@@ -1716,7 +1895,7 @@ pub(crate) async fn build_plan(
                     let pin_source_id =
                         clamp_source_id(&format!("{ctrl_pk}:{}", ver.revision_source_id));
                     let pin_label =
-                        clamp_source_id(&format!("{} <- {}", ctrl.title, ver.file_name));
+                        clamp_source_id(&format!("{} — {}", ctrl.title, ver.file_name));
 
                     preserved_records.push(MigrationPreviewPreservedItem {
                         source_entity_type: "control_document_pin".to_owned(),
@@ -1729,7 +1908,8 @@ pub(crate) async fn build_plan(
                         existing_target_id: existing_pin.map(|(pin_id, _)| pin_id.to_string()),
                         governing_date: Some(ver.governing_date),
                         content_digest: Some(format!("sha256:{}", ver.content_digest)),
-                        detail: Some(format!("Evidence date: {}", ver.governing_date)),
+                        detail: Some(format!("Dated {}", format_human_date(ver.governing_date))),
+                        framework_key: None,
                     });
 
                     planned_pins.push(PlannedPin {
@@ -1761,6 +1941,7 @@ pub(crate) async fn build_plan(
     // 5. Plan policies (`doc_management.*` and standalone `core.policy` / `category == "policy"`).
     let mut planned_policies = Vec::new();
     let mut valid_policy_map: HashMap<String, usize> = HashMap::new();
+    let mut seen_policy_pks: HashSet<String> = HashSet::new();
     let mut policy_control_edges: BTreeSet<(String, String)> = BTreeSet::new();
     let mut container_referenced_core_policies: BTreeSet<String> = BTreeSet::new();
 
@@ -1770,23 +1951,27 @@ pub(crate) async fn build_plan(
         }
     }
 
-    let mut revs_by_doc: HashMap<String, Vec<&DjangoObject>> = HashMap::new();
+    let mut revs_by_doc: BTreeMap<String, Vec<&DjangoObject>> = BTreeMap::new();
     for rev in &doc_revisions {
         if let Some(doc_pk) = str_field(&rev.fields, "document") {
             revs_by_doc.entry(doc_pk.to_owned()).or_default().push(*rev);
         } else {
+            let rev_label = str_field(&rev.fields, "title")
+                .map(sanitize_single_line)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Policy revision without parent document".to_owned());
             push_finding(
                 &mut missing_links,
                 &mut counts.missing_links,
                 MigrationFindingItem {
                     source_entity_type: "policy_revision".to_owned(),
                     source_id: clamp_source_id(&rev.pk),
-                    source_label: clamp_source_id(&rev.pk),
+                    source_label: clamp_source_id(&rev_label),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: "Document revision has no parent managed document reference."
-                        .to_owned(),
-                    governing_date: None,
+                    detail: "Parent managed document is absent from the archive.".to_owned(),
+                    governing_date: str_field(&rev.fields, "published_at").and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1794,12 +1979,13 @@ pub(crate) async fn build_plan(
     }
 
     for (doc_pk, doc) in &managed_docs {
+        seen_policy_pks.insert(doc_pk.clone());
         let container = str_field(&doc.fields, "container")
             .and_then(|container_pk| doc_containers.get(container_pk).copied());
         let raw_title = str_field(&doc.fields, "title")
             .or_else(|| str_field(&doc.fields, "name"))
             .or_else(|| container.and_then(|c| str_field(&c.fields, "name")))
-            .unwrap_or(doc_pk.as_str());
+            .unwrap_or("");
         let title = normalize_policy_title(raw_title, doc_pk, &mut unsupported_items, &mut counts)
             .map_err(|()| overflow())?;
 
@@ -1816,6 +2002,10 @@ pub(crate) async fn build_plan(
             &mut counts,
         )
         .map_err(|()| overflow())?;
+
+        let linked_controls: Vec<String> = container
+            .map(|c| string_list_field(&c.fields, "applied_controls"))
+            .unwrap_or_default();
 
         let mut revs = revs_by_doc.remove(doc_pk).unwrap_or_default();
         revs.sort_by(|a, b| {
@@ -1834,9 +2024,19 @@ pub(crate) async fn build_plan(
                     source_label: clamp_source_id(&title),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "empty_policy_content".to_owned(),
-                    detail: "Managed document has no revisions to import.".to_owned(),
+                    detail: "Policy has no extractable plain text".to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
+            )
+            .map_err(|()| overflow())?;
+            emit_skipped_policy_links(
+                doc_pk,
+                &title,
+                &linked_controls,
+                &all_control_names,
+                &mut missing_links,
+                &mut counts,
             )
             .map_err(|()| overflow())?;
             continue;
@@ -1868,10 +2068,6 @@ pub(crate) async fn build_plan(
         )
         .map_err(|()| overflow())?;
 
-        let linked_controls: Vec<String> = container
-            .map(|c| string_list_field(&c.fields, "applied_controls"))
-            .unwrap_or_default();
-
         if let Some(policy) = planned {
             let index = planned_policies.len();
             valid_policy_map.insert(doc_pk.clone(), index);
@@ -1880,24 +2076,40 @@ pub(crate) async fn build_plan(
                 policy_control_edges.insert((doc_pk.clone(), ctrl_pk));
             }
         } else {
-            for ctrl_pk in linked_controls {
-                push_finding(
-                    &mut missing_links,
-                    &mut counts.missing_links,
-                    MigrationFindingItem {
-                        source_entity_type: "policy_control_link".to_owned(),
-                        source_id: clamp_source_id(&format!("{doc_pk}:{ctrl_pk}")),
-                        source_label: clamp_source_id(&format!("{rev_title} -> Control {ctrl_pk}")),
-                        category: MigrationFindingCategory::MissingLink,
-                        reason_code: "policy_not_imported_for_link".to_owned(),
-                        detail: format!(
-                            "Policy '{rev_title}' could not be imported, so its link to control '{ctrl_pk}' was not created."
-                        ),
-                        governing_date: None,
-                    },
-                )
-                .map_err(|()| overflow())?;
-            }
+            emit_skipped_policy_links(
+                doc_pk,
+                &rev_title,
+                &linked_controls,
+                &all_control_names,
+                &mut missing_links,
+                &mut counts,
+            )
+            .map_err(|()| overflow())?;
+        }
+    }
+
+    // Any remaining `doc_management.documentrevision` whose parent `manageddocument` is absent.
+    for orphan_revs in revs_by_doc.into_values() {
+        for rev in orphan_revs {
+            let rev_label = str_field(&rev.fields, "title")
+                .map(sanitize_single_line)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Policy revision without parent document".to_owned());
+            push_finding(
+                &mut missing_links,
+                &mut counts.missing_links,
+                MigrationFindingItem {
+                    source_entity_type: "policy_revision".to_owned(),
+                    source_id: clamp_source_id(&rev.pk),
+                    source_label: clamp_source_id(&rev_label),
+                    category: MigrationFindingCategory::MissingLink,
+                    reason_code: "dangling_source_reference".to_owned(),
+                    detail: "Parent managed document is absent from the archive.".to_owned(),
+                    governing_date: str_field(&rev.fields, "published_at").and_then(parse_date_utc),
+                    framework_key: None,
+                },
+            )
+            .map_err(|()| overflow())?;
         }
     }
 
@@ -1906,7 +2118,31 @@ pub(crate) async fn build_plan(
         if container_referenced_core_policies.contains(&pol.pk) {
             continue;
         }
-        let raw_title = str_field(&pol.fields, "name").unwrap_or(&pol.pk);
+        if !seen_policy_pks.insert(pol.pk.clone()) {
+            let model_label = humanize_source_model(&pol.model);
+            let label = object_name(pol)
+                .unwrap_or_else(|| format!("Duplicate {}", model_label.to_lowercase()));
+            push_finding(
+                &mut unsupported_items,
+                &mut counts.unsupported_items,
+                MigrationFindingItem {
+                    source_entity_type: "policy".to_owned(),
+                    source_id: clamp_source_id(&pol.pk),
+                    source_label: clamp_source_id(&label),
+                    category: MigrationFindingCategory::ValidationRejected,
+                    reason_code: "duplicate_source_record".to_owned(),
+                    detail: format!(
+                        "{model_label} ({}) ID {} appeared again in the archive.",
+                        pol.model, pol.pk
+                    ),
+                    governing_date: None,
+                    framework_key: None,
+                },
+            )
+            .map_err(|()| overflow())?;
+            continue;
+        }
+        let raw_title = str_field(&pol.fields, "name").unwrap_or("");
         let title = normalize_policy_title(raw_title, &pol.pk, &mut unsupported_items, &mut counts)
             .map_err(|()| overflow())?;
         let owner_member_id = resolve_owner(
@@ -1923,6 +2159,7 @@ pub(crate) async fn build_plan(
         )
         .map_err(|()| overflow())?;
         let raw_content = str_field(&pol.fields, "description");
+        let linked_controls = string_list_field(&pol.fields, "applied_controls");
         if let Some(policy) = convert_and_plan_policy(
             &pol.pk,
             "1",
@@ -1942,9 +2179,19 @@ pub(crate) async fn build_plan(
             let index = planned_policies.len();
             valid_policy_map.insert(pol.pk.clone(), index);
             planned_policies.push(policy);
-            for ctrl_pk in string_list_field(&pol.fields, "applied_controls") {
+            for ctrl_pk in linked_controls {
                 policy_control_edges.insert((pol.pk.clone(), ctrl_pk));
             }
+        } else {
+            emit_skipped_policy_links(
+                &pol.pk,
+                &title,
+                &linked_controls,
+                &all_control_names,
+                &mut missing_links,
+                &mut counts,
+            )
+            .map_err(|()| overflow())?;
         }
     }
 
@@ -1956,20 +2203,28 @@ pub(crate) async fn build_plan(
         };
         let Some(&ctrl_idx) = valid_control_map.get(&ctrl_pk) else {
             let pol = &planned_policies[pol_idx];
+            let (source_label, detail) = match all_control_names.get(&ctrl_pk) {
+                Some(ctrl_name) => (
+                    format!("{} — {ctrl_name}", pol.title),
+                    "Referenced control could not be imported.",
+                ),
+                None => (
+                    format!("{} — missing control", pol.title),
+                    "Referenced control is absent from the archive.",
+                ),
+            };
             push_finding(
                 &mut missing_links,
                 &mut counts.missing_links,
                 MigrationFindingItem {
                     source_entity_type: "policy_control_link".to_owned(),
                     source_id: clamp_source_id(&format!("{pol_pk}:{ctrl_pk}")),
-                    source_label: clamp_source_id(&format!("{} -> Control {ctrl_pk}", pol.title)),
+                    source_label: clamp_source_id(&source_label),
                     category: MigrationFindingCategory::MissingLink,
                     reason_code: "dangling_source_reference".to_owned(),
-                    detail: format!(
-                        "Policy '{}' references control '{ctrl_pk}' which is absent or skipped.",
-                        pol.title
-                    ),
+                    detail: detail.to_owned(),
                     governing_date: None,
+                    framework_key: None,
                 },
             )
             .map_err(|()| overflow())?;
@@ -1990,7 +2245,7 @@ pub(crate) async fn build_plan(
             MigrationRecordAction::Create
         };
         let source_id = clamp_source_id(&format!("{pol_pk}:{ctrl_pk}"));
-        let label = clamp_source_id(&format!("{} <-> {}", pol.title, ctrl.title));
+        let label = clamp_source_id(&format!("{} — {}", pol.title, ctrl.title));
         preserved_records.push(MigrationPreviewPreservedItem {
             source_entity_type: "policy_control_link".to_owned(),
             source_id: source_id.clone(),
@@ -2003,6 +2258,7 @@ pub(crate) async fn build_plan(
             governing_date: None,
             content_digest: None,
             detail: None,
+            framework_key: None,
         });
         planned_policy_links.push(PlannedPolicyControlLink {
             source_id,
@@ -2016,26 +2272,32 @@ pub(crate) async fn build_plan(
     //    `core.requirementassessment`, `core.complianceassessment`, and `core.tasknode`.
     let mut planned_req_mappings = Vec::new();
     let mut seen_req_mapping_keys: BTreeSet<(String, PackKey, String)> = BTreeSet::new();
+    let mut compliance_assessment_frameworks: HashMap<String, String> = HashMap::new();
 
     for ca in &compliance_assessments {
-        let ca_label = object_label(ca, "compliance_assessment");
+        let ca_framework_key = str_field(&ca.fields, "framework")
+            .and_then(|fw_pk| matched_frameworks.get(fw_pk))
+            .map(|pack| pack.framework.clone());
+        if let Some(fw_key) = &ca_framework_key {
+            compliance_assessment_frameworks.insert(ca.pk.clone(), fw_key.clone());
+        }
+        let ca_label = object_name(ca).unwrap_or_else(|| "Unnamed compliance assessment".to_owned());
         let status = str_field(&ca.fields, "status");
         let ready = bool_field(&ca.fields, "is_ready").unwrap_or(false);
         if ready || status.is_some_and(|s| !s.is_empty() && !s.eq_ignore_ascii_case("planned")) {
-            let summary = status.unwrap_or("ready");
+            let summary = humanize_status(status.unwrap_or("ready"));
             push_finding(
                 &mut provenance_only_items,
                 &mut counts.provenance_only_items,
                 MigrationFindingItem {
                     source_entity_type: "compliance_assessment".to_owned(),
                     source_id: clamp_source_id(&ca.pk),
-                    source_label: ca_label,
+                    source_label: clamp_source_id(&ca_label),
                     category: MigrationFindingCategory::NoInferredPass,
                     reason_code: "source_assessment_status_not_imported".to_owned(),
-                    detail: format!(
-                        "CISO Assistant compliance assessment status ('{summary}') is kept as provenance only and never produces passed checks or met framework readiness."
-                    ),
+                    detail: format!("Source status: {summary}."),
                     governing_date: None,
+                    framework_key: ca_framework_key,
                 },
             )
             .map_err(|()| overflow())?;
@@ -2051,27 +2313,34 @@ pub(crate) async fn build_plan(
             match resolved_requirements.get(req_pk) {
                 Some(ResolvedRequirement::Mappable {
                     pack,
+                    pack_name,
                     identifier,
                     db_requirement_id,
                 }) => {
                     for ctrl_pk in &linked_controls {
                         let Some(&ctrl_idx) = valid_control_map.get(ctrl_pk) else {
+                            let (source_label, detail) = match all_control_names.get(ctrl_pk) {
+                                Some(ctrl_name) => (
+                                    format!("{ctrl_name} — {pack_name} {identifier}"),
+                                    "Referenced control could not be imported.",
+                                ),
+                                None => (
+                                    format!("{pack_name} {identifier} — missing control"),
+                                    "Referenced control is absent from the archive.",
+                                ),
+                            };
                             push_finding(
                                 &mut missing_links,
                                 &mut counts.missing_links,
                                 MigrationFindingItem {
                                     source_entity_type: "requirement_mapping".to_owned(),
                                     source_id: clamp_source_id(&format!("{ctrl_pk}:{req_pk}")),
-                                    source_label: clamp_source_id(&format!(
-                                        "Control {ctrl_pk} -> {identifier}"
-                                    )),
+                                    source_label: clamp_source_id(&source_label),
                                     category: MigrationFindingCategory::MissingLink,
                                     reason_code: "dangling_source_reference".to_owned(),
-                                    detail: format!(
-                                        "Requirement assessment '{}' references control '{ctrl_pk}' which is absent or skipped.",
-                                        ra.pk
-                                    ),
+                                    detail: detail.to_owned(),
                                     governing_date: None,
+                                    framework_key: Some(pack.framework.clone()),
                                 },
                             )
                             .map_err(|()| overflow())?;
@@ -2104,8 +2373,8 @@ pub(crate) async fn build_plan(
                         };
                         let source_id = clamp_source_id(&format!("{ctrl_pk}:{req_pk}"));
                         let label = clamp_source_id(&format!(
-                            "{} -> {} {} ({})",
-                            ctrl.title, pack.framework, pack.edition, identifier
+                            "{} — {pack_name} ({identifier})",
+                            ctrl.title
                         ));
                         preserved_records.push(MigrationPreviewPreservedItem {
                             source_entity_type: "requirement_mapping".to_owned(),
@@ -2118,7 +2387,8 @@ pub(crate) async fn build_plan(
                             existing_target_id: existing_mapping_id.map(|id| id.to_string()),
                             governing_date: None,
                             content_digest: None,
-                            detail: Some(format!("{}/{}", pack.framework, pack.edition)),
+                            detail: Some(format!("{pack_name} ({})", pack.edition)),
+                            framework_key: Some(pack.framework.clone()),
                         });
                         planned_req_mappings.push(PlannedRequirementMapping {
                             source_id,
@@ -2130,10 +2400,18 @@ pub(crate) async fn build_plan(
                     }
                 }
                 Some(ResolvedRequirement::Section {
-                    pack_label,
+                    pack,
+                    pack_name,
                     identifier,
                 }) => {
                     for ctrl_pk in &linked_controls {
+                        let detail = match all_control_names.get(ctrl_pk) {
+                            Some(ctrl_name) => format!("Control: {ctrl_name}."),
+                            None => {
+                                "Requirement is a section heading, not a mappable requirement"
+                                    .to_owned()
+                            }
+                        };
                         push_finding(
                             &mut missing_links,
                             &mut counts.missing_links,
@@ -2141,75 +2419,97 @@ pub(crate) async fn build_plan(
                                 source_entity_type: "requirement_mapping".to_owned(),
                                 source_id: clamp_source_id(&format!("{ctrl_pk}:{req_pk}")),
                                 source_label: clamp_source_id(&format!(
-                                    "{pack_label} section {identifier}"
+                                    "{pack_name} section {identifier}"
                                 )),
                                 category: MigrationFindingCategory::MissingLink,
                                 reason_code: "requirement_is_section".to_owned(),
-                                detail: format!(
-                                    "Requirement '{identifier}' in {pack_label} is a section heading; Open Compliance only maps controls to leaf requirements."
-                                ),
+                                detail,
                                 governing_date: None,
+                                framework_key: Some(pack.framework.clone()),
                             },
                         )
                         .map_err(|()| overflow())?;
                     }
                 }
-                Some(ResolvedRequirement::UnmappedCode { pack_label, code }) => {
+                Some(ResolvedRequirement::UnmappedCode {
+                    pack,
+                    pack_name,
+                    code,
+                }) => {
                     for ctrl_pk in &linked_controls {
+                        let detail = match all_control_names.get(ctrl_pk) {
+                            Some(ctrl_name) => {
+                                format!("Code {code} is not in {pack_name} (control: {ctrl_name}).")
+                            }
+                            None => format!("Code {code} is not in {pack_name}."),
+                        };
                         push_finding(
                             &mut missing_links,
                             &mut counts.missing_links,
                             MigrationFindingItem {
                                 source_entity_type: "requirement_mapping".to_owned(),
                                 source_id: clamp_source_id(&format!("{ctrl_pk}:{req_pk}")),
-                                source_label: clamp_source_id(&format!("{pack_label} {code}")),
+                                source_label: clamp_source_id(&format!("{pack_name} {code}")),
                                 category: MigrationFindingCategory::MissingLink,
                                 reason_code: "unmapped_requirement_code".to_owned(),
-                                detail: format!(
-                                    "Requirement code '{code}' does not exist in Open Compliance pack {pack_label}."
-                                ),
+                                detail,
                                 governing_date: None,
+                                framework_key: Some(pack.framework.clone()),
                             },
                         )
                         .map_err(|()| overflow())?;
                     }
                 }
                 Some(ResolvedRequirement::UnmappedFramework { framework_label }) => {
+                    let req_code = requirement_nodes
+                        .get(req_pk)
+                        .and_then(requirement_display_code);
+                    let source_label = match req_code {
+                        Some(code) => format!("{framework_label} {code}"),
+                        None => format!("{framework_label} requirement"),
+                    };
                     for ctrl_pk in &linked_controls {
+                        let detail = match all_control_names.get(ctrl_pk) {
+                            Some(ctrl_name) => format!("Control: {ctrl_name}."),
+                            None => {
+                                "Framework not matched to an active or shipped pack".to_owned()
+                            }
+                        };
                         push_finding(
                             &mut missing_links,
                             &mut counts.missing_links,
                             MigrationFindingItem {
                                 source_entity_type: "requirement_mapping".to_owned(),
                                 source_id: clamp_source_id(&format!("{ctrl_pk}:{req_pk}")),
-                                source_label: clamp_source_id(&format!(
-                                    "{framework_label} ({req_pk})"
-                                )),
+                                source_label: clamp_source_id(&source_label),
                                 category: MigrationFindingCategory::MissingLink,
                                 reason_code: "unmapped_framework".to_owned(),
-                                detail: format!(
-                                    "Requirement '{req_pk}' belongs to unmapped framework '{framework_label}'."
-                                ),
+                                detail,
                                 governing_date: None,
+                                framework_key: None,
                             },
                         )
                         .map_err(|()| overflow())?;
                     }
                 }
-                Some(ResolvedRequirement::DanglingFramework { framework_pk }) => {
+                Some(ResolvedRequirement::DanglingFramework) => {
+                    let req_title = requirement_nodes
+                        .get(req_pk)
+                        .and_then(requirement_display_code)
+                        .map(|code| format!("{code} — missing framework"))
+                        .unwrap_or_else(|| "Requirement with missing framework".to_owned());
                     push_finding(
                         &mut missing_links,
                         &mut counts.missing_links,
                         MigrationFindingItem {
                             source_entity_type: "requirement_mapping".to_owned(),
                             source_id: clamp_source_id(&ra.pk),
-                            source_label: clamp_source_id(req_pk),
+                            source_label: clamp_source_id(&req_title),
                             category: MigrationFindingCategory::MissingLink,
                             reason_code: "dangling_source_reference".to_owned(),
-                            detail: format!(
-                                "Requirement node '{req_pk}' references missing framework '{framework_pk}'."
-                            ),
+                            detail: "Referenced framework is absent from the archive.".to_owned(),
                             governing_date: None,
+                            framework_key: None,
                         },
                     )
                     .map_err(|()| overflow())?;
@@ -2221,14 +2521,13 @@ pub(crate) async fn build_plan(
                         MigrationFindingItem {
                             source_entity_type: "requirement_mapping".to_owned(),
                             source_id: clamp_source_id(&ra.pk),
-                            source_label: clamp_source_id(req_pk),
+                            source_label: "Requirement mapping with missing requirement".to_owned(),
                             category: MigrationFindingCategory::MissingLink,
                             reason_code: "dangling_source_reference".to_owned(),
-                            detail: format!(
-                                "Requirement assessment '{}' references missing requirement node '{req_pk}'.",
-                                ra.pk
-                            ),
+                            detail: "Referenced requirement node is absent from the archive."
+                                .to_owned(),
                             governing_date: None,
+                            framework_key: None,
                         },
                     )
                     .map_err(|()| overflow())?;
@@ -2245,25 +2544,46 @@ pub(crate) async fn build_plan(
             || status.is_some_and(|s| s.eq_ignore_ascii_case("done"))
             || has_score;
         if has_verdict {
-            let req_label = req_pk
-                .and_then(|pk| requirement_nodes.get(pk))
-                .map(|node| requirement_code_from_node(node))
-                .filter(|code| !code.is_empty())
-                .unwrap_or_else(|| ra.pk.clone());
-            let verdict = result.or(status).unwrap_or("scored");
+            let req_node = req_pk.and_then(|pk| requirement_nodes.get(pk).copied());
+            let ra_framework_key = req_node
+                .and_then(|node| str_field(&node.fields, "framework"))
+                .and_then(|fw_pk| matched_frameworks.get(fw_pk))
+                .map(|pack| pack.framework.clone())
+                .or_else(|| {
+                    str_field(&ra.fields, "compliance_assessment")
+                        .and_then(|ca_pk| compliance_assessment_frameworks.get(ca_pk))
+                        .cloned()
+                });
+            let ra_label = match req_node {
+                Some(node) => {
+                    let code = requirement_display_code(node);
+                    let name = str_field(&node.fields, "name")
+                        .map(sanitize_single_line)
+                        .filter(|s| !s.is_empty());
+                    match (code, name) {
+                        (Some(code), Some(name)) if !name.eq_ignore_ascii_case(&code) => {
+                            format!("{code} — {name}")
+                        }
+                        (Some(code), _) => format!("Requirement {code}"),
+                        (None, Some(name)) => name,
+                        (None, None) => "Requirement assessment".to_owned(),
+                    }
+                }
+                None => "Requirement assessment".to_owned(),
+            };
+            let verdict = humanize_status(result.or(status).unwrap_or("scored"));
             push_finding(
                 &mut provenance_only_items,
                 &mut counts.provenance_only_items,
                 MigrationFindingItem {
                     source_entity_type: "requirement_assessment".to_owned(),
                     source_id: clamp_source_id(&ra.pk),
-                    source_label: clamp_source_id(&format!("Requirement assessment {req_label}")),
+                    source_label: clamp_source_id(&ra_label),
                     category: MigrationFindingCategory::NoInferredPass,
                     reason_code: "source_assessment_verdict_not_imported".to_owned(),
-                    detail: format!(
-                        "CISO Assistant assessment verdict ('{verdict}') is retained as provenance only and never becomes a passed check or control evidence link."
-                    ),
+                    detail: format!("Source verdict: {verdict}."),
                     governing_date: None,
+                    framework_key: ra_framework_key,
                 },
             )
             .map_err(|()| overflow())?;
@@ -2276,8 +2596,8 @@ pub(crate) async fn build_plan(
             .and_then(|tpl| str_field(&tpl.fields, "name"));
         let label = tpl_name
             .or_else(|| str_field(&node.fields, "name"))
-            .unwrap_or(node.pk.as_str());
-        let status = str_field(&node.fields, "status").unwrap_or("recorded");
+            .unwrap_or("Unnamed task");
+        let status = humanize_status(str_field(&node.fields, "status").unwrap_or("recorded"));
         let governing_date = str_field(&node.fields, "due_date")
             .or_else(|| str_field(&node.fields, "scheduled_date"))
             .and_then(parse_date_utc);
@@ -2290,10 +2610,9 @@ pub(crate) async fn build_plan(
                 source_label: clamp_source_id(label),
                 category: MigrationFindingCategory::NoInferredPass,
                 reason_code: "source_task_result_not_imported".to_owned(),
-                detail: format!(
-                    "CISO Assistant task occurrence (status '{status}') is retained as provenance only and never becomes a passed check or control evidence link."
-                ),
+                detail: format!("Source status: {status}."),
                 governing_date,
+                framework_key: None,
             },
         )
         .map_err(|()| overflow())?;
@@ -2320,6 +2639,37 @@ pub(crate) async fn build_plan(
     })
 }
 
+fn emit_skipped_policy_links(
+    policy_pk: &str,
+    policy_title: &str,
+    linked_controls: &[String],
+    all_control_names: &HashMap<String, String>,
+    missing_links: &mut Vec<MigrationFindingItem>,
+    counts: &mut MigrationCounts,
+) -> Result<(), ()> {
+    for ctrl_pk in linked_controls {
+        let source_label = match all_control_names.get(ctrl_pk) {
+            Some(ctrl_name) => format!("{policy_title} — {ctrl_name}"),
+            None => format!("{policy_title} — missing control"),
+        };
+        push_finding(
+            missing_links,
+            &mut counts.missing_links,
+            MigrationFindingItem {
+                source_entity_type: "policy_control_link".to_owned(),
+                source_id: clamp_source_id(&format!("{policy_pk}:{ctrl_pk}")),
+                source_label: clamp_source_id(&source_label),
+                category: MigrationFindingCategory::MissingLink,
+                reason_code: "policy_not_imported_for_link".to_owned(),
+                detail: "Policy could not be imported, so its control link was skipped".to_owned(),
+                governing_date: None,
+                framework_key: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn convert_and_plan_policy(
     source_id: &str,
@@ -2339,12 +2689,12 @@ fn convert_and_plan_policy(
         let (reason_code, detail) = if has_binary_attachment {
             (
                 "binary_only_policy",
-                "Binary-only policy files (PDF/DOCX) have no native home in Open Compliance's plain-text policy register.",
+                "Policy has only a binary file attachment and no extractable text",
             )
         } else {
             (
                 "empty_policy_content",
-                "Policy has no textual content to import into Open Compliance.",
+                "Policy has no extractable plain text",
             )
         };
         push_finding(
@@ -2358,6 +2708,7 @@ fn convert_and_plan_policy(
                 reason_code: reason_code.to_owned(),
                 detail: detail.to_owned(),
                 governing_date: source_published_at.and_then(parse_date_utc),
+                framework_key: None,
             },
         )?;
         return Ok(None);
@@ -2375,10 +2726,11 @@ fn convert_and_plan_policy(
                 category: MigrationFindingCategory::UnsupportedField,
                 reason_code: "policy_embedded_images_stripped".to_owned(),
                 detail: format!(
-                    "Stripped {} embedded HTML image(s); Open Compliance policies store plain text only.",
-                    conversion.stripped_images
+                    "Removed {}.",
+                    plural(conversion.stripped_images, "embedded image", "embedded images")
                 ),
                 governing_date: source_published_at.and_then(parse_date_utc),
+                framework_key: None,
             },
         )?;
     }
@@ -2395,8 +2747,9 @@ fn convert_and_plan_policy(
                     source_label: clamp_source_id(title),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "empty_policy_content".to_owned(),
-                    detail: "Policy HTML yielded empty plain text after conversion.".to_owned(),
+                    detail: "Policy has no extractable plain text".to_owned(),
                     governing_date: source_published_at.and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )?;
             return Ok(None);
@@ -2412,9 +2765,12 @@ fn convert_and_plan_policy(
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "policy_exceeds_char_limit".to_owned(),
                     detail: format!(
-                        "Converted policy plain text is {char_count} characters, exceeding Open Compliance's 16,000-character limit."
+                        "{} characters (limit {}).",
+                        format_count(char_count),
+                        format_count(POLICY_CONTENT_MAX)
                     ),
                     governing_date: source_published_at.and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )?;
             return Ok(None);
@@ -2429,9 +2785,9 @@ fn convert_and_plan_policy(
                     source_label: clamp_source_id(title),
                     category: MigrationFindingCategory::ValidationRejected,
                     reason_code: "policy_disallowed_characters".to_owned(),
-                    detail: "Converted policy text contains disallowed control characters."
-                        .to_owned(),
+                    detail: "Policy text contains disallowed control characters".to_owned(),
                     governing_date: source_published_at.and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )?;
             return Ok(None);
@@ -2446,8 +2802,9 @@ fn convert_and_plan_policy(
                     source_label: clamp_source_id(title),
                     category: MigrationFindingCategory::UnsupportedField,
                     reason_code: "policy_unsupported_markup".to_owned(),
-                    detail: "Policy text contains Markdown markers (# headings, **, or backticks) disallowed in Open Compliance plain-text policies.".to_owned(),
+                    detail: "Contains Markdown markers (# headings, **, or backticks).".to_owned(),
                     governing_date: source_published_at.and_then(parse_date_utc),
+                    framework_key: None,
                 },
             )?;
             return Ok(None);
@@ -2481,8 +2838,10 @@ fn convert_and_plan_policy(
         governing_date: source_published_at.and_then(parse_date_utc),
         content_digest: Some(format!("sha256:{content_digest}")),
         detail: Some(format!(
-            "Plain text: {char_count} chars (imported as draft)"
+            "{} characters, imported as draft",
+            format_count(char_count)
         )),
+        framework_key: None,
     });
 
     Ok(Some(PlannedPolicy {
@@ -2515,6 +2874,7 @@ fn resolve_owner(
 ) -> Result<String, ()> {
     let raw_owners = string_list_field(fields, "owner");
     if raw_owners.len() > 1 {
+        let extra = raw_owners.len().saturating_sub(1);
         push_finding(
             unsupported_items,
             &mut counts.unsupported_items,
@@ -2525,10 +2885,11 @@ fn resolve_owner(
                 category: MigrationFindingCategory::UnsupportedField,
                 reason_code: "multiple_owners_not_supported".to_owned(),
                 detail: format!(
-                    "Open Compliance supports a single owner; {} additional owner(s) were not imported.",
-                    raw_owners.len().saturating_sub(1)
+                    "{} not imported.",
+                    plural(extra, "additional owner", "additional owners")
                 ),
                 governing_date: None,
+                framework_key: None,
             },
         )?;
     }
@@ -2560,11 +2921,9 @@ fn resolve_owner(
                 source_label: clamp_source_id(source_label),
                 category: MigrationFindingCategory::MissingLink,
                 reason_code: "unresolved_owner_email".to_owned(),
-                detail: format!(
-                    "Owner ({}) did not match an active Open Compliance control owner; defaulting to importing operator.",
-                    unmatched_emails.join(", ")
-                ),
+                detail: format!("Unmatched owner: {}.", unmatched_emails.join(", ")),
                 governing_date: None,
+                framework_key: None,
             },
         )?;
     }
@@ -2580,7 +2939,7 @@ fn normalize_policy_title(
 ) -> Result<String, ()> {
     let clean = sanitize_single_line(raw);
     if clean.is_empty() {
-        return Ok(truncate_chars(source_id, TITLE_MAX));
+        return Ok("Unnamed policy".to_owned());
     }
     if clean.chars().count() > TITLE_MAX {
         let truncated = truncate_chars(&clean, TITLE_MAX);
@@ -2593,8 +2952,9 @@ fn normalize_policy_title(
                 source_label: clamp_source_id(&truncated),
                 category: MigrationFindingCategory::UnsupportedField,
                 reason_code: "field_truncated".to_owned(),
-                detail: format!("Policy title exceeded {TITLE_MAX} characters and was truncated."),
+                detail: format!("Title truncated to {TITLE_MAX} characters."),
                 governing_date: None,
+                framework_key: None,
             },
         )?;
         return Ok(truncated);
@@ -2608,37 +2968,46 @@ fn match_custom_pack(
     ref_id: Option<&str>,
     name: Option<&str>,
 ) -> Option<PackKey> {
-    let candidates: Vec<String> = [urn, ref_id, name]
-        .into_iter()
-        .flatten()
-        .map(normalize_token)
-        .filter(|token| !token.is_empty())
-        .collect();
-    for (key, pack_name) in custom_packs {
-        let key_fw = normalize_token(&key.framework);
-        let key_name = normalize_token(pack_name);
-        if candidates.iter().any(|candidate| {
-            candidate == &key_fw || candidate == &key_name || candidate.ends_with(&key_fw)
-        }) {
-            return Some(key.clone());
+    let candidates = framework_candidates(urn, ref_id, name);
+    if candidates.is_empty() {
+        return None;
+    }
+    for candidate in &candidates {
+        for (key, pack_name) in custom_packs {
+            let ids = [
+                normalize_token(&key.framework),
+                normalize_token(&format!("{}-{}", key.framework, key.edition)),
+                normalize_token(pack_name),
+                normalize_token(&format!("{pack_name}-{}", key.edition)),
+            ];
+            if ids
+                .iter()
+                .any(|id| !id.is_empty() && id == candidate)
+            {
+                return Some(key.clone());
+            }
         }
     }
     None
 }
 
-fn requirement_code_from_node(node: &DjangoObject) -> String {
+fn requirement_display_code(node: &DjangoObject) -> Option<String> {
     if let Some(ref_id) = str_field(&node.fields, "ref_id")
         && !ref_id.is_empty()
     {
-        return ref_id.to_owned();
+        return Some(ref_id.to_owned());
     }
     if let Some(urn) = str_field(&node.fields, "urn")
         && let Some(last) = urn.rsplit(':').next()
         && !last.is_empty()
     {
-        return last.to_owned();
+        return Some(last.to_owned());
     }
-    node.pk.clone()
+    None
+}
+
+fn requirement_code_from_node(node: &DjangoObject) -> String {
+    requirement_display_code(node).unwrap_or_else(|| node.pk.clone())
 }
 
 fn resolve_code_in_pack(
@@ -2790,45 +3159,167 @@ fn revision_version_label(rev: &DjangoObject) -> String {
     "1".to_owned()
 }
 
-fn object_label(obj: &DjangoObject, fallback_kind: &str) -> String {
-    let text = str_field(&obj.fields, "name")
+fn object_name(obj: &DjangoObject) -> Option<String> {
+    str_field(&obj.fields, "name")
         .or_else(|| str_field(&obj.fields, "title"))
         .or_else(|| str_field(&obj.fields, "ref_id"))
-        .unwrap_or(fallback_kind);
-    clamp_source_id(text)
+        .map(sanitize_single_line)
+        .filter(|text| !text.is_empty())
 }
 
-fn sanitize_single_line(raw: &str) -> String {
-    raw.chars()
-        .map(|ch| {
-            if ch.is_control() || unsafe_file_name_char(ch) {
-                ' '
-            } else {
-                ch
-            }
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+fn model_to_entity_type(model: &str) -> String {
+    match model {
+        "iam.user" | "core.user" => "user",
+        "core.folder" => "folder",
+        "core.framework" => "framework",
+        "core.requirementnode" => "requirement_node",
+        "core.appliedcontrol" => "control",
+        "core.policy" => "policy",
+        "core.evidence" => "evidence",
+        "core.evidencerevision" => "evidence_revision",
+        "core.complianceassessment" => "compliance_assessment",
+        "core.requirementassessment" => "requirement_assessment",
+        "core.tasktemplate" => "task_template",
+        "core.tasknode" => "task_node",
+        "doc_management.documentcontainer" => "document_container",
+        "doc_management.manageddocument" => "policy",
+        "doc_management.documentrevision" => "policy_revision",
+        other => other,
+    }
+    .to_owned()
 }
 
-fn sanitize_multiline(raw: &str) -> String {
-    raw.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .chars()
-        .filter(|ch| !ch.is_control() || matches!(ch, '\n' | '\t'))
-        .collect::<String>()
-        .trim()
-        .to_owned()
+fn humanize_source_model(model: &str) -> String {
+    match model {
+        "core.riskscenario" => return "Risk scenario".to_owned(),
+        "core.riskassessment" => return "Risk assessment".to_owned(),
+        "core.riskmatrix" => return "Risk matrix".to_owned(),
+        "core.riskacceptance" => return "Risk acceptance".to_owned(),
+        "core.asset" => return "Asset".to_owned(),
+        "core.threat" => return "Threat".to_owned(),
+        "core.vulnerability" => return "Vulnerability".to_owned(),
+        "core.incident" => return "Incident".to_owned(),
+        "core.securityexception" => return "Security exception".to_owned(),
+        "core.finding" => return "Finding".to_owned(),
+        "core.findingsassessment" => return "Findings assessment".to_owned(),
+        "core.perimeter" => return "Perimeter".to_owned(),
+        "core.project" => return "Project".to_owned(),
+        "core.entity" => return "Entity".to_owned(),
+        "core.representative" => return "Representative".to_owned(),
+        "core.solution" => return "Solution".to_owned(),
+        "core.contract" => return "Contract".to_owned(),
+        "core.stakeholder" => return "Stakeholder".to_owned(),
+        "core.processing" => return "Processing activity".to_owned(),
+        "core.personaldata" => return "Personal data".to_owned(),
+        "core.purpose" => return "Purpose".to_owned(),
+        "core.datasubject" => return "Data subject".to_owned(),
+        "core.datarecipient" => return "Data recipient".to_owned(),
+        "core.datatransfer" => return "Data transfer".to_owned(),
+        "core.filteringlabel" => return "Label".to_owned(),
+        "core.referencecontrol" => return "Reference control".to_owned(),
+        "core.organisationobjective" => return "Organisation objective".to_owned(),
+        "core.appliedcontrol" => return "Control".to_owned(),
+        "core.policy" => return "Policy".to_owned(),
+        "core.evidence" => return "Evidence".to_owned(),
+        "core.evidencerevision" => return "Evidence revision".to_owned(),
+        "core.framework" => return "Framework".to_owned(),
+        "core.requirementnode" => return "Framework requirement".to_owned(),
+        "core.complianceassessment" => return "Compliance assessment".to_owned(),
+        "core.requirementassessment" => return "Requirement assessment".to_owned(),
+        "core.tasktemplate" => return "Task template".to_owned(),
+        "core.tasknode" => return "Task".to_owned(),
+        "core.folder" => return "Folder".to_owned(),
+        "iam.user" | "core.user" => return "User".to_owned(),
+        "doc_management.documentcontainer" => return "Policy container".to_owned(),
+        "doc_management.manageddocument" => return "Policy".to_owned(),
+        "doc_management.documentrevision" => return "Policy revision".to_owned(),
+        _ => {}
+    }
+    let tail = model.rsplit('.').next().unwrap_or(model).replace('_', " ");
+    let mut chars = tail.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => "Source record".to_owned(),
+    }
+}
+
+fn humanize_field_name(field: &str) -> String {
+    match field {
+        "eta" => "ETA".to_owned(),
+        "csf_function" => "CSF function".to_owned(),
+        other => other.replace('_', " "),
+    }
+}
+
+fn humanize_status(status: &str) -> String {
+    sanitize_single_line(status).replace('_', " ")
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KIB: f64 = 1024.0;
+    const MIB: f64 = 1024.0 * 1024.0;
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MiB", bytes as f64 / MIB)
+    } else if bytes >= 1024 {
+        format!("{:.1} KiB", bytes as f64 / KIB)
+    } else if bytes == 1 {
+        "1 byte".to_owned()
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
+fn format_oversized_detail(size: u64, limit: u64) -> String {
+    let size_text = format_bytes(size);
+    let limit_text = format_bytes(limit);
+    if size > limit && size_text == limit_text {
+        format!(
+            "Exceeds the {limit_text} limit ({} over).",
+            format_bytes(size - limit)
+        )
+    } else {
+        format!("{size_text} (limit {limit_text}).")
+    }
+}
+
+fn format_count(count: usize) -> String {
+    let digits = count.to_string();
+    let len = digits.len();
+    let mut out = String::with_capacity(len + len / 3);
+    for (idx, ch) in digits.chars().enumerate() {
+        if idx > 0 && (len - idx).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn plural(count: usize, singular: &str, plural: &str) -> String {
+    if count == 1 {
+        format!("1 {singular}")
+    } else {
+        format!("{} {plural}", format_count(count))
+    }
+}
+
+fn format_human_date(date: NaiveDate) -> String {
+    date.format("%-d %b %Y").to_string()
+}
+
+fn file_extension(file_name: &str) -> Option<String> {
+    let (_, ext) = file_name.rsplit_once('.')?;
+    let clean = ext.trim().to_ascii_lowercase();
+    (!clean.is_empty() && clean.len() <= 16 && clean.chars().all(|c| c.is_ascii_alphanumeric()))
+        .then_some(clean)
 }
 
 fn clamp_source_id(value: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
+    let clean = sanitize_single_line(value);
+    if clean.is_empty() {
         "unknown".to_owned()
     } else {
-        truncate_chars(trimmed, SOURCE_ID_MAX)
+        truncate_chars(&clean, SOURCE_ID_MAX)
     }
 }
 

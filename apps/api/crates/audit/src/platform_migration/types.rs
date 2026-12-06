@@ -228,6 +228,8 @@ pub struct MigrationPreviewPreservedItem {
     pub content_digest: Option<String>,
     #[schema(required = true)]
     pub detail: Option<String>,
+    #[schema(required = true)]
+    pub framework_key: Option<String>,
 }
 
 /// One finding raised in preview (missing link, unsupported field/file/entity, outside period,
@@ -243,6 +245,8 @@ pub struct MigrationFindingItem {
     pub detail: String,
     #[schema(required = true)]
     pub governing_date: Option<NaiveDate>,
+    #[schema(required = true)]
+    pub framework_key: Option<String>,
 }
 
 /// Dry-run preview returned by `POST /api/migrations/preview`.
@@ -332,6 +336,8 @@ pub struct MigrationSourceLink {
     #[schema(required = true)]
     pub content_digest: Option<String>,
     pub disposition: MigrationLinkDisposition,
+    #[schema(required = true)]
+    pub framework_key: Option<String>,
 }
 
 /// One unresolved or provenance-only item in a persisted post-import report.
@@ -347,6 +353,8 @@ pub struct MigrationUnresolvedItem {
     pub detail: String,
     #[schema(required = true)]
     pub governing_date: Option<NaiveDate>,
+    #[schema(required = true)]
+    pub framework_key: Option<String>,
 }
 
 /// Persisted post-import report (`POST /api/migrations` and `GET /api/migrations/{id}`).

@@ -23,7 +23,9 @@ use crate::{
 };
 
 use super::{
-    archive::{ParsedArchive, truncate_chars},
+    archive::{
+        ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars,
+    },
     constants::{
         DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
         TEXT_MAX,
@@ -127,6 +129,7 @@ struct SourceLinkRow {
     target_version_or_revision: Option<String>,
     content_digest: Option<String>,
     disposition: String,
+    framework_key: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -139,6 +142,7 @@ struct UnresolvedItemRow {
     reason_code: String,
     detail: String,
     governing_date: Option<NaiveDate>,
+    framework_key: Option<String>,
 }
 
 /// Lists persisted migration imports for the workspace, newest first.
@@ -207,7 +211,8 @@ pub(crate) async fn read_report(
                 sl.source_code, sl.source_label, sl.target_entity_type, sl.target_id,
                 sl.target_version_or_revision,
                 CASE WHEN sl.content_digest IS NULL THEN NULL ELSE 'sha256:' || sl.content_digest END AS content_digest,
-                mil.disposition
+                mil.disposition,
+                NULLIF(btrim(sl.source_metadata->>'framework'), '') AS framework_key
          FROM migration_import_links mil
          JOIN migration_source_links sl
            ON (sl.workspace_id, sl.id) = (mil.workspace_id, mil.source_link_id)
@@ -240,6 +245,7 @@ pub(crate) async fn read_report(
             target_version_or_revision: row.target_version_or_revision,
             content_digest: row.content_digest,
             disposition,
+            framework_key: row.framework_key,
         });
     }
     let next_after_link_id = if source_links.len() > limit {
@@ -251,7 +257,7 @@ pub(crate) async fn read_report(
 
     let unresolved_rows = sqlx::query_as::<_, UnresolvedItemRow>(
         "SELECT id, source_entity_type, source_id, source_label, category,
-                reason_code, detail, governing_date
+                reason_code, detail, governing_date, framework_key
          FROM migration_unresolved_items
          WHERE workspace_id = $1 AND import_id = $2
            AND ($3::bigint IS NULL OR id > $3)
@@ -279,6 +285,7 @@ pub(crate) async fn read_report(
             reason_code: row.reason_code,
             detail: row.detail,
             governing_date: row.governing_date,
+            framework_key: row.framework_key,
         });
     }
     let next_after_unresolved_id = if unresolved_items.len() > limit {
@@ -408,6 +415,7 @@ pub(crate) async fn execute_import(
                 Ok(stored) => stored,
                 Err(_) => {
                     tracing::error!("Migrated evidence document bytes could not be stored");
+                    drop(tx);
                     for digest in &written_digests {
                         evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                             .await;
@@ -419,6 +427,7 @@ pub(crate) async fn execute_import(
                 }
             };
             if stored != expected_digest {
+                drop(tx);
                 for digest in &written_digests {
                     evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                         .await;
@@ -1186,12 +1195,18 @@ async fn persist_plan_tx(
         let source_label = clamp_non_empty(&finding.source_label, SOURCE_ID_MAX, "unknown");
         let reason_code = clamp_non_empty(&finding.reason_code, 128, "unresolved");
         let detail = clamp_non_empty(&finding.detail, TEXT_MAX, "Unresolved item.");
+        let framework_key = finding
+            .framework_key
+            .as_deref()
+            .map(sanitize_single_line)
+            .filter(|key| !key.is_empty())
+            .map(|key| truncate_chars(&key, 128));
         sqlx::query(
             "INSERT INTO migration_unresolved_items (
                  workspace_id, import_id, source_entity_type, source_id, source_label,
-                 category, reason_code, detail, governing_date
+                 category, reason_code, detail, governing_date, framework_key
              )
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
         )
         .bind(&member.workspace_id)
         .bind(import_id)
@@ -1202,6 +1217,7 @@ async fn persist_plan_tx(
         .bind(&reason_code)
         .bind(&detail)
         .bind(finding.governing_date)
+        .bind(&framework_key)
         .execute(&mut **tx)
         .await
         .map_err(access::unavailable)?;
@@ -1248,13 +1264,14 @@ async fn record_source_link(
     link: NewSourceLink<'_>,
 ) -> Result<(), ApiFailure> {
     let source_id = clamp_non_empty(link.source_id, SOURCE_ID_MAX, "unknown");
-    let source_version = truncate_chars(link.source_version, 128);
+    let source_version = truncate_chars(&sanitize_single_line(link.source_version), 128);
     let source_code = link
         .source_code
-        .map(str::trim)
+        .map(sanitize_single_line)
         .filter(|code| !code.is_empty())
-        .map(|code| truncate_chars(code, EXTERNAL_CODE_MAX));
+        .map(|code| truncate_chars(&code, EXTERNAL_CODE_MAX));
     let source_label = clamp_non_empty(link.source_label, SOURCE_ID_MAX, "unknown");
+    let source_metadata = sanitize_json_value(link.source_metadata.clone(), false);
     let source_link_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO migration_source_links (
              workspace_id, source_platform, source_workspace_id, source_entity_type,
@@ -1287,7 +1304,7 @@ async fn record_source_link(
     .bind(link.target_version_or_revision)
     .bind(link.content_digest)
     .bind(ctx.import_id)
-    .bind(DbJson(link.source_metadata))
+    .bind(DbJson(&source_metadata))
     .fetch_one(&mut **tx)
     .await
     .map_err(access::unavailable)?;
@@ -1309,10 +1326,10 @@ async fn record_source_link(
 }
 
 fn clamp_non_empty(value: &str, max_chars: usize, fallback: &str) -> String {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
+    let clean = sanitize_single_line(value);
+    if clean.is_empty() {
         fallback.to_owned()
     } else {
-        truncate_chars(trimmed, max_chars)
+        truncate_chars(&clean, max_chars)
     }
 }
