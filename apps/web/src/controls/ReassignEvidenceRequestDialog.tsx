@@ -15,10 +15,13 @@ import type { EvidenceRequest } from "./evidenceRequestTransport";
 
 const ROLE_LABELS: Record<AssignableRole, string> = { operator: "An operator", participant: "A participant" };
 
-/** Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity. */
+/**
+ * Moves a request that waits for a submission to another member; the reason is kept with the request and in Activity.
+ * The register moves several at once: it names them in `subtitle` and passes every current assignee.
+ */
 export default function ReassignEvidenceRequestDialog({ access, request, busy, error, onCancel, onConfirm, onAuthFailure }: {
   access: WorkspaceAccess;
-  request: EvidenceRequest;
+  request: Pick<EvidenceRequest, "controlTitle" | "assigneeMemberId"> & { assigneeMemberIds?: readonly string[] };
   busy: boolean;
   error: string;
   onCancel: () => void;
@@ -32,7 +35,8 @@ export default function ReassignEvidenceRequestDialog({ access, request, busy, e
   const [submitted, setSubmitted] = useState(false);
   const trimmed = trimProgramText(reason);
   const assigneeError = !returned.has(assigneeMemberId) ? `Select an active ${role}.`
-    : assigneeMemberId === request.assigneeMemberId ? "Select someone other than the current assignee." : "";
+    : (request.assigneeMemberIds ?? [request.assigneeMemberId]).includes(assigneeMemberId)
+      ? "Select someone other than the current assignee." : "";
   const reasonError = !trimmed || trimmed.includes("\0") ? "Enter the reason for reassigning this request."
     : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 

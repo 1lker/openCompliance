@@ -4,6 +4,7 @@ import type { CheckSummary } from "../api";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { hrefForViewSearch, viewSearchForLocation } from "../routes/paths";
 import {
   isCheckView,
@@ -19,7 +20,7 @@ import {
  */
 function accessScope(search: string): string {
   const view = parseView(search);
-  return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search))
+  return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search))
     ? "evidence-session"
     : view;
 }

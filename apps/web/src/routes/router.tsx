@@ -11,6 +11,7 @@ import {
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -27,7 +28,7 @@ function guardView(view: WorkspaceView) {
   return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
     const search = viewSearchForLocation(location.pathname, location.searchStr);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search));
+      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search));
     if (isRouteRestricted(context.session.access, view, evidenceSessionRoute)) throw new ViewRestrictedError(view);
   };
 }
@@ -83,7 +84,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const evidenceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
-    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document"),
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
+      "state", "owner", "framework", "control", "afterDueOn", "afterControlId"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const engagementsRoute = createRoute({

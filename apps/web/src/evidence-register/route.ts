@@ -1,0 +1,82 @@
+import type { components } from "../generated/schema";
+
+export type RegisterState = components["schemas"]["RegisterState"];
+
+export const REGISTER_STATES: readonly RegisterState[] = ["overdue", "stale", "due_soon", "never_provided", "collected"];
+
+/** The owner filter value for requests whose assignee may no longer be asked for evidence. */
+export const NO_OWNER = "none";
+
+/** The register's filters and page, as the URL keeps them. */
+export type RegisterFilters = {
+  state: RegisterState[];
+  owner: string[];
+  framework: string[];
+  control: string[];
+};
+
+export type RegisterCursor = { dueOn: string; controlId: string; id: string };
+
+export type RegisterRoute = RegisterFilters & { cursor: RegisterCursor | null };
+
+const FILTER_KEYS = ["state", "owner", "framework", "control"] as const;
+const CURSOR_KEYS = { dueOn: "afterDueOn", controlId: "afterControlId", id: "afterId" } as const;
+
+export const requestsSearch = "?view=evidence&section=requests";
+
+export function isEvidenceRequestsRoute(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.get("view") === "evidence" && params.get("section") === "requests";
+}
+
+function listOf(params: URLSearchParams, key: string): string[] {
+  const value = params.get(key);
+  return value ? [...new Set(value.split(",").filter(Boolean))] : [];
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const RECORD_ID = /^[1-9][0-9]{0,18}$/;
+
+export function parseRegisterRoute(search: string): RegisterRoute {
+  const params = new URLSearchParams(search);
+  const dueOn = params.get(CURSOR_KEYS.dueOn);
+  const controlId = params.get(CURSOR_KEYS.controlId);
+  const id = params.get(CURSOR_KEYS.id);
+  return {
+    state: listOf(params, "state").filter((value): value is RegisterState => REGISTER_STATES.includes(value as RegisterState)),
+    owner: listOf(params, "owner"),
+    framework: listOf(params, "framework").filter((value) => RECORD_ID.test(value)),
+    control: listOf(params, "control").filter((value) => RECORD_ID.test(value)),
+    cursor: dueOn && DATE.test(dueOn) && controlId && RECORD_ID.test(controlId) && id && RECORD_ID.test(id)
+      ? { dueOn, controlId, id }
+      : null,
+  };
+}
+
+/** The register's search with these filters, on the page after `cursor` (the first page without one). */
+export function registerSearch(filters: RegisterFilters, cursor: RegisterCursor | null = null): string {
+  const params = new URLSearchParams({ view: "evidence", section: "requests" });
+  for (const key of FILTER_KEYS) {
+    if (filters[key].length > 0) params.set(key, filters[key].join(","));
+  }
+  if (cursor) {
+    params.set(CURSOR_KEYS.dueOn, cursor.dueOn);
+    params.set(CURSOR_KEYS.controlId, cursor.controlId);
+    params.set(CURSOR_KEYS.id, cursor.id);
+  }
+  return `?${params}`;
+}
+
+/** The query the API reads for these filters and page. */
+export function registerQuery(route: RegisterRoute): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    if (route[key].length > 0) params.set(key, route[key].join(","));
+  }
+  if (route.cursor) {
+    params.set(CURSOR_KEYS.dueOn, route.cursor.dueOn);
+    params.set(CURSOR_KEYS.controlId, route.cursor.controlId);
+    params.set(CURSOR_KEYS.id, route.cursor.id);
+  }
+  return params;
+}

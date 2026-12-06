@@ -2,15 +2,17 @@ import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { hrefForViewSearch } from "../routes/paths";
 import { views } from "../workspace-nav";
+import { requestsSearch } from "../evidence-register/route";
 import { documentsSearch } from "./route";
 import { requestDocumentUpload, useDocumentStorageSetUp } from "./uploadRequests";
 
-/** Tabs between check results and private documents inside Evidence. */
-export function EvidenceSections({ current }: { current: "checks" | "documents" }) {
+/** Tabs between check results, private documents and the evidence requests inside Evidence. */
+export function EvidenceSections({ current }: { current: "checks" | "documents" | "requests" }) {
   return (
     <TabList value={current} onChange={() => undefined} hasDivider>
       <Tab value="checks" label="Checks" href={views.evidence.href} />
       <Tab value="documents" label="Documents" href={hrefForViewSearch(documentsSearch)} />
+      <Tab value="requests" label="Requests" href={hrefForViewSearch(requestsSearch)} />
     </TabList>
   );
 }

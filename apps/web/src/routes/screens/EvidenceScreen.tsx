@@ -2,6 +2,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
+import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
@@ -18,6 +19,12 @@ export default function EvidenceScreen() {
   if (session.evidenceDocuments && access?.role === "operator") {
     return (
       <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
+  if (session.evidenceRequests && access?.role === "operator") {
+    return verifyingNavigation ? <WorkspacePending view="evidence" /> : (
+      <EvidenceRegister key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
