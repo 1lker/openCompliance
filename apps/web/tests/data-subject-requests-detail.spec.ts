@@ -1138,7 +1138,7 @@ test("scope picker follows nextBefore pages, retries on error, and formats off-p
         access: privacyOperator,
         entries: [
           {
-            id: "52",
+            id: "50",
             kind: "environment",
             name: "Support desk provider",
             description: "Ticket history.",

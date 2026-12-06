@@ -231,16 +231,15 @@ function DsrFormDrawerBody({
   };
 
   const scopeOptions = useMemo(() => {
-    const byId = new Map<string, { value: string; label: string; description?: string }>();
+    const byId = new Map<string, { value: string; label: string }>();
     for (const entry of scope.entries) {
-      byId.set(entry.id, { value: entry.id, label: entry.name, description: scopeKindLabel(entry.kind) });
+      byId.set(entry.id, { value: entry.id, label: `${entry.name} · ${scopeKindLabel(entry.kind)}` });
     }
     for (const existing of request?.affectedSystems ?? []) {
       if (!byId.has(existing.scopeEntryId)) {
         byId.set(existing.scopeEntryId, {
           value: existing.scopeEntryId,
-          label: existing.name,
-          description: scopeKindLabel(existing.kind),
+          label: `${existing.name} · ${scopeKindLabel(existing.kind)}`,
         });
       }
     }
