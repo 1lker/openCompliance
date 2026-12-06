@@ -97,7 +97,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn certificate_state_preserves_recorded_certificate_on_ended_vendors_while_attention_excludes_them() {
+    fn certificate_state_keeps_ended_vendor_certificate_out_of_attention() {
         let state_sql = certificate_state("v", "certificate", "$2");
         assert!(
             !state_sql.contains("ended"),

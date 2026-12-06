@@ -2267,7 +2267,8 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
     // Facet options keep every owner in the view even while filtered.
     assert_eq!(owner_ids(&by_status), ["omar", "priya"]);
 
-    let (status, untiered) = call(&fx.app, "/api/vendors?tier=none", Some(&fx.operator), None).await;
+    let (status, untiered) =
+        call(&fx.app, "/api/vendors?tier=none", Some(&fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{untiered}");
     assert_eq!(untiered["total"], 1);
     assert_eq!(
