@@ -1,0 +1,540 @@
+//! Safe bounded parser for CISO Assistant `clica.py backup-full` `.tar.gz` archives:
+//! - `backup.json.gz`: Django `dumpdata` JSON array
+//! - `backup-manifest.jsonl` (optional): per-attachment metadata lines
+//! - `attachments/evidence-revisions/{evidence_id}_v{version}_{filename}`: raw attachment payloads
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{Cursor, Read},
+    path::{Component, Path},
+};
+
+use flate2::read::GzDecoder;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::{evidence_documents::unsafe_file_name_char, evidence_store};
+
+use super::constants::{
+    DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+};
+
+const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+const ATTACHMENTS_PREFIX: &str = "attachments/evidence-revisions/";
+
+/// Failure parsing a CISO Assistant backup archive.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArchiveError {
+    Empty,
+    TooLarge,
+    Invalid(&'static str),
+}
+
+impl ArchiveError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Empty => "archive_empty",
+            Self::TooLarge => "archive_too_large",
+            Self::Invalid(_) => "archive_invalid",
+        }
+    }
+}
+
+/// Raw attachment payload read from `attachments/evidence-revisions/...`.
+#[derive(Clone, Debug)]
+pub enum AttachmentPayload {
+    /// Bytes within `evidence_store::MAX_OBJECT_BYTES` (8 MiB).
+    Bytes(Vec<u8>),
+    /// Declared size exceeded `evidence_store::MAX_OBJECT_BYTES`; bytes were not buffered.
+    Oversized { declared_size: u64 },
+}
+
+/// One attachment file present in the archive.
+#[derive(Clone, Debug)]
+pub struct ArchiveAttachment {
+    pub archive_path: String,
+    pub file_name: String,
+    pub payload: AttachmentPayload,
+}
+
+/// One line of `backup-manifest.jsonl` emitted by `clica.py backup-full`.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ManifestEntry {
+    pub id: String,
+    pub evidence_id: String,
+    pub version: i32,
+    pub filename: String,
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub attachment_hash: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+}
+
+/// One Django `dumpdata` object from `backup.json.gz`.
+#[derive(Clone, Debug)]
+pub struct DjangoObject {
+    pub model: String,
+    pub pk: String,
+    pub fields: Map<String, Value>,
+}
+
+/// Parsed CISO Assistant `backup-full` archive ready for planning.
+#[derive(Clone, Debug)]
+pub struct ParsedArchive {
+    /// Lowercase 64-hex SHA-256 of the uploaded `.tar.gz` bytes.
+    pub archive_digest: String,
+    pub source_workspace_id: String,
+    pub source_workspace_name: Option<String>,
+    pub objects: Vec<DjangoObject>,
+    pub manifest: Vec<ManifestEntry>,
+    /// Keyed by normalized archive path (`attachments/evidence-revisions/...`).
+    pub attachments_by_path: BTreeMap<String, ArchiveAttachment>,
+    /// Secondary lookup by `(evidence_id, version)` when the filename follows `{evidence_id}_v{version}_{filename}`.
+    pub attachments_by_key: BTreeMap<(String, i32), String>,
+}
+
+#[derive(Deserialize)]
+struct RawDjangoObject {
+    model: String,
+    pk: Value,
+    fields: Map<String, Value>,
+}
+
+struct RawTarMember {
+    segments: Vec<String>,
+    payload: AttachmentPayload,
+}
+
+/// Parses a gzipped tar archive containing a CISO Assistant `backup-full` export.
+/// Enforces strict decompression caps to refuse gzip/tar bombs and rejects unsafe paths or links.
+pub fn parse_ciso_backup_archive(archive_bytes: &[u8]) -> Result<ParsedArchive, ArchiveError> {
+    if archive_bytes.is_empty() {
+        return Err(ArchiveError::Empty);
+    }
+    if !archive_bytes.starts_with(&GZIP_MAGIC) {
+        return Err(ArchiveError::Invalid(
+            "archive must be gzip-compressed (.tar.gz)",
+        ));
+    }
+
+    let archive_digest = evidence_store::sha256(archive_bytes);
+    let tar_bytes = decompress_gzip_bounded(archive_bytes, MAX_ARCHIVE_TAR_BYTES)?;
+    let raw_members = read_tar_members(&tar_bytes)?;
+    if raw_members.is_empty() {
+        return Err(ArchiveError::Invalid("archive contains no files"));
+    }
+
+    let strip_prefix = common_single_root_prefix(&raw_members);
+    let mut normalized_paths = BTreeSet::new();
+    let mut backup_json_gz: Option<Vec<u8>> = None;
+    let mut manifest_bytes: Option<Vec<u8>> = None;
+    let mut attachments_by_path = BTreeMap::new();
+    let mut attachments_by_key = BTreeMap::new();
+
+    for member in raw_members {
+        let rel_segments = if strip_prefix {
+            &member.segments[1..]
+        } else {
+            &member.segments[..]
+        };
+        if rel_segments.is_empty() {
+            return Err(ArchiveError::Invalid("archive contains an empty file path"));
+        }
+        let path = rel_segments.join("/");
+        if !normalized_paths.insert(path.clone()) {
+            return Err(ArchiveError::Invalid(
+                "archive contains duplicate file paths",
+            ));
+        }
+
+        if path == "backup.json.gz" {
+            match member.payload {
+                AttachmentPayload::Bytes(bytes) => backup_json_gz = Some(bytes),
+                AttachmentPayload::Oversized { .. } => return Err(ArchiveError::TooLarge),
+            }
+        } else if path == "backup-manifest.jsonl" {
+            match member.payload {
+                AttachmentPayload::Bytes(bytes) => manifest_bytes = Some(bytes),
+                AttachmentPayload::Oversized { .. } => return Err(ArchiveError::TooLarge),
+            }
+        } else if let Some(rest) = path.strip_prefix(ATTACHMENTS_PREFIX) {
+            if rest.is_empty() || rest.contains('/') {
+                return Err(ArchiveError::Invalid("invalid attachment path in archive"));
+            }
+            let (parsed_key, logical_name) = parse_attachment_filename(rest);
+            if let Some(key) = parsed_key {
+                attachments_by_key
+                    .entry(key)
+                    .or_insert_with(|| path.clone());
+            }
+            attachments_by_path.insert(
+                path.clone(),
+                ArchiveAttachment {
+                    archive_path: path,
+                    file_name: logical_name,
+                    payload: member.payload,
+                },
+            );
+        }
+    }
+
+    let backup_gz =
+        backup_json_gz.ok_or(ArchiveError::Invalid("archive is missing backup.json.gz"))?;
+    if !backup_gz.starts_with(&GZIP_MAGIC) {
+        return Err(ArchiveError::Invalid(
+            "backup.json.gz must be gzip-compressed",
+        ));
+    }
+    let backup_json = decompress_gzip_bounded(&backup_gz, MAX_BACKUP_JSON_BYTES)?;
+    let raw_objects: Vec<RawDjangoObject> = serde_json::from_slice(&backup_json)
+        .map_err(|_| ArchiveError::Invalid("backup.json.gz is not a valid Django fixture array"))?;
+
+    let mut objects = Vec::with_capacity(raw_objects.len());
+    for raw in raw_objects {
+        let model = sanitize_single_line(&raw.model).to_ascii_lowercase();
+        if model.is_empty() {
+            return Err(ArchiveError::Invalid(
+                "backup.json.gz contains an object with an empty model name",
+            ));
+        }
+        let pk = value_to_pk(&raw.pk).ok_or(ArchiveError::Invalid(
+            "backup.json.gz contains an object with an invalid primary key",
+        ))?;
+        objects.push(DjangoObject {
+            model,
+            pk,
+            fields: sanitize_object_fields(raw.fields),
+        });
+    }
+
+    let manifest = match manifest_bytes {
+        Some(bytes) => parse_manifest_jsonl(&bytes)?,
+        None => Vec::new(),
+    };
+
+    let (source_workspace_id, source_workspace_name) = derive_source_workspace(&objects);
+
+    Ok(ParsedArchive {
+        archive_digest,
+        source_workspace_id,
+        source_workspace_name,
+        objects,
+        manifest,
+        attachments_by_path,
+        attachments_by_key,
+    })
+}
+
+fn decompress_gzip_bounded(input: &[u8], max_bytes: usize) -> Result<Vec<u8>, ArchiveError> {
+    let limit = u64::try_from(max_bytes)
+        .ok()
+        .and_then(|v| v.checked_add(1))
+        .ok_or(ArchiveError::TooLarge)?;
+    let decoder = GzDecoder::new(Cursor::new(input));
+    let mut output = Vec::new();
+    decoder
+        .take(limit)
+        .read_to_end(&mut output)
+        .map_err(|_| ArchiveError::Invalid("corrupt gzip stream"))?;
+    if output.len() > max_bytes {
+        return Err(ArchiveError::TooLarge);
+    }
+    Ok(output)
+}
+
+fn read_tar_members(tar_bytes: &[u8]) -> Result<Vec<RawTarMember>, ArchiveError> {
+    let mut archive = tar::Archive::new(Cursor::new(tar_bytes));
+    let entries = archive
+        .entries()
+        .map_err(|_| ArchiveError::Invalid("corrupt tar archive"))?;
+
+    let mut members = Vec::new();
+    for entry_result in entries {
+        let mut entry = entry_result.map_err(|_| ArchiveError::Invalid("corrupt tar entry"))?;
+        let entry_type = entry.header().entry_type();
+        if entry_type.is_dir() {
+            continue;
+        }
+        if !entry_type.is_file() {
+            return Err(ArchiveError::Invalid(
+                "archive contains a symlink, hardlink, or non-regular entry",
+            ));
+        }
+        let path_bytes = entry.path_bytes().into_owned();
+        let raw_path = std::str::from_utf8(&path_bytes)
+            .map_err(|_| ArchiveError::Invalid("archive entry path is not valid UTF-8"))?;
+        let segments = normalize_tar_path(raw_path)?;
+        let declared_size = entry
+            .header()
+            .size()
+            .map_err(|_| ArchiveError::Invalid("invalid tar entry size"))?;
+
+        let payload = if declared_size > evidence_store::MAX_OBJECT_BYTES as u64 {
+            // Drain entry inside tar reader without buffering > 8 MiB into RAM.
+            let mut sink = std::io::sink();
+            std::io::copy(&mut entry, &mut sink)
+                .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
+            AttachmentPayload::Oversized { declared_size }
+        } else {
+            let capacity = usize::try_from(declared_size).map_err(|_| ArchiveError::TooLarge)?;
+            let mut bytes = Vec::with_capacity(capacity);
+            entry
+                .read_to_end(&mut bytes)
+                .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
+            if bytes.len() as u64 != declared_size {
+                return Err(ArchiveError::Invalid("tar entry truncated"));
+            }
+            AttachmentPayload::Bytes(bytes)
+        };
+
+        members.push(RawTarMember { segments, payload });
+    }
+    Ok(members)
+}
+
+fn normalize_tar_path(raw_path: &str) -> Result<Vec<String>, ArchiveError> {
+    if raw_path.is_empty()
+        || raw_path.contains('\0')
+        || raw_path.contains('\\')
+        || raw_path.starts_with('/')
+    {
+        return Err(ArchiveError::Invalid("archive contains an unsafe path"));
+    }
+    let mut segments = Vec::new();
+    for component in Path::new(raw_path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(part) => {
+                let text = part
+                    .to_str()
+                    .ok_or(ArchiveError::Invalid("archive path is not valid UTF-8"))?;
+                if text.is_empty() {
+                    return Err(ArchiveError::Invalid(
+                        "archive contains an empty path segment",
+                    ));
+                }
+                segments.push(text.to_owned());
+            }
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(ArchiveError::Invalid(
+                    "archive contains a path traversal or absolute path",
+                ));
+            }
+        }
+    }
+    if segments.is_empty() {
+        return Err(ArchiveError::Invalid("archive contains an empty file path"));
+    }
+    Ok(segments)
+}
+
+fn common_single_root_prefix(members: &[RawTarMember]) -> bool {
+    let Some(first) = members.first() else {
+        return false;
+    };
+    if first.segments.len() < 2 {
+        return false;
+    }
+    let root = &first.segments[0];
+    if root == "attachments" {
+        return false;
+    }
+    members
+        .iter()
+        .all(|member| member.segments.len() >= 2 && member.segments[0] == *root)
+}
+
+fn parse_attachment_filename(name: &str) -> (Option<(String, i32)>, String) {
+    let mut offset = 0;
+    while let Some(pos) = name[offset..].find("_v") {
+        let idx = offset + pos;
+        let evidence_id = &name[..idx];
+        let after_v = &name[idx + 2..];
+        if !evidence_id.is_empty()
+            && let Some((version_str, file_name)) = after_v.split_once('_')
+            && !version_str.is_empty()
+            && version_str.bytes().all(|byte| byte.is_ascii_digit())
+            && let Ok(version) = version_str.parse::<i32>()
+            && version > 0
+            && !file_name.is_empty()
+        {
+            return (
+                Some((evidence_id.to_owned(), version)),
+                file_name.to_owned(),
+            );
+        }
+        offset = idx + 2;
+        if offset >= name.len() {
+            break;
+        }
+    }
+    (None, name.to_owned())
+}
+
+fn parse_manifest_jsonl(bytes: &[u8]) -> Result<Vec<ManifestEntry>, ArchiveError> {
+    if bytes.len() > MAX_MANIFEST_BYTES {
+        return Err(ArchiveError::TooLarge);
+    }
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| ArchiveError::Invalid("backup-manifest.jsonl is not valid UTF-8"))?;
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut entry: ManifestEntry = serde_json::from_str(trimmed)
+            .map_err(|_| ArchiveError::Invalid("backup-manifest.jsonl contains malformed JSON"))?;
+        entry.id = sanitize_single_line(&entry.id);
+        entry.evidence_id = sanitize_single_line(&entry.evidence_id);
+        entry.filename = sanitize_single_line(&entry.filename);
+        entry.attachment_hash = entry
+            .attachment_hash
+            .as_deref()
+            .map(sanitize_single_line)
+            .filter(|hash| !hash.is_empty());
+        entry.created_at = entry
+            .created_at
+            .as_deref()
+            .map(sanitize_single_line)
+            .filter(|ts| !ts.is_empty());
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+fn value_to_pk(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => {
+            let clean = sanitize_single_line(s);
+            (!clean.is_empty()).then_some(clean)
+        }
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn derive_source_workspace(objects: &[DjangoObject]) -> (String, Option<String>) {
+    // Prefer a ROOT/GLOBAL folder, otherwise the first `core.folder` row, else `"default"`.
+    let folders: Vec<&DjangoObject> = objects
+        .iter()
+        .filter(|obj| obj.model == "core.folder")
+        .collect();
+    let chosen = folders
+        .iter()
+        .find(|obj| {
+            obj.fields
+                .get("content_type")
+                .and_then(Value::as_str)
+                .is_some_and(|ct| ct.eq_ignore_ascii_case("GL") || ct.eq_ignore_ascii_case("ROOT"))
+        })
+        .or_else(|| folders.first())
+        .copied();
+    match chosen {
+        Some(folder) => {
+            let name = folder
+                .fields
+                .get("name")
+                .and_then(Value::as_str)
+                .map(sanitize_single_line)
+                .filter(|name| !name.is_empty())
+                .map(|name| truncate_chars(&name, 255));
+            let workspace_id = sanitize_single_line(&folder.pk);
+            let workspace_id = if workspace_id.is_empty() {
+                DEFAULT_SOURCE_WORKSPACE_ID.to_owned()
+            } else {
+                truncate_chars(&workspace_id, 255)
+            };
+            (workspace_id, name)
+        }
+        None => (DEFAULT_SOURCE_WORKSPACE_ID.to_owned(), None),
+    }
+}
+
+const MULTILINE_FIELDS: [&str; 6] = [
+    "description",
+    "content",
+    "observation",
+    "notes",
+    "comment",
+    "comments",
+];
+
+fn sanitize_object_fields(fields: Map<String, Value>) -> Map<String, Value> {
+    let mut clean = Map::with_capacity(fields.len());
+    for (key, value) in fields {
+        let clean_key = sanitize_single_line(&key);
+        if clean_key.is_empty() {
+            continue;
+        }
+        let preserve_newlines = MULTILINE_FIELDS.contains(&clean_key.as_str());
+        clean.insert(clean_key, sanitize_json_value(value, preserve_newlines));
+    }
+    clean
+}
+
+/// Recursively strips NUL and disallowed control characters from every string and object key in
+/// untrusted JSON values, optionally preserving newlines and tabs in long text.
+pub(crate) fn sanitize_json_value(value: Value, preserve_newlines: bool) -> Value {
+    match value {
+        Value::String(s) => Value::String(if preserve_newlines {
+            sanitize_multiline(&s)
+        } else {
+            sanitize_single_line(&s)
+        }),
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(|item| sanitize_json_value(item, preserve_newlines))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut clean = Map::with_capacity(map.len());
+            for (k, v) in map {
+                let clean_key = sanitize_single_line(&k);
+                if !clean_key.is_empty() {
+                    clean.insert(clean_key, sanitize_json_value(v, preserve_newlines));
+                }
+            }
+            Value::Object(clean)
+        }
+        other => other,
+    }
+}
+
+/// Removes NUL, disallowed control characters, and Unicode bidi controls from single-line text,
+/// converting line breaks and tabs to spaces and collapsing repeated whitespace.
+pub(crate) fn sanitize_single_line(raw: &str) -> String {
+    raw.chars()
+        .filter_map(|ch| {
+            if matches!(ch, '\n' | '\r' | '\t') {
+                Some(' ')
+            } else if ch.is_control() || unsafe_file_name_char(ch) {
+                None
+            } else {
+                Some(ch)
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Removes NUL, disallowed control characters, and Unicode bidi controls from long text while
+/// preserving normalized newlines (`\n`) and tabs (`\t`).
+pub(crate) fn sanitize_multiline(raw: &str) -> String {
+    raw.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|&ch| matches!(ch, '\n' | '\t') || (!ch.is_control() && !unsafe_file_name_char(ch)))
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+pub(crate) fn truncate_chars(value: &str, max_chars: usize) -> String {
+    value.chars().take(max_chars).collect()
+}

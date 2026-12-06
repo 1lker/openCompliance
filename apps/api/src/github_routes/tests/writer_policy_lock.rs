@@ -675,6 +675,167 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             ));
         }
     }
+
+    // Platform migration upload (POST /api/migrations with raw .tar.gz body) holds the sign-in
+    // policy lock in both orderings: before the mode change finishes and throughout its write.
+    {
+        let backup_gz = crate::platform_migration::test_support::gzip_bytes(
+            &serde_json::to_vec(&json!([
+                {
+                    "model": "core.folder",
+                    "pk": "10000000-0000-4000-8000-000000000010",
+                    "fields": { "name": "Policy Lock Fixture" }
+                },
+                {
+                    "model": "core.appliedcontrol",
+                    "pk": "40000000-0000-4000-8000-000000000010",
+                    "fields": {
+                        "ref_id": "PL-01",
+                        "name": "Policy lock check control",
+                        "description": "Synthetic control for writer policy lock verification.",
+                        "status": "active",
+                        "folder": "10000000-0000-4000-8000-000000000010"
+                    }
+                }
+            ]))
+            .unwrap(),
+        );
+        let archive = crate::platform_migration::test_support::build_tar_gz(&[(
+            "backup.json.gz",
+            &backup_gz,
+        )]);
+
+        // Ordering 1: mode change holds policy row first -> migration waits and is refused 401.
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        let app = router(&pool, None);
+        let mut change = pool.begin().await.unwrap();
+        let change_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *change)
+            .await
+            .unwrap();
+        sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+            .fetch_one(&mut *change)
+            .await
+            .unwrap();
+        let uri = format!(
+            "/api/migrations?workspaceId={workspace}&memberId={member}&requestId=mig-lock-1&sourcePlatform=ciso_assistant"
+        );
+        let request = tokio::spawn({
+            let (app, cookie, archive) = (app.clone(), cookie.clone(), archive.clone());
+            async move {
+                app.oneshot(
+                    Request::post(uri)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/gzip")
+                        .body(Body::from(archive))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+        let waiting = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if request.is_finished() {
+                    return false;
+                }
+                if blocked_by(&pool, change_pid).await {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap_or(false);
+        if !waiting {
+            failures.push(
+                "run a platform migration: did not wait for the sign-in mode change in progress"
+                    .to_owned(),
+            );
+        }
+        finish_mode_change(change).await;
+        let status = request.await.unwrap();
+        if status != StatusCode::UNAUTHORIZED {
+            failures.push(format!(
+                "run a platform migration: answered {status} instead of refusing once the mode changed"
+            ));
+        }
+        let written: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM migration_imports WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        if written != 0 {
+            failures.push(format!(
+                "run a platform migration: persisted {written} migration_imports row(s) after mode change"
+            ));
+        }
+
+        // Ordering 2: migration holds policy lock through its write -> mode change waits for it.
+        crate::oidc_store::activate_policy(&pool, None, true)
+            .await
+            .unwrap();
+        let (workspace, member, cookie) = signed_in_operator(&pool, &router(&pool, None)).await;
+        let app = router(&pool, None);
+        let mut hold = pool.begin().await.unwrap();
+        let hold_pid = backend(&mut hold).await;
+        sqlx::query("LOCK TABLE migration_imports IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        let uri = format!(
+            "/api/migrations?workspaceId={workspace}&memberId={member}&requestId=mig-lock-2&sourcePlatform=ciso_assistant"
+        );
+        let request = tokio::spawn({
+            let (app, cookie, archive) = (app.clone(), cookie.clone(), archive);
+            async move {
+                app.oneshot(
+                    Request::post(uri)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/gzip")
+                        .body(Body::from(archive))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+        if let Some(writer_pid) = waiting_for(&pool, hold_pid, &request).await {
+            let change = tokio::spawn({
+                let pool = pool.clone();
+                async move {
+                    let mut change = pool.begin().await.unwrap();
+                    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+                        .fetch_one(&mut *change)
+                        .await
+                        .unwrap();
+                    finish_mode_change(change).await;
+                }
+            });
+            if waiting_for(&pool, writer_pid, &change).await.is_none() {
+                failures.push(
+                    "run a platform migration: a sign-in mode change did not wait for the write in progress"
+                        .to_owned(),
+                );
+            }
+            hold.rollback().await.unwrap();
+            request.await.unwrap();
+            change.await.unwrap();
+        } else {
+            failures.push("run a platform migration: did not reach its write".to_owned());
+            hold.rollback().await.unwrap();
+            request.await.unwrap();
+        }
+    }
+
     source.abort();
     assert!(failures.is_empty(), "{failures:#?}");
 }
