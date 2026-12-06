@@ -2701,17 +2701,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
           }
         ],
         "responses": {
@@ -2726,7 +2715,7 @@
             }
           },
           "400": {
-            "description": "Invalid limit or cursor",
+            "description": "Invalid cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -18917,17 +18906,6 @@
             }
           },
           {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          },
-          {
             "name": "q",
             "in": "query",
             "description": "Case-insensitive search across name, purpose, and controller details.",
@@ -19000,7 +18978,7 @@
           {
             "name": "missingLegalBasis",
             "in": "query",
-            "description": "When true, return only activities with no recorded legal basis.",
+            "description": "When true, return only controller activities with no recorded legal basis.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -19009,7 +18987,7 @@
           {
             "name": "missingRetention",
             "in": "query",
-            "description": "When true, return only activities with no recorded retention period.",
+            "description": "When true, return only controller activities with no recorded retention period.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -19028,7 +19006,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter, search, limit, or page cursor",
+            "description": "Invalid filter, search, or page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -19300,17 +19278,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
           }
         ],
         "responses": {
@@ -19325,7 +19292,7 @@
             }
           },
           "400": {
-            "description": "Invalid limit or cursor",
+            "description": "Invalid cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -19660,17 +19627,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
           }
         ],
         "responses": {
@@ -19685,7 +19641,7 @@
             }
           },
           "400": {
-            "description": "Invalid activity ID, limit, or cursor",
+            "description": "Invalid activity ID or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -19805,7 +19761,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, or session binding refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -19872,17 +19828,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
           }
         ],
         "responses": {
@@ -19897,7 +19842,7 @@
             }
           },
           "400": {
-            "description": "Invalid activity ID, limit, or cursor",
+            "description": "Invalid activity ID or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -20017,7 +19962,7 @@
             }
           },
           "403": {
-            "description": "Origin, capability, or session binding refused; or the route does not admit the member's role",
+            "description": "Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -20430,17 +20375,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size from 1 to 100. Defaults to 30.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
           }
         ],
         "responses": {
@@ -20455,7 +20389,7 @@
             }
           },
           "400": {
-            "description": "Invalid activity ID, limit, or revision cursor",
+            "description": "Invalid activity ID or revision cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -34212,7 +34146,7 @@
           "reviewIntervalDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
+            "maximum": 65535,
             "minimum": 1
           },
           "workspaceId": {
@@ -37450,7 +37384,7 @@
           "reviewIntervalDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
+            "maximum": 65535,
             "minimum": 1
           },
           "role": {
@@ -52139,18 +52073,19 @@
           },
           "description": {
             "type": "string",
-            "maxLength": 4000,
+            "maxLength": 16000,
             "minLength": 1
           },
           "dpoAdvice": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "maxLength": 16000
           },
           "measures": {
             "type": "string",
-            "maxLength": 4000,
+            "maxLength": 16000,
             "minLength": 1
           },
           "memberId": {
@@ -52158,7 +52093,7 @@
           },
           "necessityAndProportionality": {
             "type": "string",
-            "maxLength": 4000,
+            "maxLength": 16000,
             "minLength": 1
           },
           "requestId": {
@@ -54754,7 +54689,7 @@
           "reviewIntervalDays": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3650,
+            "maximum": 65535,
             "minimum": 1
           },
           "role": {

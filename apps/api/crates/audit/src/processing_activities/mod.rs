@@ -12,9 +12,7 @@ use crate::{
     api_error,
     audit_engagement::MAX_SELECTIONS,
     control_register::{
-        self, TEXT_MAX, TITLE_MAX, invalid, not_found,
-        policies::CONTENT_MAX,
-        positive_id, text,
+        self, TEXT_MAX, TITLE_MAX, invalid, not_found, policies::CONTENT_MAX, positive_id, text,
     },
     test_settings, valid_id,
 };

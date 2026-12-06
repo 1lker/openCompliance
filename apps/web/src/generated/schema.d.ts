@@ -15661,8 +15661,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
             };
             header?: never;
             path: {
@@ -15682,7 +15680,7 @@ export interface operations {
                     "application/json": components["schemas"]["EngagementProcessingExportPage"];
                 };
             };
-            /** @description Invalid limit or cursor */
+            /** @description Invalid cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28741,8 +28739,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
                 /** @description Case-insensitive search across name, purpose, and controller details. */
                 q?: string;
                 /** @description Filter by controller or processor role. */
@@ -28753,9 +28749,9 @@ export interface operations {
                 reviewState?: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
                 /** @description Filter by derived DPIA status. */
                 dpiaStatus?: "unscreened" | "not_required" | "required" | "completed";
-                /** @description When true, return only activities with no recorded legal basis. */
+                /** @description When true, return only controller activities with no recorded legal basis. */
                 missingLegalBasis?: boolean;
-                /** @description When true, return only activities with no recorded retention period. */
+                /** @description When true, return only controller activities with no recorded retention period. */
                 missingRetention?: boolean;
             };
             header?: never;
@@ -28773,7 +28769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessingActivityPage"];
                 };
             };
-            /** @description Invalid filter, search, limit, or page cursor */
+            /** @description Invalid filter, search, or page cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28975,8 +28971,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
             };
             header?: never;
             path?: never;
@@ -28993,7 +28987,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessingActivityExportPage"];
                 };
             };
-            /** @description Invalid limit or cursor */
+            /** @description Invalid cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29259,8 +29253,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
             };
             header?: never;
             path: {
@@ -29280,7 +29272,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaRecordPage"];
                 };
             };
-            /** @description Invalid activity ID, limit, or cursor */
+            /** @description Invalid activity ID or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29379,7 +29371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29422,8 +29414,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
             };
             header?: never;
             path: {
@@ -29443,7 +29433,7 @@ export interface operations {
                     "application/json": components["schemas"]["DpiaScreeningPage"];
                 };
             };
-            /** @description Invalid activity ID, limit, or cursor */
+            /** @description Invalid activity ID or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29542,7 +29532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin, capability, or session binding refused; or the route does not admit the member's role */
+            /** @description Origin, capability, session binding, or self-approval refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29864,8 +29854,6 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
-                /** @description Page size from 1 to 100. Defaults to 30. */
-                limit?: number;
             };
             header?: never;
             path: {
@@ -29885,7 +29873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessingActivityRevisionPage"];
                 };
             };
-            /** @description Invalid activity ID, limit, or revision cursor */
+            /** @description Invalid activity ID or revision cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

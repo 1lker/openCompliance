@@ -27,8 +27,7 @@ use crate::{
     api_error,
     audit_engagement::team_open,
     control_register::{
-        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found,
-        policies::CONTENT_MAX,
+        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, policies::CONTENT_MAX,
         positive_id, text,
     },
     people::{self, PersonRef, person_json},
