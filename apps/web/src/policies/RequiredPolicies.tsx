@@ -137,6 +137,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   onRetry: () => void;
 }) {
   const narrow = useNarrowViewport(stackedRegisterQuery);
+  const phone = useNarrowViewport();
   const listed: ListedRow[] = state.status === "ready" ? [
     ...state.rows.map((row): ListedRow => ({
       id: row.controlId === createdFromRow?.controlId ? `entry:${createdFromRow.entryId}` : `control:${row.controlId}`, kind: "adopted", row,
@@ -154,12 +155,16 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
       : item.row.status === "missing"
         ? <Button label={actionLabel} variant="secondary" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
-    if (templateId === undefined) return main;
+    if (main === null) return null;
+    // One column of equal buttons: the ghost action takes the row action's width, so their edges line up, and a phone's
+    // stacked row gives both the full width.
     return (
-      <VStack gap={1} hAlign="start">
+      <VStack gap={1} hAlign="stretch" width={phone ? "100%" : undefined}>
         {main}
-        <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
-          onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
+        {templateId !== undefined && (
+          <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
+            onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
+        )}
       </VStack>
     );
   };
