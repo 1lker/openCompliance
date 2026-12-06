@@ -1,3 +1,4 @@
+import { formatDate, parseInstant } from "../ui/format";
 import type {
   FalsePositiveProposalState,
   ScopeEntryKind,
@@ -149,6 +150,12 @@ export function formatSeveritySummary(
     return `${base} (${vulnerability.cvssScore.toFixed(1)} ${severityScaleLabels[vulnerability.severityScale]})`;
   }
   return `${base} · ${severityScaleLabels[vulnerability.severityScale]}`;
+}
+
+export function formatIsoDatesInText(text: string): string {
+  return text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (match) =>
+    parseInstant(match) ? formatDate(match) : match,
+  );
 }
 
 export function isHttpReference(value: string): boolean {

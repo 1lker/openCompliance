@@ -118,6 +118,11 @@ export function useVulnerabilityList(
   };
 }
 
+function isDetailScopeFailure(failure: unknown): boolean {
+  return failure instanceof ControlScopeError
+    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+}
+
 export function useVulnerabilityDetail(
   access: WorkspaceAccess,
   id: string | null,
@@ -141,14 +146,14 @@ export function useVulnerabilityDetail(
 
   const failure = query.error;
   useLayoutEffect(() => {
-    if (unavailable || !failure || !isScopeFailure(failure)) return;
+    if (unavailable || !failure || !isDetailScopeFailure(failure)) return;
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: vulnerabilityKeys.all(access) });
     queryClient.removeQueries({ queryKey: vulnerabilityKeys.all(access) });
     if (failure instanceof ControlScopeError) onAccessChange();
   }, [access, failure, onAccessChange, queryClient, unavailable]);
 
-  const outOfScope = unavailable || (failure !== null && isScopeFailure(failure));
+  const outOfScope = unavailable || (failure !== null && isDetailScopeFailure(failure));
   const missing = !validId
     || (!outOfScope && failure instanceof VulnerabilityApiError && (failure.status === 404 || failure.status === 400));
 

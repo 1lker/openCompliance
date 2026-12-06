@@ -148,7 +148,7 @@ function SummaryStrip({
   return (
     <Panel layout="padded" aria-label="Vulnerability summary">
       {stacked
-        ? <MetadataList label={{ position: "top" }}>{items}</MetadataList>
+        ? <MetadataList label={{ position: "start" }}>{items}</MetadataList>
         : <MetadataList orientation="horizontal">{items}</MetadataList>}
     </Panel>
   );
@@ -320,7 +320,7 @@ export default function VulnerabilitiesView({
     {
       key: "vulnerability",
       header: "Vulnerability",
-      width: proportional(3, { minWidth: 220 }),
+      width: proportional(3, { minWidth: 168 }),
       renderCell: (item) => {
         const peekHref = vulnerabilityRegisterHref({ ...route, peekId: item.id });
         const isCurrent = route.peekId === item.id;
@@ -350,31 +350,31 @@ export default function VulnerabilitiesView({
     {
       key: "severity",
       header: "Severity",
-      width: pixel(128),
+      width: pixel(88),
       renderCell: (item) => <VulnerabilitySeverityText vulnerability={item} />,
     },
     {
       key: "owner",
       header: "Owner",
-      width: proportional(2, { minWidth: 160 }),
+      width: proportional(1.5, { minWidth: 112 }),
       renderCell: (item) => <Person person={item.owner} operator={item.ownerActive} />,
     },
     {
       key: "status",
       header: "Status",
-      width: pixel(136),
+      width: pixel(96),
       renderCell: (item) => <VulnerabilityStatusText status={item.status} />,
     },
     {
       key: "deadline",
       header: "Deadline",
-      width: proportional(2, { minWidth: 180 }),
+      width: proportional(1.8, { minWidth: 132 }),
       renderCell: (item) => <VulnerabilityDueCell vulnerability={item} />,
     },
     ...(operator ? [{
       key: "actions",
       header: "",
-      width: pixel(56),
+      width: pixel(44),
       renderCell: (item: Vulnerability) => (
         <MoreMenu
           label={`More actions for ${item.title}`}
@@ -416,64 +416,68 @@ export default function VulnerabilitiesView({
         actions={hasFilters ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
       >
         <VStack gap={3}>
-          <HStack gap={2} wrap="wrap" vAlign="end">
-            <TextInput
-              label="Search"
-              type="search"
-              startIcon="search"
-              hasClear
-              placeholder="Title, CVE, or key"
-              value={searchDraft}
-              onChange={(value) => {
-                setSearchDraft(value);
-                if (value === "") updateFilters({ q: undefined });
-              }}
-              onEnter={() => updateFilters({ q: searchDraft.trim() || undefined })}
-              width="min(100%, 16rem)"
-            />
-            <Selector
-              label="Status"
-              value={route.filters.status ?? null}
-              options={STATUS_OPTIONS}
-              placeholder="Any status"
-              hasClear
-              onChange={(value) => updateFilters({ status: (value as VulnerabilityStatus | null) ?? undefined })}
-            />
-            <Selector
-              label="Severity"
-              value={route.filters.severity ?? null}
-              options={SEVERITY_OPTIONS}
-              placeholder="Any severity"
-              hasClear
-              onChange={(value) => updateFilters({ severity: (value as VulnerabilitySeverity | null) ?? undefined })}
-            />
-            <Selector
-              label="Source"
-              value={route.filters.source ?? null}
-              options={SOURCE_OPTIONS}
-              placeholder="Any source"
-              hasClear
-              onChange={(value) => updateFilters({ source: (value as VulnerabilitySource | null) ?? undefined })}
-            />
-            <Selector
-              label="Timeliness"
-              value={route.filters.timeliness ?? null}
-              options={TIMELINESS_OPTIONS}
-              placeholder="Any timeliness"
-              hasClear
-              onChange={(value) => updateFilters({ timeliness: (value as VulnerabilityTimeliness | null) ?? undefined })}
-            />
-            <DateField
-              label="Found from (UTC)"
-              value={dateInputValue(route.filters.foundFrom)}
-              onChange={(value) => updateFilters({ foundFrom: value || undefined })}
-            />
-            <DateField
-              label="Found to (UTC)"
-              value={dateInputValue(route.filters.foundTo)}
-              onChange={(value) => updateFilters({ foundTo: value || undefined })}
-            />
-          </HStack>
+          <VStack gap={2}>
+            <HStack gap={2} wrap="wrap" vAlign="end">
+              <TextInput
+                label="Search"
+                type="search"
+                startIcon="search"
+                hasClear
+                placeholder="Title, CVE, or key"
+                value={searchDraft}
+                onChange={(value) => {
+                  setSearchDraft(value);
+                  if (value === "") updateFilters({ q: undefined });
+                }}
+                onEnter={() => updateFilters({ q: searchDraft.trim() || undefined })}
+                width="min(100%, 16rem)"
+              />
+              <Selector
+                label="Status"
+                value={route.filters.status ?? null}
+                options={STATUS_OPTIONS}
+                placeholder="Any status"
+                hasClear
+                onChange={(value) => updateFilters({ status: (value as VulnerabilityStatus | null) ?? undefined })}
+              />
+              <Selector
+                label="Severity"
+                value={route.filters.severity ?? null}
+                options={SEVERITY_OPTIONS}
+                placeholder="Any severity"
+                hasClear
+                onChange={(value) => updateFilters({ severity: (value as VulnerabilitySeverity | null) ?? undefined })}
+              />
+              <Selector
+                label="Source"
+                value={route.filters.source ?? null}
+                options={SOURCE_OPTIONS}
+                placeholder="Any source"
+                hasClear
+                onChange={(value) => updateFilters({ source: (value as VulnerabilitySource | null) ?? undefined })}
+              />
+              <Selector
+                label="Timeliness"
+                value={route.filters.timeliness ?? null}
+                options={TIMELINESS_OPTIONS}
+                placeholder="Any timeliness"
+                hasClear
+                onChange={(value) => updateFilters({ timeliness: (value as VulnerabilityTimeliness | null) ?? undefined })}
+              />
+            </HStack>
+            <HStack gap={2} wrap="wrap" vAlign="end">
+              <DateField
+                label="Found from (UTC)"
+                value={dateInputValue(route.filters.foundFrom)}
+                onChange={(value) => updateFilters({ foundFrom: value || undefined })}
+              />
+              <DateField
+                label="Found to (UTC)"
+                value={dateInputValue(route.filters.foundTo)}
+                onChange={(value) => updateFilters({ foundTo: value || undefined })}
+              />
+            </HStack>
+          </VStack>
 
           {list.failure && pageData && (
             <Banner

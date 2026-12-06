@@ -321,7 +321,7 @@ test("renders the record page with breadcrumbs preserving search, tabs in URL, p
 
   await page.goto(`/vulnerabilities/${fixedLateFinding.id}?from=%3Ftimeliness%3Dlate`);
   await expect(page.getByRole("heading", { name: fixedLateFinding.title, level: 1 })).toBeVisible();
-  await expect(page.getByText("Late", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Late · due/).first()).toBeVisible();
 
   const breadcrumbLink = page.getByRole("navigation", { name: "Vulnerability navigation" })
     .getByRole("link", { name: "Vulnerabilities", exact: true });
