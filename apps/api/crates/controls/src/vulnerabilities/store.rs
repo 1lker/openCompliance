@@ -16,6 +16,7 @@ use super::{
         VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
         VulnerabilityReviewerSelection, VulnerabilityScopeRef, VulnerabilitySeverity,
         VulnerabilitySource, VulnerabilityStatus, VulnerabilityTimeliness, cvss_tenths_to_score,
+        format_human_date,
     },
 };
 use crate::{
@@ -460,7 +461,10 @@ pub async fn materialize_expired_acceptance_if_needed(
             member,
             locked.id,
             "acceptance_expired",
-            &format!("Acceptance expired after {expires_on}; vulnerability returned to open."),
+            &format!(
+                "Acceptance expired after {}; vulnerability returned to open.",
+                format_human_date(expires_on)
+            ),
             None,
             None,
         )

@@ -23,8 +23,8 @@ use super::{
         PreviewVulnerabilityImport, SeverityScale, VulnerabilityImportApplySummary,
         VulnerabilityImportMissingItem, VulnerabilityImportPreview, VulnerabilityImportPreviewRow,
         VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityPolicy,
-        VulnerabilitySeverity, compute_due_date, normalize_cvss_score, normalize_cvss_vector,
-        normalize_description, normalize_external_key, normalize_references,
+        VulnerabilitySeverity, compute_due_date, format_human_date, normalize_cvss_score,
+        normalize_cvss_vector, normalize_description, normalize_external_key, normalize_references,
         normalize_scanner_name, normalize_title, valid_day,
     },
 };
@@ -979,7 +979,7 @@ pub async fn apply(
                     "Imported from '{}' (row {}, batch #{batch_id}); due date {} ({} days).",
                     plan.scanner_name,
                     row.row_number,
-                    row.due_date.format("%Y-%m-%d"),
+                    format_human_date(row.due_date),
                     row.policy_days
                 );
                 record_history(

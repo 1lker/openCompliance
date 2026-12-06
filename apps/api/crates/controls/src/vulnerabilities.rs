@@ -54,9 +54,9 @@ use store::{
     vulnerability_fields, vulnerability_reader,
 };
 use types::{
-    compute_due_date, normalize_cvss_score, normalize_cvss_vector, normalize_description,
-    normalize_external_key, normalize_references, normalize_scanner_name, normalize_title,
-    valid_day,
+    compute_due_date, format_human_date, normalize_cvss_score, normalize_cvss_vector,
+    normalize_description, normalize_external_key, normalize_references, normalize_scanner_name,
+    normalize_title, valid_day,
 };
 
 #[utoipa::path(
@@ -359,9 +359,9 @@ pub async fn create(
     let summary = format!(
         "Recorded {} vulnerability; due date {} ({} days from found date {}).",
         input.severity.as_str(),
-        due_date.format("%Y-%m-%d"),
+        format_human_date(due_date),
         policy_days,
-        found_at.format("%Y-%m-%d")
+        format_human_date(found_at)
     );
     record_history(&mut tx, &member, created_id, "created", &summary, None, None).await?;
     record_event(&mut tx, &member, "vulnerability_created", Some(created_id)).await?;

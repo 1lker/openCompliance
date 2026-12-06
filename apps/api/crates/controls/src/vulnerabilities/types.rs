@@ -1005,3 +1005,8 @@ pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, Api
         .ok_or_else(invalid)?;
     valid_day(due)
 }
+
+/// Formats a UTC calendar date as `16 Nov 2026` for human-readable history summaries.
+pub fn format_human_date(day: NaiveDate) -> String {
+    day.format("%-d %b %Y").to_string()
+}

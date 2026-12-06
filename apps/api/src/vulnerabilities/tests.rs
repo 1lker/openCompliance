@@ -143,10 +143,15 @@ fn today_utc() -> NaiveDate {
 #[test]
 fn due_date_computation_and_reference_normalization_handle_edge_cases() {
     use crate::vulnerabilities::types::{
-        compute_due_date, normalize_cvss_score, normalize_references,
+        compute_due_date, format_human_date, normalize_cvss_score, normalize_references,
     };
 
     let found = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+    assert_eq!(format_human_date(found), "15 Jan 2026");
+    assert_eq!(
+        format_human_date(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap()),
+        "5 Nov 2026"
+    );
     assert_eq!(
         compute_due_date(found, 30).ok().unwrap(),
         NaiveDate::from_ymd_opt(2026, 2, 14).unwrap()

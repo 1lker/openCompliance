@@ -19,8 +19,8 @@ use super::{
         AcceptanceDecisionKind, DecideFalsePositive, DecideVulnerabilityAcceptance,
         FalsePositiveDecisionKind, FixVulnerability, ProposeFalsePositive,
         ProposeVulnerabilityAcceptance, ReopenVulnerability, SelectVulnerabilityForEngagement,
-        VulnerabilityDetail, VulnerabilityResponse, normalize_optional_text, normalize_reason,
-        valid_day,
+        VulnerabilityDetail, VulnerabilityResponse, format_human_date, normalize_optional_text,
+        normalize_reason, valid_day,
     },
 };
 use crate::{
@@ -149,12 +149,12 @@ pub async fn fix(
     let summary = if closed_timeliness == "late" {
         format!(
             "Marked fixed (late; due date was {}).",
-            locked.due_date.format("%Y-%m-%d")
+            format_human_date(locked.due_date)
         )
     } else {
         format!(
             "Marked fixed on time (due date {}).",
-            locked.due_date.format("%Y-%m-%d")
+            format_human_date(locked.due_date)
         )
     };
     record_history(
@@ -401,10 +401,7 @@ pub async fn propose_acceptance(
             return Err(conflict("request_id_reused"));
         }
 
-        let summary = format!(
-            "Proposed acceptance through {}.",
-            expires_on.format("%Y-%m-%d")
-        );
+        let summary = format!("Proposed acceptance through {}.", format_human_date(expires_on));
         record_history(
             &mut tx,
             &member,
@@ -579,7 +576,7 @@ pub async fn decide_acceptance(
                 "vulnerability_acceptance_approved",
                 format!(
                     "Approved acceptance through {}.",
-                    target.expires_on.format("%Y-%m-%d")
+                    format_human_date(target.expires_on)
                 ),
             )
         }
@@ -1063,13 +1060,25 @@ pub async fn unselect_for_reviewer(
         return Err(not_found());
     }
 
-    let summary = format!("Removed reviewer selection for engagement '{engagement_id}'.");
+    let engagement_title = sqlx::query_scalar::<_, String>(
+        "SELECT title FROM audit_engagements WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let summary = match engagement_title {
+        Some(title) => format!("Removed reviewer selection for engagement '{title}'."),
+        None => "Removed reviewer selection for audit engagement.".to_owned(),
+    };
+    let summary_truncated: String = summary.chars().take(2000).collect();
     record_history(
         &mut tx,
         &member,
         id,
         "reviewer_unselected",
-        &summary,
+        &summary_truncated,
         None,
         None,
     )
