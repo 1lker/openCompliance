@@ -12,7 +12,7 @@ import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateField } from "../ui/DateField";
@@ -133,6 +133,21 @@ function RegisterSkeleton() {
   );
 }
 
+const tabletQuery = "(width < 64rem)";
+
+/** True below 1024 px (DESIGN.md 4.8), where tablet register rows drop low-priority columns to avoid horizontal clipping. */
+function useIsTablet(): boolean {
+  const [tablet, setTablet] = useState(() => window.matchMedia(tabletQuery).matches);
+  useEffect(() => {
+    const media = window.matchMedia(tabletQuery);
+    const update = () => setTablet(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return tablet;
+}
+
 /**
  * Non-code change register (`/changes`).
  * Follows the Astryx `table-filter` template, `DESIGN.md` pattern 1 (register list + peek),
@@ -150,6 +165,7 @@ export default function ChangeRegisterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const narrow = useIsNarrow();
+  const tablet = useIsTablet();
   const toast = useActionToast();
   const route = useMemo(() => parseChangeRegisterRoute(search), [search]);
   const registerFilters = useMemo(() => {
@@ -281,6 +297,30 @@ export default function ChangeRegisterView({
   // DESIGN.md 1.6: hide the peek while a form drawer is open so two drawers are never visible at once.
   const formDrawerOpen = creating || importing || activeAction?.kind === "edit" || activeAction?.kind === "implement";
 
+  const renderChangeLinkCell = (record: ChangeRecord, supportingText: string) => {
+    const href = changePeekHref(route, record.id);
+    const isCurrent = route.peekId === record.id;
+    return (
+      <VStack gap={0.5}>
+        <Link
+          href={href}
+          hasUnderline
+          aria-current={isCurrent ? "true" : undefined}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            openPeek(record.id, false);
+          }}
+        >
+          {record.title}
+        </Link>
+        <Text type="supporting" color="secondary">
+          {supportingText}
+        </Text>
+      </VStack>
+    );
+  };
+
   const columns: TableColumn<ChangeRecord>[] = narrow
     ? [
       {
@@ -307,75 +347,96 @@ export default function ChangeRegisterView({
         },
       },
     ]
-    : [
-      {
-        key: "change",
-        header: "Change",
-        width: proportional(2.8),
-        renderCell: (record) => {
-          const href = changePeekHref(route, record.id);
-          const isCurrent = route.peekId === record.id;
-          return (
-            <VStack gap={0.5}>
-              <Link
-                href={href}
-                hasUnderline
-                aria-current={isCurrent ? "true" : undefined}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                  event.preventDefault();
-                  openPeek(record.id, false);
-                }}
-              >
-                {record.title}
-              </Link>
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>{CHANGE_TYPE_LABELS[record.changeType]}</Fact>
-                <Fact>{record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}</Fact>
-              </Text>
-            </VStack>
-          );
+    : tablet
+      ? [
+        {
+          key: "change",
+          header: "Change",
+          width: proportional(2.4),
+          renderCell: (record) => {
+            const requester = record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL;
+            return renderChangeLinkCell(
+              record,
+              `${CHANGE_TYPE_LABELS[record.changeType]} · ${requester} · ${CHANGE_SOURCE_LABELS[record.source]}`,
+            );
+          },
         },
-      },
-      {
-        key: "requester",
-        header: "Requester",
-        width: proportional(1.5),
-        renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
-      },
-      {
-        key: "state",
-        header: "State",
-        width: proportional(2.1),
-        renderCell: (record) => renderStateCell(record),
-      },
-      {
-        key: "planned",
-        header: "Planned",
-        width: proportional(1.5),
-        renderCell: (record) => (
-          record.plannedAt
-            ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "actual",
-        header: "Actual",
-        width: proportional(1.5),
-        renderCell: (record) => (
-          record.actualAt
-            ? <Text><DateText value={record.actualAt} withTime /></Text>
-            : <Text color="secondary">Not set</Text>
-        ),
-      },
-      {
-        key: "source",
-        header: "Source",
-        width: proportional(1.1),
-        renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
-      },
-    ];
+        {
+          key: "state",
+          header: "State",
+          width: proportional(1.8),
+          renderCell: (record) => renderStateCell(record),
+        },
+        {
+          key: "planned",
+          header: "Planned",
+          width: proportional(1.4),
+          renderCell: (record) => (
+            record.plannedAt
+              ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
+              : <Text color="secondary">Not set</Text>
+          ),
+        },
+        {
+          key: "actual",
+          header: "Actual",
+          width: proportional(1.4),
+          renderCell: (record) => (
+            record.actualAt
+              ? <Text><DateText value={record.actualAt} withTime /></Text>
+              : <Text color="secondary">Not set</Text>
+          ),
+        },
+      ]
+      : [
+        {
+          key: "change",
+          header: "Change",
+          width: proportional(2.9),
+          renderCell: (record) => renderChangeLinkCell(
+            record,
+            `${CHANGE_TYPE_LABELS[record.changeType]} · ${record.systemName ?? CHANGE_CATEGORY_SHORT_LABELS[record.category]}`,
+          ),
+        },
+        {
+          key: "requester",
+          header: "Requester",
+          width: proportional(1.4),
+          renderCell: (record) => <Person person={record.requester} emptyLabel="Unknown member" />,
+        },
+        {
+          key: "state",
+          header: "State",
+          width: proportional(2.0),
+          renderCell: (record) => renderStateCell(record),
+        },
+        {
+          key: "planned",
+          header: "Planned",
+          width: proportional(1.5),
+          renderCell: (record) => (
+            record.plannedAt
+              ? <Text color="secondary"><DateText value={record.plannedAt} withTime /></Text>
+              : <Text color="secondary">Not set</Text>
+          ),
+        },
+        {
+          key: "actual",
+          header: "Actual",
+          width: proportional(1.5),
+          renderCell: (record) => (
+            record.actualAt
+              ? <Text><DateText value={record.actualAt} withTime /></Text>
+              : <Text color="secondary">Not set</Text>
+          ),
+        },
+        {
+          key: "source",
+          header: "Source",
+          width: proportional(1.0),
+          renderCell: (record) => <Text color="secondary">{CHANGE_SOURCE_LABELS[record.source]}</Text>,
+        },
+      ];
 
   const countText = list.items
     ? `${rows.length} of ${list.total} ${list.total === 1 ? "change" : "changes"} · newest first`
@@ -508,7 +569,7 @@ export default function ChangeRegisterView({
             <VStack gap={2}>
               <TextInput
                 label="Search changes"
-                placeholder="Search title, ticket or system"
+                placeholder="Title, ticket or system"
                 type="search"
                 value={route.q}
                 width="100%"
@@ -531,7 +592,7 @@ export default function ChangeRegisterView({
             <HStack gap={3} wrap="wrap" vAlign="end">
               <TextInput
                 label="Search changes"
-                placeholder="Search title, ticket or system"
+                placeholder="Title, ticket or system"
                 type="search"
                 value={route.q}
                 onChange={(value) => updateFilters({ q: value })}
@@ -569,7 +630,7 @@ export default function ChangeRegisterView({
                 aria-busy={list.busy}
                 data={rows}
                 idKey="id"
-                density="compact"
+                density="balanced"
                 dividers="rows"
                 hasHover
                 verticalAlign="middle"

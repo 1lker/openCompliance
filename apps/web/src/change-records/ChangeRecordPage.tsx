@@ -71,9 +71,8 @@ function RecordColumn({ children }: { children: ReactNode }) {
     <Layout
       height="auto"
       contentWidth={960}
-      padding={0}
       content={(
-        <LayoutContent padding={0} isScrollable={false}>
+        <LayoutContent isScrollable={false}>
           {children}
         </LayoutContent>
       )}
@@ -88,19 +87,23 @@ function renderTimeFact(record: ChangeRecord) {
     && record.approvedAt === null
     && record.emergencyApprovalStatus !== "not_applicable"
   ) {
-    if (record.emergencyApprovalDueAt) {
-      return (
-        <DueText
-          date={record.emergencyApprovalDueAt}
-          state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
-        />
-      );
-    }
     return (
-      <EmergencyApprovalStatusText
-        status={record.emergencyApprovalStatus}
-        dueAt={null}
-      />
+      <VStack gap={0.5}>
+        {record.actualAt && (
+          <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
+        )}
+        {record.emergencyApprovalDueAt ? (
+          <DueText
+            date={record.emergencyApprovalDueAt}
+            state={record.emergencyApprovalStatus === "overdue" ? "overdue" : "due_soon"}
+          />
+        ) : (
+          <EmergencyApprovalStatusText
+            status={record.emergencyApprovalStatus}
+            dueAt={null}
+          />
+        )}
+      </VStack>
     );
   }
   if (record.actualAt) {
