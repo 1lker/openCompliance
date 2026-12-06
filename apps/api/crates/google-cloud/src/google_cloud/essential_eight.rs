@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
 
 use super::{
@@ -3153,27 +3153,36 @@ fn cloud_logging_app_control_events(
     let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
         return finalize(failed, true, observed_any, &gaps, facts);
     };
+    let Some(window_end) = DateTime::from_timestamp(now.timestamp(), 0) else {
+        return finalize(failed, true, observed_any, &gaps, facts);
+    };
+    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
+        return finalize(failed, true, observed_any, &gaps, facts);
+    };
+    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
+        return finalize(failed, true, observed_any, &gaps, facts);
+    };
 
     let mut saw_allowed = false;
     let mut saw_blocked = false;
     let mut entry_time_undecided = false;
     for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
-        let Some(TimestampRelation::ElapsedSeconds(elapsed)) = entry["timestamp"]
+        let Some(timestamp) = entry["timestamp"]
             .as_str()
-            .and_then(|ts| timestamp_relation(ts, now))
+            .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
+            .map(|ts| ts.with_timezone(&Utc))
         else {
             entry_time_undecided = true;
             facts.push(Fact {
                 key: format!("log-entry-time-invalid-{index}"),
                 label: "Log entry timestamp unreadable",
-                detail:
-                    "An application control log entry had a missing, future, or invalid timestamp."
-                        .to_owned(),
+                detail: "An application control log entry had a missing or invalid timestamp."
+                    .to_owned(),
                 source: LOGGING_SOURCE,
             });
             continue;
         };
-        if elapsed > window_secs {
+        if !(cutoff..=window_end).contains(&timestamp) {
             continue;
         }
         let (allowed, blocked) = classify_app_control_event(entry);

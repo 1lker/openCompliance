@@ -740,7 +740,15 @@ pub fn results(
     RULES
         .iter()
         .filter_map(|rule| {
-            let evaluation = evaluate(rule, snapshot, parameters, finished_at)?;
+            // Application control log collection queries a fixed window anchored at `started_at`;
+            // evaluate its entries against that same reference time while point-in-time rules use
+            // `finished_at` so resources updated during collection are not treated as future.
+            let now = if rule.id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id {
+                started_at
+            } else {
+                finished_at
+            };
+            let evaluation = evaluate(rule, snapshot, parameters, now)?;
             Some(check(rule, snapshot, evaluation, started_at, finished_at))
         })
         .collect()

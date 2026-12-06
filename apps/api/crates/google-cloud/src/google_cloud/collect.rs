@@ -9,8 +9,8 @@ use super::{
     Parameters, Scope,
     essential_eight::classify_app_control_event,
     essential_eight_constants::{
-        LOGGING_ENTRIES_MAX_PAGE_SIZE, TimestampRelation, extract_zone, hours_to_seconds,
-        normalize_enum_upper, normalize_token_lower, timestamp_relation,
+        LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, hours_to_seconds, normalize_enum_upper,
+        normalize_token_lower,
     },
     source::{
         APP_ENGINE, BACKUP_DR, CLOUD_FUNCTIONS, COMPUTE, CONTAINER, Fetch, IAM, LOGGING, Listing,
@@ -31,11 +31,13 @@ pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIV
 /// - Direct/legacy Windows log names and Linux `fapolicyd` / `auditd` logs.
 ///
 /// No recency timestamp is embedded here: [`build_app_control_log_filter`] prepends the
-/// operator-configured `timestamp >= ...` bound.
+/// fixed-window `timestamp >= ... AND timestamp <= ...` bounds.
 pub(crate) const APP_CONTROL_LOG_FILTER: &str = "(logName:(\"Microsoft-Windows-CodeIntegrity\" OR \"Microsoft-Windows-AppLocker\" OR \"fapolicyd\" OR \"auditd\") OR (logName:\"logs/windows_event_log\" AND jsonPayload.Channel:(\"Microsoft-Windows-CodeIntegrity\" OR \"Microsoft-Windows-AppLocker\")))";
 
-pub(crate) fn build_app_control_log_filter(cutoff_rfc3339: &str) -> String {
-    format!("timestamp >= \"{cutoff_rfc3339}\" AND {APP_CONTROL_LOG_FILTER}")
+pub(crate) fn build_app_control_log_filter(cutoff_rfc3339: &str, upper_rfc3339: &str) -> String {
+    format!(
+        "timestamp >= \"{cutoff_rfc3339}\" AND timestamp <= \"{upper_rfc3339}\" AND {APP_CONTROL_LOG_FILTER}"
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -326,15 +328,23 @@ async fn collect_app_control_log_entries(
     let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
         return Listing::default();
     };
-    let Some(cutoff) =
-        TimeDelta::try_seconds(window_secs).and_then(|delta| now.checked_sub_signed(delta))
-    else {
+    // Query and compare against one fixed window [cutoff, window_end] anchored at the run's
+    // reference time (whole-second RFC 3339 bounds). Entries written while the run is in progress
+    // (after `window_end`) fall outside this window rather than being "future".
+    let Some(window_end) = DateTime::from_timestamp(now.timestamp(), 0) else {
+        return Listing::default();
+    };
+    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
+        return Listing::default();
+    };
+    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
         return Listing::default();
     };
     let cutoff_rfc3339 = cutoff.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let upper_rfc3339 = window_end.to_rfc3339_opts(SecondsFormat::Secs, true);
     let base_body = json!({
         "resourceNames": [format!("projects/{project_id}")],
-        "filter": build_app_control_log_filter(&cutoff_rfc3339),
+        "filter": build_app_control_log_filter(&cutoff_rfc3339, &upper_rfc3339),
         "orderBy": "timestamp desc",
         "pageSize": LOGGING_ENTRIES_MAX_PAGE_SIZE,
     });
@@ -352,12 +362,13 @@ async fn collect_app_control_log_entries(
         TokenScope::Platform,
         |items, retained| {
             for entry in items {
-                let relation = entry["timestamp"]
+                let parsed = entry["timestamp"]
                     .as_str()
-                    .and_then(|ts| timestamp_relation(ts, now));
-                match relation {
-                    Some(TimestampRelation::ElapsedSeconds(elapsed)) => {
-                        if elapsed > window_secs {
+                    .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
+                    .map(|ts| ts.with_timezone(&Utc));
+                match parsed {
+                    Some(timestamp) => {
+                        if !(cutoff..=window_end).contains(&timestamp) {
                             continue;
                         }
                         let (allowed, blocked) = classify_app_control_event(entry);
@@ -375,7 +386,7 @@ async fn collect_app_control_log_entries(
                         }
                         saw_any_entry = true;
                     }
-                    _ => {
+                    None => {
                         if !saw_invalid_timestamp {
                             saw_invalid_timestamp = true;
                             retained.push(entry.clone());
