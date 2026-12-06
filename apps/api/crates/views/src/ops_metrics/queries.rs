@@ -78,18 +78,7 @@ pub async fn connector_snapshots(
                    CASE WHEN bool_or(cp.checkpoint IS NULL) THEN NULL
                         ELSE min(cp.checkpoint) END AS min_checkpoint,
                    count(repos.repository_id) AS repo_count,
-                   (SELECT min(run.due_at)
-                    FROM github_scheduled_check_runs run
-                    WHERE run.workspace_id = s.workspace_id
-                      AND NOT run.complete
-                      AND run.id > COALESCE(
-                          (SELECT max(done.id)
-                           FROM github_scheduled_check_runs done
-                           WHERE done.workspace_id = s.workspace_id
-                             AND done.complete
-                             AND done.repository_id = run.repository_id),
-                          0
-                      )) AS failed_since
+                   min(failed.failed_since) AS failed_since
             FROM github_check_schedules s
             LEFT JOIN LATERAL (
                 SELECT repo.repository_id
@@ -111,6 +100,24 @@ pub async fn connector_snapshots(
               ON cp.workspace_id = s.workspace_id
              AND cp.installation_id = s.installation_id
              AND cp.repository_id = repos.repository_id
+            LEFT JOIN LATERAL (
+                SELECT min(run.due_at) AS failed_since
+                FROM github_scheduled_check_runs run
+                WHERE repos.repository_id IS NOT NULL
+                  AND run.workspace_id = s.workspace_id
+                  AND run.installation_id = s.installation_id
+                  AND run.repository_id = repos.repository_id
+                  AND NOT run.complete
+                  AND run.id > COALESCE(
+                      (SELECT max(done.id)
+                       FROM github_scheduled_check_runs done
+                       WHERE done.workspace_id = s.workspace_id
+                         AND done.installation_id = s.installation_id
+                         AND done.repository_id = repos.repository_id
+                         AND done.complete),
+                      0
+                  )
+            ) failed ON TRUE
             WHERE s.enabled
               AND s.workspace_id <> $1
               AND NOT EXISTS (

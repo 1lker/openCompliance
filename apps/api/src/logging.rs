@@ -568,6 +568,10 @@ fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
         && haystack[..needle.len()].eq_ignore_ascii_case(needle)
 }
 
+fn is_escaped_double_quote(bytes: &[u8], index: usize) -> bool {
+    index + 1 < bytes.len() && bytes[index] == b'\\' && bytes[index + 1] == b'"'
+}
+
 fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
     const KEYS: [&str; 17] = [
         "authorization",
@@ -593,20 +597,57 @@ fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
         .iter()
         .copied()
         .find(|candidate| starts_with_ignore_ascii_case(rest, candidate))?;
+    let input_bytes = input.as_bytes();
     let bytes = rest.as_bytes();
     let mut pos = key.len();
     if pos >= bytes.len() {
         return None;
     }
+
+    let mut key_start = start;
+    while key_start > 0
+        && (is_word_byte(input_bytes[key_start - 1]) || input_bytes[key_start - 1] == b'-')
+    {
+        key_start -= 1;
+    }
+
+    let mut key_quoted = false;
+    if is_escaped_double_quote(bytes, pos)
+        && key_start >= 2
+        && is_escaped_double_quote(input_bytes, key_start - 2)
+    {
+        pos += 2;
+        key_quoted = true;
+    } else if matches!(bytes[pos], b'"' | b'\'')
+        && key_start > 0
+        && input_bytes[key_start - 1] == bytes[pos]
+    {
+        pos += 1;
+        key_quoted = true;
+    }
+    if key_quoted {
+        while pos < bytes.len() && bytes[pos] == b' ' {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            return None;
+        }
+    }
+
     let sep = bytes[pos];
-    if sep != b'=' && sep != b':' {
+    if sep != b':' && (key_quoted || sep != b'=') {
         return None;
     }
     pos += 1;
     while pos < bytes.len() && bytes[pos] == b' ' {
         pos += 1;
     }
-    let quote = if pos < bytes.len() && matches!(bytes[pos], b'"' | b'\'') {
+
+    let escaped_quote = is_escaped_double_quote(bytes, pos);
+    let quote = if escaped_quote {
+        pos += 2;
+        None
+    } else if pos < bytes.len() && matches!(bytes[pos], b'"' | b'\'') {
         let q = bytes[pos];
         pos += 1;
         Some(q)
@@ -623,11 +664,25 @@ fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
     // values are completely redacted.
     let is_http_header = sep == b':' && matches!(key, "authorization" | "cookie" | "set-cookie");
     let mut val_end = val_start;
-    if let Some(q) = quote {
+    if escaped_quote {
+        while val_end < bytes.len() && !matches!(bytes[val_end], b'\r' | b'\n') {
+            if is_escaped_double_quote(bytes, val_end) {
+                break;
+            }
+            val_end += 1;
+        }
+    } else if let Some(q) = quote {
         while val_end < bytes.len()
             && bytes[val_end] != q
             && !matches!(bytes[val_end], b'\r' | b'\n')
         {
+            if bytes[val_end] == b'\\'
+                && val_end + 1 < bytes.len()
+                && matches!(bytes[val_end + 1], b'\\' | b'"' | b'\'')
+            {
+                val_end += 2;
+                continue;
+            }
             val_end += 1;
         }
     } else if is_http_header {
@@ -648,11 +703,14 @@ fn try_match_header_kv(input: &str, start: usize) -> Option<(usize, String)> {
         return None;
     }
     let prefix = &rest[..val_start];
-    let mut replacement = String::with_capacity(prefix.len() + REDACTED.len() + 1);
+    let mut replacement = String::with_capacity(prefix.len() + REDACTED.len() + 2);
     replacement.push_str(prefix);
     replacement.push_str(REDACTED);
     let mut advance = val_end;
-    if let Some(q) = quote
+    if escaped_quote && is_escaped_double_quote(bytes, val_end) {
+        replacement.push_str("\\\"");
+        advance += 2;
+    } else if let Some(q) = quote
         && val_end < bytes.len()
         && bytes[val_end] == q
     {

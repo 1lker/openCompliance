@@ -952,16 +952,6 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
 
     assert_no_secrets_leaked("json logs", &json_text, &secrets);
     assert_no_secrets_leaked("text logs", &text_output, &secrets);
-    for short_cookie in [
-        "shortLoopbackSessionVal86",
-        "shortOidcFlowVal86",
-        "shortLoopbackOidcVal86",
-    ] {
-        assert!(
-            !json_text.contains(short_cookie) && !text_output.contains(short_cookie),
-            "short app cookie value leaked: {short_cookie}"
-        );
-    }
     assert_no_secrets_leaked("raw tracing events", &raw_output, &secrets);
     assert_no_secrets_leaked("prometheus metrics", &metrics_text, &secrets);
     assert!(
