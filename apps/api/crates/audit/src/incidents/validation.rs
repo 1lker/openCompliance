@@ -15,10 +15,7 @@ use crate::{
 };
 
 use super::{
-    constants::{
-        ART33_CHECKLIST_IDS, ART34_CHECKLIST_IDS, CATEGORY_MAX, MAX_APPROXIMATE_COUNT,
-        MAX_LIST_ITEMS, MAX_SLA_MINUTES,
-    },
+    constants::{ART33_CHECKLIST_IDS, ART34_CHECKLIST_IDS, MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
     types::{BreachCiaType, IncidentSeverity, SeverityTierSetting, UpdateSeverityTierInput},
 };
 
@@ -71,9 +68,9 @@ pub fn valid_timestamp(ts: DateTime<Utc>) -> Result<DateTime<Utc>, ApiFailure> {
     }
 }
 
-/// Validates, deduplicates, and sorts a list of positive bigint IDs (max `MAX_LIST_ITEMS`).
+/// Validates, deduplicates, and sorts a list of positive bigint IDs (max `MAX_SELECTIONS`).
 pub fn normalize_ids(raw: &[String]) -> Result<Vec<i64>, ApiFailure> {
-    if raw.len() > MAX_LIST_ITEMS {
+    if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut ids = raw
@@ -91,7 +88,7 @@ pub fn normalize_string_list(
     raw: &[String],
     max_item_len: usize,
 ) -> Result<Vec<String>, ApiFailure> {
-    if raw.len() > MAX_LIST_ITEMS {
+    if raw.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     let mut items = Vec::with_capacity(raw.len());
@@ -137,11 +134,11 @@ pub fn normalize_art34_checklist(raw: &[String]) -> Result<Vec<String>, ApiFailu
     normalize_checklist(raw, &ART34_CHECKLIST_IDS)
 }
 
-/// Validates a non-negative bounded count using checked arithmetic bounds.
+/// Validates a non-negative approximate count.
 pub fn validate_count(value: Option<i64>) -> Result<Option<i64>, ApiFailure> {
     match value {
         None => Ok(None),
-        Some(n) if (0..=MAX_APPROXIMATE_COUNT).contains(&n) => Ok(Some(n)),
+        Some(n) if n >= 0 => Ok(Some(n)),
         Some(_) => Err(invalid()),
     }
 }
@@ -172,10 +169,10 @@ pub fn normalize_severity_tiers(
         if by_severity[idx].is_some() {
             return Err(invalid());
         }
-        let label = text(&input.label, CATEGORY_MAX)?;
-        let criteria = text(&input.criteria, 1000)?;
+        let label = text(&input.label, TITLE_MAX)?;
+        let criteria = text(&input.criteria, TEXT_MAX)?;
         if let Some(sla) = input.initial_response_sla_minutes
-            && !(1..=MAX_SLA_MINUTES).contains(&sla)
+            && sla < 1
         {
             return Err(invalid());
         }
@@ -237,25 +234,77 @@ mod tests {
     use crate::incidents::types::IncidentKind;
 
     #[test]
-    fn normalize_ids_sorts_deduplicates_and_rejects_malformed() {
+    fn normalize_ids_sorts_deduplicates_enforces_max_selections_and_rejects_malformed() {
         let ids = normalize_ids(&["5".into(), "2".into(), "5".into(), "10".into()])
             .ok()
             .expect("valid ids");
         assert_eq!(ids, vec![2, 5, 10]);
+        let at_limit: Vec<String> = (1..=MAX_SELECTIONS).map(|i| i.to_string()).collect();
+        assert_eq!(
+            normalize_ids(&at_limit).ok().expect("at limit").len(),
+            MAX_SELECTIONS
+        );
+        let over_limit: Vec<String> = (1..=(MAX_SELECTIONS + 1)).map(|i| i.to_string()).collect();
+        assert!(normalize_ids(&over_limit).is_err());
         assert!(normalize_ids(&["0".into()]).is_err());
         assert!(normalize_ids(&["abc".into()]).is_err());
     }
 
     #[test]
-    fn validate_count_enforces_non_negative_and_upper_bound() {
+    fn validate_count_enforces_non_negative() {
+        assert_eq!(validate_count(None).ok(), Some(None));
         assert_eq!(validate_count(Some(0)).ok(), Some(Some(0)));
-        assert_eq!(
-            validate_count(Some(MAX_APPROXIMATE_COUNT)).ok(),
-            Some(Some(MAX_APPROXIMATE_COUNT))
-        );
+        assert_eq!(validate_count(Some(i64::MAX)).ok(), Some(Some(i64::MAX)));
         assert!(validate_count(Some(-1)).is_err());
-        assert!(validate_count(Some(MAX_APPROXIMATE_COUNT + 1)).is_err());
         assert!(checked_add_count(i64::MAX, 1).is_err());
+    }
+
+    #[test]
+    fn normalize_severity_tiers_uses_shared_title_and_text_bounds() {
+        let make = |label: String, criteria: String, sla: Option<i32>| {
+            vec![
+                UpdateSeverityTierInput {
+                    severity: IncidentSeverity::Critical,
+                    label,
+                    criteria,
+                    initial_response_sla_minutes: sla,
+                },
+                UpdateSeverityTierInput {
+                    severity: IncidentSeverity::High,
+                    label: "High".into(),
+                    criteria: "High criteria".into(),
+                    initial_response_sla_minutes: None,
+                },
+                UpdateSeverityTierInput {
+                    severity: IncidentSeverity::Medium,
+                    label: "Medium".into(),
+                    criteria: "Medium criteria".into(),
+                    initial_response_sla_minutes: None,
+                },
+                UpdateSeverityTierInput {
+                    severity: IncidentSeverity::Low,
+                    label: "Low".into(),
+                    criteria: "Low criteria".into(),
+                    initial_response_sla_minutes: None,
+                },
+            ]
+        };
+
+        assert!(
+            normalize_severity_tiers(&make(
+                "a".repeat(TITLE_MAX),
+                "b".repeat(TEXT_MAX),
+                Some(100_000)
+            ))
+            .is_ok()
+        );
+        assert!(
+            normalize_severity_tiers(&make("a".repeat(TITLE_MAX + 1), "ok".into(), None)).is_err()
+        );
+        assert!(
+            normalize_severity_tiers(&make("ok".into(), "b".repeat(TEXT_MAX + 1), None)).is_err()
+        );
+        assert!(normalize_severity_tiers(&make("ok".into(), "ok".into(), Some(0))).is_err());
     }
 
     #[test]

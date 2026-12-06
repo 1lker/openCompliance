@@ -5,54 +5,14 @@
 //! - GDPR Regulation (EU) 2016/679, Articles 33(1), 33(2), 33(3), 33(4), 33(5), 34(1), 34(2), 34(3)
 //! - EDPB Guidelines 9/2022 on personal data breach notification under GDPR (v2.0, March 2023)
 //! - NIST SP 800-61 Rev. 3 (April 2025, CSF 2.0 Community Profile)
-//! - NIS2 Directive (EU) 2022/2555 Art. 23(4)(a) (24-hour early-warning threshold used as the
-//!   editable workspace default for the breach due-soon window; flagged for product owner decision)
+
+pub use crate::audit_engagement::MAX_SELECTIONS;
+pub use crate::control_register::{BODY_LIMIT, PAGE_SIZE, TEXT_MAX, TITLE_MAX};
 
 use super::types::{ChecklistStep, IncidentSeverity, SeverityTierSetting};
 
 /// GDPR Art. 33(1): supervisory authority notification deadline after becoming aware, in hours.
 pub const GDPR_AUTHORITY_DEADLINE_HOURS: i64 = 72;
-
-/// Default hours before the 72-hour GDPR Art. 33(1) deadline that count as `due_soon`.
-/// Taken from the NIS2 Directive (EU) 2022/2555 Art. 23(4)(a) 24-hour early-warning interval
-/// and editable per workspace (1..=71 hours, or null to disable) via `PUT /api/incidents/settings`.
-pub const DEFAULT_BREACH_DUE_SOON_HOURS: i32 = 24;
-
-/// Maximum records returned per cursor page, matching `control_register::PAGE_SIZE`.
-pub const PAGE_SIZE: usize = 30;
-
-/// Maximum JSON request body size for incident writes (64 KiB).
-pub const BODY_LIMIT: usize = 64 * 1024;
-
-/// Maximum length of an incident title.
-pub const TITLE_MAX: usize = 160;
-
-/// Maximum length of a timeline summary or follow-up item title.
-pub const SUMMARY_MAX: usize = 200;
-
-/// Maximum length of an authority notification or phased update reference.
-pub const REFERENCE_MAX: usize = 160;
-
-/// Maximum length of a category label (data subject or personal data category).
-pub const CATEGORY_MAX: usize = 120;
-
-/// Maximum length of a DPO / contact point string (Art. 33(3)(b)).
-pub const CONTACT_MAX: usize = 500;
-
-/// Maximum length of a completion note or short rationale.
-pub const NOTE_MAX: usize = 2000;
-
-/// Maximum length of incident narrative fields (description, timeline body, root cause, reasoning).
-pub const NARRATIVE_MAX: usize = 4000;
-
-/// Maximum number of linked scope entries, controls, risks, documents, categories, or follow-ups.
-pub const MAX_LIST_ITEMS: usize = 30;
-
-/// Upper bound on approximate data-subject or personal-data-record counts (prevents overflow).
-pub const MAX_APPROXIMATE_COUNT: i64 = 1_000_000_000_000;
-
-/// Upper bound on an operator-defined severity response SLA in minutes (30 days).
-pub const MAX_SLA_MINUTES: i32 = 30 * 24 * 60;
 
 /// Default editable severity tiers from the 5 Dec 2026 research preset.
 /// These are project-written defaults with no external statutory source and are editable per

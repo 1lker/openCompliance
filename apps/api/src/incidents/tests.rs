@@ -627,28 +627,67 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
     let parsed_deadline: DateTime<Utc> = deadline_str.parse().unwrap();
     assert_eq!(parsed_deadline, expected_deadline);
 
-    // Check exact UTC boundary with skewed DB clock:
-    // At 2026-06-04T10:00:00Z (exact deadline) -> due_soon (not yet past_deadline);
-    // At 2026-06-04T10:00:05Z (after deadline) -> past_deadline!
-    let at_boundary_offset = format!("{} seconds", (expected_deadline - Utc::now()).num_seconds());
-    let pool_boundary = skewed_pool(DATABASE, &at_boundary_offset).await;
-    let app_boundary = router(&pool_boundary);
-    let (st, body_at) = send_json(
-        &app_boundary,
+    // Check exact UTC 72-hour boundary with skewed DB clocks within the active session window:
+    // Set awareAt = now - 71h 55m (deadline = now + 5m).
+    // At +4 minutes (1m before deadline) -> pending, isLate = false;
+    // At +6 minutes (1m after deadline) -> past_deadline, isLate = true.
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    let near_deadline_aware = now - Duration::hours(71) - Duration::minutes(55);
+    let (st, boundary_set) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}/breach"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "br-boundary-1",
+            "processingRole": "controller",
+            "awareAt": near_deadline_aware.to_rfc3339(),
+            "authorityNotificationDecision": "pending",
+            "dataSubjectsNotificationDecision": "pending"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{boundary_set}");
+
+    let pool_before = skewed_pool(DATABASE, "+4 minutes").await;
+    let app_before = router(&pool_before);
+    let (st, body_before) = send_json(
+        &app_before,
         Method::GET,
         &format!("{INCIDENTS}/{inc_id}"),
         Some(&f.operator),
         None,
     )
     .await;
-    // Note: if real clock is far from June 2026, session expires_at may be after/before skewed clock;
-    // verify directly with awareAt relative to current DB clock as well!
-    let _ = (st, body_at);
+    assert_eq!(st, StatusCode::OK, "{body_before}");
+    assert_eq!(
+        body_before["incident"]["breachAssessment"]["clockState"],
+        "pending"
+    );
+    assert_eq!(body_before["incident"]["breachAssessment"]["isLate"], false);
 
-    let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
-        .fetch_one(&f.pool)
-        .await
-        .unwrap();
+    let pool_after = skewed_pool(DATABASE, "+6 minutes").await;
+    let app_after = router(&pool_after);
+    let (st, body_after) = send_json(
+        &app_after,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{body_after}");
+    assert_eq!(
+        body_after["incident"]["breachAssessment"]["clockState"],
+        "past_deadline"
+    );
+    assert_eq!(body_after["incident"]["breachAssessment"]["isLate"], true);
+
     let past_aware = now - Duration::hours(73);
     let (st, past_updated) = send_json(
         &f.app,

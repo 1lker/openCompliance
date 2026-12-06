@@ -25,10 +25,7 @@ use crate::{
 
 use super::{
     clock::notification_deadline,
-    constants::{
-        CATEGORY_MAX, CONTACT_MAX, MAX_LIST_ITEMS, NARRATIVE_MAX, NOTE_MAX, REFERENCE_MAX,
-        SUMMARY_MAX, TITLE_MAX,
-    },
+    constants::{MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
     store::{
         INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
         check_readable, compute_summary, db_now, list_activity, list_follow_ups, list_incidents,
@@ -230,7 +227,7 @@ pub async fn create(
     )?;
 
     input.title = text(&input.title, TITLE_MAX)?;
-    input.description = text(&input.description, NARRATIVE_MAX)?;
+    input.description = text(&input.description, TEXT_MAX)?;
     let detected_at = valid_timestamp(input.detected_at)?;
     let now = db_now(&mut tx).await?;
     let reported_at = match input.reported_at {
@@ -269,21 +266,30 @@ pub async fn create(
     input.linked_document_ids = document_ids.iter().map(i64::to_string).collect();
     let digest = request_digest("create_incident", &input)?;
 
-    // Check idempotency before validating references or generating a new reference number.
-    if let Some((existing_id, existing_digest)) = sqlx::query_as::<_, (i64, Vec<u8>)>(
-        "SELECT id, request_digest FROM incidents
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    // Check shared mutation idempotency before validating references or generating a new reference number.
+    if record_idempotency(
+        &mut tx,
+        &member,
+        "create_incident",
+        "create",
+        &input.request_id,
+        &digest,
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
+    .await?
+        == Idempotency::Replay
     {
-        if existing_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_conflict"));
-        }
+        let existing_id = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM incidents
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_conflict"))?;
+
         let settings = load_settings(&mut tx, &member.workspace_id).await?;
         let mut incident = load_incident_detail(
             &mut tx,
@@ -406,6 +412,7 @@ pub async fn create(
         input.csf_function,
         &summary_text,
         &input.description,
+        "create",
         &input.request_id,
         &digest,
     )
@@ -520,7 +527,7 @@ pub async fn update(
     )?;
 
     input.title = text(&input.title, TITLE_MAX)?;
-    input.description = text(&input.description, NARRATIVE_MAX)?;
+    input.description = text(&input.description, TEXT_MAX)?;
     let detected_at = valid_timestamp(input.detected_at)?;
     let reported_at = valid_timestamp(input.reported_at)?;
     if !valid_id(&input.owner_member_id) || !valid_id(&input.reporter_member_id) {
@@ -594,11 +601,30 @@ pub async fn update(
             "SELECT EXISTS (
                 SELECT 1 FROM incident_breach_assessments
                 WHERE workspace_id = $1 AND incident_id = $2
-                  AND (aware_at IS NOT NULL
+                  AND (processing_role <> 'controller'
+                       OR aware_at IS NOT NULL
+                       OR cardinality(breach_types) > 0
+                       OR risk_to_individuals IS NOT NULL
+                       OR cardinality(data_subject_categories) > 0
+                       OR approximate_data_subjects IS NOT NULL
+                       OR cardinality(personal_data_categories) > 0
+                       OR approximate_records IS NOT NULL
+                       OR likely_consequences IS NOT NULL
+                       OR measures_taken IS NOT NULL
+                       OR dpo_contact IS NOT NULL
+                       OR processor_controller_informed_at IS NOT NULL
                        OR authority_notification_decision <> 'pending'
-                       OR data_subjects_notification_decision <> 'pending'
+                       OR authority_decision_reasoning IS NOT NULL
                        OR authority_notified_at IS NOT NULL
-                       OR data_subjects_notified_at IS NOT NULL)
+                       OR authority_notification_ref IS NOT NULL
+                       OR cardinality(phased_update_refs) > 0
+                       OR delay_reason IS NOT NULL
+                       OR data_subjects_notification_decision <> 'pending'
+                       OR data_subjects_decision_reasoning IS NOT NULL
+                       OR data_subjects_notified_at IS NOT NULL
+                       OR data_subjects_exemption_basis IS NOT NULL
+                       OR cardinality(art33_checklist) > 0
+                       OR cardinality(art34_checklist) > 0)
             )",
         )
         .bind(&member.workspace_id)
@@ -752,7 +778,7 @@ pub async fn change_state(
     if input.state == IncidentState::Closed {
         return Err(api_error(StatusCode::BAD_REQUEST, "use_close_endpoint"));
     }
-    input.reason = optional_text(input.reason.as_deref(), NOTE_MAX)?;
+    input.reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
     let digest = request_digest("change_incident_state", &input)?;
     let now = db_now(&mut tx).await?;
     let target = incident_id.to_string();
@@ -821,7 +847,9 @@ pub async fn change_state(
     } else {
         contained_at
     };
-    let next_resolved = if input.state == IncidentState::Resolved && resolved_at.is_none() {
+    let next_resolved = if current_state == IncidentState::Closed {
+        None
+    } else if input.state == IncidentState::Resolved && resolved_at.is_none() {
         Some(now)
     } else {
         resolved_at
@@ -869,6 +897,7 @@ pub async fn change_state(
         input.csf_function,
         &summary,
         &body,
+        "state",
         &input.request_id,
         &digest,
     )
@@ -1070,7 +1099,7 @@ pub async fn change_severity(
         &input.member_id,
         &input.request_id,
     )?;
-    input.reason = optional_text(input.reason.as_deref(), NOTE_MAX)?;
+    input.reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
     let digest = request_digest("change_incident_severity", &input)?;
     let now = db_now(&mut tx).await?;
     let target = incident_id.to_string();
@@ -1153,6 +1182,7 @@ pub async fn change_severity(
         None,
         &summary,
         &body,
+        "severity",
         &input.request_id,
         &digest,
     )
@@ -1259,8 +1289,8 @@ pub async fn append_timeline(
         &input.request_id,
     )?;
 
-    input.summary = text(&input.summary, SUMMARY_MAX)?;
-    input.body = text(&input.body, NARRATIVE_MAX)?;
+    input.summary = text(&input.summary, TITLE_MAX)?;
+    input.body = text(&input.body, TEXT_MAX)?;
     let now = db_now(&mut tx).await?;
     let occurred_at = match input.occurred_at {
         Some(ts) => valid_timestamp(ts)?,
@@ -1285,22 +1315,32 @@ pub async fn append_timeline(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
 
-    if let Some((existing_id, existing_digest)) = sqlx::query_as::<_, (i64, Vec<u8>)>(
-        "SELECT id, request_digest FROM incident_timeline_entries
-         WHERE workspace_id = $1 AND incident_id = $2
-           AND author_member_id = $3 AND request_id = $4",
+    let target = incident_id.to_string();
+    if record_idempotency(
+        &mut tx,
+        &member,
+        "append_timeline",
+        &target,
+        &input.request_id,
+        &digest,
     )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
+    .await?
+        == Idempotency::Replay
     {
-        if existing_digest.as_slice() != digest.as_slice() {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_conflict"));
-        }
+        let existing_id = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM incident_timeline_entries
+             WHERE workspace_id = $1 AND incident_id = $2
+               AND author_member_id = $3 AND request_id = $4",
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_conflict"))?;
+
         let mut entry = load_timeline_entry(
             &mut tx,
             &member.workspace_id,
@@ -1426,23 +1466,23 @@ pub async fn upsert_breach(
 
     input.breach_types = normalize_breach_types(&input.breach_types);
     input.data_subject_categories =
-        normalize_string_list(&input.data_subject_categories, CATEGORY_MAX)?;
+        normalize_string_list(&input.data_subject_categories, TITLE_MAX)?;
     input.approximate_data_subjects = validate_count(input.approximate_data_subjects)?;
     input.personal_data_categories =
-        normalize_string_list(&input.personal_data_categories, CATEGORY_MAX)?;
+        normalize_string_list(&input.personal_data_categories, TITLE_MAX)?;
     input.approximate_records = validate_count(input.approximate_records)?;
-    input.likely_consequences = optional_text(input.likely_consequences.as_deref(), NARRATIVE_MAX)?;
-    input.measures_taken = optional_text(input.measures_taken.as_deref(), NARRATIVE_MAX)?;
-    input.dpo_contact = optional_text(input.dpo_contact.as_deref(), CONTACT_MAX)?;
+    input.likely_consequences = optional_text(input.likely_consequences.as_deref(), TEXT_MAX)?;
+    input.measures_taken = optional_text(input.measures_taken.as_deref(), TEXT_MAX)?;
+    input.dpo_contact = optional_text(input.dpo_contact.as_deref(), TEXT_MAX)?;
     input.authority_decision_reasoning =
-        optional_text(input.authority_decision_reasoning.as_deref(), NARRATIVE_MAX)?;
+        optional_text(input.authority_decision_reasoning.as_deref(), TEXT_MAX)?;
     input.authority_notification_ref =
-        optional_text(input.authority_notification_ref.as_deref(), REFERENCE_MAX)?;
-    input.phased_update_refs = normalize_string_list(&input.phased_update_refs, REFERENCE_MAX)?;
-    input.delay_reason = optional_text(input.delay_reason.as_deref(), NARRATIVE_MAX)?;
+        optional_text(input.authority_notification_ref.as_deref(), TITLE_MAX)?;
+    input.phased_update_refs = normalize_string_list(&input.phased_update_refs, TITLE_MAX)?;
+    input.delay_reason = optional_text(input.delay_reason.as_deref(), TEXT_MAX)?;
     input.data_subjects_decision_reasoning = optional_text(
         input.data_subjects_decision_reasoning.as_deref(),
-        NARRATIVE_MAX,
+        TEXT_MAX,
     )?;
     input.art33_checklist = normalize_art33_checklist(&input.art33_checklist)?;
     input.art34_checklist = normalize_art34_checklist(&input.art34_checklist)?;
@@ -1727,6 +1767,7 @@ pub async fn upsert_breach(
         Some(super::types::CsfFunction::Respond),
         "Personal data breach assessment updated",
         &body,
+        "breach",
         &input.request_id,
         &digest,
     )
@@ -1794,16 +1835,16 @@ pub async fn close(
         &input.request_id,
     )?;
 
-    input.root_cause = text(&input.root_cause, NARRATIVE_MAX)?;
-    input.corrective_actions = text(&input.corrective_actions, NARRATIVE_MAX)?;
-    input.lessons_learned = optional_text(input.lessons_learned.as_deref(), NARRATIVE_MAX)?;
+    input.root_cause = text(&input.root_cause, TEXT_MAX)?;
+    input.corrective_actions = text(&input.corrective_actions, TEXT_MAX)?;
+    input.lessons_learned = optional_text(input.lessons_learned.as_deref(), TEXT_MAX)?;
     let resolved_at = input.resolved_at.map(valid_timestamp).transpose()?;
 
-    if input.follow_up_items.len() > MAX_LIST_ITEMS {
+    if input.follow_up_items.len() > MAX_SELECTIONS {
         return Err(invalid());
     }
     for item in &mut input.follow_up_items {
-        item.title = text(&item.title, SUMMARY_MAX)?;
+        item.title = text(&item.title, TITLE_MAX)?;
         if !valid_id(&item.owner_member_id) {
             return Err(invalid());
         }
@@ -1992,6 +2033,7 @@ pub async fn close(
         Some(super::types::CsfFunction::Identify),
         "Incident closed",
         &closure_body,
+        "close",
         &input.request_id,
         &digest,
     )
@@ -2118,7 +2160,7 @@ pub async fn complete_follow_up(
         &input.member_id,
         &input.request_id,
     )?;
-    input.note = optional_text(input.note.as_deref(), NOTE_MAX)?;
+    input.note = optional_text(input.note.as_deref(), TEXT_MAX)?;
     let digest = request_digest("complete_follow_up", &input)?;
     let now = db_now(&mut tx).await?;
     let target = format!("{incident_id}:{fu_id}");

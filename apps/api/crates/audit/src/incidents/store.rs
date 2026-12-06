@@ -16,10 +16,7 @@ use crate::{
 
 use super::{
     clock::compute_clock_state,
-    constants::{
-        DEFAULT_BREACH_DUE_SOON_HOURS, PAGE_SIZE, art33_checklist_steps, art34_checklist_steps,
-        default_severity_tiers,
-    },
+    constants::{PAGE_SIZE, art33_checklist_steps, art34_checklist_steps, default_severity_tiers},
     types::{
         Art34ExemptionBasis, BreachAssessment, BreachCiaType, BreachProcessingRole,
         BreachRiskLevel, BreachStatusFilter, CsfFunction, ExerciseFilter, IncidentActivityEvent,
@@ -167,10 +164,7 @@ pub async fn load_settings(
 
     let (breach_due_soon_hours, severity_tiers) = match row {
         Some((hours, DbJson(tiers))) if tiers.len() == 4 => (hours, tiers),
-        _ => (
-            Some(DEFAULT_BREACH_DUE_SOON_HOURS),
-            default_severity_tiers(),
-        ),
+        _ => (None, default_severity_tiers()),
     };
 
     Ok(IncidentWorkspaceSettings {
@@ -448,16 +442,16 @@ pub async fn append_system_timeline_entry(
     csf_function: Option<CsfFunction>,
     summary: &str,
     body: &str,
+    operation: &str,
     request_id: &str,
     digest: &[u8; 32],
 ) -> Result<(), ApiFailure> {
-    let sys_req = format!("sys-{request_id}");
+    let sys_req = format!("sys-{operation}-{request_id}");
     sqlx::query(
         "INSERT INTO incident_timeline_entries
             (workspace_id, incident_id, occurred_at, entry_kind, csf_function, summary, body,
              author_member_id, request_id, request_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         ON CONFLICT (workspace_id, incident_id, author_member_id, request_id) DO NOTHING",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(workspace_id)
     .bind(incident_id)
@@ -1015,23 +1009,34 @@ struct TimelineRow {
     #[sqlx(json)]
     author: PersonRef,
     recorded_at: DateTime<Utc>,
+    redacted_target_kind: Option<TimelineEntryKind>,
 }
 
 impl TimelineRow {
     fn into_entry(self, redact: bool) -> IncidentTimelineEntry {
-        let redacted = redact
-            && matches!(
-                self.entry_kind,
-                TimelineEntryKind::BreachAssessment | TimelineEntryKind::Notification
-            );
+        let (redacted, summary, body) = match (redact, self.redacted_target_kind) {
+            (true, Some(target_kind)) => {
+                let summary = match (self.entry_kind, target_kind) {
+                    (TimelineEntryKind::BreachAssessment, _) => "Breach assessment entry redacted",
+                    (TimelineEntryKind::Notification, _) => "Notification entry redacted",
+                    (_, TimelineEntryKind::BreachAssessment) => {
+                        "Breach assessment correction redacted"
+                    }
+                    (_, TimelineEntryKind::Notification) => "Notification correction redacted",
+                    _ => "Timeline entry redacted",
+                };
+                (true, summary.to_owned(), None)
+            }
+            _ => (false, self.summary, Some(self.body)),
+        };
         IncidentTimelineEntry {
             id: self.id.to_string(),
             incident_id: self.incident_id.to_string(),
             occurred_at: self.occurred_at,
             entry_kind: self.entry_kind,
             csf_function: self.csf_function,
-            summary: self.summary,
-            body: if redacted { None } else { Some(self.body) },
+            summary,
+            body,
             redacted,
             correction_of_entry_id: self.correction_of_entry_id.map(|id| id.to_string()),
             author_member_id: self.author_member_id,
@@ -1106,14 +1111,53 @@ pub async fn load_timeline_page(
 ) -> Result<(Vec<IncidentTimelineEntry>, Option<String>), ApiFailure> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
     let mut rows = sqlx::query_as::<_, TimelineRow>(&format!(
-        "SELECT t.id, t.incident_id, t.occurred_at, t.entry_kind, t.csf_function,
+        "WITH RECURSIVE page AS (
+             SELECT t.id, t.workspace_id, t.incident_id, t.occurred_at, t.entry_kind,
+                    t.csf_function, t.summary, t.body, t.correction_of_entry_id,
+                    t.author_member_id, t.recorded_at
+             FROM incident_timeline_entries t
+             WHERE t.workspace_id = $1 AND t.incident_id = $2
+               AND ($3::bigint IS NULL OR t.id < $3)
+             ORDER BY t.id DESC
+             LIMIT $4
+         ),
+         chain AS (
+             SELECT p.id AS root_id,
+                    p.id AS current_id,
+                    p.entry_kind AS current_kind,
+                    p.correction_of_entry_id AS parent_id,
+                    0 AS depth,
+                    ARRAY[p.id] AS visited
+             FROM page p
+             UNION ALL
+             SELECT c.root_id,
+                    parent.id AS current_id,
+                    parent.entry_kind AS current_kind,
+                    parent.correction_of_entry_id AS parent_id,
+                    c.depth + 1 AS depth,
+                    c.visited || parent.id AS visited
+             FROM chain c
+             JOIN incident_timeline_entries parent
+               ON parent.workspace_id = $1
+              AND parent.incident_id = $2
+              AND parent.id = c.parent_id
+             WHERE c.parent_id IS NOT NULL
+               AND c.current_kind NOT IN ('breach_assessment', 'notification')
+               AND NOT (parent.id = ANY(c.visited))
+         ),
+         redacted_targets AS (
+             SELECT DISTINCT ON (root_id) root_id, current_kind AS redacted_target_kind
+             FROM chain
+             WHERE current_kind IN ('breach_assessment', 'notification')
+             ORDER BY root_id, depth ASC
+         )
+         SELECT t.id, t.incident_id, t.occurred_at, t.entry_kind, t.csf_function,
                 t.summary, t.body, t.correction_of_entry_id, t.author_member_id,
-                {author_sql} AS author, t.recorded_at
-         FROM incident_timeline_entries t
-         WHERE t.workspace_id = $1 AND t.incident_id = $2
-           AND ($3::bigint IS NULL OR t.id < $3)
-         ORDER BY t.id DESC
-         LIMIT $4"
+                {author_sql} AS author, t.recorded_at,
+                rt.redacted_target_kind
+         FROM page t
+         LEFT JOIN redacted_targets rt ON rt.root_id = t.id
+         ORDER BY t.id DESC"
     ))
     .bind(workspace_id)
     .bind(incident_id)
@@ -1143,11 +1187,49 @@ pub async fn load_timeline_entry(
 ) -> Result<IncidentTimelineEntry, ApiFailure> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
     let row = sqlx::query_as::<_, TimelineRow>(&format!(
-        "SELECT t.id, t.incident_id, t.occurred_at, t.entry_kind, t.csf_function,
+        "WITH RECURSIVE page AS (
+             SELECT t.id, t.workspace_id, t.incident_id, t.occurred_at, t.entry_kind,
+                    t.csf_function, t.summary, t.body, t.correction_of_entry_id,
+                    t.author_member_id, t.recorded_at
+             FROM incident_timeline_entries t
+             WHERE t.workspace_id = $1 AND t.incident_id = $2 AND t.id = $3
+         ),
+         chain AS (
+             SELECT p.id AS root_id,
+                    p.id AS current_id,
+                    p.entry_kind AS current_kind,
+                    p.correction_of_entry_id AS parent_id,
+                    0 AS depth,
+                    ARRAY[p.id] AS visited
+             FROM page p
+             UNION ALL
+             SELECT c.root_id,
+                    parent.id AS current_id,
+                    parent.entry_kind AS current_kind,
+                    parent.correction_of_entry_id AS parent_id,
+                    c.depth + 1 AS depth,
+                    c.visited || parent.id AS visited
+             FROM chain c
+             JOIN incident_timeline_entries parent
+               ON parent.workspace_id = $1
+              AND parent.incident_id = $2
+              AND parent.id = c.parent_id
+             WHERE c.parent_id IS NOT NULL
+               AND c.current_kind NOT IN ('breach_assessment', 'notification')
+               AND NOT (parent.id = ANY(c.visited))
+         ),
+         redacted_targets AS (
+             SELECT DISTINCT ON (root_id) root_id, current_kind AS redacted_target_kind
+             FROM chain
+             WHERE current_kind IN ('breach_assessment', 'notification')
+             ORDER BY root_id, depth ASC
+         )
+         SELECT t.id, t.incident_id, t.occurred_at, t.entry_kind, t.csf_function,
                 t.summary, t.body, t.correction_of_entry_id, t.author_member_id,
-                {author_sql} AS author, t.recorded_at
-         FROM incident_timeline_entries t
-         WHERE t.workspace_id = $1 AND t.incident_id = $2 AND t.id = $3"
+                {author_sql} AS author, t.recorded_at,
+                rt.redacted_target_kind
+         FROM page t
+         LEFT JOIN redacted_targets rt ON rt.root_id = t.id"
     ))
     .bind(workspace_id)
     .bind(incident_id)
@@ -1237,50 +1319,102 @@ pub async fn load_incident_detail(
     .map(|(id, title)| IncidentControlRef { id, title })
     .collect::<Vec<_>>();
 
-    let linked_risks = sqlx::query_as::<_, (String, String)>(
-        "SELECT r.id::text,
-                COALESCE(
-                    (SELECT s.title FROM program_risk_snapshots s
-                     WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
-                     ORDER BY s.revision DESC LIMIT 1),
-                    r.title
-                ) AS title
-         FROM incident_risks link
-         JOIN program_risks r
-           ON (r.workspace_id, r.id) = (link.workspace_id, link.risk_id)
-         WHERE link.workspace_id = $1 AND link.incident_id = $2
-         ORDER BY r.id",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(access::unavailable)?
-    .into_iter()
-    .map(|(id, title)| IncidentRiskRef { id, title })
-    .collect::<Vec<_>>();
-
-    let linked_documents =
-        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
-            "SELECT d.id::text, d.title, d.classification
-         FROM incident_documents link
-         JOIN evidence_documents d
-           ON (d.workspace_id, d.id) = (link.workspace_id, link.document_id)
-         WHERE link.workspace_id = $1 AND link.incident_id = $2
-         ORDER BY d.id",
+    let linked_risks = if reader == Reader::Reviewer {
+        sqlx::query_as::<_, (String, String)>(&format!(
+            "SELECT r.id::text,
+                    COALESCE(
+                        (SELECT s.title FROM program_risk_snapshots s
+                         WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
+                         ORDER BY s.revision DESC LIMIT 1),
+                        r.title
+                    ) AS title
+             FROM incident_risks link
+             JOIN program_risks r
+               ON (r.workspace_id, r.id) = (link.workspace_id, link.risk_id)
+             WHERE link.workspace_id = $1 AND link.incident_id = $2
+               AND EXISTS (
+                   SELECT 1 FROM audit_engagement_risks pinned
+                   WHERE (pinned.workspace_id, pinned.risk_id) = (r.workspace_id, r.id)
+                     AND {reviewed}
+               )
+             ORDER BY r.id",
+            reviewed = reviewed_by("pinned", "$3"),
+        ))
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(&member.member_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT r.id::text,
+                    COALESCE(
+                        (SELECT s.title FROM program_risk_snapshots s
+                         WHERE (s.workspace_id, s.risk_id) = (r.workspace_id, r.id)
+                         ORDER BY s.revision DESC LIMIT 1),
+                        r.title
+                    ) AS title
+             FROM incident_risks link
+             JOIN program_risks r
+               ON (r.workspace_id, r.id) = (link.workspace_id, link.risk_id)
+             WHERE link.workspace_id = $1 AND link.incident_id = $2
+             ORDER BY r.id",
         )
         .bind(&member.workspace_id)
         .bind(incident_id)
         .fetch_all(&mut *conn)
         .await
         .map_err(access::unavailable)?
-        .into_iter()
-        .map(|(id, title, classification)| IncidentDocumentRef {
-            id,
-            title,
-            classification,
-        })
-        .collect::<Vec<_>>();
+    }
+    .into_iter()
+    .map(|(id, title)| IncidentRiskRef { id, title })
+    .collect::<Vec<_>>();
+
+    let linked_documents = if reader == Reader::Reviewer {
+        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(&format!(
+            "SELECT d.id::text, d.title, d.classification
+             FROM incident_documents link
+             JOIN evidence_documents d
+               ON (d.workspace_id, d.id) = (link.workspace_id, link.document_id)
+             WHERE link.workspace_id = $1 AND link.incident_id = $2
+               AND EXISTS (
+                   SELECT 1 FROM audit_engagement_document_versions pinned
+                   WHERE (pinned.workspace_id, pinned.document_id) = (d.workspace_id, d.id)
+                     AND pinned.withdrawn_at IS NULL
+                     AND {reviewed}
+               )
+             ORDER BY d.id",
+            reviewed = reviewed_by("pinned", "$3"),
+        ))
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(&member.member_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
+            "SELECT d.id::text, d.title, d.classification
+             FROM incident_documents link
+             JOIN evidence_documents d
+               ON (d.workspace_id, d.id) = (link.workspace_id, link.document_id)
+             WHERE link.workspace_id = $1 AND link.incident_id = $2
+             ORDER BY d.id",
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(access::unavailable)?
+    }
+    .into_iter()
+    .map(|(id, title, classification)| IncidentDocumentRef {
+        id,
+        title,
+        classification,
+    })
+    .collect::<Vec<_>>();
 
     let fu_owner_sql = person_json("f.workspace_id", "f.owner_member_id");
     let fu_completed_by_sql = person_json("f.workspace_id", "f.completed_by_member_id");
@@ -1694,13 +1828,18 @@ pub async fn list_activity(
 ) -> Result<(Vec<IncidentActivityEvent>, Option<String>), ApiFailure> {
     let member_sql = person_json("a.workspace_id", "a.member_id");
     let reviewer_filter = if reader == Reader::Reviewer {
-        "AND (a.audit_engagement_id IS NULL OR EXISTS (
-            SELECT 1 FROM audit_engagement_reviewers r
-            WHERE (r.workspace_id, r.engagement_id) = (a.workspace_id, a.audit_engagement_id)
-              AND r.member_id = $5 AND r.removed_at IS NULL
-        ))"
+        format!(
+            "AND (a.audit_engagement_id IS NULL OR EXISTS (
+                SELECT 1 FROM audit_engagements engagement
+                JOIN audit_engagement_reviewers r
+                  ON (r.workspace_id, r.engagement_id) = (engagement.workspace_id, engagement.id)
+                WHERE (engagement.workspace_id, engagement.id) = (a.workspace_id, a.audit_engagement_id)
+                  AND {open} AND r.member_id = $5 AND r.removed_at IS NULL
+            ))",
+            open = team_open!(engagement),
+        )
     } else {
-        ""
+        String::new()
     };
     let sql = format!(
         "SELECT a.id, a.kind, a.occurred_at AS recorded_at, a.member_id, {member_sql} AS member,
