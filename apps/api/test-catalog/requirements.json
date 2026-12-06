@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: their codes were read from each requirement's own text by the same rule, and KVKK MADDE-12-1, the duty to secure personal data, is listed where the research names its GDPR counterpart ART-32.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: their codes were read from each requirement's own text by the same rule, and KVKK MADDE-12-1, the duty to secure personal data, is listed where the research names its GDPR counterpart ART-32, except for aws-securityhub-enabled: Security Hub evidences the regular testing of measures, which only ART-32 asks for.",
   "rules": [
     {
       "rule": "aws-access-analyzer-enabled",
@@ -270,13 +270,6 @@
           "requirements": [
             "MADDE-12-1"
           ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.2.7.3"
-          ]
         }
       ]
     },
@@ -422,13 +415,6 @@
           "requirements": [
             "MADDE-12-1"
           ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.2.7.3"
-          ]
         }
       ]
     },
@@ -466,13 +452,6 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
-          ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.8.7"
           ]
         }
       ]
@@ -1148,13 +1127,6 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
-          ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.8.7"
           ]
         }
       ]
@@ -2309,13 +2281,6 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
-          ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.6.8"
           ]
         }
       ]
