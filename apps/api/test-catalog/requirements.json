@@ -948,13 +948,14 @@
           "framework": "aicpa-soc2-security",
           "edition": "2017",
           "requirements": [
-            "CC6.7"
+            "CC6.1"
           ]
         },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
           "requirements": [
+            "A.8.3",
             "A.8.12"
           ]
         },
