@@ -10,7 +10,7 @@ export type ReviewFilter = { owner: string; review: ReviewState };
 
 const OWNER_PARAM = "owner";
 const REVIEW_PARAM = "review";
-const reviewStates: readonly ReviewState[] = ["overdue", "due_soon", "upcoming"];
+export const REVIEW_STATES: readonly ReviewState[] = ["overdue", "due_soon", "upcoming"];
 
 /** What the register shows under the filter, after "Your controls with". */
 export const reviewStateLabels: Record<ReviewState, string> = {
@@ -19,8 +19,15 @@ export const reviewStateLabels: Record<ReviewState, string> = {
   upcoming: "an upcoming review",
 };
 
-function isReviewState(value: string | null): value is ReviewState {
-  return reviewStates.includes(value as ReviewState);
+/** Option labels for the review filter dropdown in the register bar. */
+export const REVIEW_FILTER_OPTIONS: { value: ReviewState; label: string }[] = [
+  { value: "overdue", label: "Overdue" },
+  { value: "due_soon", label: "Due soon" },
+  { value: "upcoming", label: "Upcoming" },
+];
+
+export function isReviewState(value: string | null | undefined): value is ReviewState {
+  return value != null && REVIEW_STATES.includes(value as ReviewState);
 }
 
 /**
