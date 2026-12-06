@@ -17,7 +17,6 @@ import ControlDefinitionForm from "../controls/ControlDefinitionForm";
 import {
   ControlApiError, ControlScopeError, listControlRevisions, type Control, type ControlDefinition,
 } from "../controls/transport";
-import { shouldRetry } from "../data/queryClient";
 import { createRequestId } from "../external-findings/helpers";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -108,7 +107,6 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   const tasks = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => loadSourceTasks("control_review", review.id, bounded(signal)),
-    retry: (count, failure) => !isAccessFailure(failure) && shouldRetry(count, failure),
   });
   const failure = tasks.error;
   useEffect(() => {
@@ -179,7 +177,6 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     queryFn: ({ pageParam, signal }) => listControlReviews(access, control.id, pageParam, bounded(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
-    retry: (count, failure) => !isScopeFailure(failure) && shouldRetry(count, failure),
   });
   const loadFailure = reviews.error;
   useEffect(() => {

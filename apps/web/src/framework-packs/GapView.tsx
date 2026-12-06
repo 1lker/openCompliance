@@ -26,6 +26,7 @@ import "./framework-packs.css";
 import { useActionToast } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
 import { workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -184,6 +185,9 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
   const requirements = view?.requirements ?? [];
   const { keep, matches: shown } = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
   const tree = useMemo(() => buildTree(requirements, keep, requirement, open), [requirements, keep, requirement, open]);
+  const openRequirement = requirements.find((item) => item.identifier === requirement);
+  useRecordTitle(view && [openRequirement && `${openRequirement.identifier} ${openRequirement.title}`, view.pack.name]
+    .filter(Boolean).join(" · "));
 
   if (gaps.status === "unavailable") {
     return <EmptyState title="Framework unavailable" headingLevel={2}

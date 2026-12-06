@@ -327,7 +327,7 @@ test("keeps recorded citations when the requirements cannot be read, and retries
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list).toContainText("GV.OC-01");
   failing = false;
-  await section.getByRole("button", { name: "Retry loading framework requirements" }).click();
+  await section.getByRole("button", { name: "Retry" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(section.getByRole("alert")).toHaveCount(0);
 });

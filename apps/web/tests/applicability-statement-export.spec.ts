@@ -146,7 +146,7 @@ test("aborts a held export after switching statements and clears detail on a per
   await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
   await openStatement(page);
   await details.getByRole("button", { name: "Export statement" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(details).toHaveCount(0);
   expect(downloads).toBe(0);
 });

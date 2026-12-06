@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect } from "react";
 import type { WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { connectorCoverageKeys } from "./queries";
 import { readConnectorCoverage } from "./transport";
@@ -14,7 +13,6 @@ export function useConnectorCoverage(access: WorkspaceAccess, onAccessFailure: (
   const query = useQuery({
     queryKey: connectorCoverageKeys.view(access),
     queryFn: ({ signal }) => readConnectorCoverage(access, signal),
-    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
   });
   const failure = query.error;
   const outOfScope = failure !== null && isScopeFailure(failure);

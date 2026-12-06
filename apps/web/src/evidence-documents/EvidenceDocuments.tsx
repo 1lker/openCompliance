@@ -33,6 +33,7 @@ import "./evidence-documents.css";
 import { useActionToast } from "../ui/feedback";
 import { NotSetUp } from "../ui/NotSetUp";
 import { workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function ClassificationText({ value }: { value: Classification }) {
   return (
@@ -166,6 +167,7 @@ function DocumentDetailPanel({ detail, isStorageSetUp, isLoadingMoreVersions, on
   onLoadMoreVersions: () => void;
   onNewVersion: (documentId: string, title: string) => void;
 }) {
+  useRecordTitle(detail.kind === "ready" ? detail.value.document.title : undefined);
   if (detail.kind === "none") return null;
   if (detail.kind === "loading") return <DocumentsSkeleton />;
   if (detail.kind === "missing") {
