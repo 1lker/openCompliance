@@ -431,6 +431,70 @@ test("shows older versions of a document on request, so version 1 stays download
   expect(detailRequests).toEqual([null, "3"]);
 });
 
+test("a failed Show more inside the document peek keeps loaded versions visible, warns inside the peek and recovers on Retry", async ({ page }) => {
+  await sessions(page, operator);
+  const { detail, detailRequests } = await pagedVersions(page);
+  await page.goto("/evidence?section=documents&document=1");
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(peek.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
+
+  detail.isFailing = true;
+  await peek.getByRole("button", { name: "Show more" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3"]);
+
+  const warning = peek.getByRole("status").filter({ has: peek.getByRole("button", { name: "Retry" }) });
+  await expect(warning).toBeVisible();
+  await expect(warning.getByRole("heading", { level: 3 })).toBeVisible();
+  await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+  await expect(versions).toContainText("Access review r5.pdf");
+  await expect(page.locator("main").locator("button", { hasText: "Retry" })).toHaveCount(0);
+
+  // Retrying while the server is still failing keeps the loaded versions and warning visible.
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3", "3"]);
+  await expect(warning).toBeVisible();
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = false;
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(versions.getByRole("listitem")).toHaveCount(5);
+  await expect(peek.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  await expect(peek.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  expect(detailRequests).toEqual([null, "3", "3", "3"]);
+});
+
+test("a failed Show more still warns and recovers inside the peek when the document list failed to load", async ({ page }) => {
+  await sessions(page, operator);
+  const { detail, detailRequests } = await pagedVersions(page);
+  await page.route(documentsPath, (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.goto("/evidence?section=documents&document=1");
+  const peek = page.getByRole("dialog", { name: "Access review" });
+  const versions = peek.getByRole("list", { name: "Versions" });
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = true;
+  await peek.getByRole("button", { name: "Show more" }).click();
+  await expect.poll(() => detailRequests).toEqual([null, "3"]);
+
+  const warning = peek.getByRole("status").filter({ has: peek.getByRole("button", { name: "Retry" }) });
+  await expect(warning).toBeVisible();
+  await expect(warning.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+  await expect(versions.getByRole("listitem")).toHaveCount(3);
+
+  detail.isFailing = false;
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(versions.getByRole("listitem")).toHaveCount(5);
+  await expect(peek.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  expect(detailRequests).toEqual([null, "3", "3"]);
+});
+
 test("retries a document that failed to load", async ({ page }) => {
   await sessions(page, operator);
   const { detail } = await pagedVersions(page);
