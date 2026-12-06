@@ -519,6 +519,7 @@ mod tests {
     #[test]
     fn every_pack_names_a_required_policy_by_its_template_title() {
         let templates = require_valid().unwrap();
+        let mut first_title: HashMap<&str, &str> = HashMap::new();
         for pack in catalogue::all() {
             for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
                 let template = templates
@@ -533,8 +534,84 @@ mod tests {
                     item.policy,
                     pack.file.framework
                 );
+                // The template's titles are in title case and the packs' in sentence case; the
+                // packs must still agree letter for letter, or the merged row's case and its
+                // place in the list follow whichever pack was activated first.
+                let first = first_title
+                    .entry(item.policy.as_str())
+                    .or_insert(item.title.as_str());
+                assert_eq!(
+                    *first,
+                    item.title,
+                    "{} is titled differently in {}",
+                    item.policy,
+                    pack.file.framework
+                );
             }
         }
+    }
+
+    /// The packs whose required policies a template restates: the requirements it maps in that
+    /// pack are the pack's own list, and the basis names the first four of them and counts the
+    /// rest. The older packs word their basis by hand.
+    const TEMPLATE_RESTATES_PACK_LIST: [&str; 5] =
+        ["eu-nis2", "eu-dora", "eu-ai-act", "eu-cra", "uk-gdpr"];
+
+    #[test]
+    fn a_template_restates_the_requirements_a_pack_lists_and_its_basis_names_them() {
+        let templates = require_valid().unwrap();
+        let mut checked = 0;
+        for pack in catalogue::all() {
+            if !TEMPLATE_RESTATES_PACK_LIST.contains(&pack.file.framework.as_str()) {
+                continue;
+            }
+            for item in catalogue::required_policies(&pack.file.framework, &pack.file.edition) {
+                let template = templates
+                    .templates
+                    .iter()
+                    .find(|template| template.id == item.policy)
+                    .unwrap_or_else(|| panic!("missing required policy slug: {}", item.policy));
+                let mapping = template
+                    .framework_mappings
+                    .iter()
+                    .find(|mapping| {
+                        mapping.framework == pack.file.framework
+                            && mapping.edition == pack.file.edition
+                    })
+                    .unwrap_or_else(|| panic!("{}: no mapping", item.policy));
+                let listed: Vec<&str> = item
+                    .requirements
+                    .iter()
+                    .take(4)
+                    .map(String::as_str)
+                    .collect();
+                let rest = item.requirements.len().saturating_sub(listed.len());
+                let basis = if rest == 0 {
+                    format!("Shipped requiredPolicies entry ({})", listed.join(", "))
+                } else {
+                    format!(
+                        "Shipped requiredPolicies entry ({} and {rest} more)",
+                        listed.join(", ")
+                    )
+                };
+                assert_eq!(
+                    mapping.requirements,
+                    item.requirements,
+                    "{} in {}",
+                    item.policy,
+                    pack.file.framework
+                );
+                assert_eq!(
+                    mapping.basis,
+                    basis,
+                    "{} in {}",
+                    item.policy,
+                    pack.file.framework
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 29);
     }
 
     #[test]

@@ -979,6 +979,17 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
         let (status, view) =
             call(&app, &format!("{path}/requirements"), Some(&operator), None).await;
         assert_eq!(status, StatusCode::OK, "{framework}: {view}");
+        // The label the register and the gap view read comes from the stored pack as well.
+        assert_eq!(
+            activated["pack"]["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}: activation"
+        );
+        assert_eq!(
+            view["pack"]["assignedIdentifiers"] == true,
+            framework == "uk-cyber-essentials",
+            "{framework}: requirement view"
+        );
         let listed = view["requirements"]
             .as_array()
             .unwrap()
@@ -1078,4 +1089,35 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             json!({"error":"requirement_is_section"})
         )
     );
+
+    // A custom pack that borrows a shipped framework's id is not a pack whose codes we assigned.
+    let custom = json!({
+        "formatVersion": 2, "framework": "uk-cyber-essentials", "name": "Own checklist",
+        "edition": "custom-1", "sourceNote": "Our own list.", "licenceNote": "Internal use.",
+        "requirements": [{"identifier": "OWN-1", "title": "Keep the list current"}]
+    });
+    let (status, imported) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"import-own",
+            "format":"json","content":custom.to_string()})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["pack"]["origin"], "custom");
+    assert!(
+        imported["pack"].get("assignedIdentifiers").is_none(),
+        "{imported}"
+    );
+    let (status, list) = call(&app, PACKS, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let assigned: Vec<&str> = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|pack| pack["assignedIdentifiers"] == true)
+        .map(|pack| pack["origin"].as_str().unwrap())
+        .collect();
+    assert_eq!(assigned, ["shipped"], "{list}");
 }
