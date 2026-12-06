@@ -401,13 +401,13 @@ async fn build_import_plan(
         .map(|item| (item.external_key.to_ascii_lowercase(), item))
         .collect();
 
-    let cell_of = |row: &[String], col: Column| -> &str {
+    fn cell_of<'a>(columns: &HashMap<Column, usize>, row: &'a [String], col: Column) -> &'a str {
         columns
             .get(&col)
             .and_then(|&idx| row.get(idx))
             .map(String::as_str)
             .unwrap_or("")
-    };
+    }
 
     let mut planned_rows = Vec::with_capacity(data_rows.len());
     let mut preview_rows = Vec::with_capacity(data_rows.len());
@@ -428,7 +428,7 @@ async fn build_import_plan(
             .ok_or_else(invalid)?;
         let mut errors: Vec<String> = Vec::new();
 
-        let title = match normalize_title(cell_of(row, Column::Title)) {
+        let title = match normalize_title(cell_of(&columns, row, Column::Title)) {
             Ok(value) => Some(value),
             Err(_) => {
                 errors.push("Title is required and must be 1 to 160 characters.".to_owned());
@@ -436,7 +436,7 @@ async fn build_import_plan(
             }
         };
 
-        let description = match normalize_description(cell_of(row, Column::Description)) {
+        let description = match normalize_description(cell_of(&columns, row, Column::Description)) {
             Ok(value) => value,
             Err(_) => {
                 errors.push("Description must be at most 4,000 characters.".to_owned());
@@ -444,7 +444,7 @@ async fn build_import_plan(
             }
         };
 
-        let severity = match VulnerabilitySeverity::parse_normalized(cell_of(row, Column::Severity))
+        let severity = match VulnerabilitySeverity::parse_normalized(cell_of(&columns, row, Column::Severity))
         {
             Some(value) => Some(value),
             None => {
@@ -453,7 +453,7 @@ async fn build_import_plan(
             }
         };
 
-        let raw_scale = cell_of(row, Column::SeverityScale).trim();
+        let raw_scale = cell_of(&columns, row, Column::SeverityScale).trim();
         let severity_scale = if raw_scale.is_empty() {
             policy.default_severity_scale
         } else {
@@ -468,7 +468,7 @@ async fn build_import_plan(
             }
         };
 
-        let raw_score = cell_of(row, Column::CvssScore).trim();
+        let raw_score = cell_of(&columns, row, Column::CvssScore).trim();
         let cvss_score_tenths = if raw_score.is_empty() {
             None
         } else {
@@ -486,7 +486,7 @@ async fn build_import_plan(
             }
         };
 
-        let cvss_vector = match normalize_cvss_vector(Some(cell_of(row, Column::CvssVector))) {
+        let cvss_vector = match normalize_cvss_vector(Some(cell_of(&columns, row, Column::CvssVector))) {
             Ok(value) => value,
             Err(_) => {
                 errors.push("CVSS vector must be at most 160 characters.".to_owned());
@@ -494,7 +494,7 @@ async fn build_import_plan(
             }
         };
 
-        let raw_found = cell_of(row, Column::FoundAt).trim();
+        let raw_found = cell_of(&columns, row, Column::FoundAt).trim();
         let found_at = match NaiveDate::parse_from_str(raw_found, "%Y-%m-%d")
             .ok()
             .and_then(|day| valid_day(day).ok())
@@ -510,7 +510,7 @@ async fn build_import_plan(
             }
         };
 
-        let raw_scope = cell_of(row, Column::AffectedScope).trim();
+        let raw_scope = cell_of(&columns, row, Column::AffectedScope).trim();
         let affected_scope_id = if raw_scope.is_empty() {
             None
         } else if let Ok(id) = positive_id(raw_scope)
@@ -526,7 +526,7 @@ async fn build_import_plan(
             None
         };
 
-        let raw_owner = cell_of(row, Column::Owner).trim();
+        let raw_owner = cell_of(&columns, row, Column::Owner).trim();
         let (owner_member_id, owner_explicit) = if raw_owner.is_empty() {
             (default_owner.clone(), false)
         } else if operators.contains(raw_owner) {
@@ -538,7 +538,7 @@ async fn build_import_plan(
             (default_owner.clone(), true)
         };
 
-        let raw_refs: Vec<String> = cell_of(row, Column::References)
+        let raw_refs: Vec<String> = cell_of(&columns, row, Column::References)
             .split([';', '|', '\n'])
             .map(str::to_owned)
             .collect();
@@ -553,7 +553,7 @@ async fn build_import_plan(
             }
         };
 
-        let raw_key = cell_of(row, Column::ExternalKey);
+        let raw_key = cell_of(&columns, row, Column::ExternalKey);
         let explicit_key = match normalize_external_key(Some(raw_key)) {
             Ok(key) => key,
             Err(_) => {
