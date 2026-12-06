@@ -139,7 +139,7 @@ async fn a_run_recorded_while_an_approval_commits_is_covered_whichever_commits_f
     sqlx::query(
         "INSERT INTO check_exception_decisions
              (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id, decided_at)
-         VALUES ($1, $2, $3, 'approved', 'Compensating review is in place.', 'reviewer', 'approve',
+         VALUES ($1, $2, $3, 'approved', 'Compensating review is in place.', 'approver', 'approve',
                  statement_timestamp() - interval '1 minute')",
     )
     .bind(&w)
@@ -161,9 +161,7 @@ async fn a_run_recorded_while_an_approval_commits_is_covered_whichever_commits_f
     let excepted_later = f
         .google_run("C04contoso", now - Duration::hours(10), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&excepted_later))
-        .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let exception_later = pending_exception(&f, &excepted_later, &operator).await;
     let digest = f.digest(&excepted_later, &operator).await;
     let mut recording = f.pool.begin().await.unwrap();
@@ -176,8 +174,8 @@ async fn a_run_recorded_while_an_approval_commits_is_covered_whichever_commits_f
     .unwrap();
     let deciding = f.send_later(
         format!("/api/checks/{excepted_later}/exceptions/{exception_later}/decision"),
-        reviewer,
-        json!({"workspaceId":w,"memberId":"reviewer","requestId":"decide","evidenceRevisionDigest":digest,
+        approver,
+        json!({"workspaceId":w,"memberId":"approver","requestId":"decide","evidenceRevisionDigest":digest,
                "decision":"approved","reason":"Compensating review is in place."}),
     );
     f.finished_or_waiting(&excepted_later, &deciding).await;
@@ -198,15 +196,13 @@ async fn a_complete_pass_before_a_later_failure_ends_coverage_whichever_commits_
     let operator = f.login(&w, "operator", Role::Operator, None).await;
     f.login(&w, "owner", Role::Operator, None).await;
     let now = Utc::now();
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let mut later_failures = Vec::new();
     for tenant in ["C03northwind", "C04contoso"] {
         let excepted = f
             .google_run(tenant, now - Duration::hours(10), &[false], None)
             .await;
-        let reviewer = f
-            .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
-            .await;
-        f.exception(&excepted, &operator, &reviewer, Some("approved"), 9)
+        f.exception(&excepted, &operator, &approver, Some("approved"), 9)
             .await;
         let pass = now - Duration::hours(3);
         let failure = now - Duration::hours(2);

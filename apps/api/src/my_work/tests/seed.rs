@@ -282,7 +282,7 @@ pub(super) async fn propose(
     .unwrap()
 }
 
-/// The digest of the check's current evidence, as a reviewer's decision reads it.
+/// The digest of the check's current evidence, as a decision reads it.
 async fn evidence_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
     let mut connection = pool.acquire().await.unwrap();
     let check = crate::checks::read_for_operators(&mut connection, workspace, check_id)
@@ -294,8 +294,8 @@ async fn evidence_digest(pool: &PgPool, workspace: &str, check_id: &str) -> Stri
     crate::check_review_store::revision_digest(workspace, &evidence, None).unwrap()
 }
 
-/// An exception proposal on a failed check. `proposed_ago` and `expires_in` are PostgreSQL
-/// intervals such as `30 days` and `10 days`.
+/// An exception proposal on a failed check, proposed by `owner`, who owns it. `proposed_ago` and
+/// `expires_in` are PostgreSQL intervals such as `30 days` and `10 days`.
 pub(super) async fn exception(
     pool: &PgPool,
     workspace: &str,
@@ -336,7 +336,7 @@ pub(super) async fn exception(
     .unwrap()
 }
 
-/// Records an approving decision on an exception proposal, as a reviewer does.
+/// Records an approving decision on an exception proposal, as an approver does.
 pub(super) async fn approve(pool: &PgPool, workspace: &str, exception_id: i64) {
     sqlx::query(
         "INSERT INTO check_exception_decisions

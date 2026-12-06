@@ -8,7 +8,9 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle = "checkTitle" | "externalFindingTitle" | "controlTitle" | "policyTitle" | "documentTitle" | "statementTitle";
-export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | RecordTitle> & {
+export type ActivityEvent = Omit<
+  components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember" | "reviewer" | "exceptionDecision" | RecordTitle
+> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -44,6 +46,15 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
+  /** Who proposed the check exception a decision event decided, and the rule that let the decider decide it. */
+  exceptionDecision: ExceptionDecisionDetail | null;
+};
+export type ExceptionDecisionDetail = {
+  proposedBy: PersonRef;
+  /** The role the decider held: decisions from before internal approval were made by an external reviewer. */
+  decidedAs: "operator" | "reviewer";
+  /** The proposer or owner approved without an independent approver. */
+  singleOperator: boolean;
 };
 export type ApiTokenRefusal = "expired" | "revoked" | "out_of_scope";
 const apiTokenRefusals: ReadonlySet<string> = new Set(["expired", "revoked", "out_of_scope"]);
@@ -222,9 +233,11 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (policy.policyId !== null && ((control.controlId !== null && !policyControlEventKinds.has(kind)) || applicabilityStatementId != null
     || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
-    || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
+    || externalFindingId !== null || auditEngagementId !== null
+    || (auditItemId !== null && !(exceptionDecisionKinds.has(kind) && isPositiveId(auditItemId))))) {
     throw new Error("Invalid activity exception target");
   }
+  const exceptionDecision = decodeExceptionDecision(kind, value);
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead
       ? auditEngagementId !== null && !auditEngagementId.startsWith("sha256:")
@@ -252,6 +265,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeGoogleRosterDecision(value),
     ...decodeRecordTitles(value),
     ...decodeApiToken(value),
+    exceptionDecision,
   };
 }
 
@@ -260,6 +274,22 @@ function decodeApiToken({ apiTokenName, apiTokenRefusal }: Record<string, unknow
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
   return { apiTokenName: optionalText(apiTokenName), apiTokenRefusal: refusal as ApiTokenRefusal | null };
+}
+
+/** Exception events whose item is the decided exception's ID, on events recorded since decisions name it. */
+const exceptionDecisionKinds: ReadonlySet<string> = new Set(["check_exception_approved", "check_exception_rejected"]);
+
+function decodeExceptionDecision(kind: string, { exceptionDecision, auditItemId }: Record<string, unknown>): ExceptionDecisionDetail | null {
+  if (exceptionDecision === undefined || exceptionDecision === null) return null;
+  if (exceptionDecisionKinds.has(kind) && auditItemId !== null && isRecord(exceptionDecision)) {
+    const { proposedBy, decidedAs, singleOperator } = exceptionDecision;
+    const proposer = isRecord(proposedBy) && isMemberId(proposedBy.id) ? personOf(proposedBy, proposedBy.id) : undefined;
+    if (proposer && (decidedAs === "operator" || decidedAs === "reviewer") && typeof singleOperator === "boolean"
+      && (!singleOperator || (kind === "check_exception_approved" && decidedAs === "operator"))) {
+      return { proposedBy: proposer, decidedAs, singleOperator };
+    }
+  }
+  throw new Error("Invalid activity exception decision");
 }
 
 /** The administrator, the decision and its reason the server adds to a Google Workspace roster decision. */

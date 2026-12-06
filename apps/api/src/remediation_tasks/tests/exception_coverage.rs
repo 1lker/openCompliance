@@ -5,12 +5,13 @@ const COVERAGE_ROWS: &str = "SELECT covered_check_id FROM check_exception_covera
 
 impl Fixture {
     /// Proposes an exception on `check` for 30 days and returns its ID; `decision` approves or
-    /// rejects it, dated `decided_hours_ago` by the database clock.
+    /// rejects it as the internal approver `approver`, dated `decided_hours_ago` by the database
+    /// clock.
     pub(super) async fn exception(
         &self,
         check: &str,
         operator: &str,
-        reviewer: &str,
+        approver: &str,
         decision: Option<&str>,
         decided_hours_ago: i32,
     ) -> String {
@@ -28,8 +29,8 @@ impl Fixture {
         let id = proposed["exception"]["id"].as_str().unwrap().to_owned();
         if let Some(decision) = decision {
             let (status, decided) = self
-                .call(&format!("{route}/{id}/decision"), reviewer, Some(json!({"workspaceId":w,
-                    "memberId":"reviewer","requestId":format!("decide-{short}"),"evidenceRevisionDigest":digest,
+                .call(&format!("{route}/{id}/decision"), approver, Some(json!({"workspaceId":w,
+                    "memberId":"approver","requestId":format!("decide-{short}"),"evidenceRevisionDigest":digest,
                     "decision":decision,"reason":"Compensating review is in place."})))
                 .await;
             assert_eq!(status, StatusCode::OK, "{decided}");
@@ -79,11 +80,9 @@ async fn later_failing_runs_of_the_same_rule_version_and_target_are_covered_unti
             None,
         )
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
-        .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let exception = f
-        .exception(&excepted, &operator, &reviewer, Some("approved"), 9)
+        .exception(&excepted, &operator, &approver, Some("approved"), 9)
         .await;
     // The next failing run of the same tenant is covered when it arrives.
     let first = f
@@ -214,17 +213,12 @@ async fn runs_outside_an_approved_exception_in_force_are_not_covered() {
     let approved = f
         .google_run("C03approved", now - Duration::hours(10), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&rejected))
-        .await;
-    crate::members::codes::issue_code(&f.pool, &w, "reviewer", Role::Reviewer, Some(&approved))
-        .await
-        .unwrap();
-    f.exception(&pending, &operator, &reviewer, None, 0).await;
-    f.exception(&rejected, &operator, &reviewer, Some("rejected"), 9)
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    f.exception(&pending, &operator, &approver, None, 0).await;
+    f.exception(&rejected, &operator, &approver, Some("rejected"), 9)
         .await;
     let exception = f
-        .exception(&approved, &operator, &reviewer, Some("approved"), 2)
+        .exception(&approved, &operator, &approver, Some("approved"), 2)
         .await;
     let mut uncovered = vec![
         f.google_run("C01pending", now - Duration::hours(8), &[false], None)
@@ -268,11 +262,9 @@ async fn a_new_rule_version_is_not_covered_and_renews_the_exception_from_the_lat
     let other_target = f
         .google_run("C04contoso", now - Duration::hours(10), &[false], None)
         .await;
-    let reviewer = f
-        .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
-        .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let exception = f
-        .exception(&excepted, &operator, &reviewer, Some("approved"), 9)
+        .exception(&excepted, &operator, &approver, Some("approved"), 9)
         .await;
     // The rule moved on: the excepted run was recorded at an earlier rule version.
     sqlx::query(
@@ -330,13 +322,12 @@ async fn a_new_rule_version_is_not_covered_and_renews_the_exception_from_the_lat
         exception.as_str()
     );
     let second = renewed["exception"]["id"].as_str().unwrap().to_owned();
-    let later_reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&later)).await;
     let (status, _) = f
         .call(
             &format!("{route}/{second}/decision"),
-            &later_reviewer,
+            &approver,
             Some(json!({"workspaceId":w,
-            "memberId":"reviewer","requestId":"renewal","evidenceRevisionDigest":digest,
+            "memberId":"approver","requestId":"renewal","evidenceRevisionDigest":digest,
             "decision":"approved","reason":"Accepted for the new version."})),
         )
         .await;
@@ -380,8 +371,9 @@ async fn coverage_reads_refuse_other_roles_and_workspaces() {
     let reviewer = f
         .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
         .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let exception = f
-        .exception(&excepted, &operator, &reviewer, Some("approved"), 9)
+        .exception(&excepted, &operator, &approver, Some("approved"), 9)
         .await;
     let covered = f
         .google_run("C03northwind", now - Duration::hours(2), &[false], None)
@@ -434,13 +426,13 @@ async fn coverage_reads_refuse_other_roles_and_workspaces() {
     assert_eq!(read["earlier"][0]["checkId"], excepted.as_str());
     assert_eq!(
         read["earlier"][0]["decision"]["decidedByMemberId"],
-        "reviewer"
+        "approver"
     );
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_reviewer_deciding_a_renewal_sees_the_renewed_exception_but_not_its_runs() {
+async fn a_reviewer_of_a_renewal_sees_the_renewed_exception_but_not_its_runs() {
     let f = fixture().await;
     let w = f.workspace.clone();
     let operator = f.login(&w, "operator", Role::Operator, None).await;
@@ -452,8 +444,9 @@ async fn a_reviewer_deciding_a_renewal_sees_the_renewed_exception_but_not_its_ru
     let reviewer = f
         .login(&w, "reviewer", Role::Reviewer, Some(&excepted))
         .await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let exception = f
-        .exception(&excepted, &operator, &reviewer, Some("approved"), 9)
+        .exception(&excepted, &operator, &approver, Some("approved"), 9)
         .await;
     let covered = f
         .google_run("C03northwind", now - Duration::hours(2), &[false], None)
@@ -487,15 +480,15 @@ async fn a_reviewer_deciding_a_renewal_sees_the_renewed_exception_but_not_its_ru
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{renewal}");
-    let (status, deciding) = f.call(&read, &auditor, None).await;
-    assert_eq!(status, StatusCode::OK, "{deciding}");
+    let (status, reading) = f.call(&read, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{reading}");
     assert_eq!(
-        deciding["exception"]["renewsExceptionId"],
+        reading["exception"]["renewsExceptionId"],
         exception.as_str()
     );
-    assert_eq!(deciding["earlier"].as_array().unwrap().len(), 1);
-    assert_eq!(deciding["earlier"][0]["id"], exception.as_str());
-    assert_eq!(deciding["earlier"][0]["state"], "expired");
+    assert_eq!(reading["earlier"].as_array().unwrap().len(), 1);
+    assert_eq!(reading["earlier"][0]["id"], exception.as_str());
+    assert_eq!(reading["earlier"][0]["state"], "expired");
     // The runs the renewed exception covered stay with the reviewers of its own run.
     let runs = format!("/api/checks/{excepted}/exceptions/{exception}/covered-runs");
     assert_eq!(f.call(&runs, &auditor, None).await.0, StatusCode::NOT_FOUND);
@@ -513,8 +506,8 @@ async fn a_proposal_waits_while_another_run_of_its_subject_has_one_pending() {
     let first = f
         .google_run("C03northwind", now - Duration::hours(10), &[false], None)
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&first)).await;
-    let pending = f.exception(&first, &operator, &reviewer, None, 0).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
+    let pending = f.exception(&first, &operator, &approver, None, 0).await;
     let later = f
         .google_run("C03northwind", now - Duration::hours(2), &[false], None)
         .await;
@@ -545,8 +538,8 @@ async fn a_proposal_waits_while_another_run_of_its_subject_has_one_pending() {
     let (status, decided) = f
         .call(
             &format!("/api/checks/{first}/exceptions/{pending}/decision"),
-            &reviewer,
-            Some(json!({"workspaceId":w,"memberId":"reviewer","requestId":"reject",
+            &approver,
+            Some(json!({"workspaceId":w,"memberId":"approver","requestId":"reject",
                 "evidenceRevisionDigest":first_digest,"decision":"rejected","reason":"Not enough."})),
         )
         .await;
@@ -566,9 +559,9 @@ async fn a_pending_exception_that_can_no_longer_be_decided_does_not_hold_up_othe
     let first = f
         .google_run("C03northwind", now - Duration::hours(10), &[false], None)
         .await;
-    let reviewer = f.login(&w, "reviewer", Role::Reviewer, Some(&first)).await;
+    let approver = f.login(&w, "approver", Role::Operator, None).await;
     let proposed_at = f.digest(&first, &operator).await;
-    let pending = f.exception(&first, &operator, &reviewer, None, 0).await;
+    let pending = f.exception(&first, &operator, &approver, None, 0).await;
     // The provider's newest health is part of every run's evidence revision.
     let health = |state: &'static str, reason: Option<&'static str>| {
         sqlx::query(
@@ -584,12 +577,12 @@ async fn a_pending_exception_that_can_no_longer_be_decided_does_not_hold_up_othe
     let moved = f.digest(&first, &operator).await;
     assert_ne!(moved, proposed_at);
     let decide = |digest: &str| {
-        json!({"workspaceId":w,"memberId":"reviewer","requestId":format!("decide-{}", &digest[7..15]),
+        json!({"workspaceId":w,"memberId":"approver","requestId":format!("decide-{}", &digest[7..15]),
                "evidenceRevisionDigest":digest,"decision":"rejected","reason":"Not enough."})
     };
     let decision = format!("/api/checks/{first}/exceptions/{pending}/decision");
     for digest in [&proposed_at, &moved] {
-        let (status, refused) = f.call(&decision, &reviewer, Some(decide(digest))).await;
+        let (status, refused) = f.call(&decision, &approver, Some(decide(digest))).await;
         assert_eq!(
             (status, refused["error"].as_str()),
             (StatusCode::CONFLICT, Some("revision_changed"))

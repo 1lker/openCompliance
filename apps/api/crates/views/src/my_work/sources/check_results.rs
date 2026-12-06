@@ -36,8 +36,8 @@ fn insufficient_evidence() -> String {
 /// waiting since the day they were checked. Every member who manages the program is asked. A check
 /// is someone else's work, by the rules its own screen applies, while:
 /// - an open remediation task follows it: the task owner's;
-/// - an exception on its subject waits for a decision a reviewer can still make (`$9` holds those
-///   that can no longer be decided): the reviewer's;
+/// - an exception on its subject waits for a decision an approver can still make (`$9` holds
+///   those that can no longer be decided): the approver's;
 /// - an exception was approved on it, or covered it when it arrived: accepted, and once that
 ///   exception expires, its owner's.
 fn items(status: &str) -> String {
