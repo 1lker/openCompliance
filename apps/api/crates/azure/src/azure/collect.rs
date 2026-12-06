@@ -3,9 +3,11 @@
 
 use serde_json::Value;
 
-use super::source::{Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all};
+use super::source::{
+    Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph,
+};
 
-/// API versions of the reads, as the audited research names them.
+/// API versions of the reads, as the audited research names them (4 December & 6 December 2026).
 pub const SUBSCRIPTIONS_API: &str = "2022-12-01";
 pub const PRICINGS_API: &str = "2024-01-01";
 pub const SECURITY_CONTACTS_API: &str = "2023-12-01-preview";
@@ -15,6 +17,21 @@ pub const SQL_API: &str = "2025-01-01";
 pub const KEY_VAULT_API: &str = "2024-11-01";
 pub const DIAGNOSTIC_SETTINGS_API: &str = "2021-05-01-preview";
 pub const PERMISSIONS_API: &str = "2022-04-01";
+pub const ASSESSMENTS_API: &str = "2020-01-01";
+pub const SUB_ASSESSMENTS_API: &str = "2019-01-01-preview";
+pub const COMPUTE_API: &str = "2026-04-01";
+pub const GUEST_CONFIG_API: &str = "2024-04-05";
+pub const MONITOR_DCR_API: &str = "2024-03-11";
+pub const RECOVERY_SERVICES_API: &str = "2026-11-01";
+pub const DATA_PROTECTION_API: &str = "2026-07-01";
+pub const WEB_APPS_API: &str = "2024-11-01";
+pub const AKS_API: &str = "2025-05-01";
+
+/// Azure Resource Graph KQL query for pending OS software patches (Update Manager).
+pub(crate) const PATCH_SOFTWARE_PATCHES_QUERY: &str = "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults/softwarepatches' | project id, type, properties";
+
+/// Azure Resource Graph KQL query for latest VM OS patch assessment records (Update Manager).
+pub(crate) const PATCH_ASSESSMENT_RESULTS_QUERY: &str = "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, type, properties";
 
 /// The state Azure reports for a subscription the tests can read.
 const ENABLED: &str = "Enabled";
@@ -60,6 +77,48 @@ pub(crate) struct SqlServers {
     pub(crate) firewall_rules: Vec<Listing>,
 }
 
+/// Virtual machines with each VM's instance view and Data Collection Rule associations.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct VirtualMachines {
+    pub(crate) vms: Listing,
+    /// Instance view per VM, in the order of `vms`.
+    pub(crate) instance_views: Vec<Result<Value, SourceError>>,
+    /// Data Collection Rule associations per VM, in the order of `vms`.
+    pub(crate) dcr_associations: Vec<Listing>,
+}
+
+/// Recovery Services vaults with each vault's RBAC assignments, backup policies, protected items,
+/// restore jobs, Resource Guard proxies and vault config.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RecoveryVaults {
+    pub(crate) vaults: Listing,
+    pub(crate) role_assignments: Vec<Listing>,
+    pub(crate) policies: Vec<Listing>,
+    pub(crate) protected_items: Vec<Listing>,
+    pub(crate) restore_jobs: Vec<Listing>,
+    pub(crate) resource_guard_proxies: Vec<Listing>,
+    pub(crate) vault_configs: Vec<Result<Value, SourceError>>,
+}
+
+/// Data Protection backup vaults with each vault's RBAC assignments, backup policies, backup
+/// instances, backup jobs and Resource Guard proxies.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct BackupVaults {
+    pub(crate) vaults: Listing,
+    pub(crate) role_assignments: Vec<Listing>,
+    pub(crate) policies: Vec<Listing>,
+    pub(crate) backup_instances: Vec<Listing>,
+    pub(crate) backup_jobs: Vec<Listing>,
+    pub(crate) resource_guard_proxies: Vec<Listing>,
+}
+
+/// App Service sites with each site's web configuration.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct WebApps {
+    pub(crate) sites: Listing,
+    pub(crate) configs: Vec<Result<Value, SourceError>>,
+}
+
 /// Everything the shipped tests read from one subscription.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Snapshot {
@@ -72,6 +131,20 @@ pub(crate) struct Snapshot {
     pub(crate) sql: SqlServers,
     pub(crate) key_vaults: Listing,
     pub(crate) diagnostic_settings: Listing,
+    pub(crate) security_assessments: Listing,
+    pub(crate) security_sub_assessments: Listing,
+    pub(crate) patch_software_patches: Listing,
+    pub(crate) patch_assessment_results: Listing,
+    pub(crate) virtual_machines: VirtualMachines,
+    pub(crate) network_interfaces: Listing,
+    pub(crate) public_ip_addresses: Listing,
+    pub(crate) guest_config_assignments: Listing,
+    pub(crate) data_collection_rules: Listing,
+    pub(crate) role_definitions: Listing,
+    pub(crate) recovery_vaults: RecoveryVaults,
+    pub(crate) backup_vaults: BackupVaults,
+    pub(crate) web_apps: WebApps,
+    pub(crate) aks_clusters: Listing,
 }
 
 impl Snapshot {
@@ -87,6 +160,20 @@ impl Snapshot {
             sql: SqlServers::default(),
             key_vaults: Listing::default(),
             diagnostic_settings: Listing::default(),
+            security_assessments: Listing::default(),
+            security_sub_assessments: Listing::default(),
+            patch_software_patches: Listing::default(),
+            patch_assessment_results: Listing::default(),
+            virtual_machines: VirtualMachines::default(),
+            network_interfaces: Listing::default(),
+            public_ip_addresses: Listing::default(),
+            guest_config_assignments: Listing::default(),
+            data_collection_rules: Listing::default(),
+            role_definitions: Listing::default(),
+            recovery_vaults: RecoveryVaults::default(),
+            backup_vaults: BackupVaults::default(),
+            web_apps: WebApps::default(),
+            aks_clusters: Listing::default(),
         }
     }
 }
@@ -99,6 +186,13 @@ pub fn permissions_url(id: &str) -> String {
     format!(
         "{}/providers/Microsoft.Authorization/permissions?api-version={PERMISSIONS_API}",
         subscription_url(id)
+    )
+}
+
+/// URL for listing direct and inherited Azure RBAC role assignments at a vault scope.
+pub fn vault_role_assignments_url(vault_id: &str) -> String {
+    format!(
+        "{RESOURCE_MANAGER}{vault_id}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}&$filter=atScope()"
     )
 }
 
@@ -163,6 +257,32 @@ fn provider_url(subscription: &str, path: &str, api: &str) -> String {
     )
 }
 
+fn valid_resource_id(item: &Value) -> Option<&str> {
+    item["id"]
+        .as_str()
+        .map(str::trim)
+        .filter(|id| id.starts_with('/'))
+}
+
+async fn list_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Listing {
+    match valid_resource_id(item) {
+        Some(resource_id) => list_all(fetch, format!("{RESOURCE_MANAGER}{resource_id}{suffix}")).await,
+        None => Listing {
+            items: Vec::new(),
+            gap: Some(SourceError::Unavailable),
+        },
+    }
+}
+
+async fn get_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Result<Value, SourceError> {
+    match valid_resource_id(item) {
+        Some(resource_id) => fetch
+            .get(format!("{RESOURCE_MANAGER}{resource_id}{suffix}"))
+            .await,
+        None => Err(SourceError::Unavailable),
+    }
+}
+
 /// Reads every listing the shipped tests evaluate. A listing that fails keeps what it read
 /// and names its gap; the other listings are read regardless.
 pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snapshot {
@@ -185,21 +305,10 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
     )
     .await;
     let servers = list_all(fetch, url("Microsoft.Sql/servers", SQL_API)).await;
-    let mut firewall_rules = Vec::new();
+    let mut firewall_rules = Vec::with_capacity(servers.items.len());
     for server in &servers.items {
-        firewall_rules.push(match server["id"].as_str() {
-            Some(server) if server.starts_with('/') => {
-                list_all(
-                    fetch,
-                    format!("{RESOURCE_MANAGER}{server}/firewallRules?api-version={SQL_API}"),
-                )
-                .await
-            }
-            _ => Listing {
-                items: Vec::new(),
-                gap: Some(SourceError::Unavailable),
-            },
-        });
+        firewall_rules
+            .push(list_child(fetch, server, &format!("/firewallRules?api-version={SQL_API}")).await);
     }
     let key_vaults = list_all(fetch, url("Microsoft.KeyVault/vaults", KEY_VAULT_API)).await;
     let diagnostic_settings = list_all(
@@ -210,6 +319,196 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
         ),
     )
     .await;
+
+    // Essential Eight reads
+    let security_assessments = list_all(
+        fetch,
+        url("Microsoft.Security/assessments", ASSESSMENTS_API),
+    )
+    .await;
+    let security_sub_assessments = list_all(
+        fetch,
+        url("Microsoft.Security/subAssessments", SUB_ASSESSMENTS_API),
+    )
+    .await;
+    let patch_software_patches =
+        query_resource_graph(fetch, id, PATCH_SOFTWARE_PATCHES_QUERY).await;
+    let patch_assessment_results =
+        query_resource_graph(fetch, id, PATCH_ASSESSMENT_RESULTS_QUERY).await;
+
+    let vms = list_all(fetch, url("Microsoft.Compute/virtualMachines", COMPUTE_API)).await;
+    let mut instance_views = Vec::with_capacity(vms.items.len());
+    let mut dcr_associations = Vec::with_capacity(vms.items.len());
+    for vm in &vms.items {
+        instance_views
+            .push(get_child(fetch, vm, &format!("/instanceView?api-version={COMPUTE_API}")).await);
+        dcr_associations.push(
+            list_child(
+                fetch,
+                vm,
+                &format!(
+                    "/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={MONITOR_DCR_API}"
+                ),
+            )
+            .await,
+        );
+    }
+    let network_interfaces = list_all(
+        fetch,
+        url("Microsoft.Network/networkInterfaces", NETWORK_API),
+    )
+    .await;
+    let public_ip_addresses = list_all(
+        fetch,
+        url("Microsoft.Network/publicIPAddresses", NETWORK_API),
+    )
+    .await;
+    let guest_config_assignments = list_all(
+        fetch,
+        url(
+            "Microsoft.GuestConfiguration/guestConfigurationAssignments",
+            GUEST_CONFIG_API,
+        ),
+    )
+    .await;
+    let data_collection_rules = list_all(
+        fetch,
+        url("Microsoft.Insights/dataCollectionRules", MONITOR_DCR_API),
+    )
+    .await;
+    let role_definitions = list_all(
+        fetch,
+        url("Microsoft.Authorization/roleDefinitions", PERMISSIONS_API),
+    )
+    .await;
+
+    let rsvs = list_all(
+        fetch,
+        url("Microsoft.RecoveryServices/vaults", RECOVERY_SERVICES_API),
+    )
+    .await;
+    let mut rsv_roles = Vec::with_capacity(rsvs.items.len());
+    let mut rsv_policies = Vec::with_capacity(rsvs.items.len());
+    let mut rsv_protected = Vec::with_capacity(rsvs.items.len());
+    let mut rsv_restores = Vec::with_capacity(rsvs.items.len());
+    let mut rsv_proxies = Vec::with_capacity(rsvs.items.len());
+    let mut rsv_configs = Vec::with_capacity(rsvs.items.len());
+    for vault in &rsvs.items {
+        rsv_roles.push(match valid_resource_id(vault) {
+            Some(vault_id) => list_all(fetch, vault_role_assignments_url(vault_id)).await,
+            None => Listing {
+                items: Vec::new(),
+                gap: Some(SourceError::Unavailable),
+            },
+        });
+        rsv_policies.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupPolicies?api-version={RECOVERY_SERVICES_API}"),
+            )
+            .await,
+        );
+        rsv_protected.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupProtectedItems?api-version={RECOVERY_SERVICES_API}"),
+            )
+            .await,
+        );
+        rsv_restores.push(
+            list_child(
+                fetch,
+                vault,
+                &format!(
+                    "/backupJobs?api-version={RECOVERY_SERVICES_API}&$filter=operation eq 'Restore'"
+                ),
+            )
+            .await,
+        );
+        rsv_proxies.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupResourceGuardProxies?api-version={RECOVERY_SERVICES_API}"),
+            )
+            .await,
+        );
+        rsv_configs.push(
+            get_child(
+                fetch,
+                vault,
+                &format!("/backupconfig/vaultconfig?api-version={RECOVERY_SERVICES_API}"),
+            )
+            .await,
+        );
+    }
+
+    let dpvs = list_all(
+        fetch,
+        url("Microsoft.DataProtection/backupVaults", DATA_PROTECTION_API),
+    )
+    .await;
+    let mut dpv_roles = Vec::with_capacity(dpvs.items.len());
+    let mut dpv_policies = Vec::with_capacity(dpvs.items.len());
+    let mut dpv_instances = Vec::with_capacity(dpvs.items.len());
+    let mut dpv_jobs = Vec::with_capacity(dpvs.items.len());
+    let mut dpv_proxies = Vec::with_capacity(dpvs.items.len());
+    for vault in &dpvs.items {
+        dpv_roles.push(match valid_resource_id(vault) {
+            Some(vault_id) => list_all(fetch, vault_role_assignments_url(vault_id)).await,
+            None => Listing {
+                items: Vec::new(),
+                gap: Some(SourceError::Unavailable),
+            },
+        });
+        dpv_policies.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupPolicies?api-version={DATA_PROTECTION_API}"),
+            )
+            .await,
+        );
+        dpv_instances.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupInstances?api-version={DATA_PROTECTION_API}"),
+            )
+            .await,
+        );
+        dpv_jobs.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupJobs?api-version={DATA_PROTECTION_API}"),
+            )
+            .await,
+        );
+        dpv_proxies.push(
+            list_child(
+                fetch,
+                vault,
+                &format!("/backupResourceGuardProxies?api-version={DATA_PROTECTION_API}"),
+            )
+            .await,
+        );
+    }
+
+    let sites = list_all(fetch, url("Microsoft.Web/sites", WEB_APPS_API)).await;
+    let mut site_configs = Vec::with_capacity(sites.items.len());
+    for site in &sites.items {
+        site_configs
+            .push(get_child(fetch, site, &format!("/config/web?api-version={WEB_APPS_API}")).await);
+    }
+    let aks_clusters = list_all(
+        fetch,
+        url("Microsoft.ContainerService/managedClusters", AKS_API),
+    )
+    .await;
+
     Snapshot {
         subscription,
         refusal: None,
@@ -223,6 +522,42 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
         },
         key_vaults,
         diagnostic_settings,
+        security_assessments,
+        security_sub_assessments,
+        patch_software_patches,
+        patch_assessment_results,
+        virtual_machines: VirtualMachines {
+            vms,
+            instance_views,
+            dcr_associations,
+        },
+        network_interfaces,
+        public_ip_addresses,
+        guest_config_assignments,
+        data_collection_rules,
+        role_definitions,
+        recovery_vaults: RecoveryVaults {
+            vaults: rsvs,
+            role_assignments: rsv_roles,
+            policies: rsv_policies,
+            protected_items: rsv_protected,
+            restore_jobs: rsv_restores,
+            resource_guard_proxies: rsv_proxies,
+            vault_configs: rsv_configs,
+        },
+        backup_vaults: BackupVaults {
+            vaults: dpvs,
+            role_assignments: dpv_roles,
+            policies: dpv_policies,
+            backup_instances: dpv_instances,
+            backup_jobs: dpv_jobs,
+            resource_guard_proxies: dpv_proxies,
+        },
+        web_apps: WebApps {
+            sites,
+            configs: site_configs,
+        },
+        aks_clusters,
     }
 }
 

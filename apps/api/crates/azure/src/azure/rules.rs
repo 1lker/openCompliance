@@ -2,6 +2,21 @@
 //! subscription through the connector contract. Rule text, permissions and parameters come
 //! from the audited research of 4 December 2026.
 
+pub mod essential_eight;
+
+pub use essential_eight::{
+    BACKUP_COVERAGE_AND_JOBS, BACKUP_RESTORE_JOBS, BACKUP_VAULT_IMMUTABILITY_LOCK,
+    BACKUP_VAULT_RBAC_CONTROLS, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    CATALOG_BACKUP_COVERAGE_AND_JOBS, CATALOG_BACKUP_RESTORE_JOBS,
+    CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK, CATALOG_BACKUP_VAULT_RBAC_CONTROLS,
+    CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE, CATALOG_DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    CATALOG_DEFENDER_VULNERABILITY_SLA, CATALOG_MACHINE_CONFIG_WINDOWS_HARDENING,
+    CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING, CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    CATALOG_VM_OS_VERSION_AND_EOL, DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    DEFENDER_VULNERABILITY_SLA, MACHINE_CONFIG_WINDOWS_HARDENING,
+    MONITOR_DCR_WINDOWS_EVENT_LOGGING, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+};
+
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
@@ -21,7 +36,7 @@ const SOURCE: &str = "Azure Resource Manager";
 
 /// Read permission of the subscription itself, which every run needs to match the tenant.
 pub(crate) const SUBSCRIPTION_READ: &str = "Microsoft.Resources/subscriptions/read";
-const PRICINGS_READ: &str = "Microsoft.Security/pricings/read";
+pub(super) const PRICINGS_READ: &str = "Microsoft.Security/pricings/read";
 const SECURITY_CONTACTS_READ: &str = "Microsoft.Security/securityContacts/read";
 const STORAGE_READ: &str = "Microsoft.Storage/storageAccounts/read";
 const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
@@ -30,7 +45,7 @@ const SQL_FIREWALL_READ: &str = "Microsoft.Sql/servers/firewallRules/read";
 const KEY_VAULT_READ: &str = "Microsoft.KeyVault/vaults/read";
 const DIAGNOSTIC_SETTINGS_READ: &str = "Microsoft.Insights/DiagnosticSettings/Read";
 
-const fn rule(
+pub(super) const fn rule(
     id: &'static str,
     version: &'static str,
     permissions: &'static [&'static str],
@@ -128,7 +143,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 11] = [
+pub const RULES: [RuleIdentity; 22] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -140,6 +155,17 @@ pub const RULES: [RuleIdentity; 11] = [
     SQL_PUBLIC_NETWORK,
     KEY_VAULT_RECOVERABLE,
     ACTIVITY_LOG_EXPORTED,
+    DEFENDER_VULNERABILITY_SLA,
+    BACKUP_VAULT_RBAC_CONTROLS,
+    MACHINE_CONFIG_WINDOWS_HARDENING,
+    DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    MONITOR_DCR_WINDOWS_EVENT_LOGGING,
+    VM_OS_VERSION_AND_EOL,
+    BACKUP_COVERAGE_AND_JOBS,
+    BACKUP_RESTORE_JOBS,
+    BACKUP_VAULT_IMMUTABILITY_LOCK,
+    BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
 
 /// Every permission a run reads with: the subscription itself and each test's reads.
@@ -155,9 +181,9 @@ pub fn permissions() -> Vec<&'static str> {
     all
 }
 
-const UNREAD: &str = "A subscription could not be read: the identity lacks Reader or a listed permission there (403 AuthorizationFailed), it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result names what was not read and does not pass.";
+pub(super) const UNREAD: &str = "A subscription could not be read: the identity lacks Reader or a listed permission there (403 AuthorizationFailed), it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result names what was not read and does not pass.";
 
-const fn version(
+pub(super) const fn version(
     rule: RuleIdentity,
     checks: &'static str,
     passes_when: &'static str,
@@ -174,7 +200,7 @@ const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 11] = [
+pub const CATALOG: [CatalogRule; 22] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -307,17 +333,28 @@ pub const CATALOG: [CatalogRule; 11] = [
             "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
         )],
     },
+    CATALOG_DEFENDER_VULNERABILITY_SLA,
+    CATALOG_BACKUP_VAULT_RBAC_CONTROLS,
+    CATALOG_MACHINE_CONFIG_WINDOWS_HARDENING,
+    CATALOG_DEFENDER_VULNERABILITY_SCANNING_COVERAGE,
+    CATALOG_MONITOR_DCR_WINDOWS_EVENT_LOGGING,
+    CATALOG_VM_OS_VERSION_AND_EOL,
+    CATALOG_BACKUP_COVERAGE_AND_JOBS,
+    CATALOG_BACKUP_RESTORE_JOBS,
+    CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK,
+    CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
 
 /// What one rule found in one subscription.
-struct Evaluation {
-    outcome: Outcome,
-    coverage: Coverage,
-    facts: Vec<(String, String, String)>,
+pub(super) struct Evaluation {
+    pub(super) outcome: Outcome,
+    pub(super) coverage: Coverage,
+    pub(super) facts: Vec<(String, String, String)>,
 }
 
 impl Evaluation {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             outcome: Outcome::Passed,
             coverage: Coverage::complete(),
@@ -325,11 +362,11 @@ impl Evaluation {
         }
     }
 
-    fn fact(&mut self, key: String, label: &str, detail: String) {
+    pub(super) fn fact(&mut self, key: String, label: &str, detail: String) {
         self.facts.push((key, label.to_owned(), detail));
     }
 
-    fn gap(&mut self, listing: &Listing, what: &str) {
+    pub(super) fn gap(&mut self, listing: &Listing, what: &str) {
         if let Some(error) = listing.gap {
             self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
                 .and(!listing.items.is_empty(), error.reason());
@@ -344,19 +381,29 @@ impl Evaluation {
         }
     }
 
-    fn fail(&mut self) {
+    pub(super) fn single_gap(&mut self, error: SourceError, what: &str) {
+        self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
+            .and(false, error.reason());
+        self.fact(
+            format!("gap-{what}"),
+            "Not read",
+            format!("The {what} could not be read: {}.", error.describe()),
+        );
+    }
+
+    pub(super) fn fail(&mut self) {
         self.outcome = Outcome::Failed;
     }
 
     /// Something the rule could not decide; a failure elsewhere still stands.
-    fn undecided(&mut self) {
+    pub(super) fn undecided(&mut self) {
         if self.outcome != Outcome::Failed {
             self.outcome = Outcome::InsufficientEvidence;
         }
     }
 
     /// No resource of the kind exists: nothing to pass or fail, unless a gap hid some.
-    fn not_applicable_when_empty(&mut self, listing: &Listing, what: &str) {
+    pub(super) fn not_applicable_when_empty(&mut self, listing: &Listing, what: &str) {
         if listing.items.is_empty() && listing.gap.is_none() {
             self.outcome = Outcome::NotApplicable;
             self.fact(
@@ -367,7 +414,7 @@ impl Evaluation {
         }
     }
 
-    fn missing_parameter(&mut self, name: &str) {
+    pub(super) fn missing_parameter(&mut self, name: &str) {
         self.undecided();
         self.fact(
             format!("parameter-{name}"),
@@ -377,7 +424,7 @@ impl Evaluation {
     }
 }
 
-fn properties(value: &Value) -> &Value {
+pub(super) fn properties(value: &Value) -> &Value {
     &value["properties"]
 }
 
@@ -934,7 +981,12 @@ fn activity_log_exported(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     eval
 }
 
-fn evaluate(rule: &RuleIdentity, snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+fn evaluate(
+    rule: &RuleIdentity,
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    as_of: DateTime<Utc>,
+) -> Evaluation {
     if let Some(refusal) = &snapshot.refusal {
         let reason = match refusal {
             super::collect::Refusal::Unreadable(error) => error.reason(),
@@ -948,6 +1000,9 @@ fn evaluate(rule: &RuleIdentity, snapshot: &Snapshot, parameters: &Parameters) -
             "Subscription not read",
             refusal.describe(),
         );
+        return eval;
+    }
+    if let Some(eval) = essential_eight::evaluate(rule, snapshot, parameters, as_of) {
         return eval;
     }
     match rule.id {
@@ -988,7 +1043,7 @@ pub(crate) fn results(
     RULES
         .iter()
         .map(|rule| {
-            let eval = evaluate(rule, snapshot, parameters);
+            let eval = evaluate(rule, snapshot, parameters, finished_at);
             let observations = eval
                 .facts
                 .into_iter()

@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, sync::Mutex};
 
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 
 use super::{
@@ -26,15 +26,29 @@ const OTHER_SUBSCRIPTION: &str = "a3d5f7b9-2c4e-4a68-8d0f-1b3c5e7a9d21";
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
 const OTHER_TENANT: &str = "9d4a1e27-3c6b-48f0-a5d9-e2b17c3f6a80";
 const SQL_SERVER_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-data/providers/Microsoft.Sql/servers/northwind-orders";
+const VM_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Compute/virtualMachines/northwind-web-01";
+const NIC_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Network/networkInterfaces/northwind-web-nic";
+const PIP_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-app/providers/Microsoft.Network/publicIPAddresses/northwind-web-pip";
+const DCR_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.Insights/dataCollectionRules/northwind-e8-dcr";
+const RSV_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-bkp/providers/Microsoft.RecoveryServices/vaults/northwind-rsv";
+const WEBAPP_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-web/providers/Microsoft.Web/sites/northwind-portal";
+const AKS_ID: &str = "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-aks/providers/Microsoft.ContainerService/managedClusters/northwind-aks";
+const BACKUP_ADMIN: &str = "11111111-2222-3333-4444-555555555555";
 
 struct Recorded {
     responses: HashMap<String, Result<Value, SourceError>>,
+    graph_responses: HashMap<String, Result<Value, SourceError>>,
     requested: Mutex<Vec<String>>,
+    graph_requested: Mutex<Vec<Value>>,
 }
 
 impl Recorded {
     fn set(&mut self, url: String, response: Result<Value, SourceError>) {
         self.responses.insert(url, response);
+    }
+
+    fn set_graph(&mut self, needle: &str, response: Result<Value, SourceError>) {
+        self.graph_responses.insert(needle.to_owned(), response);
     }
 
     fn list(&mut self, path: &str, api: &str, items: Value) {
@@ -56,6 +70,20 @@ impl Fetch for Recorded {
             .get(&url)
             .cloned()
             .unwrap_or(Err(SourceError::NotFound))
+    }
+
+    async fn post_resource_graph(&self, body: Value) -> Result<Value, SourceError> {
+        self.graph_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(body.clone());
+        let query = body["query"].as_str().unwrap_or_default();
+        for (needle, response) in &self.graph_responses {
+            if query.contains(needle) {
+                return response.clone();
+            }
+        }
+        Ok(json!({ "data": [] }))
     }
 }
 
@@ -157,8 +185,11 @@ fn firewall_rule(name: &str, start: &str, end: &str) -> Value {
 fn compliant() -> Recorded {
     let mut recorded = Recorded {
         responses: HashMap::new(),
+        graph_responses: HashMap::new(),
         requested: Mutex::new(Vec::new()),
+        graph_requested: Mutex::new(Vec::new()),
     };
+    let recent = (Utc::now() - Duration::hours(2)).to_rfc3339();
     recorded.set(
         subscription_url(),
         Ok(json!({
@@ -209,6 +240,259 @@ fn compliant() -> Recorded {
             }
         }]),
     );
+    recorded.list(
+        "Microsoft.Security/assessments",
+        collect::ASSESSMENTS_API,
+        json!([{
+            "name": "va-vm",
+            "properties": {
+                "displayName": "Machines should have a vulnerability assessment solution",
+                "status": { "code": "Healthy" }
+            }
+        }]),
+    );
+    recorded.list(
+        "Microsoft.Security/subAssessments",
+        collect::SUB_ASSESSMENTS_API,
+        json!([]),
+    );
+    recorded.set_graph("softwarepatches", Ok(json!({ "data": [] })));
+    recorded.set_graph(
+        "patchassessmentresults'",
+        Ok(json!({
+            "data": [{
+                "id": format!("{VM_ID}/patchAssessmentResults/latest"),
+                "type": "microsoft.compute/virtualmachines/patchassessmentresults",
+                "properties": { "lastModifiedDateTime": recent }
+            }]
+        })),
+    );
+    recorded.list(
+        "Microsoft.Compute/virtualMachines",
+        collect::COMPUTE_API,
+        json!([{
+            "id": VM_ID,
+            "name": "northwind-web-01",
+            "properties": {
+                "storageProfile": { "osDisk": { "osType": "Windows" } },
+                "networkProfile": { "networkInterfaces": [{ "id": NIC_ID }] }
+            }
+        }]),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_ID}/instanceView?api-version={}",
+            collect::COMPUTE_API
+        ),
+        Ok(json!({
+            "osName": "Windows Server 2025 Datacenter",
+            "osVersion": "10.0.26100",
+            "statuses": [{ "code": "PowerState/running" }]
+        })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{VM_ID}/providers/Microsoft.Insights/dataCollectionRuleAssociations?api-version={}",
+            collect::MONITOR_DCR_API
+        ),
+        Ok(json!({ "value": [{ "name": "e8-assoc", "properties": { "dataCollectionRuleId": DCR_ID } }] })),
+    );
+    recorded.list(
+        "Microsoft.Network/networkInterfaces",
+        collect::NETWORK_API,
+        json!([{
+            "id": NIC_ID,
+            "name": "northwind-web-nic",
+            "properties": {
+                "virtualMachine": { "id": VM_ID },
+                "ipConfigurations": [{ "properties": { "publicIPAddress": { "id": PIP_ID } } }]
+            }
+        }]),
+    );
+    recorded.list(
+        "Microsoft.Network/publicIPAddresses",
+        collect::NETWORK_API,
+        json!([{ "id": PIP_ID, "name": "northwind-web-pip", "properties": { "ipAddress": "203.0.113.5" } }]),
+    );
+    recorded.list(
+        "Microsoft.GuestConfiguration/guestConfigurationAssignments",
+        collect::GUEST_CONFIG_API,
+        json!([{
+            "name": "e8-windows-hardening",
+            "properties": {
+                "targetResourceId": VM_ID,
+                "complianceStatus": "Compliant",
+                "guestConfiguration": { "name": "e8-windows-hardening", "assignmentType": "ApplyAndMonitor" }
+            }
+        }]),
+    );
+    recorded.list(
+        "Microsoft.Insights/dataCollectionRules",
+        collect::MONITOR_DCR_API,
+        json!([{
+            "id": DCR_ID,
+            "name": "northwind-e8-dcr",
+            "properties": {
+                "dataSources": {
+                    "windowsEventLogs": [{
+                        "name": "e8-events",
+                        "streams": ["Microsoft-Event"],
+                        "xPathQueries": [
+                            "Microsoft-Windows-CodeIntegrity/Operational!*",
+                            "Microsoft-Windows-AppLocker/EXE and DLL!*",
+                            "Microsoft-Windows-AppLocker/MSI and Script!*",
+                            "Microsoft-Windows-AppLocker/Packaged app-Execution!*",
+                            "Microsoft-Windows-PowerShell/Operational!*",
+                            "Security!*[System[(EventID=4688)]]"
+                        ]
+                    }],
+                    "logFiles": [{
+                        "name": "powershell-transcripts",
+                        "streams": ["Custom-PowerShellTranscripts_CL"],
+                        "filePatterns": ["C:\\ProgramData\\PowerShellTranscripts\\*.txt"]
+                    }]
+                },
+                "destinations": {
+                    "logAnalytics": [{
+                        "name": "central-law",
+                        "workspaceResourceId": "/subscriptions/6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11/resourceGroups/northwind-ops/providers/Microsoft.OperationalInsights/workspaces/northwind-logs"
+                    }]
+                },
+                "dataFlows": [
+                    { "streams": ["Microsoft-Event"], "destinations": ["central-law"] },
+                    { "streams": ["Custom-PowerShellTranscripts_CL"], "destinations": ["central-law"] }
+                ]
+            }
+        }]),
+    );
+    recorded.list(
+        "Microsoft.Authorization/roleDefinitions",
+        collect::PERMISSIONS_API,
+        json!([]),
+    );
+    recorded.list(
+        "Microsoft.RecoveryServices/vaults",
+        collect::RECOVERY_SERVICES_API,
+        json!([{
+            "id": RSV_ID,
+            "name": "northwind-rsv",
+            "properties": {
+                "redundancySettings": {
+                    "standardTierStorageRedundancy": "GeoRedundant",
+                    "crossRegionRestore": "Enabled"
+                },
+                "securitySettings": {
+                    "immutabilitySettings": { "state": "Locked" },
+                    "softDeleteSettings": {
+                        "softDeleteState": "AlwaysON",
+                        "softDeleteRetentionPeriodInDays": 14
+                    }
+                }
+            }
+        }]),
+    );
+    recorded.set(
+        collect::vault_role_assignments_url(RSV_ID),
+        Ok(json!({
+            "value": [{
+                "name": "backup-admin",
+                "properties": {
+                    "principalId": BACKUP_ADMIN,
+                    "principalType": "User",
+                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/5e467623-bb1f-42f4-a55d-6e525e11384b"),
+                    "scope": RSV_ID
+                }
+            }]
+        })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupPolicies?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "value": [{
+                "id": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                "name": "daily-30d",
+                "properties": {
+                    "retentionPolicy": {
+                        "dailySchedule": { "retentionDuration": { "count": 30, "durationType": "Days" } }
+                    }
+                }
+            }]
+        })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupProtectedItems?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "value": [{
+                "name": "vm-web-01",
+                "properties": {
+                    "sourceResourceId": VM_ID,
+                    "policyId": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                    "protectionState": "Protected",
+                    "lastBackupStatus": "Completed",
+                    "lastBackupTime": recent
+                }
+            }]
+        })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupJobs?api-version={}&$filter=operation eq 'Restore'",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "value": [{
+                "name": "restore-1",
+                "properties": {
+                    "operation": "Restore",
+                    "status": "Completed",
+                    "startTime": recent,
+                    "endTime": recent
+                }
+            }]
+        })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupResourceGuardProxies?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({ "value": [] })),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupconfig/vaultconfig?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({ "name": "vaultconfig", "properties": { "storageModelType": "GeoRedundant" } })),
+    );
+    recorded.list(
+        "Microsoft.DataProtection/backupVaults",
+        collect::DATA_PROTECTION_API,
+        json!([]),
+    );
+    recorded.list(
+        "Microsoft.Web/sites",
+        collect::WEB_APPS_API,
+        json!([{ "id": WEBAPP_ID, "name": "northwind-portal" }]),
+    );
+    recorded.set(
+        format!(
+            "{RESOURCE_MANAGER}{WEBAPP_ID}/config/web?api-version={}",
+            collect::WEB_APPS_API
+        ),
+        Ok(json!({ "name": "web", "properties": { "linuxFxVersion": "NODE|22-lts" } })),
+    );
+    recorded.list(
+        "Microsoft.ContainerService/managedClusters",
+        collect::AKS_API,
+        json!([{ "id": AKS_ID, "name": "northwind-aks", "properties": { "currentKubernetesVersion": "1.34.1" } }]),
+    );
     recorded
 }
 
@@ -219,6 +503,16 @@ fn parameters() -> Parameters {
         rdp_ports: vec![3389],
         ssh_ports: vec![22],
         activity_log_categories: vec!["Administrative".into(), "Security".into()],
+        approved_backup_admin_principals: Some(vec![BACKUP_ADMIN.into()]),
+        required_machine_config_packages: Some(vec!["e8-windows-hardening".into()]),
+        supported_vm_os_releases: Some(vec!["windows server 2025".into()]),
+        backup_min_retention_days: Some(30),
+        backup_max_age_hours: Some(24),
+        backup_restore_test_interval_days: Some(30),
+        backup_job_history_days: Some(30),
+        backup_required_redundancy: Some(vec!["GeoRedundant".into()]),
+        backup_soft_delete_min_days: Some(14),
+        supported_online_runtimes: Some(vec!["node|22-lts".into(), "aks:1.34".into()]),
         ..Parameters::default()
     }
 }
@@ -279,6 +573,13 @@ async fn every_request_is_a_read_of_resource_manager_in_the_subscription() {
     assert!(requested.iter().all(|url| {
         url.starts_with(&format!("{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}"))
     }));
+    let graph = recorded.graph_requested.lock().unwrap().clone();
+    assert!(!graph.is_empty());
+    assert!(
+        graph
+            .iter()
+            .all(|body| body["subscriptions"] == json!([SUBSCRIPTION]))
+    );
 }
 
 #[tokio::test]
@@ -848,7 +1149,7 @@ fn a_refused_credential_records_every_test_as_insufficient() {
     assert_eq!(found.len(), RULES.len());
     assert!(found.iter().all(|result| {
         result.outcome() == Outcome::InsufficientEvidence
-            && result.collection().coverage.reasons() == [CoverageReason::MissingPermission]
+            && result.collection().coverage.reasons() == [CoverageReason::SourceUnavailable]
     }));
 }
 
@@ -2252,6 +2553,13 @@ mod routes {
                 }
             }
             self.recorded.get(url).await
+        }
+
+        async fn post_resource_graph(
+            &self,
+            body: serde_json::Value,
+        ) -> Result<serde_json::Value, SourceError> {
+            self.recorded.post_resource_graph(body).await
         }
     }
 

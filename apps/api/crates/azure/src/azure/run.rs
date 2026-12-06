@@ -109,10 +109,12 @@ pub async fn collect(
 }
 
 /// The checks of a run whose token could not be had: every test of every subscription is
-/// insufficient evidence and names why.
+/// insufficient evidence and names why. A refused or expired OAuth credential is recorded as a
+/// credential error (`SourceUnavailable`), never as a missing RBAC permission.
 pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
     let source_error = match error {
-        AuthError::Unreadable | AuthError::Refused => SourceError::PermissionDenied,
+        AuthError::Refused => SourceError::CredentialExpired,
+        AuthError::Unreadable => SourceError::PermissionDenied,
         AuthError::Unavailable => SourceError::Unavailable,
     };
     let now = Utc::now();
