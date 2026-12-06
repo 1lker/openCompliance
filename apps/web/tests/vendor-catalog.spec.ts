@@ -274,6 +274,58 @@ test("a vendor already in the register asks before it discards what the operator
   expect(writes).toEqual([]);
 });
 
+test("a catalog vendor stays chosen, with its reference, when the next pick is already registered or cannot be checked", async ({ page }) => {
+  let ironhost: "registered" | "unreadable" | "new" = "registered";
+  await openRegister(page, {
+    registerPages: (search) => ({
+      vendors: search === "Ironhost" && ironhost === "registered" ? [registered({ id: "7", name: "Ironhost" })] : [],
+      nextBefore: null,
+    }),
+  });
+  await page.route(/\/api\/vendors\?/, (route) => ironhost === "unreadable" && new URL(route.request().url()).searchParams.get("search") === "Ironhost"
+    ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+    : route.fallback());
+  const drawer = await openAddDrawer(page);
+  const reference = (name: string) => drawer.getByRole("region", { name, exact: true });
+  const chosen = drawer.getByRole("button", { name: /^Start from a catalog vendor/ });
+
+  await pickVendor(page, drawer, "Paperlane");
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(reference("Paperlane")).toBeVisible();
+  await field(drawer, "Service provided").fill("Document signing for the sales team");
+
+  // Ironhost is on the register: the operator is asked first, and Keep editing leaves Paperlane as it was.
+  await pickVendor(page, drawer, "Ironhost");
+  await discardDialog(page).getByRole("button", { name: "Keep editing" }).click();
+  await expect(drawer).toBeVisible();
+  await expect(chosen).toHaveAccessibleName(/Paperlane/);
+  await expect(reference("Paperlane")).toBeVisible();
+  await expect(reference("Ironhost")).toHaveCount(0);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Service provided")).toHaveValue("Document signing for the sales team");
+
+  // The register cannot be checked for Ironhost: nothing is filled in, and Paperlane is still chosen.
+  ironhost = "unreadable";
+  const failed = page.waitForResponse((response) => /\/api\/vendors\?/.test(response.url()) && response.status() === 503);
+  await pickVendor(page, drawer, "Ironhost");
+  await failed;
+  await expect(catalogPicker(drawer)).toHaveAttribute("aria-invalid", "true");
+  await expect(chosen).toHaveAccessibleName(/Paperlane/);
+  await expect(reference("Paperlane")).toBeVisible();
+  await expect(reference("Ironhost")).toHaveCount(0);
+  await expect(field(drawer, "Name")).toHaveValue("Paperlane");
+  await expect(field(drawer, "Service provided")).toHaveValue("Document signing for the sales team");
+
+  // A pick that passes the check takes Paperlane's place.
+  ironhost = "new";
+  await pickVendor(page, drawer, "Ironhost");
+  await expect(field(drawer, "Name")).toHaveValue("Ironhost");
+  await expect(chosen).toHaveAccessibleName(/Ironhost/);
+  await expect(reference("Ironhost")).toBeVisible();
+  await expect(reference("Paperlane")).toHaveCount(0);
+  await expect(catalogPicker(drawer)).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("while the register is checked for the picked vendor, nothing can be typed or saved", async ({ page }) => {
   const { writes } = await openRegister(page);
   const drawer = await openAddDrawer(page);
@@ -377,6 +429,73 @@ test("a link the operator types must be an https address before the vendor saves
   expect(writes[0]).toMatchObject({ website: "https://handtyped.example", trustPageUrl: null, legalEntity: null });
 });
 
+test("a link written without https:// and a host is refused in each link field before the vendor saves", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  // Each of these is an https address to the URL parser, and a browser shows it as a page of the app the link is on.
+  const refused = [
+    "https:handtyped.example", "https:/settings", "https:\\settings", "https:\\\\handtyped.example",
+    "https:///handtyped.example", "https://@handtyped.example", "https://:@handtyped.example",
+  ];
+  const website = field(drawer, "Website");
+  for (const link of refused) {
+    await website.fill(link);
+    await expect(website, link).toHaveAttribute("aria-invalid", "true");
+    await expect(add, link).toBeDisabled();
+  }
+  await website.fill("");
+  for (const name of ["Trust page", "Data processing agreement link", "Subprocessor list"]) {
+    await field(drawer, name).fill("https:handtyped.example");
+    await expect(field(drawer, name), name).toHaveAttribute("aria-invalid", "true");
+    await expect(add, name).toBeDisabled();
+    await field(drawer, name).fill("");
+  }
+  // A path, a query or a fragment may hold an "@"; only the part before them is the host.
+  await website.fill("HTTPS://handtyped.example/team@work?mail=a@b#c@d");
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes[0]).toMatchObject({ website: "HTTPS://handtyped.example/team@work?mail=a@b#c@d" });
+});
+
+test("a link or a legal entity longer than the register keeps, or a link with a control character, is refused before the vendor saves", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  const drawer = await openAddDrawer(page);
+  const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
+  await field(drawer, "Name").fill("Hand typed");
+  await field(drawer, "Service provided").fill("Typed by hand");
+  await field(drawer, "Country").fill("Germany");
+  const prefix = "https://handtyped.example/";
+  const website = field(drawer, "Website");
+  const legalEntity = field(drawer, "Legal entity");
+
+  await website.fill(`${prefix}${"a".repeat(2000 - prefix.length + 1)}`);
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  await website.fill(`${prefix}a\u0007b`);
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  const longest = `${prefix}${"a".repeat(2000 - prefix.length)}`;
+  await website.fill(longest);
+  await expect(website).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+
+  await legalEntity.fill("a".repeat(161));
+  await expect(legalEntity).toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeDisabled();
+  await legalEntity.fill("a".repeat(160));
+  await expect(legalEntity).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/vendor=31/);
+  expect(writes[0]).toMatchObject({ website: longest, legalEntity: "a".repeat(160) });
+});
+
 test("the vendor record shows the legal entity and the links it was saved with", { tag: "@matrix" }, async ({ page }) => {
   const saved = registered({
     id: "40", name: "Paperlane", legalEntity: "Paperlane GmbH", website: "https://paperlane.example",
@@ -390,6 +509,66 @@ test("the vendor record shows the legal entity and the links it was saved with",
   await expect(page.getByRole("link", { name: /^Trust page/ })).toHaveAttribute("href", "https://trust.paperlane.example/");
   await expect(page.getByRole("link", { name: /^Subprocessor list/ })).toHaveAttribute("href", "https://paperlane.example/legal/subprocessors");
   await expect(page.getByRole("link", { name: /^Data processing agreement/ })).toHaveCount(0);
+});
+
+test("the vendor record offers only the links that are https addresses", { tag: "@matrix" }, async ({ page }) => {
+  const saved = registered({
+    id: "41", name: "Paperlane", website: "https://paperlane.example", trustPageUrl: "http://trust.paperlane.example/",
+    dpaUrl: "https:paperlane.example/legal/dpa", subprocessorsUrl: "data:image/svg+xml,<svg/>",
+  });
+  const unsafe = registered({
+    id: "42", name: "Ironhost", website: "http://ironhost.example", trustPageUrl: "https://someone:secret@ironhost.example/trust",
+  });
+  await openRegister(page, { records: [saved, unsafe] });
+  await page.goto("/?view=vendors&vendor=41&tab=details");
+  await expect(page.getByRole("heading", { name: "Paperlane", exact: true, level: 1 })).toBeVisible();
+  const links = page.getByRole("region", { name: "Links", exact: true });
+  await expect(links.getByRole("link")).toHaveCount(1);
+  await expect(links.getByRole("link", { name: /^Website/ })).toHaveAttribute("href", "https://paperlane.example");
+
+  await page.goto("/?view=vendors&vendor=42&tab=details");
+  await expect(page.getByRole("heading", { name: "Ironhost", exact: true, level: 1 })).toBeVisible();
+  await expect(links).toBeVisible();
+  await expect(links.getByRole("link")).toHaveCount(0);
+});
+
+test("the history shows the legal entity and each link a revision changed under its own name", { tag: "@matrix" }, async ({ page }) => {
+  const first = registered({
+    id: "43", name: "Paperlane", status: "proposed", revision: 1, change: "created", legalEntity: "Paperlane GmbH",
+    website: "https://paperlane.example", revisedAt: "2026-11-02T09:05:00Z",
+  });
+  const second = registered({
+    ...first, revision: 2, change: "edited", legalEntity: "Paperlane Inc.", website: "https://paperlane.example/de",
+    trustPageUrl: "https://trust.paperlane.example/", dpaUrl: "https://paperlane.example/legal/dpa",
+    subprocessorsUrl: "https://paperlane.example/legal/subprocessors", revisedAt: "2026-11-03T09:05:00Z",
+  });
+  await openRegister(page);
+  await page.route("**/api/vendors/43", (route) => route.fulfill({
+    json: { access: manager, tiering, vendor: second, reviews: [], revisions: [second, first], revisionsNextBefore: null },
+  }));
+  await page.goto("/?view=vendors&vendor=43&tab=history");
+  const revisions = page.getByRole("list", { name: "Revisions" }).getByRole("listitem");
+  const edited = revisions.filter({ hasText: "Revision 2" });
+  const created = revisions.filter({ hasText: "Revision 1" });
+  await expect(edited).toBeVisible();
+
+  // Revision 2 changed all five: each shows under its own name, the old value beside the new one.
+  for (const name of ["Legal entity", "Website", "Trust page", "Data processing agreement link", "Subprocessor list"]) {
+    await expect(edited.getByText(name, { exact: true }), name).toHaveCount(1);
+  }
+  // The agreement the vendor holds is another fact, and it did not change.
+  await expect(edited.getByText("Data processing agreement", { exact: true })).toHaveCount(0);
+  await expect(edited.getByText("Paperlane GmbH")).toBeVisible();
+  await expect(edited.getByText("Paperlane Inc.")).toBeVisible();
+  await expect(edited.getByText("https://paperlane.example/legal/dpa")).toBeVisible();
+  await expect(edited.getByText("https://paperlane.example/de")).toBeVisible();
+
+  // The first revision lists, in full, only what it holds.
+  await created.getByRole("button", { name: "Show full revision" }).click();
+  await expect(created.getByText("Legal entity", { exact: true })).toHaveCount(1);
+  await expect(created.getByText("Website", { exact: true })).toHaveCount(1);
+  await expect(created.getByText("Trust page", { exact: true })).toHaveCount(0);
+  await expect(created.getByText("Data processing agreement link", { exact: true })).toHaveCount(0);
 });
 
 test("a vendor's parent company is named whether or not it is a catalog vendor itself", async ({ page }) => {
