@@ -959,9 +959,9 @@ async fn settings_set_on_the_test_page_judge_the_next_run_are_recorded_and_repla
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["settings"][0]["current"], json!({"state": "none"}));
-    assert_eq!(
+    assert!(
         body["settings"][0]["setBy"]["displayName"].is_string(),
-        true
+        "{body}"
     );
     let (status, activity) = setup
         .client

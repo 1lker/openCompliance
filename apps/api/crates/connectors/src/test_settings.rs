@@ -157,7 +157,7 @@ pub fn any_name(name: &str) -> bool {
 
 /// Where a parameter's value comes from, as a result records it and the test's page shows it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "state", rename_all = "snake_case")]
 #[schema(as = TestSettingState)]
 pub enum State {
     /// No value: the operator has not decided and no published source states one.
@@ -205,7 +205,7 @@ impl State {
 
 /// One value a result was judged with.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 #[schema(as = TestSetting)]
 pub struct Setting {
     pub key: String,

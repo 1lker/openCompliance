@@ -398,14 +398,10 @@ pub async fn read(
         DetailError::InvalidCursor => access::invalid(),
         DetailError::Database(error) => access::unavailable(error),
     })?;
-    detail.settings = crate::test_settings_routes::read(
-        &mut tx,
-        &member.workspace_id,
-        &rule_id,
-        member.role == access::Role::Operator,
-    )
-    .await
-    .map_err(access::unavailable)?;
+    detail.settings =
+        crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
+            .await
+            .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     detail.access = Some(member);
     Ok(Json(detail))

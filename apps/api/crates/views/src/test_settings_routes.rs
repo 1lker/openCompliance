@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
     control_register::not_found,
-    people::{PersonRef, person_json},
+    people::{self, NamesPeople, PersonRef, person_json},
     test_catalog,
     test_settings::{self, Change, Kind, Parameter, Refusal, State as SettingState},
 };
@@ -69,13 +69,19 @@ pub struct SettingsView {
     settings: Vec<SettingView>,
 }
 
-/// The settings of `rule_id` in `workspace`, in the order the rule lists its parameters. Empty
-/// for a rule without parameters. `operator` says whether people carry their membership state.
+impl NamesPeople for SettingView {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.set_by.iter_mut().collect()
+    }
+}
+
+/// The settings of `rule_id` in `workspace`, in the order the rule lists its parameters, as
+/// `viewer` sees them. Empty for a rule without parameters.
 pub async fn read(
     connection: &mut PgConnection,
     workspace: &str,
     rule_id: &str,
-    operator: bool,
+    viewer: access::Role,
 ) -> Result<Vec<SettingView>, sqlx::Error> {
     let Some(rule) = test_catalog::parameters(rule_id) else {
         return Ok(Vec::new());
@@ -91,7 +97,7 @@ pub async fn read(
         .bind(rule_id)
         .fetch_all(&mut *connection)
         .await?;
-    Ok(rule
+    let mut settings: Vec<SettingView> = rule
         .parameters
         .iter()
         .map(|parameter| {
@@ -102,17 +108,13 @@ pub async fn read(
             let (set_by, set_at) = people
                 .iter()
                 .find(|(key, _, _)| stored && key == parameter.key)
-                .map(|(_, person, at)| {
-                    let mut person = person.0.clone();
-                    if !operator {
-                        person.active = None;
-                    }
-                    (Some(person), Some(*at))
-                })
+                .map(|(_, person, at)| (Some(person.0.clone()), Some(*at)))
                 .unwrap_or((None, None));
             view(parameter, state, set_by, set_at)
         })
-        .collect())
+        .collect();
+    people::as_seen_by(viewer, &mut settings);
+    Ok(settings)
 }
 
 fn view(
@@ -206,7 +208,7 @@ pub async fn change(
         .await
         .map_err(access::unavailable)?;
     }
-    let settings = read(&mut tx, &member.workspace_id, rule.rule_id, true)
+    let settings = read(&mut tx, &member.workspace_id, rule.rule_id, member.role)
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
