@@ -59,7 +59,13 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[])
   const writes: Create[] = [];
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, entries) }));
   await page.route(/\/api\/custom-rules(?:\?|$)/, (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: { access, rules: entries.map((entry) => entry.rule) } });
+    if (route.request().method() !== "POST") {
+      // One rule a page, by identifier: the drawer reads the next page on demand.
+      const after = new URL(route.request().url()).searchParams.get("after");
+      const rest = entries.map((entry) => entry.rule).filter((rule) => after === null || rule.id > after)
+        .sort((left, right) => (left.id < right.id ? -1 : 1));
+      return route.fulfill({ json: { access, rules: rest.slice(0, 1), nextAfter: rest.length > 1 ? rest[0]!.id : null } });
+    }
     const body: Create = route.request().postDataJSON();
     writes.push(body);
     if (body.id === restore.id) return route.fulfill({ status: 409, json: { error: "rule_id_taken" } });
@@ -204,11 +210,16 @@ test("an administrator creates a push token for the custom rules it reports", as
   await drawer.getByRole("textbox", { name: /Name/ }).fill("Backup script");
   await drawer.getByRole("checkbox", { name: /Read status/ }).uncheck();
   await drawer.getByRole("checkbox", { name: /Push results/ }).check();
-  await expect(drawer.getByRole("checkbox", { name: new RegExp(rotation.title) })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(restore.title) })).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(rotation.title) })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Create API token" }).click();
   expect(writes).toHaveLength(0);
 
   await drawer.getByRole("checkbox", { name: new RegExp(restore.title) }).check();
+  await drawer.getByRole("button", { name: "Load more custom rules" }).click();
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(rotation.title) })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Load more custom rules" })).toHaveCount(0);
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(restore.title) })).toBeChecked();
   await drawer.getByRole("button", { name: "Create API token" }).click();
   await expect(page.getByRole("alertdialog", { name: "New API token" })).toBeVisible();
   expect(writes).toEqual([{

@@ -1,8 +1,10 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listCustomRules } from "../custom-rules/transport";
@@ -53,11 +55,14 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
   const [scopes, setScopes] = useState<ApiTokenScope[]>(["read_status"]);
   const [customRules, setCustomRules] = useState<string[]>([]);
   const pushes = scopes.includes("push_results");
-  const rules = useQuery({
+  const rules = useInfiniteQuery({
     queryKey: ["custom-rules", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => listCustomRules(access, bounded(signal)),
+    queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, bounded(signal)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextAfter,
     enabled: pushes,
   });
+  const ruleChoices = rules.data?.pages.flatMap((page) => page.rules) ?? [];
   const [expiresOn, setExpiresOn] = useState<ISODateString | undefined>(expiry.defaultExpiresOn as ISODateString);
   // Text the date field holds and rejects never reaches onChange: the date above is then not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
@@ -107,14 +112,21 @@ export default function CreateApiTokenDrawer({ access, expiry, busy, error, onCl
             description={<>{apiTokenScopes[scope].description}</>} />
         ))}
       </CheckboxList>
-      {pushes && (rules.data?.length ? (
-        <CheckboxList label="Custom rules" description="The token reports results for these rules only."
-          value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
-          onChange={(next) => { setCustomRules(next); if (problem?.field === "customRules") setProblem(null); }}>
-          {rules.data.map((rule) => (
-            <CheckboxListItem key={rule.id} value={rule.id} label={rule.title} description={<>{rule.id}</>} />
-          ))}
-        </CheckboxList>
+      {pushes && (ruleChoices.length ? (
+        <>
+          <CheckboxList label="Custom rules" description="The token reports results for these rules only."
+            value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
+            onChange={(next) => { setCustomRules(next); if (problem?.field === "customRules") setProblem(null); }}>
+            {ruleChoices.map((rule) => (
+              <CheckboxListItem key={rule.id} value={rule.id} label={rule.title} description={<>{rule.id}</>} />
+            ))}
+          </CheckboxList>
+          {rules.isFetchNextPageError && <Banner status="error" role="alert" title="Could not load more custom rules." />}
+          {rules.hasNextPage && (
+            <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
+              onClick={() => void rules.fetchNextPage()} />
+          )}
+        </>
       ) : (
         <Text type="supporting" color="secondary" role="status">
           {rules.isPending

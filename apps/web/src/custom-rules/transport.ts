@@ -44,11 +44,15 @@ export function isCustomEntry(value: unknown): value is CustomCatalogEntry {
     && Array.isArray(value.subjects);
 }
 
-/** Every custom rule of the workspace, for an administrator choosing the rules a token reports for. */
-export async function listCustomRules(access: WorkspaceAccess, signal: AbortSignal): Promise<CustomRuleDefinition[]> {
-  const { rules } = await requestControlPayload(rulesPath, access, { signal });
-  if (!Array.isArray(rules) || !rules.every(isDefinition)) throw new Error("Invalid custom rules");
-  return rules;
+/** A page of the workspace's custom rules, for an administrator choosing the rules a token reports for. */
+export async function listCustomRules(access: WorkspaceAccess, after: string | null,
+  signal: AbortSignal): Promise<{ rules: CustomRuleDefinition[]; nextAfter: string | null }> {
+  const query = after ? `?${new URLSearchParams({ after })}` : "";
+  const { rules, nextAfter } = await requestControlPayload(`${rulesPath}${query}`, access, { signal });
+  if (!Array.isArray(rules) || !rules.every(isDefinition) || (nextAfter !== null && typeof nextAfter !== "string")) {
+    throw new Error("Invalid custom rules");
+  }
+  return { rules, nextAfter };
 }
 
 export async function createCustomRule(access: WorkspaceAccess, input: NewCustomRule, requestId: string,

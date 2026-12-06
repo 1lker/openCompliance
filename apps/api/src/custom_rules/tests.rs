@@ -12,6 +12,7 @@ use crate::{
     access::{self, Role},
     api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, stored},
     capabilities::Preset,
+    control_register::PAGE_SIZE,
     test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
 };
 
@@ -784,4 +785,43 @@ async fn a_rule_needs_a_free_identifier_and_a_repeated_request_defines_it_once()
     assert_eq!(created, vec![json!(format!("Rule {RULE_A}"))]);
     let list = get(&app, &cookie, RULES).await;
     assert_eq!(list.body["rules"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_rule_list_pages_by_identifier() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let ids = (0..=PAGE_SIZE)
+        .map(|n| format!("script.rule-{n:03}"))
+        .collect::<Vec<_>>();
+    for id in ids.iter().rev() {
+        let created = define(&app, &cookie, id, 24).await;
+        assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    }
+    let listed = |answer: &Answer| {
+        answer.body["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| rule["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let first = get(&app, &cookie, RULES).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    assert_eq!(listed(&first), ids[..PAGE_SIZE]);
+    assert_eq!(first.body["nextAfter"], ids[PAGE_SIZE - 1]);
+    let next = get(
+        &app,
+        &cookie,
+        &format!("{RULES}?after={}", ids[PAGE_SIZE - 1]),
+    )
+    .await;
+    assert_eq!(next.status, StatusCode::OK, "{}", next.text);
+    assert_eq!(listed(&next), ids[PAGE_SIZE..]);
+    assert_eq!(next.body["nextAfter"], Value::Null);
+    let invalid = get(&app, &cookie, &format!("{RULES}?after=%00")).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
 }

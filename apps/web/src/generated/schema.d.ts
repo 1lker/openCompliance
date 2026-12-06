@@ -5736,7 +5736,9 @@ export interface components {
         };
         CustomRuleList: {
             access: components["schemas"]["Member"];
-            /** @description Every custom rule of the workspace, by identifier. */
+            /** @description Pass as `after` to read the next page. */
+            nextAfter: string | null;
+            /** @description The workspace's custom rules by identifier, a page at a time. */
             rules: components["schemas"]["CustomRuleDefinition"][];
         };
         /** @description One self-reported result of a custom rule. */
@@ -21504,20 +21506,32 @@ export interface operations {
     };
     listCustomRules: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The nextAfter value of the previous page */
+                after?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The workspace's custom rules, by identifier */
+            /** @description The workspace's custom rules by identifier, a page at a time */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CustomRuleList"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description A current session is required */

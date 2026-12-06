@@ -12682,13 +12682,34 @@
           "custom_rules"
         ],
         "operationId": "listCustomRules",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The nextAfter value of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules, by identifier",
+            "description": "The workspace's custom rules by identifier, a page at a time",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomRuleList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -31728,18 +31749,26 @@
         "type": "object",
         "required": [
           "access",
-          "rules"
+          "rules",
+          "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` to read the next page."
           },
           "rules": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CustomRuleDefinition"
             },
-            "description": "Every custom rule of the workspace, by identifier."
+            "description": "The workspace's custom rules by identifier, a page at a time."
           }
         }
       },

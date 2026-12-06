@@ -47,7 +47,7 @@ function SourceCell({ result }: { result: CustomRuleResult }) {
   );
 }
 
-/** DESIGN.md pattern 3 (record): a custom rule, whether it is reported, and its self-reported results. */
+/** DESIGN.md pattern 1 (record detail): a custom rule, whether it is reported, and its self-reported results. */
 export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   access: WorkspaceAccess;
   ruleId: string;

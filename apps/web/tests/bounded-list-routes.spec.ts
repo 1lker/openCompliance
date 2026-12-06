@@ -44,7 +44,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/remediations/due-dates": "one default due date per severity, from the fixed set of four",
   "/api/program/policies/templates": "the catalog ships with the product and has a fixed size",
   "/api/starter-controls": "the library ships with the product and has a fixed size",
-  "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
+  "/api/test-catalog": "the shipped test catalog plus the workspace's custom rules and the distinct rule IDs in its records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
   "/api/my-work": "the kinds of work a member can be asked for are the fixed set the release defines; each group's items page through /api/my-work/{group}",
 };

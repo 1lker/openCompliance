@@ -8,7 +8,10 @@
 use axum::{
     Json,
     body::Bytes,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
@@ -23,7 +26,8 @@ use crate::{
     access::{self, Member},
     api_error,
     checks::CheckStatus,
-    control_register::{TEXT_MAX, TITLE_MAX},
+    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    page_cursor::{AfterQuery, after_cursor},
     people::{PersonRef, person_json},
     test_catalog::{SHIPPED, find},
     valid_id,
@@ -87,14 +91,21 @@ pub fn definition_columns() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct CustomRuleList {
     access: Member,
-    /// Every custom rule of the workspace, by identifier.
+    /// The workspace's custom rules by identifier, a page at a time.
     rules: Vec<CustomRuleDefinition>,
+    /// Pass as `after` to read the next page.
+    #[schema(required = true)]
+    next_after: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/custom-rules", operation_id = "listCustomRules",
+    params(
+        ("after" = Option<String>, Query, description = "The nextAfter value of the previous page")
+    ),
     responses(
-        (status = 200, description = "The workspace's custom rules, by identifier", body = CustomRuleList),
+        (status = 200, description = "The workspace's custom rules by identifier, a page at a time", body = CustomRuleList),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "The rules could not be read", body = ApiError)
     )
@@ -102,21 +113,34 @@ pub struct CustomRuleList {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
+    query: Result<Query<AfterQuery>, QueryRejection>,
 ) -> Result<Json<CustomRuleList>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
-        "SELECT {} FROM custom_rules rule WHERE rule.workspace_id = $1
-         ORDER BY rule.id COLLATE \"C\"",
+    let after = after_cursor(query)?;
+    let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
+        "SELECT {} FROM custom_rules rule
+         WHERE rule.workspace_id = $1 AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
+         ORDER BY rule.id COLLATE \"C\"
+         LIMIT $3",
         definition_columns()
     ))
     .bind(&member.workspace_id)
+    .bind(after.as_deref())
+    .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
+    let next_after = (rules.len() > PAGE_SIZE)
+        .then(|| {
+            rules.truncate(PAGE_SIZE);
+            rules.last().map(|rule| rule.id.clone())
+        })
+        .flatten();
     Ok(Json(CustomRuleList {
         access: member,
         rules,
+        next_after,
     }))
 }
 
