@@ -291,7 +291,7 @@ export default function ApiTokensView({ access, createRequest, onCreateReady, on
         </VStack>
       ) : (
         <EmptyState title="No API tokens yet" headingLevel={2}
-          description="Use Create API token to let a script or internal tool read this workspace's status." />
+          description="Use Create API token to let a script or internal tool read this workspace's status or push results for its custom rules." />
       )}
 
       {creating && (
