@@ -162,6 +162,7 @@ export function useVulnerabilityDetail(
 
   return {
     data: outOfScope || missing ? undefined : query.data,
+    loadedAt: outOfScope || missing || query.data === undefined ? undefined : query.dataUpdatedAt,
     status: outOfScope
       ? ("unavailable" as const)
       : missing

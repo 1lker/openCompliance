@@ -1,0 +1,415 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Vulnerability, VulnerabilityDetail, VulnerabilitySummary } from "../src/vulnerabilities/types";
+import { person } from "./support/people";
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+const tester = { workspaceId: "northwind", memberId: "lena-fischer", role: "tester" } satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "marco-alvarez", role: "participant" } satisfies WorkspaceAccess;
+
+const priya = person("priya-shah", "Priya Shah");
+const omar = person("omar-haddad", "Omar Haddad");
+
+function makeVulnerability(overrides: Partial<Vulnerability> = {}): Vulnerability {
+  return {
+    id: "101",
+    source: "scanner_import",
+    title: "OpenSSL TLS heap overflow in payments gateway",
+    description: "Scanner detected an unpatched OpenSSL library on the payments gateway container image.",
+    affectedScopeId: "12",
+    affectedScope: { id: "12", kind: "system", name: "Payments API" },
+    severity: "high",
+    severityScale: "cvss_v3",
+    cvssScore: 8.1,
+    cvssVector: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    foundAt: "2026-11-01",
+    dueDate: "2026-12-01",
+    policyDaysAtRecording: 30,
+    ownerMemberId: priya.id,
+    owner: priya,
+    ownerActive: true,
+    status: "open",
+    timeliness: "open_past_due",
+    closedTimeliness: null,
+    everClosedLate: false,
+    closedAt: null,
+    closedByMemberId: null,
+    closedBy: null,
+    closureEvidenceNote: null,
+    closureEvidenceReference: null,
+    closureEvidenceDocumentId: null,
+    closureEvidenceDocumentTitle: null,
+    closureScanBatchId: null,
+    references: ["CVE-2026-41001", "https://advisories.example.test/CVE-2026-41001"],
+    scannerName: "Trivy",
+    externalKey: "trivy:payments-api:CVE-2026-41001",
+    importBatchId: "batch-7",
+    acceptance: null,
+    acceptanceExpired: false,
+    falsePositiveProposal: null,
+    createdAt: "2026-11-01T09:00:00Z",
+    createdByMemberId: priya.id,
+    createdBy: priya,
+    updatedAt: "2026-11-01T09:00:00Z",
+    updatedByMemberId: priya.id,
+    updatedBy: priya,
+    ...overrides,
+  };
+}
+
+const openPastDueFinding = makeVulnerability();
+const fixedLateFinding = makeVulnerability({
+  id: "102",
+  source: "penetration_test",
+  title: "Missing CSRF token on billing settings endpoint",
+  severity: "medium",
+  cvssScore: 6.4,
+  foundAt: "2026-08-01",
+  dueDate: "2026-10-30",
+  policyDaysAtRecording: 90,
+  ownerMemberId: omar.id,
+  owner: omar,
+  status: "fixed",
+  timeliness: "late",
+  closedTimeliness: "late",
+  everClosedLate: true,
+  closedAt: "2026-11-05T14:30:00Z",
+  closedByMemberId: omar.id,
+  closedBy: omar,
+  closureEvidenceNote: "Enabled double-submit CSRF token validation and verified in retest.",
+  closureEvidenceReference: "PR #884",
+  scannerName: null,
+  externalKey: null,
+  importBatchId: null,
+});
+const pageTwoFinding = makeVulnerability({
+  id: "99",
+  source: "manual",
+  title: "Legacy TLS 1.1 cipher suite enabled on staging load balancer",
+  severity: "low",
+  severityScale: "qualitative",
+  cvssScore: null,
+  cvssVector: null,
+  foundAt: "2026-11-15",
+  dueDate: "2027-05-14",
+  policyDaysAtRecording: 180,
+  status: "in_progress",
+  timeliness: "within_deadline",
+  scannerName: null,
+  externalKey: null,
+});
+
+const defaultSummary: VulnerabilitySummary = {
+  total: 3,
+  open: 1,
+  inProgress: 1,
+  openPastDue: 1,
+  fixedOnTime: 0,
+  fixedLate: 1,
+  accepted: 0,
+  falsePositive: 0,
+};
+
+function makeDetail(access: WorkspaceAccess, vulnerability: Vulnerability): VulnerabilityDetail {
+  return {
+    access,
+    vulnerability,
+    acceptances: [],
+    falsePositiveProposals: [],
+    history: [
+      {
+        id: "h-2",
+        kind: vulnerability.status === "fixed" ? "fixed" : "created",
+        summary: vulnerability.status === "fixed" ? "Marked fixed after policy deadline." : "Recorded from scanner import.",
+        actorMemberId: vulnerability.updatedByMemberId,
+        actor: vulnerability.updatedBy,
+        recordedAt: vulnerability.updatedAt,
+      },
+    ],
+    reviewerSelections: access.role === "operator"
+      ? [{
+        engagementId: "eng-1",
+        engagementTitle: "SOC 2 Type II 2026",
+        selectedAt: "2026-11-10T10:00:00Z",
+        selectedByMemberId: priya.id,
+        selectedBy: priya,
+      }]
+      : [],
+  };
+}
+
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    const access = getAccess();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+}
+
+test("persists URL search, facet, and period filters in API requests and clears them back to the full list", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const queries: URLSearchParams[] = [];
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    const items = params.get("timeliness") === "late"
+      ? [fixedLateFinding]
+      : params.get("severity") === "high"
+        ? [openPastDueFinding]
+        : [openPastDueFinding, fixedLateFinding];
+    return route.fulfill({
+      json: { access: operator, vulnerabilities: items, nextBefore: null, summary: defaultSummary },
+    });
+  });
+
+  await page.goto("/vulnerabilities?severity=high&status=open&foundFrom=2026-11-01&foundTo=2026-11-30&q=openssl");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await expect(table).toContainText(openPastDueFinding.title);
+  await expect(table).not.toContainText(fixedLateFinding.title);
+
+  expect(queries[0]?.get("severity")).toBe("high");
+  expect(queries[0]?.get("status")).toBe("open");
+  expect(queries[0]?.get("foundFrom")).toBe("2026-11-01");
+  expect(queries[0]?.get("foundTo")).toBe("2026-11-30");
+  expect(queries[0]?.get("q")).toBe("openssl");
+
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities$/);
+  await expect(table).toContainText(fixedLateFinding.title);
+
+  // Clicking a summary strip link filters the register via the URL.
+  await page.getByRole("link", { name: /^Fixed late:/ }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=late$/);
+  await expect(table).toContainText(fixedLateFinding.title);
+  await expect(table).not.toContainText(openPastDueFinding.title);
+});
+
+test("pages forward and backward with URL cursors and keeps loaded rows visible on Retry failure", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let failPageTwo = true;
+  let pageTwoAttempts = 0;
+
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (!before) {
+      return route.fulfill({
+        json: {
+          access: operator,
+          vulnerabilities: [openPastDueFinding, fixedLateFinding],
+          nextBefore: fixedLateFinding.id,
+          summary: defaultSummary,
+        },
+      });
+    }
+    pageTwoAttempts += 1;
+    if (failPageTwo) {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: [pageTwoFinding],
+        nextBefore: null,
+        summary: defaultSummary,
+      },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  await expect(table).toContainText(openPastDueFinding.title);
+  await expect(table).toContainText(fixedLateFinding.title);
+
+  const nextLink = page.getByRole("link", { name: "Go to next page" });
+  await expect(nextLink).toHaveAttribute("href", `/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
+  await nextLink.click();
+  await expect(page).toHaveURL(`/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
+
+  // Loaded rows stay visible under the warning banner while Retry recovers the failed page.
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(table).toContainText(openPastDueFinding.title);
+  expect(pageTwoAttempts).toBe(2);
+
+  failPageTwo = false;
+  await retry.click();
+  await expect(table).toContainText(pageTwoFinding.title);
+  await expect(retry).toHaveCount(0);
+
+  const previousLink = page.getByRole("link", { name: "Go to previous page" });
+  await expect(previousLink).toHaveAttribute("href", "/vulnerabilities");
+  await previousLink.click();
+  await expect(page).toHaveURL("/vulnerabilities");
+  await expect(table).toContainText(openPastDueFinding.title);
+});
+
+test("opens the peek on desktop with Escape close and Open full record href, and opens the record page directly below 640 px", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/vulnerabilities\/(\d+)(?:\?|$)/, (route) => {
+    const id = /\/api\/vulnerabilities\/(\d+)/.exec(route.request().url())?.[1];
+    const record = id === fixedLateFinding.id ? fixedLateFinding : openPastDueFinding;
+    return route.fulfill({ json: makeDetail(operator, record) });
+  });
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: [openPastDueFinding, fixedLateFinding],
+        nextBefore: null,
+        summary: defaultSummary,
+      },
+    }),
+  );
+
+  await page.goto("/vulnerabilities?severity=high");
+  const titleLink = page.getByRole("link", { name: openPastDueFinding.title, exact: true });
+  await expect(titleLink).toBeVisible();
+
+  const narrow = (page.viewportSize()?.width ?? 1440) < 640;
+  if (narrow) {
+    await expect(titleLink).toHaveAttribute(
+      "href",
+      `/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`,
+    );
+    await titleLink.click();
+    await expect(page).toHaveURL(`/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`);
+    await expect(page.getByRole("heading", { name: openPastDueFinding.title, level: 1 })).toBeVisible();
+    return;
+  }
+
+  await expect(titleLink).toHaveAttribute("href", `/vulnerabilities?severity=high&peek=vulnerability%3A${openPastDueFinding.id}`);
+  await titleLink.click();
+  await expect(page).toHaveURL(`/vulnerabilities?severity=high&peek=vulnerability%3A${openPastDueFinding.id}`);
+
+  const peek = page.getByRole("dialog", { name: openPastDueFinding.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Priya Shah");
+  await expect(peek).toContainText("Payments API");
+
+  const fullRecordLink = peek.getByRole("link", { name: "Open full record", exact: true });
+  await expect(fullRecordLink).toHaveAttribute(
+    "href",
+    `/vulnerabilities/${openPastDueFinding.id}?from=%3Fseverity%3Dhigh`,
+  );
+
+  // Moving to the next sibling in the peek replaces the URL cleanly.
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(`/vulnerabilities?severity=high&peek=vulnerability%3A${fixedLateFinding.id}`);
+  await expect(page.getByRole("dialog", { name: fixedLateFinding.title })).toBeVisible();
+
+  // Escape closes the peek and keeps the filter intact.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/vulnerabilities?severity=high");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("renders the record page with breadcrumbs preserving search, tabs in URL, permanent Late state, and 404 empty state", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(/\/api\/vulnerabilities\/(\d+)(?:\?|$)/, (route) => {
+    const id = /\/api\/vulnerabilities\/(\d+)/.exec(route.request().url())?.[1];
+    if (id === fixedLateFinding.id) {
+      return route.fulfill({ json: makeDetail(operator, fixedLateFinding) });
+    }
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, vulnerabilities: [fixedLateFinding], nextBefore: null, summary: defaultSummary },
+    }),
+  );
+
+  await page.goto(`/vulnerabilities/${fixedLateFinding.id}?from=%3Ftimeliness%3Dlate`);
+  await expect(page.getByRole("heading", { name: fixedLateFinding.title, level: 1 })).toBeVisible();
+  await expect(page.getByText("Late", { exact: true }).first()).toBeVisible();
+
+  const breadcrumbLink = page.getByRole("navigation", { name: "Vulnerability navigation" })
+    .getByRole("link", { name: "Vulnerabilities", exact: true });
+  await expect(breadcrumbLink).toHaveAttribute("href", "/vulnerabilities?timeliness=late");
+
+  await page.getByRole("tab", { name: /Closure & acceptance/ }).click();
+  await expect(page).toHaveURL(`/vulnerabilities/${fixedLateFinding.id}?tab=closure&from=%3Ftimeliness%3Dlate`);
+  await expect(page.getByText("PR #884")).toBeVisible();
+
+  await page.getByRole("tab", { name: /History/ }).click();
+  await expect(page).toHaveURL(`/vulnerabilities/${fixedLateFinding.id}?tab=history&from=%3Ftimeliness%3Dlate`);
+  await expect(page.getByText("Marked fixed")).toBeVisible();
+
+  await breadcrumbLink.click();
+  await expect(page).toHaveURL("/vulnerabilities?timeliness=late");
+
+  await page.goto("/vulnerabilities/99999");
+  await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to vulnerabilities", exact: true })).toHaveAttribute("href", "/vulnerabilities");
+});
+
+test("enforces role boundaries: participant and tester are blocked without API calls; reviewer is read-only", async ({ page }) => {
+  let currentAccess: WorkspaceAccess | undefined = participant;
+  await mockSession(page, () => currentAccess);
+  let apiCalls = 0;
+  await page.route(/\/api\/vulnerabilities/, (route) => {
+    apiCalls += 1;
+    const access = currentAccess ?? reviewer;
+    if (route.request().url().includes(`/${openPastDueFinding.id}`)) {
+      return route.fulfill({ json: makeDetail(access, openPastDueFinding) });
+    }
+    return route.fulfill({
+      json: {
+        access,
+        vulnerabilities: [openPastDueFinding],
+        nextBefore: null,
+        summary: { ...defaultSummary, total: 1, open: 1, inProgress: 0, fixedLate: 0 },
+      },
+    });
+  });
+
+  // Participant and tester cannot access either the register or a direct record URL.
+  for (const roleAccess of [participant, tester]) {
+    currentAccess = roleAccess;
+    for (const path of ["/vulnerabilities", `/vulnerabilities/${openPastDueFinding.id}`]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    }
+  }
+  expect(apiCalls).toBe(0);
+
+  // Reviewer sees selected findings read-only with no mutation actions.
+  currentAccess = reviewer;
+  await page.goto("/vulnerabilities");
+  await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("button", { name: "Add vulnerability" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import CSV" })).toHaveCount(0);
+
+  await page.goto(`/vulnerabilities/${openPastDueFinding.id}`);
+  await expect(page.getByRole("heading", { name: openPastDueFinding.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark fixed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage engagements" })).toHaveCount(0);
+});
+
+test("returns to sign-in when the session expires during a vulnerability register query", async ({ page }) => {
+  let access: WorkspaceAccess | undefined = operator;
+  await mockSession(page, () => access);
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    if (new URL(route.request().url()).searchParams.has("before")) {
+      access = undefined;
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: [openPastDueFinding],
+        nextBefore: openPastDueFinding.id,
+        summary: defaultSummary,
+      },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+
+  await page.getByRole("link", { name: "Go to next page" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
+  await expect(page.getByText(openPastDueFinding.title)).toHaveCount(0);
+});

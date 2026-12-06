@@ -18,6 +18,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
@@ -58,7 +59,11 @@ import type {
   VulnerabilityTimeliness,
 } from "./types";
 import { useVulnerabilityList, useVulnerabilityPolicy } from "./useVulnerabilities";
+import { VulnerabilityClosureDrawers } from "./VulnerabilityClosureDrawers";
+import { VulnerabilityFormDrawer } from "./VulnerabilityFormDrawer";
+import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
+import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 
 /** DESIGN.md 4.8: stacked rows below 640 px, desktop columns at 640 px and up. */
 const STACKED_QUERY = "(width < 40rem)";
@@ -90,31 +95,50 @@ function SummaryStrip({
       peekId: null,
     });
 
-  const openTotal = summary.open + summary.inProgress;
   const items = (
     <>
       <MetadataListItem label="Open">
-        <Link href={filterHref({ status: "open", timeliness: undefined })} hasUnderline>
-          {openTotal}
+        <Link
+          href={filterHref({ status: "open", timeliness: undefined })}
+          aria-label={`Open: ${summary.open}`}
+          hasUnderline
+        >
+          {summary.open}
         </Link>
       </MetadataListItem>
       <MetadataListItem label="Open past due">
-        <Link href={filterHref({ timeliness: "open_past_due", status: undefined })} hasUnderline>
+        <Link
+          href={filterHref({ timeliness: "open_past_due", status: undefined })}
+          aria-label={`Open past due: ${summary.openPastDue}`}
+          hasUnderline
+        >
           {summary.openPastDue}
         </Link>
       </MetadataListItem>
       <MetadataListItem label="Fixed on time">
-        <Link href={filterHref({ timeliness: "on_time", status: undefined })} hasUnderline>
+        <Link
+          href={filterHref({ timeliness: "on_time", status: undefined })}
+          aria-label={`Fixed on time: ${summary.fixedOnTime}`}
+          hasUnderline
+        >
           {summary.fixedOnTime}
         </Link>
       </MetadataListItem>
       <MetadataListItem label="Fixed late">
-        <Link href={filterHref({ timeliness: "late", status: undefined })} hasUnderline>
+        <Link
+          href={filterHref({ timeliness: "late", status: undefined })}
+          aria-label={`Fixed late: ${summary.fixedLate}`}
+          hasUnderline
+        >
           {summary.fixedLate}
         </Link>
       </MetadataListItem>
       <MetadataListItem label="Accepted">
-        <Link href={filterHref({ status: "accepted", timeliness: undefined })} hasUnderline>
+        <Link
+          href={filterHref({ status: "accepted", timeliness: undefined })}
+          aria-label={`Accepted: ${summary.accepted}`}
+          hasUnderline
+        >
           {summary.accepted}
         </Link>
       </MetadataListItem>
@@ -455,8 +479,13 @@ export default function VulnerabilitiesView({
             <Banner
               status="warning"
               role="status"
-              title="Could not refresh vulnerabilities."
-              description="Showing the last loaded list."
+              title={<Heading level={3}>Could not refresh vulnerabilities</Heading>}
+              description={list.loadedAt ? (
+                <>
+                  Showing the last loaded list from{" "}
+                  <DateText value={new Date(list.loadedAt).toISOString()} withTime />.
+                </>
+              ) : "Showing the last loaded list."}
               endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           )}
@@ -465,7 +494,7 @@ export default function VulnerabilitiesView({
             <Banner
               status="error"
               role="alert"
-              title="Could not load vulnerabilities."
+              title={<Heading level={3}>Could not load vulnerabilities</Heading>}
               description="Try loading the vulnerability register again."
               endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
@@ -525,7 +554,7 @@ export default function VulnerabilitiesView({
 
       <VulnerabilityPeek
         access={access}
-        vulnerabilityId={route.peekId}
+        vulnerabilityId={modalActive ? null : route.peekId}
         listed={peekListed}
         fromSearch={fromSearch}
         previousId={previousId}
@@ -538,8 +567,54 @@ export default function VulnerabilitiesView({
         onAccessChange={onAccessChange}
       />
 
-      {/* Form, closure, policy, and CSV import drawers mount here in Commit 2 once @web-forms lands them. */}
-      {policyQuery.data && false}
+      {operator && (
+        <>
+          <VulnerabilityFormDrawer
+            access={access}
+            vulnerability={formModal === "create" ? null : formModal}
+            policy={policyQuery.data?.policy ?? null}
+            isOpen={formModal !== null}
+            onClose={() => setFormModal(null)}
+            onSaved={(saved, mode) => {
+              setFormModal(null);
+              list.patchVulnerabilityInLists(saved);
+              list.invalidateLists();
+              if (mode === "create" && !stacked) openPeek(saved.id, false);
+            }}
+            onAccessChange={onAccessChange}
+          />
+
+          <VulnerabilityClosureDrawers
+            access={access}
+            action={closureAction}
+            onClose={() => setClosureAction(null)}
+            onUpdated={({ vulnerability: updated }) => {
+              setClosureAction(null);
+              list.patchVulnerabilityInLists(updated);
+              list.invalidateLists();
+            }}
+            onAccessChange={onAccessChange}
+          />
+
+          <VulnerabilityPolicyDrawer
+            access={access}
+            isOpen={policyOpen}
+            onClose={() => setPolicyOpen(false)}
+            onSaved={() => setPolicyOpen(false)}
+            onAccessChange={onAccessChange}
+          />
+
+          <VulnerabilityImportDrawer
+            access={access}
+            isOpen={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={() => {
+              list.invalidateLists();
+            }}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
     </VStack>
   );
 }

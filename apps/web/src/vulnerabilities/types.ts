@@ -85,7 +85,7 @@ export interface VulnerabilityReviewerSelection {
   selectedBy: PersonRecord;
 }
 
-export interface Vulnerability {
+export type Vulnerability = {
   id: string;
   source: VulnerabilitySource;
   title: string;
@@ -127,7 +127,7 @@ export interface Vulnerability {
   updatedAt: string;
   updatedByMemberId: string;
   updatedBy: PersonRecord;
-}
+};
 
 export interface VulnerabilitySummary {
   total: number;
@@ -283,7 +283,7 @@ export interface VulnerabilityImportPreviewSummary {
   willCloseCount: number;
 }
 
-export interface VulnerabilityImportPreviewRow {
+export type VulnerabilityImportPreviewRow = {
   rowNumber: number;
   externalKey: string | null;
   title: string | null;
@@ -293,9 +293,9 @@ export interface VulnerabilityImportPreviewRow {
   action: VulnerabilityImportRowAction;
   existingId: string | null;
   errors: string[];
-}
+};
 
-export interface VulnerabilityImportMissingItem {
+export type VulnerabilityImportMissingItem = {
   id: string;
   externalKey: string;
   title: string;
@@ -303,7 +303,7 @@ export interface VulnerabilityImportMissingItem {
   status: VulnerabilityEditableStatus;
   dueDate: string;
   willCloseAsFixed: boolean;
-}
+};
 
 export interface VulnerabilityImportPreview {
   access: WorkspaceAccess;
