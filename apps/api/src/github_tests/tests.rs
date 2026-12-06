@@ -3590,7 +3590,11 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
     ] {
         let entry = repository_test(&report, rule_id);
         assert_eq!(entry["outcome"], "insufficient_evidence", "{report}");
-        assert_eq!(entry["coverageReasons"], json!(["source_unavailable"]), "{report}");
+        assert_eq!(
+            entry["coverageReasons"],
+            json!(["source_unavailable"]),
+            "{report}"
+        );
     }
     assert_eq!(
         github_inventory_health(&test.router, &test.operator).await,
@@ -3610,8 +3614,16 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
     let secret_scanning = repository_test(&report, rules::SECRET_SCANNING.id);
-    assert_eq!(secret_scanning["outcome"], "insufficient_evidence", "{report}");
-    assert_eq!(secret_scanning["coverageReasons"], json!(["source_unavailable"]), "{report}");
+    assert_eq!(
+        secret_scanning["outcome"],
+        "insufficient_evidence",
+        "{report}"
+    );
+    assert_eq!(
+        secret_scanning["coverageReasons"],
+        json!(["source_unavailable"]),
+        "{report}"
+    );
     assert_eq!(
         github_inventory_health(&test.router, &test.operator).await,
         ("healthy".to_owned(), Value::Null)

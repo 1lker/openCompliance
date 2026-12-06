@@ -828,7 +828,11 @@ async fn disconnected_connector_refuses_verify_without_calling_github_or_writing
         assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
         assert_eq!(body["error"], "connector_disconnected", "{path}: {body}");
         assert_eq!(source.requests(), requests_before, "{path}");
-        assert_eq!(health_event_count(&pool, &workspace).await, events_before, "{path}");
+        assert_eq!(
+            health_event_count(&pool, &workspace).await,
+            events_before,
+            "{path}"
+        );
     }
 
     server.abort();
@@ -868,7 +872,11 @@ async fn verify_connection_without_legacy_repository_enforces_exact_read_only_pe
         )
         .await;
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{permissions}: {body}");
-        assert_eq!(body["error"], "source_scope_unavailable", "{permissions}: {body}");
+        assert_eq!(
+            body["error"],
+            "source_scope_unavailable",
+            "{permissions}: {body}"
+        );
         assert_health(&router, &operator, "failing", Some("missing_permission")).await;
 
         source.reset();
