@@ -29,7 +29,12 @@ export function ReviewDue({ vendor, prefix }: { vendor: Vendor; prefix?: string 
 
 /** The certificate from the latest review that recorded one, with its expiry state. */
 export function CertificateText({ vendor }: { vendor: Vendor }) {
-  const expiresOn = vendor.certificateState === "no_certificate" ? null : vendor.certificateExpiresOn;
+  const expiresOn = vendor.certificateExpiresOn;
+  if (!expiresOn) return <DueText date={null} state="none" noDateText="No certificate" />;
+  if (vendor.status === "ended") {
+    const prefix = vendor.certificateState === "expired" ? "Expired" : "Valid until";
+    return <DueText date={expiresOn} state="none" prefix={prefix} noDateText="No certificate" />;
+  }
   const state = vendor.certificateState === "expired" ? "expired" : vendor.certificateState === "expiring" ? "expiring" : "none";
   return <DueText date={expiresOn} state={state} prefix={state === "none" ? "Valid until" : undefined} noDateText="No certificate" />;
 }

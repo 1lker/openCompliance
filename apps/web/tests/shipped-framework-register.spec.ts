@@ -146,7 +146,7 @@ test("activates each new pack and opens its requirement tree with a no-control c
     await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));
     expect(writes.at(-1)).toEqual({ framework, body: expect.objectContaining({ workspaceId: operator.workspaceId, active: true }) });
 
-    await expect(page.getByRole("heading", { name: file.name, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: file.name, level: 1 })).toBeVisible();
     await expect(page.getByText(framework === assigned ? "Open Compliance identifiers" : "Official identifiers", { exact: true })).toHaveCount(1);
     await expect(page.getByRole("treeitem")).toHaveCount(file.requirements.length);
     await page.getByRole("radio", { name: "No control" }).click();
