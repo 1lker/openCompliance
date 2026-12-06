@@ -313,7 +313,7 @@
  */
 @media (width < 40rem), (pointer: coarse) {
   :where(
-    button, summary, select, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
+    button, summary, select, input[type="search"], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
     a[href]:not(:is(p, span) a)
   ) {
     min-block-size: var(--spacing-11);
