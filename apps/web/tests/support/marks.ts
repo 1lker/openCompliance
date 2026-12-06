@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { connectorMarks, frameworkMarks, markAssets, type MarkKind } from "../../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, type MarkKind } from "../../src/ui/marks/manifest";
 
 export type Appearance = "light" | "dark" | "system";
 export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
@@ -21,11 +21,6 @@ const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
 export function manifestForm(kind: MarkKind, id: string): MarkFormName {
   const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> = kind === "framework" ? frameworkMarks : connectorMarks;
   return Object.hasOwn(decisions, id) ? decisions[id]!.decision : "fallback";
-}
-
-/** The appearances the owner's files for one id are drawn in: `any` for one file that reads on both, otherwise `light` and `dark`. */
-export function manifestThemes(kind: MarkKind, id: string) {
-  return markAssets.filter((asset) => asset.kind === kind && asset.id === id).map((asset) => asset.theme);
 }
 
 /** Sets the app's appearance mode, and the operating system's colour scheme the `system` mode follows. */

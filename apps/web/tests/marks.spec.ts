@@ -114,6 +114,7 @@ async function open(page: Page, mode: Appearance, path: string, os: "light" | "d
 test("every file in the asset set has a manifest entry, and every manifest entry has its file", () => {
   const files = assetFiles();
   const listed = markAssets.map((asset) => asset.file);
+  expect(files.length).toBeGreaterThan(0);
   expect(files.filter((file) => !listed.includes(file))).toEqual([]);
   expect(listed.filter((file) => !files.includes(file))).toEqual([]);
   const byFile = markAssets.map((asset) => `${asset.kind}:${asset.id}:${asset.file}`);
@@ -125,15 +126,20 @@ test("every file in the asset set has a manifest entry, and every manifest entry
     expect(Object.hasOwn(decisions, asset.id) && decisions[asset.id]?.decision, asset.file).toBe("file");
     expectProvenance(asset);
   }
-  for (const [provider, mark] of Object.entries(connectorMarks)) {
-    if (mark.decision === "file") expect(drawableAssets(filesOf("connector", provider)), provider).not.toBeNull();
+  const connectorFileIds = Object.entries(connectorMarks).filter(([, mark]) => mark.decision === "file").map(([provider]) => provider);
+  expect(connectorFileIds.length).toBeGreaterThan(0);
+  for (const provider of connectorFileIds) {
+    expect(drawableAssets(filesOf("connector", provider)), provider).not.toBeNull();
   }
-  for (const [framework, mark] of Object.entries(frameworkMarks)) {
-    if (mark.decision === "file") expect(drawableAssets(filesOf("framework", framework)), framework).not.toBeNull();
+  const frameworkFileIds = Object.entries(frameworkMarks).filter(([, mark]) => mark.decision === "file").map(([framework]) => framework);
+  expect(frameworkFileIds.length).toBeGreaterThan(0);
+  for (const framework of frameworkFileIds) {
+    expect(drawableAssets(filesOf("framework", framework)), framework).not.toBeNull();
   }
 });
 
 test("each entry carries its file's own size, and no file holds a script, an event handler or a reference outside itself", () => {
+  expect(markAssets.length).toBeGreaterThan(0);
   for (const asset of markAssets) {
     const bytes = readFileSync(join(assetsDir, asset.file));
     const size = sizeOf(asset.file, bytes);
@@ -146,12 +152,18 @@ test("each entry carries its file's own size, and no file holds a script, an eve
   }
 });
 
-test("every shipped framework and every connector has a decision, with the owner, its rule and when it was read", () => {
-  const shipped = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
-    .map((name) => (JSON.parse(readFileSync(join(shippedPacksDir, name), "utf8")) as { framework: string }).framework);
+test("every shipped framework and every owned connector uses its owner's file, with the owner, its rule and when it was read", () => {
+  const shipped = shippedInfos.map(({ framework }) => framework);
   expect(shipped.length).toBeGreaterThan(0);
   expect(shipped.filter((id) => !Object.hasOwn(frameworkMarks, id))).toEqual([]);
-  expect(Object.keys(connectorMarks).sort()).toEqual([...openapi.components.schemas.ConnectorProvider.enum].sort());
+  for (const id of shipped) {
+    expect(frameworkMarks[id]?.decision, id).toBe("file");
+  }
+
+  const providers = openapi.components.schemas.ConnectorProvider.enum;
+  expect(providers.length).toBeGreaterThan(0);
+  expect(providers).toContain("email_domain");
+  expect(Object.keys(connectorMarks).sort()).toEqual([...providers].sort());
 
   // A framework shows its owner's file or our own text tile, and always has the tile's text.
   for (const mark of Object.values(frameworkMarks)) {
@@ -159,9 +171,15 @@ test("every shipped framework and every connector has a decision, with the owner
     expect(mark.text.trim()).not.toBe("");
     expectProvenance(mark);
   }
-  for (const mark of Object.values(connectorMarks)) {
+  for (const [provider, mark] of Object.entries(connectorMarks)) {
     expectProvenance(mark);
-    expect(mark.researchDecision === "name-only").toBe(mark.decision === "tile");
+    if (provider === "email_domain") {
+      expect(mark.decision, provider).toBe("tile");
+      expect(mark.researchDecision, provider).toBe("name-only");
+    } else {
+      expect(mark.decision, provider).toBe("file");
+      expect(mark.researchDecision, provider).toBe(provider === "github" ? "use-monochrome-mark" : "use-official-mark");
+    }
     // Every connector names what it reads, so its tile has a glyph even where an owner's file is shown instead.
     expect(["code", "directory", "cloud", "chat", "mail"]).toContain(mark.tile);
   }
@@ -195,30 +213,6 @@ for (const mode of ["light", "dark"] as const) {
       const name = await mark.locator(".oc-mark-name").boundingBox();
       expect(symbol && name && (symbol.x + symbol.width <= name.x || symbol.y + symbol.height <= name.y)).toBe(true);
     }
-    const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
-    expect(results.violations.map(({ id }) => id)).toEqual([]);
-  });
-
-  test(`a shipped framework the manifest draws as its owner's file shows it before its name, inside its square slot (${mode})`, { tag: "@matrix" }, async ({ page }) => {
-    test.skip(!filePack, "no shipped framework has its owner's file");
-    const file = filePack!;
-    await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-      json: { access: operator, packs: [file], nextBefore: null },
-    }));
-    await open(page, mode, "/?view=frameworks");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-    const name = page.getByRole("table").getByText(file.name, { exact: true });
-    await expectMarked(name, "file");
-    const shown = page.getByRole("table").locator("img:visible");
-    await expect(shown).toHaveCount(1);
-    const themes = filesOf("framework", file.framework).map((asset) => asset.theme);
-    await expect(shown).toHaveAttribute("data-appearance", themes.includes("any") ? "any" : mode);
-    // Fitted inside the square slot without changing its proportions, with no filter and no fade.
-    const style = await shown.evaluate((element: HTMLImageElement) => ({
-      objectFit: getComputedStyle(element).objectFit, filter: getComputedStyle(element).filter, opacity: getComputedStyle(element).opacity,
-    }));
-    expect(style).toEqual({ objectFit: "contain", filter: "none", opacity: "1" });
-    await expectServedAsShipped(page, markOf(name).locator("img"), filesOf("framework", file.framework));
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
@@ -357,9 +351,15 @@ const fileFor = (id: Appearance) => githubFiles.find((asset) => asset.theme === 
  * (several entries may share one owner file); the build serves a file as its name and a hash.
  */
 async function expectServedAsShipped(page: Page, images: Locator, expected: typeof markAssets) {
+  expect(expected.length).toBeGreaterThan(0);
   await expect(images).toHaveCount(expected.length);
   await expect.poll(() => images.evaluateAll((items) => Promise.all(items.map((item) => (item as HTMLImageElement).decode().then(() => true, () => false))))).toEqual(expected.map(() => true));
-  const shown = await images.evaluateAll((items) => items.map((item) => ({ src: (item as HTMLImageElement).currentSrc, appearance: (item as HTMLImageElement).dataset.appearance })));
+  const shown = await images.evaluateAll((items) => items.map((item) => ({
+    src: (item as HTMLImageElement).currentSrc,
+    appearance: (item as HTMLImageElement).dataset.appearance,
+    width: item.getAttribute("width"),
+    height: item.getAttribute("height"),
+  })));
   const byLongestFile = [...expected].sort((a, b) => b.file.length - a.file.length);
   const expectedCounts = new Map<string, number>();
   for (const asset of expected) {
@@ -375,6 +375,8 @@ async function expectServedAsShipped(page: Page, images: Locator, expected: type
     expect(asset, served).toBeDefined();
     if (!asset) continue;
     expect(image.appearance, asset.file).toBe(asset.theme);
+    expect(image.width, asset.file).toBe(String(Math.round(asset.width)));
+    expect(image.height, asset.file).toBe(String(Math.round(asset.height)));
     const key = `${asset.file}:${asset.theme}`;
     seenCounts.set(key, (seenCounts.get(key) ?? 0) + 1);
     if (!verifiedBytes.has(image.src)) {
@@ -430,10 +432,13 @@ for (const { mode, os, shows } of appearances) {
 
 /** Every owner's file, for both appearances, is served as shipped and decodes: the Connectors table lists every connector. */
 test("every connector's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+  const ownedProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
+  const expected = markAssets.filter((asset) => asset.kind === "connector");
+  expect(ownedProviders.length).toBeGreaterThan(0);
+  expect([...new Set(expected.map((asset) => asset.id))].sort()).toEqual([...ownedProviders].sort());
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
   await open(page, "light", "/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  const expected = markAssets.filter((asset) => asset.kind === "connector");
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
 });
 
@@ -442,12 +447,16 @@ test("every framework's owner file is served as shipped and decodes", { tag: "@m
   const packs = Object.entries(frameworkMarks)
     .filter(([, mark]) => mark.decision === "file")
     .map(([framework, mark]) => asPack({ framework, edition: "2026", name: mark.text }));
+  const shippedIds = shippedInfos.map(({ framework }) => framework);
+  expect(shippedIds.length).toBeGreaterThan(0);
+  expect(packs.map(({ framework }) => framework)).toEqual(expect.arrayContaining(shippedIds));
+  const expected = markAssets.filter((asset) => asset.kind === "framework");
+  expect([...new Set(expected.map((asset) => asset.id))].sort()).toEqual(packs.map(({ framework }) => framework).sort());
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs, nextBefore: null },
   }));
   await open(page, "light", "/?view=frameworks");
   const table = page.getByRole("table");
-  const expected = markAssets.filter((asset) => asset.kind === "framework");
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
 });
 
@@ -473,6 +482,7 @@ test("the name beside GitHub's file stays where it is while the file is still ar
 
 test("at 768 px in dark mode the framework mark and the connector's dark file draw before their names", { tag: "@matrix" }, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
+  expect(filePack).not.toBeNull();
   const packs = [tilePack, filePack, custom].filter((pack): pack is Pack => pack !== null);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
     json: { access: operator, packs, nextBefore: null },
