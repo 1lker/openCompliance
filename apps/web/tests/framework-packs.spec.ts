@@ -354,6 +354,34 @@ test("tests of mapped controls that cannot be read say so with Retry, and a fail
   await expect(listed).toBeVisible();
 });
 
+test("tests of mapped controls answered for another workspace are withdrawn, and the workspace reads its session again", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
+  await mockConnectorCoverage(page);
+  // The second read of A.5.15 answers for the workspace another tab switched the session to.
+  const scopes = [operator, { ...operator, workspaceId: "southwind" }];
+  const reads: string[] = [];
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements/*/control-tests", (route) => {
+    const identifier = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) ?? "");
+    reads.push(identifier);
+    if (identifier !== "A.5.15") return route.fulfill({ json: { access: operator, tests: [] } });
+    return route.fulfill({ json: { access: scopes.shift() ?? operator, tests: [codeScanning] } });
+  });
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const ofControls = page.getByRole("region", { name: "Tests of mapped controls" });
+  const listed = ofControls.getByRole("listitem").filter({ hasText: codeScanning.title });
+  await expect(listed).toBeVisible();
+
+  await page.getByRole("treeitem", { name: /A\.5\.9/ }).click();
+  await expect(page).toHaveURL(/requirement=A\.5\.9/);
+  await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
+  // The answer is not this session's to show or to retry: the workspace reads its session again, and the tests
+  // come back from a read in the session it confirms.
+  await expect.poll(() => reads.filter((identifier) => identifier === "A.5.15").length).toBeGreaterThanOrEqual(3);
+  await expect(listed).toBeVisible();
+  await expect(ofControls.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
 for (const status of [404, 409] as const) {
   test(`tests of mapped controls answered ${status} hand the framework back to the page, which reads it again`, async ({ page }) => {
     await mockSession(page);

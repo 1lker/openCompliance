@@ -3,13 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useQuery } from "@tanstack/react-query";
-import { Fragment, useLayoutEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { coverageHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
+import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { Mark } from "../ui/marks/Mark";
 import { packKeys } from "./queries";
@@ -18,10 +19,13 @@ import { readControlTests, type PackKey } from "./transport";
 /**
  * The tests of the controls mapped to a requirement, apart from its automated tests: a test supports a
  * requirement only through its own mapping, so these never count for it. Nothing shows while no control is
- * mapped, while the mapped controls have no such test, once the session lost its access, or once the
- * framework or requirement is gone or inactive, which `onFrameworkChanged` then reads again.
+ * mapped, while the mapped controls have no such test, once the session lost its access or the answer was for
+ * another workspace or member, or once the framework or requirement is gone or inactive, which
+ * `onFrameworkChanged` then reads again.
  */
-export default function RequirementControlTests({ access, pack, identifier, controlIds, onAccessChange, onFrameworkChanged }: {
+export default function RequirementControlTests({
+  access, pack, identifier, controlIds, onAccessChange, onFrameworkChanged,
+}: {
   access: WorkspaceAccess;
   pack: PackKey;
   identifier: string;
@@ -29,21 +33,36 @@ export default function RequirementControlTests({ access, pack, identifier, cont
   onAccessChange: (error?: ApiError) => void;
   onFrameworkChanged: () => void;
 }) {
+  const queryClient = useQueryClient();
+  const queryKey = packKeys.controlTests(access, pack, identifier, controlIds);
+  const keyHash = JSON.stringify(queryKey);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+  // The key whose answer named another workspace or member: what it showed is withdrawn and it is not read again.
+  const [withdrawn, setWithdrawn] = useState<string>();
+  const outOfScope = withdrawn === keyHash;
   const query = useQuery({
-    queryKey: packKeys.controlTests(access, pack, identifier, controlIds),
+    queryKey,
     queryFn: ({ signal }) => readControlTests(access, pack, identifier, bounded(signal)),
-    enabled: controlIds.length > 0,
+    enabled: controlIds.length > 0 && !outOfScope,
   });
   const failure = query.error;
-  // A session that ended or lost its role is the workspace's business, and a framework or requirement that is
-  // gone or inactive is the page's; any other failure is this section's, and reading again may mend it.
+  // An answer for another workspace or member, or a session that ended or lost its role, is the workspace's
+  // business, and a framework or requirement that is gone or inactive is the page's; any other failure is this
+  // section's, and reading again may mend it.
+  const scopeChanged = failure instanceof ControlScopeError;
   const sessionEnded = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
   const frameworkChanged = failure instanceof ApiError && (failure.status === 404 || failure.status === 409);
   useLayoutEffect(() => {
-    if (sessionEnded) onAccessChange(failure);
+    if (scopeChanged) {
+      setWithdrawn(keyHash);
+      void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+      queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+      onAccessChange();
+    } else if (sessionEnded) onAccessChange(failure);
     else if (frameworkChanged) onFrameworkChanged();
-  }, [failure, frameworkChanged, onAccessChange, onFrameworkChanged, sessionEnded]);
-  if (controlIds.length === 0 || sessionEnded || frameworkChanged) return null;
+  }, [failure, frameworkChanged, keyHash, onAccessChange, onFrameworkChanged, queryClient, scopeChanged, sessionEnded]);
+  if (controlIds.length === 0 || outOfScope || scopeChanged || sessionEnded || frameworkChanged) return null;
   const tests = query.data;
   if (tests?.length === 0 || (!tests && !failure)) return null;
   const retry = <Button label="Retry" variant="secondary" onClick={() => void query.refetch()} />;

@@ -87,7 +87,7 @@ export async function readControlTests(access: WorkspaceAccess, pack: PackKey, i
   const { payload, status } = await requestControlResponse(
     packPath(pack, `requirements/${encodeURIComponent(identifier)}/control-tests`), access, { signal });
   const tests = payload.tests;
-  if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new Error("Invalid control tests");
   return tests;
 }
 
