@@ -165,10 +165,12 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   useOwnPageHeader(ready);
   useRecordTitle(ready ? record.control.title : undefined);
 
-  const rejectScope = useCallback((failure: unknown) => {
+  /** Withdraws the page on auth or scope loss; reads also pass 404 (and 400 on initial load) when the control or request itself is unavailable. */
+  const rejectScope = useCallback((failure: unknown, unavailableStatuses: readonly number[] = []) => {
     const isAuthFailure = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
     const isUnavailable = failure instanceof ControlScopeError
-      || (failure instanceof ApiError && [400, 401, 403, 404].includes(failure.status));
+      || isAuthFailure
+      || (failure instanceof ApiError && unavailableStatuses.includes(failure.status));
     if (!isUnavailable) return false;
     mutation.current?.abort();
     mutation.current = null;
@@ -180,6 +182,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     if (isAuthFailure) onAccessChange(failure);
     return true;
   }, [onAccessChange]);
+  const rejectReadScope = useCallback((failure: unknown) => rejectScope(failure, [404]), [rejectScope]);
 
   useLayoutEffect(() => () => mutation.current?.abort(), []);
 
@@ -214,7 +217,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       setStatus("ready");
     })().catch((failure: unknown) => {
       if (signal.aborted) return;
-      if (rejectScope(failure)) return;
+      if (rejectScope(failure, [400, 404])) return;
       setRecord(undefined);
       setStatus("error");
     });
@@ -280,7 +283,28 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     const ids = submissionIds(submissionKeys.current, request, choice);
     submissionKeys.current = ids;
     void run(async (signal) => {
-      const saved = await submitEvidenceRequest(access, request, choice, ids, signal);
+      let saved: EvidenceRequest;
+      try {
+        saved = await submitEvidenceRequest(access, request, choice, ids, signal);
+      } catch (failure) {
+        if (signal.aborted) return;
+        if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+        let current: EvidenceRequest;
+        try {
+          current = await readEvidenceRequest(access, request.controlId, request.id, signal);
+        } catch (readFailure) {
+          if (signal.aborted) return;
+          if (rejectReadScope(readFailure)) return;
+          throw readFailure;
+        }
+        if (signal.aborted) return;
+        setRecord((loaded) => loaded && { ...loaded, request: current });
+        setAction(undefined);
+        toast.failed(awaitsSubmission(current)
+          ? "The evidence request or selected record is unavailable."
+          : "Evidence is already submitted.");
+        return;
+      }
       if (signal.aborted) return;
       submissionKeys.current = undefined;
       setRecord((current) => current && { ...current, request: saved });
@@ -292,8 +316,6 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
         refreshRequest(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
           : "Only the assigned operator can submit evidence.");
-      } else if (failure instanceof ApiError && failure.status === 404) {
-        refreshRequest("The evidence request or selected record is unavailable.");
       } else if (rejectScope(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -313,7 +335,30 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
     const { id } = requestKey.current;
     void run(async (signal) => {
-      const saved = await reassignEvidenceRequest(access, request, input.assigneeMemberId, input.reason, id, signal);
+      let saved: EvidenceRequest;
+      try {
+        saved = await reassignEvidenceRequest(access, request, input.assigneeMemberId, input.reason, id, signal);
+      } catch (failure) {
+        if (signal.aborted) return;
+        if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+        let current: EvidenceRequest;
+        try {
+          current = await readEvidenceRequest(access, request.controlId, request.id, signal);
+        } catch (readFailure) {
+          if (signal.aborted) return;
+          if (rejectReadScope(readFailure)) return;
+          throw readFailure;
+        }
+        if (signal.aborted) return;
+        setRecord((loaded) => loaded && { ...loaded, request: current });
+        if (!awaitsSubmission(current)) {
+          setAction(undefined);
+          toast.failed("Evidence is already submitted.");
+        } else {
+          setError("The new assignee is unavailable.");
+        }
+        return;
+      }
       if (signal.aborted) return;
       requestKey.current = undefined;
       setRecord((current) => current && { ...current, request: saved });
@@ -325,7 +370,6 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       if (code === "evidence_request_not_open") refreshRequest("Evidence is already submitted.");
       else if (rejectScope(failure)) return;
       else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
-      else if (failure instanceof ApiError && failure.status === 404) setError("The new assignee is unavailable.");
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
@@ -346,7 +390,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         setReviewSubject(current);
       }
     }, (failure) => {
-      if (!rejectScope(failure)) setError("Could not load the submitted custody record.");
+      if (!rejectReadScope(failure)) setError("Could not load the submitted custody record.");
     });
   }
 
@@ -378,7 +422,14 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           setReviewSubject(undefined);
           setReviewNeedsRefresh(true);
         }
-        const current = await readReviewSubject(access, request, signal);
+        let current: EvidenceRequest;
+        try {
+          current = await readReviewSubject(access, request, signal);
+        } catch (readFailure) {
+          if (signal.aborted) return;
+          if (rejectReadScope(readFailure)) return;
+          throw readFailure;
+        }
         if (signal.aborted) return;
         setRecord((loaded) => loaded && { ...loaded, request: current });
         if (stale || current.review) {
@@ -386,7 +437,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           setAction(undefined);
           toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
         } else {
-          setError("The follow-up assignee is unavailable.");
+          setError(draft.kind === "follow_up_requested" ? "The follow-up assignee is unavailable." : "Could not record the review. Try again.");
         }
         return;
       }
@@ -468,7 +519,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const canReview = Boolean(request.submission && !request.review);
   const loadingReview = action?.kind === "review" && !reviewSubject && busy;
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
-  const onAuthFailure = (failure?: ApiError) => { void rejectScope(failure ?? new ControlScopeError()); };
+  const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };
   const menuItems: DropdownMenuOption[] = canReassign
     ? [{ label: "Reassign", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "reassign" }) }]
     : [];
@@ -545,7 +596,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />
       {canSubmit && action?.kind === "submit" && (
         <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
-          onConfirm={(choice) => saveSubmission(request, choice)} onScopeError={rejectScope} />
+          onConfirm={(choice) => saveSubmission(request, choice)} onScopeError={rejectReadScope} />
       )}
       {canReassign && action?.kind === "reassign" && (
         <ReassignEvidenceRequestDialog access={access} request={request} busy={busy} error={error} onCancel={close}
