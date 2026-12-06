@@ -122,9 +122,11 @@ test("adding risks to an engagement sends their IDs, offers every page of the re
 
   await expect(drawer).toHaveCount(0);
   expect(registerReads).toEqual(["", "22"]);
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [] });
-  expect([...(writes[0]!.riskIds as string[])].sort()).toEqual(["20", "22"]);
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, policyIds: [],
+    riskIds: expect.arrayContaining(["20", "22"]), documentVersionSelections: [],
+  }]);
+  expect(writes[0]!.riskIds).toHaveLength(2);
   await expect(riskItems(page)).toHaveCount(2);
   await expect(risksRegion(page).getByRole("heading", { name: picked.title })).toBeVisible();
 });
@@ -168,7 +170,6 @@ test("the single-operator mark shows on a risk approved without an independent a
   }));
 
   await page.goto(engagementUrl);
-  const section = risksRegion(page);
   await expect(riskItems(page)).toHaveCount(3);
   const item = (title: string) => riskItems(page).filter({ has: page.getByRole("heading", { name: title }) });
   await expect(item(alone.title)).toContainText(/No independent approver/);
