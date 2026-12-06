@@ -358,9 +358,7 @@ pub(crate) fn verify_actions(params: &EssentialEightParameters) -> Vec<&'static 
 /// Summarizes probed permissions into the missing list and connector health.
 /// Missing opt-in permissions are listed so operators see why the opt-in test records
 /// insufficient evidence, but they never degrade connector health.
-pub(crate) fn verification_health(
-    permissions: &[Permission],
-) -> (Vec<&'static str>, HealthChange) {
+pub(crate) fn verification_health(permissions: &[Permission]) -> (Vec<&'static str>, HealthChange) {
     let missing: Vec<&'static str> = permissions
         .iter()
         .filter(|permission| !permission.granted)

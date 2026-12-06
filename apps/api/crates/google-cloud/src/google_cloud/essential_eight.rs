@@ -728,15 +728,11 @@ fn backupdr_vault_iam_controls(snapshot: &Snapshot, parameters: &Parameters) -> 
 /// legacy `availableInventoryItemIds`. Under Protobuf v3 JSON serialization, absent or empty fix
 /// fields indicate no available package update (unfixable).
 fn osconfig_vuln_has_available_fix(vuln: &Value) -> bool {
-    let has_item_fix = vuln["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|item| {
-            item["availableInventoryItemId"]
-                .as_str()
-                .is_some_and(|id| !id.trim().is_empty())
-        });
+    let has_item_fix = vuln["items"].as_array().into_iter().flatten().any(|item| {
+        item["availableInventoryItemId"]
+            .as_str()
+            .is_some_and(|id| !id.trim().is_empty())
+    });
     let has_legacy_fix = vuln["availableInventoryItemIds"]
         .as_array()
         .into_iter()
@@ -2508,7 +2504,10 @@ fn tokenize_log_filter(input: &str) -> Option<Vec<FilterToken>> {
                 let start = i;
                 while i < chars.len()
                     && !chars[i].is_whitespace()
-                    && !matches!(chars[i], '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~')
+                    && !matches!(
+                        chars[i],
+                        '(' | ')' | '"' | '=' | '!' | ':' | '>' | '<' | '~'
+                    )
                 {
                     i += 1;
                 }

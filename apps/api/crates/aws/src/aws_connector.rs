@@ -604,9 +604,7 @@ fn health_reasons<'a>(
         .reasons()
         .iter()
         .copied()
-        .filter(move |reason| {
-            !(opt_in_only_denied && *reason == CoverageReason::MissingPermission)
-        })
+        .filter(move |reason| !(opt_in_only_denied && *reason == CoverageReason::MissingPermission))
 }
 
 /// Health after a run: refused credentials revoke the connection, gaps degrade it.

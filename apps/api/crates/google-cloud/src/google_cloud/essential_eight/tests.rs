@@ -503,8 +503,14 @@ fn e8_compliant() -> Recorded {
 }
 
 async fn run_with(source: &Recorded, proj: Project, params: &Parameters) -> Vec<CheckResult> {
-    let snapshot =
-        collect::snapshot(source, proj, &mut AncestorPolicies::default(), params, now()).await;
+    let snapshot = collect::snapshot(
+        source,
+        proj,
+        &mut AncestorPolicies::default(),
+        params,
+        now(),
+    )
+    .await;
     rules::results(&snapshot, params, now(), now())
 }
 
@@ -2324,7 +2330,10 @@ async fn p1_281_6_required_sink_and_unrelated_filter_sinks_do_not_count() {
 
     for (label, sinks_payload) in invalid_sink_cases {
         let mut source = e8_compliant();
-        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(sinks_payload),
+        );
         source.set_post(
             format!("{LOGGING}/entries:list"),
             None,
@@ -2727,7 +2736,10 @@ async fn p1_281_6_custom_sinks_filter_semantics_and_exclusions() {
 
     for (label, sinks_payload) in passing_sinks {
         let mut source = e8_compliant();
-        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(sinks_payload),
+        );
         assert!(
             passed(
                 &run_with(&source, project(), &params).await,
@@ -2779,7 +2791,10 @@ async fn p1_281_6_custom_sinks_filter_semantics_and_exclusions() {
 
     for (label, sinks_payload) in failing_sinks {
         let mut source = e8_compliant();
-        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        source.set(
+            format!("{LOGGING}/projects/{PROJECT}/sinks"),
+            Ok(sinks_payload),
+        );
         assert!(
             failed(
                 &run_with(&source, project(), &params).await,
@@ -2875,7 +2890,9 @@ async fn p2_281_16_disabled_optional_runtime_apis_are_not_queried_and_pass() {
         "disabled appengine.googleapis.com must not be queried"
     );
     assert!(
-        !sent.iter().any(|req| req.url().starts_with(CLOUD_FUNCTIONS)),
+        !sent
+            .iter()
+            .any(|req| req.url().starts_with(CLOUD_FUNCTIONS)),
         "disabled cloudfunctions.googleapis.com must not be queried"
     );
     assert!(

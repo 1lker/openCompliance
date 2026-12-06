@@ -1165,7 +1165,14 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     assert_eq!(listed.projects.len(), 2);
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        collect::snapshot(&source, project, &mut ancestors, &Parameters::default(), now()).await;
+        collect::snapshot(
+            &source,
+            project,
+            &mut ancestors,
+            &Parameters::default(),
+            now(),
+        )
+        .await;
     }
     let reads = |resource: &str| {
         source
@@ -1198,9 +1205,14 @@ async fn the_policy_of_each_folder_and_the_organization_is_read_once_however_man
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot =
-            collect::snapshot(&source, project, &mut ancestors, &Parameters::default(), now())
-                .await;
+        let snapshot = collect::snapshot(
+            &source,
+            project,
+            &mut ancestors,
+            &Parameters::default(),
+            now(),
+        )
+        .await;
         let results = rules::results(&snapshot, &Parameters::default(), now(), now());
         assert!(insufficient(
             &results,

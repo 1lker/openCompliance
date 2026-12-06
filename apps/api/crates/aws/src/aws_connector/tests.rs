@@ -4816,8 +4816,9 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         .join("../../../..")
         .canonicalize()
         .expect("workspace root");
-    let yaml = std::fs::read_to_string(repo_root.join("deploy/aws/open-compliance-read-only-role.yaml"))
-        .expect("read deploy/aws/open-compliance-read-only-role.yaml");
+    let yaml =
+        std::fs::read_to_string(repo_root.join("deploy/aws/open-compliance-read-only-role.yaml"))
+            .expect("read deploy/aws/open-compliance-read-only-role.yaml");
     let script = std::fs::read_to_string(repo_root.join("deploy/aws/create-read-only-role.sh"))
         .expect("read deploy/aws/create-read-only-role.sh");
     assert!(yaml.contains("arn:${AWS::Partition}:iam::aws:policy/SecurityAudit"));
@@ -4903,7 +4904,11 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     let probed = default_probe.probed.lock().unwrap().clone();
     assert!(!probed.iter().any(|action| action == "logs:FilterLogEvents"));
     assert!(!probed.iter().any(|action| action == "ssm:GetParameter"));
-    assert!(probed.iter().any(|action| action == "backup:ListRestoreJobs"));
+    assert!(
+        probed
+            .iter()
+            .any(|action| action == "backup:ListRestoreJobs")
+    );
     assert!(
         probed
             .iter()
@@ -4918,7 +4923,10 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
     };
     let (_perms, opt_in_missing, opt_in_change) =
         verify_with(&opt_in_probe, &essential_eight::healthy_params()).await;
-    assert_eq!(opt_in_missing, vec!["logs:FilterLogEvents", "ssm:GetParameter"]);
+    assert_eq!(
+        opt_in_missing,
+        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+    );
     assert_eq!(
         opt_in_change,
         HealthChange {

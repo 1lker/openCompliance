@@ -522,9 +522,16 @@ pub(crate) async fn list_post(
     items_key: &str,
     scope: TokenScope,
 ) -> Listing {
-    list_post_until(fetch, url, base_body, items_key, scope, |items, collected| {
-        collected.extend(items.iter().cloned());
-        false
-    })
+    list_post_until(
+        fetch,
+        url,
+        base_body,
+        items_key,
+        scope,
+        |items, collected| {
+            collected.extend(items.iter().cloned());
+            false
+        },
+    )
     .await
 }

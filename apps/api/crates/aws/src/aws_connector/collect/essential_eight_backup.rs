@@ -933,13 +933,9 @@ pub(crate) async fn backup_vault_access_controls<S: Source>(
             };
             let denies_read = match &policy_doc {
                 None => Some(false),
-                Some(doc) => vault_policy_denies_all(
-                    doc,
-                    BACKUP_READ_RESTORE_ACTIONS,
-                    approved,
-                    scope,
-                    true,
-                ),
+                Some(doc) => {
+                    vault_policy_denies_all(doc, BACKUP_READ_RESTORE_ACTIONS, approved, scope, true)
+                }
             };
             let denies_modify = match &policy_doc {
                 None => Some(false),
@@ -1500,43 +1496,45 @@ pub(crate) async fn backup_restore_testing<S: Source>(
                 };
                 let status = job.status.as_deref().map(normalize_token);
                 let validation = job.validation_status.as_deref().map(normalize_token);
-                let (verdict, detail) =
-                    if matches!(validation.as_deref(), Some("failed" | "timed_out")) {
-                        (
-                            RestoreJobOutcome::Failed,
-                            format!(
-                                "Newest restore job {} for resource type {rt} failed validation ({}).",
-                                job.id,
-                                job.validation_status.as_deref().unwrap_or("FAILED")
-                            ),
-                        )
-                    } else if matches!(status.as_deref(), Some("failed" | "aborted")) {
-                        (
-                            RestoreJobOutcome::Failed,
-                            format!(
-                                "Newest restore job {} for resource type {rt} ended with status {}.",
-                                job.id,
-                                job.status.as_deref().unwrap_or("FAILED")
-                            ),
-                        )
-                    } else if validation.as_deref() == Some("validating")
-                        || matches!(status.as_deref(), Some("running" | "pending"))
-                    {
-                        in_progress_types.insert(rt);
-                        continue;
-                    } else if status.as_deref() == Some("completed")
-                        && matches!(validation.as_deref(), None | Some("successful"))
-                    {
-                        (RestoreJobOutcome::Passed, String::new())
-                    } else {
-                        (
-                            RestoreJobOutcome::Unknown,
-                            format!(
-                                "Newest restore job {} for resource type {rt} reported an undocumented status or validation state.",
-                                job.id
-                            ),
-                        )
-                    };
+                let (verdict, detail) = if matches!(
+                    validation.as_deref(),
+                    Some("failed" | "timed_out")
+                ) {
+                    (
+                        RestoreJobOutcome::Failed,
+                        format!(
+                            "Newest restore job {} for resource type {rt} failed validation ({}).",
+                            job.id,
+                            job.validation_status.as_deref().unwrap_or("FAILED")
+                        ),
+                    )
+                } else if matches!(status.as_deref(), Some("failed" | "aborted")) {
+                    (
+                        RestoreJobOutcome::Failed,
+                        format!(
+                            "Newest restore job {} for resource type {rt} ended with status {}.",
+                            job.id,
+                            job.status.as_deref().unwrap_or("FAILED")
+                        ),
+                    )
+                } else if validation.as_deref() == Some("validating")
+                    || matches!(status.as_deref(), Some("running" | "pending"))
+                {
+                    in_progress_types.insert(rt);
+                    continue;
+                } else if status.as_deref() == Some("completed")
+                    && matches!(validation.as_deref(), None | Some("successful"))
+                {
+                    (RestoreJobOutcome::Passed, String::new())
+                } else {
+                    (
+                        RestoreJobOutcome::Unknown,
+                        format!(
+                            "Newest restore job {} for resource type {rt} reported an undocumented status or validation state.",
+                            job.id
+                        ),
+                    )
+                };
                 let finish_ts = job.completion_date.unwrap_or(created);
                 let replace = match latest_finished.get(&rt) {
                     None => true,

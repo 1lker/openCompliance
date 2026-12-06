@@ -874,8 +874,16 @@ fn essential_eight_config_from_settings_validates_and_normalizes_all_parameters(
             "amazon linux:2023,ubuntu 24.04",
             "ubuntu 24.04",
         ),
-        ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", "ubuntu:", "ubuntu:"),
-        ("OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS", ":20.04", ":20.04"),
+        (
+            "OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS",
+            "ubuntu:",
+            "ubuntu:",
+        ),
+        (
+            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
+            ":20.04",
+            ":20.04",
+        ),
         ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", ":", ":"),
     ] {
         let mut invalid = base();
