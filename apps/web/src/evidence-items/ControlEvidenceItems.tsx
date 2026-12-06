@@ -29,6 +29,7 @@ import {
   addEvidenceItem, applyLibraryChanges, cadenceText, definitionOf, readLibraryChanges, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, linkEvidenceItemDocument,
   listEvidenceItems, reviseEvidenceItem, type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemDocumentChoice,
 } from "./transport";
+import { useControlSectionLevel } from "../controls/outline";
 
 const failureMessages: Record<string, string> = {
   revision_changed: "The item changed since you opened it. Close this and try again.",
@@ -128,6 +129,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   canChange: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = evidenceItemKeys.control(access, controlId);
@@ -235,7 +237,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
   };
 
   return (
-    <Region title="Evidence items" level={3} headingId="control-evidence-items-heading"
+    <Region title="Evidence items" level={sectionLevel} headingId="control-evidence-items-heading"
       description={canChange && offered.data && offered.data.changes.length > 0 ? offerText(offered.data.changes) : undefined}
       actions={canChange ? (
         <>

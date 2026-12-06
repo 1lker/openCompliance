@@ -24,6 +24,7 @@ import {
 } from "./useControlProwlerEvidence";
 import "./prowler-evidence.css";
 import { changesControl } from "../workspace-session/capabilities";
+import { useControlSectionLevel } from "./outline";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -57,6 +58,7 @@ export default function ControlProwlerEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const vm = useControlProwlerEvidence({
     access,
     control,
@@ -125,7 +127,7 @@ export default function ControlProwlerEvidence({
       className="prowler-evidence-section"
     >
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="prowler-evidence-heading" level={3} ref={sectionHeading} tabIndex={-1}>
+        <Heading id="prowler-evidence-heading" level={sectionLevel} ref={sectionHeading} tabIndex={-1}>
           Prowler scanner results
         </Heading>
         {vm.attachAvailability?.kind === "allowed" && !formOpen && changesControl(access, control) && (
@@ -208,7 +210,7 @@ export default function ControlProwlerEvidence({
           capability="Prowler report import"
           consequence="Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
           access={access}
-          headingLevel={4}
+          headingLevel={sectionLevel + 1}
         />
       )}
 

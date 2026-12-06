@@ -14,6 +14,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
+import { ControlSectionLevel } from "./outline";
 import {
   CONTROL_REQUEST_TIMEOUT_MS, ControlScopeError, listControlRevisions, reviseControl, type Control, type ControlDefinition,
 } from "./transport";
@@ -269,26 +270,28 @@ export default function FocusedControl({
             onCancel={() => setEditing(undefined)}
           />
         )}
-        <ControlDetailSection
-          access={access}
-          control={control}
-          openedFromRevision={openedFrom}
-          titleInPageHeader
-          panels={panels}
-          setPanels={setPanels}
-          stalePins={stalePins}
-          onAccessError={handleAccessError}
-          onReloadControl={reloadSelectedControl}
-          onControlChange={(change) => setControl((current) => current && { ...current, ...change })}
-          banner={openedFrom !== undefined ? (
-            <Banner
-              status="warning"
-              role="alert"
-              title="The control revision changed."
-              description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
-            />
-          ) : undefined}
-        />
+        <ControlSectionLevel value={2}>
+          <ControlDetailSection
+            access={access}
+            control={control}
+            openedFromRevision={openedFrom}
+            titleInPageHeader
+            panels={panels}
+            setPanels={setPanels}
+            stalePins={stalePins}
+            onAccessError={handleAccessError}
+            onReloadControl={reloadSelectedControl}
+            onControlChange={(change) => setControl((current) => current && { ...current, ...change })}
+            banner={openedFrom !== undefined ? (
+              <Banner
+                status="warning"
+                role="alert"
+                title="The control revision changed."
+                description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
+              />
+            ) : undefined}
+          />
+        </ControlSectionLevel>
       </>
     );
   }

@@ -33,6 +33,7 @@ import {
   listControlReviews, recordControlReview, setControlReviewInterval,
   type ControlReview, type ControlReviewSchedule, type ReviewRequest,
 } from "./transport";
+import { useControlSectionLevel } from "../controls/outline";
 
 const STATE: Record<NonNullable<ControlReviewSchedule["state"]>, TimeState> = {
   due_soon: "due_soon",
@@ -169,6 +170,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   /** Shows a newer state of the control: its moved schedule, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = controlReviewKeys.control(access, control.id);
@@ -308,7 +310,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
   );
 
   return (
-    <Region title="Reviews" level={3} headingId="control-reviews-heading" actions={actions}>
+    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <Banner status="error" role="alert" title="Could not load reviews."
@@ -332,7 +334,7 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
               )} />
           )}
           {recorded.length === 0 ? (
-            <EmptyState isCompact headingLevel={4} title="No reviews recorded yet"
+            <EmptyState isCompact headingLevel={sectionLevel + 1} title="No reviews recorded yet"
               description="Record one when the owner has checked the control." />
           ) : (
             <List aria-label="Recorded reviews" hasDividers edge="flush">

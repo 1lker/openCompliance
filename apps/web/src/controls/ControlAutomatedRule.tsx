@@ -14,6 +14,7 @@ import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { Identifier } from "../ui/Identifier";
 import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { useControlSectionLevel } from "./outline";
 
 const NOT_AVAILABLE = "Not available";
 
@@ -31,6 +32,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
   rule: string;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const sectionLevel = useControlSectionLevel();
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const onAccessChange = useCallback((error?: ApiError) => { if (error) onAccessError(error); }, [onAccessError]);
   const catalog = useFrameworkResource(read, onAccessChange);
@@ -41,7 +43,7 @@ export default function ControlAutomatedRule({ access, rule, onAccessError }: {
 
   return (
     <VStack as="section" aria-labelledby="control-automated-rule-heading" gap={2}>
-      <Heading level={3} id="control-automated-rule-heading">Automated test</Heading>
+      <Heading level={sectionLevel} id="control-automated-rule-heading">Automated test</Heading>
       <MetadataList label={{ position: "top" }}>
         <MetadataListItem label="Test">
           {entry ? (
