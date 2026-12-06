@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { documentSearch, selectedDocumentId } from "./route";
+import { isProgramRecordId } from "../program-scope/transport";
+import { documentSearch } from "./route";
 import {
   listDocuments,
   loadDocument,
@@ -30,7 +31,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
   const [listRevision, setListRevision] = useState(0);
   const [detailRevision, setDetailRevision] = useState(0);
   const requestedId = new URLSearchParams(search).get("document");
-  const selectedId = selectedDocumentId(search);
+  const selectedId = isProgramRecordId(requestedId) ? requestedId : null;
   const reportAccess = useRef(onAccessChange);
   reportAccess.current = onAccessChange;
 
@@ -69,7 +70,8 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
         reportAccess.current(error);
         return;
       }
-      if (error instanceof ApiError && error.status === 404) {
+      // A 400 refuses the ID as one that names no document: not found, never a failure to retry.
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
         setDetail({ kind: "missing" });
         return;
       }
